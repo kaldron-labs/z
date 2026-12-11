@@ -86,9 +86,9 @@ Alt-Svc parsing, formatting, cache policy, and HTTPS discovery are grouped in
 `ZhttpDiscovery.hh`.
 
 `libZhttp` is the HTTP integration layer over `libZtcp`, `libZtls`, and
-`libZquic`.  Applications configure TCP, TLS, and QUIC with public `Zhttp`
+`libZquic`. Applications configure TCP, TLS, and QUIC with public `Zhttp`
 configuration types; HTTP ALPN and mandatory H3 transport defaults are
-library-owned.  Native transport traits remain private implementation detail.
+library-owned. Native transport traits remain private implementation detail.
 For complete HTTP applications, `Zhttp::Client` coordinates an
 application-sized array of destination-specific pools. Each `Zhttp::Pool`
 owns its transmit queue, routing/discovery state, request policy, active
@@ -425,11 +425,11 @@ attempts, redirects, retries and transport fallback. The policy is sampled once
 at submission and survives wire resets; refusal reports `ReplayUnsafe` with the
 original status and attempt identity. Initial transport discovery remains allowed.
 `ReqBuilder::idempotent(method)` defaults to the standard HTTP method
-semantics.  Override it when application semantics make a normally
+semantics. Override it when application semantics make a normally
 non-idempotent method, such as `POST`, idempotent. It cannot override
 `replayable() == false`. For replayable requests, Zhttp may repeat any
 attempt known not to have been applied; after possible application it repeats
-only an idempotent request.  Redirects which repeat the method and body use the
+only an idempotent request. Redirects which repeat the method and body use the
 same rule.
 
 `Result::errorDomain` and `errorCode` retain the first native stream diagnostic
@@ -601,8 +601,8 @@ conversion or narrowing TLS setters. Use TLSConfig directly for an H1-only
 TLS interface. TLSConfig and QUICConfig retain their own setters.
 
 QUIC configuration defaults include H3 ALPN, control streams, QPACK, flow
-control, and passive migration.  Applications override only the policy they
-need.  The test client and server expose these migration policy switches:
+control, and passive migration. Applications override only the policy they
+need. The test client and server expose these migration policy switches:
 
 - `--quic-migration=disable|disabled|passive|active` selects the local QUIC migration
   policy; the default is `passive`.
@@ -690,7 +690,7 @@ ctest --test-dir ../z-http-tests -L '^zhttp-integration$' --no-tests=error --out
 ```
 
 The repeatable H2 interoperability gate runs the in-tree client/server pair,
-curl against `zhttpd`, and `zhttp` against Caddy.  When `h2spec`, `nghttp`, or
+curl against `zhttpd`, and `zhttp` against Caddy. When `h2spec`, `nghttp`, or
 `nghttpd` are already installed, it also runs those roles; absent optional
 tools are reported as TAP skips and are never downloaded. Use a TLS 1.3-enabled
 `h2spec` build. The upstream v2.6.0 Linux binary uses Go 1.12, where TLS 1.3
@@ -722,7 +722,7 @@ server pass.
 
 First-release exclusions match the transport scope: no server push, no
 WebTransport, no DATAGRAM, no 0-RTT, no QUIC v2, no multipath, and no active
-ECN behavior.  QUIC path migration is single-active-path migration, not
+ECN behavior. QUIC path migration is single-active-path migration, not
 multipath.
 
 Qualification on 2026-10-18 used Linux 7.0.0-1006-aws, x86_64, Clang 21.1.8,

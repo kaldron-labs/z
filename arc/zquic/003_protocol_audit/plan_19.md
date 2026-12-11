@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 18 complete, especially plan 4 congestion runtime integration.
 
-`zquic` already has `NewReno` and a `Pacer` utility appears in flow tests, but runtime pacing and alternate controllers are not integrated.  This plan adds controller selection and scheduling delays without disturbing the established NewReno path.
+`zquic` already has `NewReno` and a `Pacer` utility appears in flow tests, but runtime pacing and alternate controllers are not integrated. This plan adds controller selection and scheduling delays without disturbing the established NewReno path.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -67,7 +67,7 @@ New or changed data stores: controller state remains inline; avoid virtual heap 
 - Do not let pacing bypass cwnd or anti-amplification limits.
 
 ## Options and Open Questions
-- Option: `ZtEnum` controller selection with switch dispatch or template policy.  Prefer switch dispatch if runtime configuration is required.
+- Option: `ZtEnum` controller selection with switch dispatch or template policy. Prefer switch dispatch if runtime configuration is required.
 - Open question: whether pacing should be per connection or per path; start per connection and revisit for migration/multipath.
 
 ## Acceptance Criteria

@@ -1644,17 +1644,17 @@ Example of a restricted group encoding
 
 To maximize deterministic field positions, message schemas must be specified with this sequence of message body elements:
 
-1.  Fixed-length fields that reside at the root level of the message (that is, not members of repeating groups), including any of the following, in the order specified by the message schema::
+1. Fixed-length fields that reside at the root level of the message (that is, not members of repeating groups), including any of the following, in the order specified by the message schema::
 
-    1.  Fixed-length scalar fields, such as integers
+    1. Fixed-length scalar fields, such as integers
 
-    2.  Fixed-length character arrays
+    2. Fixed-length character arrays
 
-    3.  Fixed-length composite types, such as MonthYear
+    3. Fixed-length composite types, such as MonthYear
 
-2.  Repeating groups, if any.
+2. Repeating groups, if any.
 
-3.  Data fields, including raw data and variable-length strings, if any.
+3. Data fields, including raw data and variable-length strings, if any.
 
 ### Repeating group elements
 
@@ -2006,11 +2006,11 @@ By default, message size is the sum of its field lengths. However, a larger size
 
 A `<message>` element contains its field definitions in three categories, which must appear in this sequence:
 
-1.  Element `<field>` defines a fixed-length field
+1. Element `<field>` defines a fixed-length field
 
-2.  Element `<group>` defines a repeating group
+2. Element `<group>` defines a repeating group
 
-3.  Element `<data>` defines a variable-length field, such as raw data
+3. Element `<data>` defines a variable-length field, such as raw data
 
 The number of members of each type is unbound.
 
@@ -2075,11 +2075,11 @@ Field that uses a composite encoding
 
 A `<group>` has the same attributes as a `<message>` element since they both inherit attributes from the blockType XML type. A group has the same child members as a message, and they must appear in the same order:
 
-1.  Element `<field>` defines a fixed-length field
+1. Element `<field>` defines a fixed-length field
 
-2.  Element `<group>` defines a repeating group. Groups may be nested to any level.
+2. Element `<group>` defines a repeating group. Groups may be nested to any level.
 
-3.  Element `<data>` defines a variable-length field, such as raw data
+3. Element `<data>` defines a variable-length field, such as raw data
 
 The number of members of each type is unbound.
 

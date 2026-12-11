@@ -218,8 +218,8 @@ See the Zi integration guide for language-specific residue tests. [Zi integratio
 ## Test port allocations
 
 Network tests use fixed, non-overlapping 100-port blocks so that module test
-suites can run concurrently.  An integration-test (`itest`) directory has its
-own block.  Ports not assigned below remain reserved for future tests in that
+suites can run concurrently. An integration-test (`itest`) directory has its
+own block. Ports not assigned below remain reserved for future tests in that
 directory; tests which do not open a listening socket do not consume a port.
 
 | Directory | Allocated ports |

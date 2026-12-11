@@ -3,7 +3,7 @@
 ## Problem statement
 
 The first `zhttp.md` plan successfully moved native TCP, TLS, and QUIC
-integration behind public `Zhttp` types.  Its initial follow-up audit found a
+integration behind public `Zhttp` types. Its initial follow-up audit found a
 2,212-line `zhttp/test/zhttp.cc` containing a second client framework above
 the normalized transports:
 
@@ -18,11 +18,11 @@ the normalized transports:
 The same initial audit found a 707-line `zhttp/test/zhttpd.cc` that selected H1/H3 request
 parsers and response builders, instantiates protocol-specific server/link
 adapters, coordinates engine lifecycle, installs process/signal machinery, and
-implements diagnostic waiting.  Its static-file routing, authorization, range,
+implements diagnostic waiting. Its static-file routing, authorization, range,
 MIME, redirect, and body-production behavior is legitimate workload-specific
 request/response handling; the generic server/session machinery is not.
 
-The executable boundary is exhaustive.  Both programs may retain only:
+The executable boundary is exhaustive. Both programs may retain only:
 
 - CLI parsing;
 - protocol-specific configuration;
@@ -32,59 +32,59 @@ The executable boundary is exhaustive.  Both programs may retain only:
 - reporting.
 
 Everything else must be supplied by `libZhttp` or an existing appropriate Z
-Framework facility.  Reusable URL, discovery, message-selection,
+Framework facility. Reusable URL, discovery, message-selection,
 request-attempt, pool, retry, redirect, fallback, server admission, session,
 engine lifecycle, shutdown, and diagnostic scheduling mechanisms do not belong
 in either program.
 
 “Retained by an executable” means present anywhere in its program-only source
-closure, not merely textually present in its `.cc` file.  The closure includes
+closure, not merely textually present in its `.cc` file. The closure includes
 private headers, inline/template helpers, generated fragments, and test-only
-support compiled into that executable.  Moving a mechanism from `zhttp.cc` or
+support compiled into that executable. Moving a mechanism from `zhttp.cc` or
 `zhttpd.cc` to `Zhttpd.hh` does not satisfy this plan.
 
 This is a corrective follow-up to `zhttp.md`, not an H2 implementation plan.
 Complete it before the H2 phases in `h2.md` depend on client pooling, fallback,
-or the meaning of multiplexing.  Backward compatibility with the current
+or the meaning of multiplexing. Backward compatibility with the current
 program-local machinery is not required; delete it as library facilities
 replace it.
 
-Apply root `AGENTS.md` and `docs/guidelines.md` throughout.  Preserve static
+Apply root `AGENTS.md` and `docs/guidelines.md` throughout. Preserve static
 polymorphism on message data paths, owner-thread state, pooled buffers,
 deterministic cleanup, bounded storage, exactly-once completion, and
 allocation/copy discipline.
 
 ## Immediate defects to eliminate
 
-The refactor is not complete merely when the file is shorter.  It must correct
+The refactor is not complete merely when the file is shorter. It must correct
 these existing defects:
 
-1. `PoolLink::H3` is derived from `Base::Multiplexed`.  This conflates a
-   transport/session property with an HTTP version.  H2 is multiplexed but
+1. `PoolLink::H3` is derived from `Base::Multiplexed`. This conflates a
+   transport/session property with an HTTP version. H2 is multiplexed but
    must never select H3 builders, parsers, close behavior, or diagnostics.
 2. Default `--http3=prefer` processes requests serially and constructs,
    starts, stops, and finalizes fresh engines for individual attempts.
    `--jobs` therefore has different semantics among force, prefer, and disable
    modes.
 3. HTTPS/SVCB discovery reduces resolved endpoints to a Boolean and log
-   message.  The discovered target, port, address hints, and resolution result
+   message. The discovered target, port, address hints, and resolution result
    are not passed to the QUIC connection attempt.
 4. An Alt-Svc response can cause the already completed request to be issued
-   again over H3.  Alt-Svc learned from one response is routing information for
+   again over H3. Alt-Svc learned from one response is routing information for
    subsequent eligible attempts; it must not silently duplicate a completed
    request.
 5. URL parsing treats only `/` as the authority terminator, and relative
    redirect resolution and Alt-Svc parsing implement incomplete ad hoc
    grammars.
 6. Discovery uses fixed arrays and silent truncation for endpoints, aliases,
-   and records.  Bounds must be explicit configuration/policy and use
+   and records. Bounds must be explicit configuration/policy and use
    appropriate Z containers.
 7. Request processing calls an internal trailing-underscore disconnect API and
    contains separate H1/H3 send, parser-selection, EOF, reuse, and disconnect
    branches.
 8. `processResponse()` contains redundant/unreachable completion logic.
 
-Add a regression test for each defect before or with its repair.  Do not
+Add a regression test for each defect before or with its repair. Do not
 preserve faulty behavior merely because the current example depends on it.
 
 ## Implementation gap-analysis checkpoint
@@ -109,17 +109,17 @@ As of the final GCC 16 release audit:
   multiplex, and logging facilities;
 - native TCP, TLS, and QUIC all implement the required Rx-to-Tx asynchronous
   engine drain, but the first H3 wrapper made `stop(done)` call blocking
-  `stop()`.  H3 client session abort/drain and server logical disconnect must
+  `stop()`. H3 client session abort/drain and server logical disconnect must
   remain callback-driven before delegating to the native QUIC drain;
-- H3 stores logical-link references in dynamically growing arrays.  GCC 16
+- H3 stores logical-link references in dynamically growing arrays. GCC 16
   exposed that `ZtArray` reallocation destructively moved `ZmRef` elements and
-  then `free_()` destroyed the old elements a second time.  Reallocation paths
+  then `free_()` destroyed the old elements a second time. Reallocation paths
   that subsequently call `free_()` use `moveElems<false>`, leaving every old
-  element alive for exactly one destruction by `free_()`.  The
+  element alive for exactly one destruction by `free_()`. The
   `moveElems<false>` forward loops advance the source independently of the
   conditional destruction;
 - `ZmObject::debug()` is a useful reference-count diagnostic, but its debug
-  layout/timing can mask this relocation defect.  Acceptance therefore
+  layout/timing can mask this relocation defect. Acceptance therefore
   requires an optimized release regression that checks each retained
   object's reference count before and after array growth and cleanup;
 - the direct transport lifecycle test remains the behavioral baseline, while
@@ -139,28 +139,28 @@ repairs:
   priority and wire order;
 - discovery resolver operations are injectable through a non-virtual
   context/function-pointer seam while production continues to use
-  `ZiResolver`.  Deterministic tests traverse AliasMode across two DNS
+  `ZiResolver`. Deterministic tests traverse AliasMode across two DNS
   responses, resolve the selected ServiceMode target through ordered IPv4 and
   IPv6 callbacks, preserve hints and endpoint identity, reject alias loops,
   and suppress late cancellation;
 - the Agent dispatches all request, discovery, cancellation, and stop state
-  to the configured Rx owner shard.  Variable-sized discovery results cross
+  to the configured Rx owner shard. Variable-sized discovery results cross
   shards in one heap object, and discovery requests, discovery posts, and
   normalized client/server links opt into `ZmObject::debug()` reference
   tracing in debug builds;
-- queued and active cancellation is a public Agent operation.  A deterministic
+- queued and active cancellation is a public Agent operation. A deterministic
   stalled-loopback regression proves cancellation while a native TCP connect
   is pending, exactly-once completion, and `Cancelled` classification;
 - generic TCP/TLS server idle-timer teardown now disables and deletes the
   timer, drains a continuation on the timer's Rx owner shard, and only then
-  releases admission and application ownership.  Service shutdown drains
+  releases admission and application ownership. Service shutdown drains
   engines first and posts a final Rx barrier before its completion callback;
 - `ServiceConfig::idleTimeout` is applied to HTTP/3 through QUIC's native
   `max_idle_timeout` transport parameter, converting seconds to milliseconds;
   an explicit QUIC value remains authoritative;
 - the release application matrix passes with ten requests and concurrency
   five in HTTP, HTTPS, H3 force, and H3 prefer modes over IPv4, plus HTTP,
-  HTTPS, and H3 over IPv6.  Direct lifecycle tests retain exact callback
+  HTTPS, and H3 over IPv6. Direct lifecycle tests retain exact callback
   counts and disconnect-before-stop-before-final ordering for TCP, TLS, and
   QUIC;
 - the final serial GCC 16 release suite passes all 23 programs and 188 tests,
@@ -177,95 +177,95 @@ repairs:
 - service-level HTTP/3 idle expiry now establishes a real logical H3 link,
   observes the native QUIC idle disconnect, verifies service admission
   release, and tears down in the required order;
-- the H3 idle and Agent fallback cases are separate test programs.  Combining
+- the H3 idle and Agent fallback cases are separate test programs. Combining
   their large template closures under `-DZDEBUG` instantiated at least 1,024
   distinct `ZmSpecific` allocators before `main`; `pthread_key_create()`
   returned `EAGAIN`, leaving OpenSSL unable to allocate its thread-local
-  provider/RNG state.  The resulting `RAND_bytes()` abort was neither a QUIC
-  failure nor a GCC/Clang difference.  Splitting the unrelated fixtures keeps
+  provider/RNG state. The resulting `RAND_bytes()` abort was neither a QUIC
+  failure nor a GCC/Clang difference. Splitting the unrelated fixtures keeps
   `ZmObject::debug()` enabled on logical H3 links, preserves `ZmSpecific`, and
   reduces compiler peak memory;
 - the split fixtures guard partial startup and always unwind initialized
   layers in order: stop the Agent/client, stop Service engines/listeners,
   finalize initialized owners, stop the multiplexer, and reap the exact child
-  server PID.  No failure path continues into connection work after a failed
+  server PID. No failure path continues into connection work after a failed
   `init` or `start`;
 - Clang 22 `-O0 -g -DZDEBUG` passes the Agent policy, service H3 idle, and
   H3-to-TLS fallback fixtures under `prove`; focused Valgrind memcheck runs
   for idle and fallback report zero memory errors and zero definitely lost
-  bytes.  Focused Clang ASAN/LSAN builds of the two real H3 fixtures also pass
+  bytes. Focused Clang ASAN/LSAN builds of the two real H3 fixtures also pass
   with leak detection and fail-fast enabled;
 - the complete isolated Clang 22 `-O0 -g -DZDEBUG` Zhttp build succeeds
-  serially under a 6 GiB address-space ceiling.  Its complete 23-program,
+  serially under a 6 GiB address-space ceiling. Its complete 23-program,
   187-test manifest passes, followed by all six executable-boundary checks.
   The run includes the real H3 idle and H3-to-TLS fallback fixtures with
   `ZmObject::debug()` enabled on logical H3 links;
 - five consecutive Clang debug runs of the nine teardown-heavy lifecycle,
   transport, H1/H3 engine, cancellation, runtime, H3 idle, and fallback
-  programs pass all 215 tests.  Each run starts and drains fresh native
+  programs pass all 215 tests. Each run starts and drains fresh native
   engines and reaps its exact fallback-server child;
 - a complete isolated Clang 22 `-O1 -g -DZDEBUG` ASAN/LSAN build succeeds
-  serially.  With leak detection and fail-fast enabled, plus 3 GiB soft and
+  serially. With leak detection and fail-fast enabled, plus 3 GiB soft and
   4 GiB hard RSS limits, all 23 programs and 187 tests pass, followed by all
-  six executable-boundary checks.  Only the repository's existing picotls
+  six executable-boundary checks. Only the repository's existing picotls
   certificate-store suppressions are used;
 - the concluding lifecycle audit split executable initialization from startup
   and made both programs explicitly call idempotent `stop()` before `final()`
-  after a failed `start()`.  The affected debug and ASAN/LSAN application,
+  after a failed `start()`. The affected debug and ASAN/LSAN application,
   server, matrix, compatibility, and fallback subset passes all six programs
   and 81 tests; the boundary audit remains six of six;
 - the first complete Valgrind pass exposed two application-test teardown/data
-  defects rather than a framework-global shutdown defect.  Parser and QPACK
+  defects rather than a framework-global shutdown defect. Parser and QPACK
   negative cases lazily start `ZiLog`; both tests now stop the logger
-  explicitly before process exit.  QPACK stress construction now converts its
+  explicitly before process exit. QPACK stress construction now converts its
   formatted arrays through NUL-terminated pointers, so spans exclude
-  uninitialized bytes after the terminator.  Both focused tests pass strict
+  uninitialized bytes after the terminator. Both focused tests pass strict
   memcheck with definite-leak and uninitialized-read failures enabled;
 - the same Valgrind pass found that `ZiDir::read()` assigned the complete
   fixed-width `dirent::d_name` array, including uninitialized bytes after its
-  NUL.  It now constructs the name through `const char *`; focused
-  `ZhttpdTest` memcheck is clean.  A strict unsuppressed 19-program manifest
-  passes 166 tests.  The service-idle fixture now allows the same bounded
+  NUL. It now constructs the name through `const char *`; focused
+  `ZhttpdTest` memcheck is clean. A strict unsuppressed 19-program manifest
+  passes 166 tests. The service-idle fixture now allows the same bounded
   ten-second teardown window as its connection waits and explicitly stops and
   finalizes the lazily started global `ZiResolver` after client/service drain;
   GDB confirmed that the resolver scheduler and event-loop threads were the
-  residual owners.  The fixture passes all 16 lifecycle checks and strict
+  residual owners. The fixture passes all 16 lifecycle checks and strict
   memcheck, bringing the unsuppressed total to 20 of 23 programs;
 - the same resolver ownership is library-owned for the higher-level client:
   `Agent::final()` drains engines, then stops/finalizes the default resolver
   before restoring process runtime state, but preserves a resolver that was
-  initialized by the embedding process.  A seven-assertion regression covers
-  both ownership directions.  Cancellation, real H3-to-TLS fallback, and
+  initialized by the embedding process. A seven-assertion regression covers
+  both ownership directions. Cancellation, real H3-to-TLS fallback, and
   service-idle fixtures pass under both strict Valgrind and ASAN/LSAN after
   this change; applications need no resolver teardown branch;
 - the apparent external TLS/H3 retention was a real `zpicotls` KEM leak:
   `evp_kem_exchange()` replaced an `EVP_PKEY_CTX` without freeing the old
-  context.  Sibling-repository commit `0b175e6` frees it before replacement;
-  installed package `zpicotls 1.6-2` contains the repair.  The suppression
+  context. Sibling-repository commit `0b175e6` frees it before replacement;
+  installed package `zpicotls 1.6-2` contains the repair. The suppression
   file is now empty of suppressions, and the final full ASAN/LSAN manifest
   plus focused strict Valgrind runs pass unsuppressed;
 - post-consolidation GCC 16 release throughput spot checks submit 10,000
   requests at concurrency three through `zhttp` and `zhttpd`: TCP/H1
-  completes in 462 ms, TLS/H1 in 606 ms, and QUIC/H3 in 649 ms.  These runs
+  completes in 462 ms, TLS/H1 in 606 ms, and QUIC/H3 in 649 ms. These runs
   precede the final resolver-ownership repair, which changes shutdown rather
-  than the request data path.  The broader 12-row release/debug evidence
+  than the request data path. The broader 12-row release/debug evidence
   remains in `release_bench.md` and `debug_bench.md`;
 - the installed MinGW GCC 16.1 compiler passes canonical compiler and Libtool
-  cross probes.  Repository `z.config -M` is not a Linux cross-build driver:
+  cross probes. Repository `z.config -M` is not a Linux cross-build driver:
   it sets the build triplet instead of the host triplet and retains native
   compiler names, causing Libtool to require unavailable `cygpath`.
   Canonical `--host=x86_64-w64-mingw32` configuration proceeds correctly and
-  then stops at the first absent target dependency, `libpcre`.  MinGW
+  then stops at the first absent target dependency, `libpcre`. MinGW
   compilation therefore requires either an MSYS2 build or a populated cross
   sysroot, plus correction of the wrapper before Linux-hosted acceptance;
 - the earlier GCC failures were caused by an artificial 6 GiB
   per-process address-space limit imposed during diagnosis, not by a runtime
-  leak or exhaustion of this 38 GiB host.  Divide-and-conquer compilation
+  leak or exhaustion of this 38 GiB host. Divide-and-conquer compilation
   showed additive GCC template-state retention across the normalized
   TCP/TLS/QUIC pool initializers rather than one defective protocol or
-  expression.  With the artificial limit removed, ordinary GCC 16 release
+  expression. With the artificial limit removed, ordinary GCC 16 release
   compilation completed serially: `zhttp.cc` peaked at approximately
-  8.8 GiB RSS and `zhttpd.cc` at approximately 9 GiB RSS.  A temporary
+  8.8 GiB RSS and `zhttpd.cc` at approximately 9 GiB RSS. A temporary
   16 GiB swapfile was enabled as a safety reserve but remained unused.
   Validation must remain serial through these measured high-RSS translation
   units unless a builder has independently measured capacity for more
@@ -292,11 +292,11 @@ repairs:
   exact commands and interpretation.
 
 The final teardown gap analysis found and repaired one transport race that was
-not visible in the earlier release-only checks.  TCP/TLS admission can create
+not visible in the earlier release-only checks. TCP/TLS admission can create
 an accepted link before the queued `connected_1()` continuation installs its
-native connection pointer.  A server stop that enumerated and closed that link
+native connection pointer. A server stop that enumerated and closed that link
 immediately observed no connection, then waited forever for a disconnect that
-could not occur.  TCP and TLS server stop now:
+could not occur. TCP and TLS server stop now:
 
 1. stop listener/timer ingress;
 2. post an Rx continuation so pending connection installation drains;
@@ -307,22 +307,22 @@ could not occur.  TCP and TLS server stop now:
 
 The normalized link disconnect path likewise performs Rx cleanup, posts a Tx
 drain while retaining the connection/link, then returns to Rx for the
-application disconnect/release callback.  H3 performs its logical-session
-disconnect continuation before native QUIC stop.  `ClientPool::stop_()` is
+application disconnect/release callback. H3 performs its logical-session
+disconnect continuation before native QUIC stop. `ClientPool::stop_()` is
 therefore only the TCP/TLS `ZmEngine` hook; the multiplexed QUIC specialization
-uses `H3_::ClientEngine::stop(done)` and never enters that hook.  No caller
+uses `H3_::ClientEngine::stop(done)` and never enters that hook. No caller
 infers completion from return of a no-argument internal `stop_`.
 
 `ZhttpServiceIdleTest` now starts a deliberately incomplete active request and
-stops the service over TCP, TLS, and QUIC.  For every transport it proves an
+stops the service over TCP, TLS, and QUIC. For every transport it proves an
 actual normalized `connected` event, active admission, asynchronous and
 exactly-once stop completion, admission release before completion, and
-subsequent client disconnect.  Debug reference tracing uses
+subsequent client disconnect. Debug reference tracing uses
 `ZmPolymorph::debug()` for TCP/TLS normalized links and `ZmObject::debug()` for
 QUIC links, matching their actual bases.
 
 Current source counts are 797 lines for `zhttp.cc`, 424 for `zhttpd.cc`, and
-1,064 for the static-workload-only `Zhttpd.hh`.  Final-source validation is:
+1,064 for the static-workload-only `Zhttpd.hh`. Final-source validation is:
 
 - serial GCC 16 release: 23 programs and 194 tests, then all six boundary
   checks;
@@ -340,19 +340,19 @@ Current source counts are 797 lines for `zhttp.cc`, 424 for `zhttpd.cc`, and
 
 The concluding `docs/guidelines.md` alignment audit re-read the repository teardown,
 sharding, timer, lifetime, container, and control-flow rules plus the
-supplementary QUIC guidance.  The operational stop paths are continuation
+supplementary QUIC guidance. The operational stop paths are continuation
 based and do not block an I/O shard: they prevent ingress, drain Rx, drain Tx,
-and only then release ownership and invoke the retained completion.  Synchronous
+and only then release ownership and invoke the retained completion. Synchronous
 `stop()`/`wait()` wrappers remain only for main-thread application control; all
-library composition uses `stop(done)`.  The complete executable closure still
+library composition uses `stop(done)`. The complete executable closure still
 maps to the six allowed application categories, and the audit found no
 remaining repair after the accepted-before-connected race was fixed.
 
 GCC's largest release units still require approximately 9 GiB RSS, while the
 38 GiB host retained ample available memory and the temporary 16 GiB swap
-reserve remained unused.  The only remaining environment-owned hand-off gap
+reserve remained unused. The only remaining environment-owned hand-off gap
 is MinGW compilation in an environment with the target `libpcre` and remaining
-cross sysroot dependencies.  It remains an explicit environment gate rather
+cross sysroot dependencies. It remains an explicit environment gate rather
 than being relabelled as a source success.
 
 The concluding release audit also corrected adjacent QUIC test/build
@@ -368,7 +368,7 @@ while detailed counters remain debug assertions. The serial GCC 16 release
 QUIC suite consequently builds without warnings and passes all 20 programs
 and 143 tests.
 
-This checkpoint is not a waiver for remaining phase gates.  Any later change
+This checkpoint is not a waiver for remaining phase gates. Any later change
 to admission, pooling, H3 session ownership, engine callbacks, or executable
 closure must rerun the corresponding comparison and update the evidence.
 
@@ -404,7 +404,7 @@ closure must rerun the corresponding comparison and update the evidence.
   human-readable reporting into `libZhttp`.
 
 The library must expose policy controls without embedding the example
-program's choices.  Redirect limits, protocol preference, concurrency,
+program's choices. Redirect limits, protocol preference, concurrency,
 timeouts, retry counts, discovery limits, and replay permission are policy.
 Parsing, state machines, scheduling, cache ownership, and exact-once
 completion are reusable mechanism.
@@ -414,11 +414,11 @@ completion are reusable mechanism.
 The following six categories are the complete allow-list for retained
 functionality in both `zhttp.cc` and `zhttpd.cc`.
 
-The boundary is an ownership rule, not a line-count target.  A retained
+The boundary is an ownership rule, not a line-count target. A retained
 function is conforming only when its complete responsibility fits one category
-below.  A function that combines an allowed application decision with a
+below. A function that combines an allowed application decision with a
 prohibited reusable mechanism must be split; the mechanism moves to installed
-library code.  “Wiring” is limited to constructing typed configuration and
+library code. “Wiring” is limited to constructing typed configuration and
 workload objects, registering reporting/output callbacks, invoking a public
 library lifecycle, and mapping its typed result to process exit status.
 
@@ -512,18 +512,18 @@ Not allowed:
 
 A thin `main` may initialize framework logging/process facilities, construct
 configuration and workload objects, call the public `init`/`start`/`run`/
-`stop`/`final` lifecycle, and return a result.  This wiring does not authorize
-program-local lifecycle state machines.  Generic daemon/signal/wait behavior
+`stop`/`final` lifecycle, and return a result. This wiring does not authorize
+program-local lifecycle state machines. Generic daemon/signal/wait behavior
 must use an existing Z facility or a reusable facility outside the programs.
 
 Do not satisfy this contract by moving prohibited code from a `.cc` file into
-`Zhttpd.hh`, another program-local header, or a test helper.  Source-boundary
-audits cover the complete program-only dependency closure.  Independently
+`Zhttpd.hh`, another program-local header, or a test helper. Source-boundary
+audits cover the complete program-only dependency closure. Independently
 reusable HTTP mechanisms must reside in installed `libZhttp` sources.
 
 ### Required boundary evidence
 
-Maintain a reviewed source-boundary manifest during the migration.  It must:
+Maintain a reviewed source-boundary manifest during the migration. It must:
 
 - enumerate every top-level function, class, struct, alias with behavior, and
   non-trivial global in `zhttp.cc`, `zhttpd.cc`, and their program-only source
@@ -539,7 +539,7 @@ Maintain a reviewed source-boundary manifest during the migration.  It must:
   program-local files newly added to evade the closure.
 
 The manifest may live in a test fixture or review document while work is in
-progress.  At final hand-off, retain the executable allow-list and automated
+progress. At final hand-off, retain the executable allow-list and automated
 negative scans in the repository; do not retain a stale line-by-line inventory
 that future edits cannot reliably maintain.
 
@@ -569,7 +569,7 @@ connection/session type, admission path, timer, or lifecycle branch.
 ## Target application shape
 
 The final client should have one application object and one request/response
-sink.  Protocol choice must not change its message-processing code:
+sink. Protocol choice must not change its message-processing code:
 
 ```c++
 struct App : public Zhttp::Agent<App, RequestHeaders, ResponseHeaders> {
@@ -624,14 +624,14 @@ service.stop(...);
 service.final();
 ```
 
-Names are provisional.  The required boundary is that `zhttpd.cc` supplies
+Names are provisional. The required boundary is that `zhttpd.cc` supplies
 configuration and static-file workload behavior, while the library supplies
 protocol parser/builder selection, server/link/session composition, admission,
 idle handling, engine coordination, and exact-once shutdown.
 
 Retain the lower-level `Zhttp::Client`/`ClientLink` and
 `Zhttp::Server`/`ServerLink` APIs only if they remain useful library
-primitives.  The two programs must use higher-level reusable facilities so
+primitives. The two programs must use higher-level reusable facilities so
 they cannot reimplement pools, fallback, server sessions, or lifecycle.
 Do not add compatibility forwarders for removed program-local types.
 
@@ -671,17 +671,17 @@ Add or expand:
   - client-agent policy, limits, timeouts, and TCP/TLS/QUIC configuration.
 
 If implementation discovery shows that fewer files produce a clearer
-dependency graph, combine closely related types.  Do not create a monolithic
-header or move non-template parsing into templates.  Installed header and
+dependency graph, combine closely related types. Do not create a monolithic
+header or move non-template parsing into templates. Installed header and
 `Makefile.am` changes are part of the same phase as each new public facility.
 
 ## Data and ownership model
 
 ### URL and origin
 
-`URL` owns all text that must survive the input span.  It contains scheme,
+`URL` owns all text that must survive the input span. It contains scheme,
 host, resolver hostname, explicit/effective port, path/query target, and the
-minimum authority metadata needed to reconstruct requests.  `Origin` contains
+minimum authority metadata needed to reconstruct requests. `Origin` contains
 canonical scheme, host, and effective port and supplies equality/hash
 operations.
 
@@ -730,8 +730,8 @@ Alt-Svc handling must:
 
 ### Requests, attempts, and results
 
-A request is stable application intent.  An attempt is mutable library-owned
-state for one protocol endpoint.  Never reset a request object in place to
+A request is stable application intent. An attempt is mutable library-owned
+state for one protocol endpoint. Never reset a request object in place to
 represent a new attempt.
 
 The request contains:
@@ -752,7 +752,7 @@ The attempt contains:
 
 The terminal result distinguishes success, HTTP completion, redirect refusal,
 DNS/discovery failure, connection failure, protocol failure, timeout,
-cancellation, shutdown, and indeterminate non-replayable outcome.  Local
+cancellation, shutdown, and indeterminate non-replayable outcome. Local
 logging is not the result contract.
 
 ### Pools and scheduler
@@ -774,9 +774,9 @@ Use one global admission scheduler:
 - stopping prevents new admission, cancels pending discovery/attempts, drains
   or cancels active work by policy, and completes every request once.
 
-Do not use `Multiplexed` as a protocol discriminator.  Add explicit
+Do not use `Multiplexed` as a protocol discriminator. Add explicit
 HTTP-version/message traits and explicit topology traits where topology
-actually matters.  This is required before H2 adds a multiplexed protocol over
+actually matters. This is required before H2 adds a multiplexed protocol over
 TLS.
 
 ## Routing, redirect, retry, and fallback policy
@@ -798,17 +798,17 @@ For `prefer H3`, use:
 3. the origin's TLS/H1 endpoint.
 
 An H3 attempt failure may fall back to TLS/H1 only if no final response has
-been delivered and the request is replayable.  `force H3` never falls back.
+been delivered and the request is replayable. `force H3` never falls back.
 `disable H3` performs no H3 discovery or attempt.
 
 Alt-Svc learned from response N affects request N+1 and later eligible
-requests.  It never triggers a duplicate request N.  Redirects are distinct:
+requests. It never triggers a duplicate request N. Redirects are distinct:
 they create a new request generation only when policy permits.
 
 Retry policy must consider method, whether any request body bytes were
 committed, response progress, peer GOAWAY/close semantics, and application
-replay declaration.  Never infer safety only from the absence of an HTTP
-status.  Report indeterminate outcomes rather than silently retrying.
+replay declaration. Never infer safety only from the absence of an HTTP
+status. Report indeterminate outcomes rather than silently retrying.
 
 ## Diagnostic contract
 
@@ -830,7 +830,7 @@ Valgrind, qlog, `--debug`, `--quic-diag`, `--mem-diag`, and `-v`.
 
 Each phase must leave the default build usable, add deterministic tests for its
 new behavior, meet its hand-off criteria, and conclude with a
-`docs/guidelines.md` alignment audit and repair.  A later phase may not weaken an
+`docs/guidelines.md` alignment audit and repair. A later phase may not weaken an
 earlier gate.
 
 ### Phase 0: characterize behavior and lock down regressions
@@ -1179,9 +1179,9 @@ functionality to the six allow-listed categories.
    mechanisms and all protocol-specific builders/parsers.
 5. Remove server-local protocol adapters, parser/builder selection, admission,
    idle/lifecycle coordinators, interval monitors, signal-state machinery, and
-   engine branches.  Use public service/framework facilities.
+   engine branches. Use public service/framework facilities.
 6. Classify every remaining top-level type and function in each program under
-   exactly one of the six allowed categories.  Delete, move to installed
+   exactly one of the six allowed categories. Delete, move to installed
    library code, or replace anything that cannot be classified.
 7. Perform the same classification over `Zhttpd.hh` and every other
    program-local dependency so prohibited code is not merely relocated.
@@ -1273,11 +1273,11 @@ valid base for H2.
    - failed H3 followed by eligible H1 fallback;
    - concurrent server requests over H1 and H3;
    - old versus consolidated scheduling overhead where reproducible.
-6. Verify current GCC and Clang debug builds.  Configure release through
+6. Verify current GCC and Clang debug builds. Configure release through
    `z.config`, run the clean build serially (`make -j1`) through the large
-   Zhttp/QUIC translation units, and run the full test suite.  Record peak
+   Zhttp/QUIC translation units, and run the full test suite. Record peak
    compiler RSS before increasing parallelism; never use an unmeasured
-   top-level parallel build as an acceptance step.  Perform MinGW compilation
+   top-level parallel build as an acceptance step. Perform MinGW compilation
    when supported by the environment.
 7. Remove temporary instrumentation, obsolete test helpers, dead build entries,
    and compatibility residue.
@@ -1324,6 +1324,6 @@ valid base for H2.
 3. Repair every finding and rerun the directly affected suites after each
    repair group.
 4. Repeat `git diff --check`, source-boundary scans, full GCC/Clang debug
-   tests, ASAN/Valgrind, benchmarks, and the clean release rebuild/test.  The
+   tests, ASAN/Valgrind, benchmarks, and the clean release rebuild/test. The
    follow-up is complete only when the repaired tree still satisfies every
    phase gate and final acceptance criterion.

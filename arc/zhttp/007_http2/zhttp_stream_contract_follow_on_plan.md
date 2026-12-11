@@ -10,21 +10,21 @@ Complete three related `libZhttp` contracts:
 
 The result must let applications implement PUT, POST, streaming body
 consumption, and Extended CONNECT without naming native TCP, TLS, QUIC, H1,
-H2, or H3 stream types.  Protocol selection may change concrete CRTP stream
+H2, or H3 stream types. Protocol selection may change concrete CRTP stream
 types, framing, and topology, but not application control flow.
 
-The `zhttp`/`zhttpd` integration corpus must exercise both GET and PUT.  On
+The `zhttp`/`zhttpd` integration corpus must exercise both GET and PUT. On
 both sides, request and response production uses `ZiTxStream`, and request and
 response consumption uses `ZiRxStream`; an empty GET request body is still
-finalized through the same typed Tx contract.  The PUT corpus serializes a
+finalized through the same typed Tx contract. The PUT corpus serializes a
 `ZtStruct` body with `ZtJSON` and decodes and validates the received JSON as
-the corresponding `ZtStruct`.  The PUT corpus forces multiple bounded producer
+the corresponding `ZtStruct`. The PUT corpus forces multiple bounded producer
 turns and consumes every callback-scoped native payload span through
-`ZiRxStream`.  Only bounded JSON parser/record state required by the workload
+`ZiRxStream`. Only bounded JSON parser/record state required by the workload
 may retain copied bytes; Zhttp adds no application body queue.
 
 This plan depends on the `ZiTxStream` final-boundary and synchronous
-callback-scoped `ZiRxStream` work specified in `zi.md`.  Do not duplicate that
+callback-scoped `ZiRxStream` work specified in `zi.md`. Do not duplicate that
 substrate in `libZhttp`.
 
 ## Baseline
@@ -52,15 +52,15 @@ substrate in `libZhttp`.
 - `libZhttp` owns HTTP headers, chunk syntax, DATA frames, padding,
   end-of-stream mapping, QPACK/HPACK, and transport submission.
 - Bodyless messages retain an allocation-free path.
-- Body production is bounded by a named, tunable per-turn batch.  This is a
+- Body production is bounded by a named, tunable per-turn batch. This is a
   scheduler-turn bound, not transport admission or flow control.
 - Submit each produced buffer immediately through the existing transport
-  path.  H1 has no flow control; H2 flow control remains wholly below the
+  path. H1 has no flow control; H2 flow control remains wholly below the
   application stream in its H2-specific Zhttp layer; QUIC flow control remains
-  wholly in Zquic.  Agent, Service, and workloads must not inspect or wait for
+  wholly in Zquic. Agent, Service, and workloads must not inspect or wait for
   flow-control credit or native queue drain.
 - Preserve the established low-latency, minimal-copy H1/TCP, H1/TLS, and H3
-  Tx paths.  Adopting `ZiTxStream` must not redesign their queueing, pacing,
+  Tx paths. Adopting `ZiTxStream` must not redesign their queueing, pacing,
   scheduling, or transport callbacks.
 
 ### Rx
@@ -68,14 +68,14 @@ substrate in `libZhttp`.
 - `ZiRxStream` is the application-facing body-consumption contract for
   ordinary messages and tunnels.
 - Applications receive a concrete synchronous view of the decoder's current
-  entity bytes.  HTTP framing and bytes from later messages are never exposed.
-- The initial `zi.md` contract is synchronous and Rx-shard-affine.  An
+  entity bytes. HTTP framing and bytes from later messages are never exposed.
+- The initial `zi.md` contract is synchronous and Rx-shard-affine. An
   application may consume incrementally within the callback, but must consume
   or copy the offered input before returning.
-- Do not retain borrowed spans after the callback.  Do not invent
+- Do not retain borrowed spans after the callback. Do not invent
   asynchronous retention until Zi provides a bounded native pause/resume
   contract.
-- Native pooled `ZiIOBuf` storage remains authoritative.  Do not copy each
+- Native pooled `ZiIOBuf` storage remains authoritative. Do not copy each
   fragment into a second queue to manufacture an application stream.
 - Preserve the established low-latency, minimal-copy H1 and H3 Rx paths.
   Adopting `ZiRxStream` changes only the callback interface: it must not add
@@ -87,7 +87,7 @@ substrate in `libZhttp`.
 - Routing, parsing, response state, retry decisions, and Rx body state are
   Rx-owned.
 - Request-body cursors, production scheduling, and committed-byte accounting
-  are Tx-owned.  Pending Tx buffers and flow-control state remain owned by
+  are Tx-owned. Pending Tx buffers and flow-control state remain owned by
   their existing lower transport/protocol layers.
 - Cross-shard entry points post fixed metadata or stable handles only.
   Variable body data is produced into destination-owned pooled buffers.
@@ -99,7 +99,7 @@ substrate in `libZhttp`.
 
 ### Compatibility and scope
 
-- These are deliberate breaking API changes.  Propagate them through all
+- These are deliberate breaking API changes. Propagate them through all
   dependents; do not retain borrowed-span or bodyless compatibility shims.
 - Keep WebSocket fields, framing, masking, opcodes, close codes, extensions,
   QUIC datagrams, and unordered delivery out of this work.
@@ -112,13 +112,13 @@ substrate in `libZhttp`.
 
 - Use Clang exclusively for all builds and tests in this plan; configure
   through `z.config -L` and do not use GCC.
-- Use `make -j8` by default.  Limit every `zquic` build or test invocation to
+- Use `make -j8` by default. Limit every `zquic` build or test invocation to
   `-j4` and every `zhttp` build or test invocation to `-j2`.
-- Keep rebuilds and test runs infrequent.  Batch source updates, dependent
+- Keep rebuilds and test runs infrequent. Batch source updates, dependent
   propagation, audit repairs, and other related edits as much as possible
   before rebuilding.
 - Likewise, batch the focused tests required by a slice and run them after a
-  coherent source batch, not after each individual edit.  This batching does
+  coherent source batch, not after each individual edit. This batching does
   not relax any slice hand-off or final release-gate requirement.
 
 ## Slice 0: freeze contracts and Zi prerequisites
@@ -139,9 +139,9 @@ substrate in `libZhttp`.
    - body completion after framing validation and payload consumption;
    - terminal result exactly once; and
    - no callback after terminal result.
-4. Name the configuration field for Tx production batch size.  Its default
+4. Name the configuration field for Tx production batch size. Its default
    must be a library constant with a maintenance comment, not an unexplained
-   literal.  Do not expose a fictitious Rx-admission setting: Rx input is
+   literal. Do not expose a fictitious Rx-admission setting: Rx input is
    synchronous, callback-scoped, and not retained by Zhttp.
 
 ### Acceptance criteria and hand-off
@@ -159,10 +159,10 @@ substrate in `libZhttp`.
 ### `docs/guidelines.md` alignment audit and repair
 
 Re-read the sections on CRTP/detectors, constants, buffer ownership, sharding,
-and teardown.  Audit every new contract and test for concepts, virtual or
+and teardown. Audit every new contract and test for concepts, virtual or
 type-erased streams, hard-coded capacities, hidden allocations, copied payload,
-cross-shard access, and polling.  Repair every finding, rerun the focused Zi
-and compile-time contract tests, and run `git diff --check`.  Slice 1 starts
+cross-shard access, and polling. Repair every finding, rerun the focused Zi
+and compile-time contract tests, and run `git diff --check`. Slice 1 starts
 only after this audit is clean.
 
 ## Slice 1: H2 callback-scoped tunnel Rx
@@ -171,18 +171,18 @@ only after this audit is clean.
 
 1. Replace `tunnelData(ZuBSpan)` with a templated callback receiving the
    callback-scoped `ZiRxStream` view.
-2. Keep H2 frame headers and DATA padding in the decoder.  Expose only ordered
+2. Keep H2 frame headers and DATA padding in the decoder. Expose only ordered
    DATA payload backed by native pooled buffers.
 3. Preserve the existing H2 lower-layer DATA delivery and flow-control
-   behavior.  The callback must consume or copy all offered payload before
+   behavior. The callback must consume or copy all offered payload before
    returning; returning early is an application error, not a request to retain
    or delay credit.
 4. Do not add a blocked-input queue or application-facing flow-control
-   interface.  H2 window processing stays within the H2-specific lower layer.
-5. Deliver remote end after all preceding payload is delivered.  Reset,
+   interface. H2 window processing stays within the H2-specific lower layer.
+5. Deliver remote end after all preceding payload is delivered. Reset,
    cancellation, parser error, and link teardown cancel buffered input and
    notify exactly once.
-6. Keep `Zhttp::Tunnel<Link>::send()` as the scoped Tx entry point.  Its
+6. Keep `Zhttp::Tunnel<Link>::send()` as the scoped Tx entry point. Its
    callback receives the native pooled body stream, final-flushes before
    returning, maps `end()` to local half-close, and maps `reset()` to
    RST_STREAM.
@@ -203,11 +203,11 @@ only after this audit is clean.
 ### `docs/guidelines.md` alignment audit and repair
 
 Re-read the Rx ownership, liveness, intrusive lifetime, buffer-pool, and
-teardown guidance.  Audit H2 event ownership, window accounting, callback
-turn length, container removal, and close ordering.  Repair copies,
+teardown guidance. Audit H2 event ownership, window accounting, callback
+turn length, container removal, and close ordering. Repair copies,
 allocations, owner references, locks, stale events, and unbounded turns; rerun
 H2 tunnel tests under the consistent Clang debug build and run
-`git diff --check`.  Slice 2
+`git diff --check`. Slice 2
 starts only after this audit is clean.
 
 ## Slice 2: H3 Extended CONNECT and ordered tunnels
@@ -224,10 +224,10 @@ starts only after this audit is clean.
 3. Reuse the Slice 1 callback-scoped `ZiRxStream` tunnel contract for H3 DATA.
    Hide H3 frame headers while preserving the existing H3 parser and Zquic
    delivery/flow-control behavior.
-4. Map QUIC FIN to ordered remote half-close.  Map RESET_STREAM and
+4. Map QUIC FIN to ordered remote half-close. Map RESET_STREAM and
    STOP_SENDING to tunnel reset with exact-once notification.
 5. Make `Zhttp::Tunnel<Link>` compile against one typed H2/H3 logical-stream
-   contract.  H3 Tx uses the native request stream and pooled buffers.
+   contract. H3 Tx uses the native request stream and pooled buffers.
 6. Closing or resetting one tunnel must not close its shared H3 session.
 
 ### Acceptance criteria and hand-off
@@ -245,9 +245,9 @@ starts only after this audit is clean.
 ### `docs/guidelines.md` alignment audit and repair
 
 Re-read compile-time dispatch, discrete branching, QUIC sharding, pooled I/O,
-and lifecycle guidance, plus `zquic/GUIDELINES.md`.  Audit setting dispatch,
+and lifecycle guidance, plus `zquic/GUIDELINES.md`. Audit setting dispatch,
 H2/H3 factoring, stream/session back-pointers, FIN/reset ownership, and
-cross-shard captures.  Repair repeated protocol blocks, chained discrete
+cross-shard captures. Repair repeated protocol blocks, chained discrete
 branches, payload copies, heap churn, locks, and reference cycles; rerun the
 common tunnel corpus under the consistent Clang debug build and run
 `git diff --check`.
@@ -275,7 +275,7 @@ Slice 3 starts only after this audit is clean.
    - final-flush the builder/body stream; and
    - map finalization to H1 completion or H2/H3 END_STREAM.
 5. Reject conflicting application-supplied `content-length` or
-   `transfer-encoding` headers.  `libZhttp` alone derives framing headers from
+   `transfer-encoding` headers. `libZhttp` alone derives framing headers from
    the body description.
 6. Preserve the bodyless request path without a cursor, body callback, or
    extra allocation.
@@ -298,9 +298,9 @@ Slice 3 starts only after this audit is clean.
 ### `docs/guidelines.md` alignment audit and repair
 
 Re-read Tx sharding, uninitialized destination storage, pooled allocation,
-CRTP defaults, and hot-path guidance.  Audit body-source storage, builder
+CRTP defaults, and hot-path guidance. Audit body-source storage, builder
 layering, final flush, content-length accounting, bodyless fast-path codegen,
-and all new captures.  Repair temporary copies, default-before-overwrite,
+and all new captures. Repair temporary copies, default-before-overwrite,
 unidentified heaps, type erasure, off-shard writes, and duplicate H1/H2/H3
 send paths; rerun request-builder and engine tests and run `git diff --check`.
 Slice 4 starts only after this audit is clean.
@@ -309,35 +309,35 @@ Slice 4 starts only after this audit is clean.
 
 ### Work
 
-1. Execute body production on Tx.  Limit each turn only by the named
+1. Execute body production on Tx. Limit each turn only by the named
    production batch and resume through a Tx continuation when the source has
-   more data.  Submit produced buffers immediately; do not inspect transport
+   more data. Submit produced buffers immediately; do not inspect transport
    credit or wait for queue capacity.
 2. Keep the source cursor, produced count, and committed count attempt-local
-   and Tx-owned.  Report fixed completion metadata to Rx.  Queued buffers
+   and Tx-owned. Report fixed completion metadata to Rx. Queued buffers
    remain exclusively owned by the existing lower layer.
 3. Separate:
    - semantic permission to replay the request; and
    - mechanical ability to create a fresh body source at byte zero.
-4. Require every replayed attempt to create a new cursor.  Never rewind or
+4. Require every replayed attempt to create a new cursor. Never rewind or
    share a partially consumed cursor.
-5. Track header commitment and body-byte commitment.  Apply this state to
+5. Track header commitment and body-byte commitment. Apply this state to
    redirects, connection retry, H2 retry, H3-to-TLS fallback, cancellation,
    and disconnect.
 6. Return `ReplayUnsafe` when replay is required but not permitted or
-   reproducible.  Return `Indeterminate` when a non-replayable request may
-   have been committed.  Never silently resend it.
+   reproducible. Return `Indeterminate` when a non-replayable request may
+   have been committed. Never silently resend it.
 7. On cancellation/teardown, prevent new producer calls, drain already-posted
    producer continuations, then let the existing lower layer perform its
    normal queued-buffer teardown before returning to Rx and completing exactly
    once.
-8. Do not infer replayability only from GET/PUT/idempotence.  The side-effect-
+8. Do not infer replayability only from GET/PUT/idempotence. The side-effect-
    safe default for an opted-in body source is non-replayable.
 
 ### Acceptance criteria and hand-off
 
 - Large bodies require multiple bounded producer turns without changing H1,
-  H2, H3, TLS, TCP, or QUIC transport scheduling.  Instrumentation proves no
+  H2, H3, TLS, TCP, or QUIC transport scheduling. Instrumentation proves no
   producer call exceeds the configured batch.
 - Instrumented sources prove every redirect/retry/fallback replay starts at
   byte zero with a new cursor.
@@ -352,12 +352,12 @@ Slice 4 starts only after this audit is clean.
 ### `docs/guidelines.md` alignment audit and repair
 
 Re-read async continuations, sharding, liveness, callback captures, owner
-lifetime, and teardown.  Audit every Rx/Tx hand-off, attempt-generation check,
-  cursor owner, retry branch, continuation, and cancellation path.  Repair
+lifetime, and teardown. Audit every Rx/Tx hand-off, attempt-generation check,
+  cursor owner, retry branch, continuation, and cancellation path. Repair
 locks, atomics used to mask ownership, variable-size captures, owner refs,
 unbounded turns, stale continuations, and duplicate retry logic; rerun Agent
 retry/fallback/cancel tests under the consistent Clang debug build and run
-`git diff --check`.  Slice 5 starts only after this audit is clean.
+`git diff --check`. Slice 5 starts only after this audit is clean.
 
 ## Slice 5: H1 ordinary message-body Rx
 
@@ -370,9 +370,9 @@ retry/fallback/cancel tests under the consistent Clang debug build and run
    - hide trailers until header/trailer callbacks;
    - expose only entity bytes; and
    - enforce body limits against decoded bytes received.
-3. Preserve the native single-buffer fast path.  Gather only when the
+3. Preserve the native single-buffer fast path. Gather only when the
    application explicitly requests a contiguous framed view across buffers.
-4. Invoke the application synchronously on Rx.  It must consume or copy the
+4. Invoke the application synchronously on Rx. It must consume or copy the
    offered bytes before returning; returning with offered input unconsumed is
    an application error, not permission for unbounded retention.
 5. Do not parse a subsequent H1 message until the preceding body, trailers,
@@ -399,11 +399,11 @@ retry/fallback/cancel tests under the consistent Clang debug build and run
 ### `docs/guidelines.md` alignment audit and repair
 
 Re-read Rx stream, scratch-storage, parser control-flow, liveness, and
-teardown guidance.  Audit chunk parsing, decoded-byte counters, scratch
-gathering, callback loops, sequential-message state, and EOF cleanup.  Repair
+teardown guidance. Audit chunk parsing, decoded-byte counters, scratch
+gathering, callback loops, sequential-message state, and EOF cleanup. Repair
 hidden copies, fixed scratch arrays, nested control flow, overlong Rx turns,
 borrowed-span retention, and stale buffers; rerun H1 parser/engine tests under
-the consistent Clang debug build and run `git diff --check`.  Slice 6 starts
+the consistent Clang debug build and run `git diff --check`. Slice 6 starts
 only after this
 audit is clean.
 
@@ -423,10 +423,10 @@ audit is clean.
    - validate content length against decoded DATA;
    - preserve the existing Zquic flow-control behavior; and
    - order FIN/reset after preceding payload.
-4. Empty DATA frames do not cause synthetic body callbacks.  Trailing HEADERS
+4. Empty DATA frames do not cause synthetic body callbacks. Trailing HEADERS
    are delivered as trailers only after preceding body consumption.
 5. Returning from a callback with offered input unconsumed is an application
-   error.  Do not introduce a blocked logical-body state or retention queue.
+   error. Do not introduce a blocked logical-body state or retention queue.
 6. Share body-view mechanics with tunnels where semantics are identical;
    retain separate HTTP message/tunnel state only where completion rules
    differ.
@@ -448,12 +448,12 @@ audit is clean.
 
 Re-read buffer preservation, lower-layer flow-control ownership, multiplexed
 liveness, template factoring, and teardown guidance, plus
-`zquic/GUIDELINES.md`.  Audit DATA/trailer ordering, H2/H3 duplication,
-callback-scoped lifetime, event ownership, and session close.  Repair copying
+`zquic/GUIDELINES.md`. Audit DATA/trailer ordering, H2/H3 duplication,
+callback-scoped lifetime, event ownership, and session close. Repair copying
 queues, per-fragment heap objects, locks, atomic ownership workarounds,
 unbounded per-stream work, and reference cycles; rerun the common body corpus
 and H2/H3 engine tests under the consistent Clang debug build and run
-`git diff --check`.  Slice 7 starts only after this
+`git diff --check`. Slice 7 starts only after this
 audit is clean.
 
 ## Slice 7: Agent and Service application migration
@@ -491,11 +491,11 @@ audit is clean.
      response `ZiTxStream`; and
    - retain GET handling on the same Rx/Tx stream contracts.
 7. Preserve direct pooled-buffer delivery from HTTP decoding to application
-   consumption and direct application production into HTTP Tx buffers.  Force
+   consumption and direct application production into HTTP Tx buffers. Force
    the PUT integration through multiple named, bounded producer turns.
    `zhttpd.cc` consumes each offered span during its callback; JSON parser
    scratch or record storage is permitted only where `ZtJSON` requires it and
-   remains bounded by the configured request-body maximum.  Do not add an
+   remains bounded by the configured request-body maximum. Do not add an
    application body queue or change established response scheduling.
 
 ### Acceptance criteria and hand-off
@@ -511,7 +511,7 @@ audit is clean.
   validates the result.
 - The multi-turn PUT test proves application Tx buffers remain the payload
   storage accepted by HTTP framing and native decoded payload buffers back the
-  callback-scoped `ZiRxStream` views.  Any retained JSON bytes are bounded
+  callback-scoped `ZiRxStream` views. Any retained JSON bytes are bounded
   workload parser state, not Zhttp buffering or transport admission.
 - Agent and Service use identical callback implementations over H1/TCP,
   H1/TLS, H2/TLS, and H3/QUIC.
@@ -525,12 +525,12 @@ audit is clean.
 ### `docs/guidelines.md` alignment audit and repair
 
 Re-read application/library boundaries, shard ownership, file I/O, callback
-captures, lifecycle, and dead-code guidance.  Classify every changed
-application declaration under the established executable allow-list.  Audit
+captures, lifecycle, and dead-code guidance. Classify every changed
+application declaration under the established executable allow-list. Audit
 file-body handling, response discard, callback order, and
-program source closure.  Repair copied body queues, native-type leakage,
+program source closure. Repair copied body queues, native-type leakage,
 protocol branches, off-shard file access, stale callbacks, and compatibility
-code; rerun boundary and application tests and run `git diff --check`.  Slice
+code; rerun boundary and application tests and run `git diff --check`. Slice
 8 starts only after this audit is clean.
 
 ## Slice 8: documentation, diagnostics, and release gate
@@ -583,10 +583,10 @@ code; rerun boundary and application tests and run `git diff --check`.  Slice
 
 Perform a complete audit of every file changed by this plan against
 `AGENTS.md`, all of `docs/guidelines.md`, and `zquic/GUIDELINES.md` where
-applicable.  Inspect allocation/heap IDs, buffer copies, initialization,
+applicable. Inspect allocation/heap IDs, buffer copies, initialization,
 constants, containers, CRTP factoring, branching, Rx/Tx ownership, captures,
-liveness, teardown, diagnostics, naming, headers, tabs, and dead code.  Repair
-every finding and rerun the affected focused tests.  Then repeat the release
+liveness, teardown, diagnostics, naming, headers, tabs, and dead code. Repair
+every finding and rerun the affected focused tests. Then repeat the release
 top-level clean rebuild, complete test suite, ASAN/LSAN, Valgrind,
-source-boundary scans, and `git diff --check`.  The plan is complete only when
+source-boundary scans, and `git diff --check`. The plan is complete only when
 this final audit and all reruns are clean.

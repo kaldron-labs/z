@@ -1,14 +1,15 @@
 # Zdf
 
-`Zdf` is a typed, asynchronous dataframe and time-series library built on
-`Zdb`.  It is intended for append-heavy, real-time data: values are compressed
-into small blocks, block metadata remains indexed in memory, block payloads are
-loaded through the `Zdb` row cache, and historical readers automatically
-become live subscribers when they catch up with the writer.
+`Zdf` is a real-time columnar time-series datastore layered on `Zdb`. It
+stores each column as an append-only series of compressed blocks, indexes
+block metadata in memory, and loads block payloads through the `Zdb` row
+cache. Readers can scan a column's history and continue receiving new values
+through the same callback when they catch up with the writer.
 
-A dataframe is not stored as a row table.  It is a compile-time view over one
-persisted series per reflected field.  Applications write objects row by row,
-then read individual fields and use the common value offset to align columns.
+Applications can open series directly or use a typed dataframe to group
+related columns. Appending an object through the dataframe writes each field
+marked `Series` to its own column. Applications can read columns
+independently and use the common row offset to align their values.
 
 ## Features
 
@@ -41,7 +42,7 @@ Most applications need:
 ```
 
 `ZdfStore.hh` includes the dataframe, series, compression, schema, and basic
-type APIs.  Include `ZdfStats.hh` separately for rolling statistics.
+type APIs. Include `ZdfStats.hh` separately for rolling statistics.
 
 The principal types are:
 
@@ -58,7 +59,7 @@ The principal types are:
 ## Dataframe schema
 
 Mark every persisted column with the `ZuFieldProp::Series` property in its
-`ZfStruct` declaration.  Other reflected fields are ignored by `Zdf`.  A
+`ZfStruct` declaration. Other reflected fields are ignored by `Zdf`. A
 usable dataframe needs at least one `Series` field.
 
 ```c++
@@ -79,7 +80,7 @@ using TickDF = Zdf::DataFrame<Tick, false>;
 ```
 
 For a dataframe named `ticks`, these fields are persisted as the independent
-series `ticks/seqNo`, `ticks/time`, `ticks/price`, and `ticks/size`.  The
+series `ticks/seqNo`, `ticks/time`, `ticks/price`, and `ticks/size`. The
 combined dataframe name, slash, and field ID must fit in `Zdf::IDSize_` bytes.
 There is no persisted dataframe catalog or runtime row schema: reopening a
 dataframe requires the same C++ object definition, field IDs, and codec
@@ -96,18 +97,18 @@ properties.
 | `Time` | nanoseconds relative to the series epoch, exposed as `ZuFixed` | exactly `Delta`; `NDP<9>` is recommended |
 
 `Delta` compresses the first derivative and `Delta2` the second derivative.
-Do not specify both.  `Index` documents that a field is intended for ordered
+Do not specify both. `Index` documents that a field is intended for ordered
 lookup, but ordering is not checked at runtime; `find()` is correct only when
 the appended values are monotonically non-decreasing.
 
-Integer codecs are signed internally.  In particular, a `UInt64` series must
+Integer codecs are signed internally. In particular, a `UInt64` series must
 not contain values greater than `INT64_MAX`, and `ZuFixedNull` is reserved for
-the read sentinel.  Boolean, string, byte-vector, 128-bit integer, `DateTime`,
+the read sentinel. Boolean, string, byte-vector, 128-bit integer, `DateTime`,
 UDT, and vector fields are not dataframe series types in the current
 implementation.
 
-Fixed-point blocks have one NDP.  Starting a new writer with a different NDP
-forces a new block.  Dataframe writers normalize `Fixed` and `Decimal` fields
+Fixed-point blocks have one NDP. Starting a new writer with a different NDP
+forces a new block. Dataframe writers normalize `Fixed` and `Decimal` fields
 to the field's declared `NDP`, avoiding mixed scales within ordinary writes.
 
 ## Storage and caching
@@ -124,26 +125,26 @@ present in the database configuration:
 - `zdf.blk_data`: compressed 4 KiB payloads.
 
 Series open loads block headers into a sparse skip-list index but does not load
-all compressed payloads.  A reader first checks the `Zdb` row cache, falls
+all compressed payloads. A reader first checks the `Zdb` row cache, falls
 through to the backing store on a miss, and pins the payload until it advances
-or stops.  Writers pin the active block until its asynchronous insert/update
-completes.  Cache sizing, cache mode, replication, and backing-store durability
+or stops. Writers pin the active block until its asynchronous insert/update
+completes. Cache sizing, cache mode, replication, and backing-store durability
 are consequently `Zdb` concerns; `Zdf` does not add a second cache or a second
-durability layer.  An active partial block is saved when it fills or its writer
+durability layer. An active partial block is saved when it fills or its writer
 stops; wait for the stop callback before treating the final partial block as
 durable.
 
 `Store::dbCf()` applies its optional `threads` setting to the containing
-`Zdb::DB`.  `Store::run()` and `Store::invoke()` dispatch through that DB's
-shard API.  The shard count is configured once on the DB, and every table in
+`Zdb::DB`. `Store::run()` and `Store::invoke()` dispatch through that DB's
+shard API. The shard count is configured once on the DB, and every table in
 the DB—including non-Zdf tables—shares the same count and shard-to-thread
-mapping.  Shard and thread counts must be powers of two, the thread count must
+mapping. Shard and thread counts must be powers of two, the thread count must
 not exceed the shard count, and a DB supports at most 64 shards.
 
 ## Store lifecycle
 
 The `Zdb`, `ZiMultiplex`, and `Zdf::Store` objects must outlive every dataframe,
-series, reader, writer, and pending callback.  The essential initialization
+series, reader, writer, and pending callback. The essential initialization
 order is:
 
 ```c++
@@ -171,19 +172,19 @@ store->run(0, [store = store.ptr()] {
 ```
 
 `Store::open()` recovers the next global series ID from the fixed and float
-series tables.  Do not open dataframes or series until its callback reports
+series tables. Do not open dataframes or series until its callback reports
 success.
 
 For shutdown, stop dataframe writers and readers, wait for their stop
-callbacks, and release their references before stopping `Zdb`.  Then stop the
+callbacks, and release their references before stopping `Zdb`. Then stop the
 database, call `store->final()` to release table references, finalize `Zdb`,
-and stop the multiplexer.  `Store::close()` is declared but is not implemented
+and stop the multiplexer. `Store::close()` is declared but is not implemented
 at present; do not call it.
 
 ## Shards and callbacks
 
-Series state is thread-affined.  Methods that inspect or mutate an open series
-assert that they are running on its shard.  This includes `count()`,
+Series state is thread-affined. Methods that inspect or mutate an open series
+assert that they are running on its shard. This includes `count()`,
 `blkCount()`, `length()`, `seek()`, `find()`, `write()`, and reader/writer stop
 operations.
 
@@ -201,11 +202,11 @@ df->invoke([df] {
 ```
 
 `Store` has corresponding `run(shard, ...)`, `invoke(shard, ...)`, and
-`invoked(shard)` methods.  `DataFrame` and `Series` expose `run(...)`,
+`invoked(shard)` methods. `DataFrame` and `Series` expose `run(...)`,
 `invoke(...)`, and `invoked()` without a shard argument.
 
 Open, write-acquisition, read, stop, and persistence completion callbacks are
-asynchronous continuations.  Keep captured objects alive explicitly, avoid
+asynchronous continuations. Keep captured objects alive explicitly, avoid
 blocking a shard callback, and perform dependent work from the completion
 callback rather than assuming it has completed when the initiating method
 returns.
@@ -234,7 +235,7 @@ store->openDF<Tick, false, true>(
 - `df->series<Field>()` returns the typed component series.
 - `df->count()` returns the first component series' count.
 
-The implementation assumes all component series remain offset-aligned.  It
+The implementation assumes all component series remain offset-aligned. It
 does not validate equal counts when opening a dataframe.
 
 ## Writing rows
@@ -264,24 +265,24 @@ df->write(
   });
 ```
 
-Only one writer may be active for a series.  A second acquisition calls its
-error callback.  `Writer::write()` returns `false` after failure; dataframe
+Only one writer may be active for a series. A second acquisition calls its
+error callback. `Writer::write()` returns `false` after failure; dataframe
 `Writer::write()` marks the whole dataframe writer failed if any component
-write returns false.  Destroying a dataframe writer also stops its component
+write returns false. Destroying a dataframe writer also stops its component
 writers, but an explicit `stopWriting(completion)` is preferable whenever
 subsequent work depends on persistence completing.
 
-Rows are not transactional across component series.  The fields are appended
+Rows are not transactional across component series. The fields are appended
 sequentially, so a process error or component failure can leave series with
-different counts.  Applications that require atomic row commits must layer
+different counts. Applications that require atomic row commits must layer
 their own sequence/commit protocol above `Zdf`.
 
 ## Reading and aligning columns
 
-A read callback receives a `Reader::Ctrl` and one field value.  Return `true`
-to keep draining synchronously available values.  Returning `false` only
+A read callback receives a `Reader::Ctrl` and one field value. Return `true`
+to keep draining synchronously available values. Returning `false` only
 yields from the current drain; it does not stop or destroy the reader, and the
-reader requires a later resume, reposition, or stop.  Use `Ctrl::stop()` to
+reader requires a later resume, reposition, or stop. Use `Ctrl::stop()` to
 finish, or `Ctrl::pause()` plus a retained `Ctrl::ref()` to resume later.
 
 ```c++
@@ -317,7 +318,7 @@ df->find<SeqField>(
 
 `seek<Field>(offset, ...)` starts at the requested zero-based value offset.
 `find<Field>(value, ...)` performs a lower-bound search and starts at the first
-value greater than or equal to the target.  `find()` relies on monotonic input.
+value greater than or equal to the target. `find()` relies on monotonic input.
 For fixed/integer fields its target and callback value are `ZuFixed`; for float
 fields they are `double`.
 
@@ -333,7 +334,7 @@ Within a read callback, `Reader::Ctrl` provides:
   delivered and completes asynchronously.
 - `purge()` to advance logical retention to the reader's block region.
 
-`Zdf::MaxOffset` seeks into the final block and drains to the current tail.  It
+`Zdf::MaxOffset` seeks into the final block and drains to the current tail. It
 is the normal starting point for a tail-only reader.
 
 ### End-of-history and live reads
@@ -345,7 +346,7 @@ null sentinel:
 - floating-point series: `NaN`.
 
 If the callback does not stop or otherwise change reader state, the reader then
-becomes live.  Every appended value is delivered through the same callback.
+becomes live. Every appended value is delivered through the same callback.
 The callback's Boolean return is not used to stop the end-of-history
 transition, so call `ctrl.stop()` explicitly when a finite historical read is
 required.
@@ -365,9 +366,9 @@ df->seek<PriceField>(
   });
 ```
 
-The series retains live readers until they stop or fail.  Keep a reference
+The series retains live readers until they stop or fail. Keep a reference
 from `ctrl.ref()` if another operation must stop or resume an individual
-reader.  `df->stopReading()` stops every historical and live reader in every
+reader. `df->stopReading()` stops every historical and live reader in every
 component series.
 
 ## Time series
@@ -392,15 +393,15 @@ df->find<TimeField>(ZuFixed{ns, 9},
   });
 ```
 
-The epoch is the `Time` field's reflected default.  A null/zero default is
-replaced with `Zdf::DefltEpoch()` (`2020/01/01`).  The stored mantissa is always
+The epoch is the `Time` field's reflected default. A null/zero default is
+replaced with `Zdf::DefltEpoch()` (`2020/01/01`). The stored mantissa is always
 nanoseconds; `NDP<9>` makes its `ZuFixed` representation read naturally as
 fractional seconds.
 
 `DataFrame<O, true>` is intended to prepend a synthetic `_time` field sampled
-from `Zm::now()`.  The current synthetic field lacks the `Delta` property
+from `Zm::now()`. The current synthetic field lacks the `Delta` property
 required by `TimeSeries`, causing a decoder-type mismatch when its writer/read
-templates are instantiated.  Until that is corrected, use
+templates are instantiated. Until that is corrected, use
 `DataFrame<O, false>` with an explicit `ZuTime` field declared as
 `Series, Index, Delta, NDP<9>`.
 
@@ -434,24 +435,24 @@ store->openSeries<Zdf::DeltaDecoder<>, true>(
 ```
 
 Use `openTimeSeries<Create>(shard, name, epoch, callback)` for an independently
-named `TimeSeries`.  The `Create` behavior is the same as for dataframes.
+named `TimeSeries`. The `Create` behavior is the same as for dataframes.
 
 Useful series inspection methods, all shard-affined, are `head()`,
-`blkCount()`, `count()`, `lastBlk()`, and `length()`.  `length()` is a mild
+`blkCount()`, `count()`, `lastBlk()`, and `length()`. `length()` is a mild
 overestimate of compressed bytes: it assumes every block except the active
 last block occupies the full 4 KiB.
 
 ## Retention and purge
 
 `Reader::Ctrl::purge()` advances the series' logical head toward the reader's
-current block.  Purging is coarse-grained: the target is rounded down to an
+current block. Purging is coarse-grained: the target is rounded down to an
 in-memory index-block boundary of 512 compressed blocks, and the active last
-block is retained.  The series record is updated with the new head and the
+block is retained. The series record is updated with the new head and the
 preceding value needed by ordered block search.
 
 This operation makes the prefix inaccessible through the open series index;
 it does **not** delete old `zdf.blk_*` or `zdf.blk_data` rows from the backing
-database.  Physical archival/deletion and its coordination with replicas are
+database. Physical archival/deletion and its coordination with replicas are
 an application or backing-store maintenance responsibility.
 
 ## Rolling statistics
@@ -470,7 +471,7 @@ auto variance = stats.var();
 auto deviation = stats.std();
 ```
 
-Variance and standard deviation use the population formula.  Empty `Stats`
+Variance and standard deviation use the population formula. Empty `Stats`
 returns zero for mean, variance, and standard deviation.
 
 `StatsTree` additionally retains values in a duplicate-aware GNU PBDS order-
@@ -487,7 +488,7 @@ auto median = stats.median();
 auto p95 = stats.rank(.95);       // floor(.95 * count), 0 <= rank < 1
 ```
 
-Empty tree extrema/ranks return `NaN`.  For an even count, `median()` returns
+Empty tree extrema/ranks return `NaN`. For an even count, `median()` returns
 the upper middle element rather than the average of the two middle elements.
 Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
 

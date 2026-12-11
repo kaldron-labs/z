@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 10 complete.
 
-`zquic` already parses and writes RESET_STREAM and STOP_SENDING, and receive-side stream tests cover peer reset/stop behavior.  The gap is local emission: application-initiated reset/stop must enqueue frames, record sent refs, and retransmit on loss while the state remains valid.
+`zquic` already parses and writes RESET_STREAM and STOP_SENDING, and receive-side stream tests cover peer reset/stop behavior. The gap is local emission: application-initiated reset/stop must enqueue frames, record sent refs, and retransmit on loss while the state remains valid.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -66,7 +66,7 @@ New or changed data stores: sent frame refs need enough data to rebuild reset/st
 - Do not preserve old APIs if a cleaner stream-control API is needed.
 
 ## Options and Open Questions
-- Option: represent reset/stop as normal `ControlFrame` entries or as stream-owned pending flags pulled by scheduler.  Prefer stream-owned flags if it avoids stale queued frames.
+- Option: represent reset/stop as normal `ControlFrame` entries or as stream-owned pending flags pulled by scheduler. Prefer stream-owned flags if it avoids stale queued frames.
 - Open question: exact stale suppression rules for STOP_SENDING after a peer reset.
 
 ## Acceptance Criteria

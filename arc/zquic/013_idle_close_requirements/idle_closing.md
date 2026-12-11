@@ -13,7 +13,7 @@ closing/draining state.
 - If only one endpoint advertises a non-zero value, that value is the effective
   idle timeout.
 - The effective idle timeout must be increased to at least `3 * current PTO`.
-- Idle timeout expiry silently closes the connection.  Do not send
+- Idle timeout expiry silently closes the connection. Do not send
   `CONNECTION_CLOSE` just because the idle timer expired.
 - On idle timeout expiry, discard connection state once local cleanup is
   complete.
@@ -22,7 +22,7 @@ closing/draining state.
 - Restart the idle timer when sending an ack-eliciting packet, but only if no
   ack-eliciting packet has been sent since the last successfully processed peer
   packet.
-- Keepalive is optional.  An endpoint can send `PING` or another ack-eliciting
+- Keepalive is optional. An endpoint can send `PING` or another ack-eliciting
   frame before expiry if the application wants to keep the connection open.
 
 ## Closing state
@@ -53,7 +53,7 @@ closing/draining state.
 - After entering draining, the endpoint must not send any packets.
 - Draining state should persist for at least `3 * current PTO`.
 - If already in closing and a `CONNECTION_CLOSE` is received, the endpoint may
-  move to draining.  It keeps the same end time it would have used for closing,
+  move to draining. It keeps the same end time it would have used for closing,
   but stops sending packets.
 - Packet protection keys do not need to be retained in draining.
 

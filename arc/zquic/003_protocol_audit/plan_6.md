@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plan 5 complete so ACK state has runtime ownership and commit semantics.
 
-`zquic` currently parses ACK_ECN only enough to skip the counters; `Frame` does not retain them.  `Path` already has an `ecnDisabled` flag.  This plan carries ECN counts through frame parsing, ACK generation, and minimal validation without adding a full ECN congestion response.
+`zquic` currently parses ACK_ECN only enough to skip the counters; `Frame` does not retain them. `Path` already has an `ecnDisabled` flag. This plan carries ECN counts through frame parsing, ACK generation, and minimal validation without adding a full ECN congestion response.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -65,7 +65,7 @@ New or changed data stores: per-space ECT0, ECT1, and CE counters plus validatio
 - Do not allocate per-packet ECN objects.
 
 ## Options and Open Questions
-- Option: treat ECN as path-specific only or connection-plus-path specific.  Prefer path-specific because validation can fail per path.
+- Option: treat ECN as path-specific only or connection-plus-path specific. Prefer path-specific because validation can fail per path.
 - Open question: how much socket ECN plumbing is already available in `Zi`; inspect before adding any platform wrappers.
 
 ## Acceptance Criteria

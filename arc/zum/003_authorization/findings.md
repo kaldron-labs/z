@@ -1,7 +1,7 @@
 4. **Static lookup tables implement enum-to-RAG mapping.**
    `zcmd/src/Ztel.hh:50-52`, `:61-63`, and `:98-100` use fixed `values[]`
    tables; `zdb_pq/src/ZdbPQ.cc:22` starts a fixed `names[]` OID table.
-   These are the fixed-size lookup-table flag.  Prefer direct enum values,
+   These are the fixed-size lookup-table flag. Prefer direct enum values,
    generated enum metadata, or a framework mapping that keeps the mapping and
    enum definition synchronized.
 
@@ -23,12 +23,12 @@
    - `zproxy/src/zproxy.cc:720` (direct `fwrite`/`fflush` of command output).
 
    Replace ordinary repository I/O with `ZiFile` and construct output with Z
-   stream formatting.  C-library calls required at an external API boundary
+   stream formatting. C-library calls required at an external API boundary
    (for example OpenSSL callback formatting and `ZmRandom`'s low-level
    `/dev/urandom` bootstrap) were not counted as findings.
 
 6. **`thread_local` is used above the `zm` layer.**
    `ztls/src/ZtlsOpenSSL.cc:399` stores the ticket key in
-   `ticket_key_tls_`.  Use `ZmSpecific`/`ZmTLS`, which provides controlled
-   destruction and cross-module behavior.  The `zu`-layer `thread_local`
+   `ticket_key_tls_`. Use `ZmSpecific`/`ZmTLS`, which provides controlled
+   destruction and cross-module behavior. The `zu`-layer `thread_local`
    formatters were not counted because `zu` cannot depend on `zm`.

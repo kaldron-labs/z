@@ -10,7 +10,7 @@ Rx, Tx, and completion; introduce bounded request/response admission instead
 of posting an unbounded population of scheduler closures; and separate
 peer/request failure from service failure.
 
-The most urgent work is not cosmetic.  The current implementation has two
+The most urgent work is not cosmetic. The current implementation has two
 misleading and dangerous boundaries:
 
 - `Service::Session::error()` calls `Service::failed()`, so a malformed peer
@@ -18,9 +18,9 @@ misleading and dangerous boundaries:
 - the workload `complete(...)` callback runs after response construction and
   queueing, not after the transport has sent or acknowledged the response.
 
-Fix those semantics first.  Then perform the naming and ownership changes as
+Fix those semantics first. Then perform the naming and ownership changes as
 one breaking refactor and propagate them through `zhttpd`, tests, interop, and
-`zws`.  Do not preserve the old names with aliases or forwarding wrappers.
+`zws`. Do not preserve the old names with aliases or forwarding wrappers.
 
 ## Scope and Current Shape
 
@@ -35,21 +35,21 @@ needlessly separate top-level headers:
 - `ZhttpMessage.hh` plus the H1/H2/H3 message classes provide the protocol
   parsers and builders used by both client and server.
 
-Consolidate the first two into `ZhttpServer.hh`.  The profile hub adapter and
+Consolidate the first two into `ZhttpServer.hh`. The profile hub adapter and
 the multi-protocol coordinator are parts of one server implementation and do
-not justify separate public headers.  Delete `ZhttpService.hh` after moving
+not justify separate public headers. Delete `ZhttpService.hh` after moving
 its implementation; do not retain it as a forwarding include.
 
-`zhttpdapp.cc` is the primary server consumer.  It exposes the awkwardness in
+`zhttpdapp.cc` is the primary server consumer. It exposes the awkwardness in
 the current application contract: `RequestParser` is the application request,
 `ResponseBuilderBase` is the common application response, and three response
 types are passed through an `emit(builder, completion)` callback.
 
 The client cleanup provides useful patterns, but the server must not copy it
-mechanically.  Client requests are homogeneous, application-generated queue
-nodes with retry/archive semantics.  Server responses may have heterogeneous
+mechanically. Client requests are homogeneous, application-generated queue
+nodes with retry/archive semantics. Server responses may have heterogeneous
 compile-time body policies and are created in reaction to peer-controlled
-input.  The homogeneous server queue object should therefore be the live
+input. The homogeneous server queue object should therefore be the live
 request, not an erased or virtualized response builder.
 
 ## Priority 1: Correct Failure Scope
@@ -57,8 +57,8 @@ request, not an erased or virtualized response builder.
 ### Do not stop the service for a peer error
 
 `Service::Session::error()` currently calls `service->failed()`, which sets
-`m_failed` and stops the shared `Runtime`.  A malformed request can therefore
-terminate all listeners and unrelated connections.  Response construction
+`m_failed` and stops the shared `Runtime`. A malformed request can therefore
+terminate all listeners and unrelated connections. Response construction
 failure and a workload which fails to emit also take the same global path.
 
 Define separate failure scopes:
@@ -74,13 +74,13 @@ Only listener startup failure, unrecoverable hub failure, or an explicitly
 fatal application decision should call the service-wide failure transition.
 Protocol parse errors need a per-protocol policy: send an error response where
 the framing state still permits it and give the application control of the
-request disposition.  H2/H3 stream errors must not take down other streams on
+request disposition. H2/H3 stream errors must not take down other streams on
 the same connection unless the protocol classifies the error as
 connection-wide.
 
 Where HTTP defines a standard response status for a standard request error,
 use it rather than collapsing all failures to `400 Bad Request` or silently
-disconnecting.  The common mapping should include:
+disconnecting. The common mapping should include:
 
 | Request failure | HTTP response |
 | --- | --- |
@@ -101,7 +101,7 @@ disconnecting.  The common mapping should include:
 | temporary server request-capacity exhaustion | `503 Service Unavailable`, with `Retry-After` when known |
 
 Keep protocol/mechanical classification in the server and application-policy
-classification in the workload.  For example, the server can identify an
+classification in the workload. For example, the server can identify an
 oversized header block, invalid HTTP syntax, unsupported protocol version, or
 admission exhaustion; the application decides whether a valid request is
 unauthorized, forbidden, missing, or unsupported for a particular resource.
@@ -112,19 +112,19 @@ application-selected disposition handling, and accounting.
 ### Let the application select request-error disconnection
 
 For a request error, the application must control whether handling the error
-also disconnects the affected HTTP stream.  The server supplies the parsed
+also disconnects the affected HTTP stream. The server supplies the parsed
 error classification and standard default status; it must not infer
 disconnection merely from that status or unconditionally close after sending
 a `4xx`/`5xx` response.
 
 Expose the choice explicitly in the request-error callback/result, for example
-as a named disposition with at least `Continue` and `Disconnect`.  Do not use
-an unexplained trailing Boolean.  The application must be able to retain a
+as a named disposition with at least `Continue` and `Disconnect`. Do not use
+an unexplained trailing Boolean. The application must be able to retain a
 recoverable H1 connection after an error response, or request disconnection
 when its policy does not permit further requests from that peer.
 
 `Disconnect` here means disconnecting the HTTP stream represented by the
-server link abstraction.  Its transport consequence depends on the active
+server link abstraction. Its transport consequence depends on the active
 profile and stream topology:
 
 - for H1 over TCP or TLS, disconnecting the HTTP stream normally disconnects
@@ -136,28 +136,28 @@ profile and stream topology:
   QUIC connection disconnect.
 
 Make that consequence visible to the application through the profile/request
-context and document the mapping for each link type.  Apply a requested
+context and document the mapping for each link type. Apply a requested
 disconnect only after the error response has been committed when a response
 is possible; an immediate disconnect must not silently discard the selected
 error response.
 
 An HTTP error response is possible only after enough of the request has been
 decoded to identify a response-capable stream and while outbound framing is
-still valid.  Otherwise apply the HTTP-version-specific stream reset or
-connection error.  Never send an HTTP status in place of a required H2/H3
+still valid. Otherwise apply the HTTP-version-specific stream reset or
+connection error. Never send an HTTP status in place of a required H2/H3
 protocol error, and never promote a stream-local request error to a shared
 connection or service failure merely because an error response cannot be
 encoded.
 
 Distinguish such unrecoverable framing/transport failures from request errors
-before invoking application policy.  If protocol correctness makes continued
+before invoking application policy. If protocol correctness makes continued
 use impossible, report that the stream or connection is already terminal
 rather than accepting and then ignoring an application `Continue` decision.
 
 Replace the overloaded `failed()` name with explicit transitions such as
-`failService_()`, `failLink_()`, and `failRequest_()`.  Add separate telemetry
+`failService_()`, `failLink_()`, and `failRequest_()`. Add separate telemetry
 for service faults, rejected requests, parse failures, response build
-failures, and transport failures.  `ok()` must report only service health.
+failures, and transport failures. `ok()` must report only service health.
 
 If service health can be read outside its owning shard, make that diagnostic
 read race-free; the current plain `bool m_failed` must not be concurrently
@@ -166,8 +166,8 @@ written and read without an ownership rule.
 ### Give response completion truthful semantics
 
 `sendResponse_()` currently returns after it has constructed headers/body and
-submitted buffers to the link.  `Session::request()` then posts back to Rx and
-calls the workload's `complete(..., sent)`.  The `sent` value means
+submitted buffers to the link. `Session::request()` then posts back to Rx and
+calls the workload's `complete(..., sent)`. The `sent` value means
 "successfully constructed and queued", not "sent to the peer".
 
 Rename and separate the milestones:
@@ -180,7 +180,7 @@ Rename and separate the milestones:
   explicit accounting vocabulary as the client.
 
 If the service only needs the first milestone initially, expose it as
-`committed(...)` and do not call it `complete`.  If a real terminal callback is
+`committed(...)` and do not call it `complete`. If a real terminal callback is
 provided, connect it to link/stream Tx acknowledgement rather than immediately
 posting it after `link.finish()`.
 
@@ -195,7 +195,7 @@ struct ResponseResult {
 };
 ```
 
-Exact fields should follow what the transports can truthfully report.  Do not
+Exact fields should follow what the transports can truthfully report. Do not
 claim peer receipt if the available event proves only local transport
 completion.
 
@@ -203,7 +203,7 @@ completion.
 
 ### Rename protocol builders by message role
 
-`ResBuilder` should become `Response`.  Apply the rename consistently rather
+`ResBuilder` should become `Response`. Apply the rename consistently rather
 than fixing only the service wrapper:
 
 | Current | Recommended |
@@ -217,17 +217,17 @@ than fixing only the service wrapper:
 | `H3ResBuilder` | `H3Response` |
 
 The same pass should rename `ReqBuilder` to `Request`; otherwise the two sides
-retain different naming schemes for the same abstraction.  `ReqParser` and
+retain different naming schemes for the same abstraction. `ReqParser` and
 `ResParser` should be spelled `RequestParser` and `ResponseParser` where the
 name denotes a parser rather than an application object.
 
 After the type is named for the message, avoid expressions such as
-`response.response(tx)`.  Rename the protocol operation to describe the phase,
+`response.response(tx)`. Rename the protocol operation to describe the phase,
 for example `begin(tx)` or `headers(tx)`, while retaining `body(tx)` and
-`finish(tx)`.  Select the name based on the exact framing boundary common to
+`finish(tx)`. Select the name based on the exact framing boundary common to
 H1/H2/H3.
 
-This is a repository-wide breaking rename.  Update `zhttp` tests and interop,
+This is a repository-wide breaking rename. Update `zhttp` tests and interop,
 the public aliases in `Zhttp.hh`, and dependent `zws` code in the same change.
 
 ### Reserve `Request` and `Response` for application messages
@@ -246,7 +246,7 @@ Within `Service`, rename the application contract as follows:
 | `ServiceResponseDone` | remove; otherwise `CompletionPost` |
 
 An application `Request` implements the inbound parser/sink contract; an
-application `Response` implements the outbound message contract.  "Builder"
+application `Response` implements the outbound message contract. "Builder"
 describes an implementation technique and should remain only in low-level
 generic code where it materially distinguishes construction from parsing.
 
@@ -256,8 +256,8 @@ the already good concrete names `FixedResponse`, `StreamResponse`, and
 
 ### Put the public `Server` name on the public server
 
-`Zhttp::Service` is the user-facing multi-protocol server.  `Zhttp::Server` in
-`ZhttpServer.hh` is an internal single-profile hub base.  Prefer:
+`Zhttp::Service` is the user-facing multi-protocol server. `Zhttp::Server` in
+`ZhttpServer.hh` is an internal single-profile hub base. Prefer:
 
 - `Service` -> `Server`;
 - `ServiceConfig` -> `ServerConfig`; and
@@ -265,9 +265,9 @@ the already good concrete names `FixedResponse`, `StreamResponse`, and
   `ProtocolServer<App, Profile>`.
 
 This makes `Zhttp::Client` and `Zhttp::Server` the symmetric public
-coordinators and leaves `Hub` for transport/listener machinery.  Both the
+coordinators and leaves `Hub` for transport/listener machinery. Both the
 public coordinator and its internal profile hub implementation belong in the
-consolidated `ZhttpServer.hh`.  Also rename heap IDs, comments, tests, and
+consolidated `ZhttpServer.hh`. Also rename heap IDs, comments, tests, and
 diagnostic labels; do not leave a split `Service`/`Server` vocabulary or a
 forwarding `ZhttpService.hh`.
 
@@ -276,7 +276,7 @@ forwarding `ZhttpService.hh`.
 The current live request is distributed across `RequestOps`, its embedded
 `RequestInfo`, the application parser `sink`, `ServerSession::complete`, a
 captured link reference, and the heap-allocated `ServiceResponseDone` used
-during the return post.  Consolidate these into one server-owned request node.
+during the return post. Consolidate these into one server-owned request node.
 
 A target shape is:
 
@@ -304,10 +304,10 @@ The important properties are:
 - shutdown drains/cancels every node before releasing `Service`, workload, or
   link owners.
 
-Allocate `LiveReq` from a named tunable heap or reuse a bounded pool.  The
+Allocate `LiveReq` from a named tunable heap or reuse a bounded pool. The
 current `new ServiceResponseDone` is a heap allocation for every response and
 does not use `ZmHeap`; delete that wrapper once the live node itself survives
-completion.  Do not move/copy the large metadata strings through successive
+completion. Do not move/copy the large metadata strings through successive
 scheduler captures.
 
 Use an enum-backed lifecycle with transition helpers, for example:
@@ -327,9 +327,9 @@ notification and admission release.
 ### Bound messages, not only connections
 
 `ServiceConfig::maxConnections()` and `m_active` limit admitted links or
-connections.  They do not provide a service-wide bound on concurrent H2/H3
+connections. They do not provide a service-wide bound on concurrent H2/H3
 streams, H1 pipelined requests, queued response work, retained response bytes,
-or scheduler closures.  The existing `retainedBodyMax` and
+or scheduler closures. The existing `retainedBodyMax` and
 `retainedMessageMax` are per response, so many concurrent responses can still
 retain an unbounded aggregate.
 
@@ -346,7 +346,7 @@ Rename `active()` to `activeConnections()` and add names such as
 multiple meanings.
 
 Admission must occur when a new request/stream begins, not only when a socket
-is accepted.  When capacity is exhausted, apply a protocol-appropriate
+is accepted. When capacity is exhausted, apply a protocol-appropriate
 mechanism: pause input or produce the standard overload error, then apply the
 application's request-error disposition instead of unconditionally closing.
 For H2/H3, any required refusal/reset must not disturb unrelated streams.
@@ -357,24 +357,24 @@ capacity is exhausted.
 
 The client demonstrates the useful `ZmPQTx` properties: intrusive lifetime,
 Tx ownership, exact acknowledgement, resumable backpressure, and scheduled
-turns which do not monopolize a shard.  Use those properties on the server at
+turns which do not monopolize a shard. Use those properties on the server at
 the homogeneous `LiveReq` layer.
 
 Do not attempt to put arbitrary application `Response` types directly into
-one queue.  Their fixed/streaming/empty types are intentionally heterogeneous
-so body policy remains compile-time.  Type erasure or virtual response nodes
+one queue. Their fixed/streaming/empty types are intentionally heterogeneous
+so body policy remains compile-time. Type erasure or virtual response nodes
 would add allocation and indirect dispatch merely to satisfy the queue.
 
 A service-owned response-admission `ZmPQTx` can queue `LiveReq` nodes keyed by
-a service request ID.  Its `send_()` begins application response selection and
+a service request ID. Its `send_()` begins application response selection and
 protocol transmission when both response-build and aggregate-byte credits are
-available.  Terminal completion acknowledges exactly that node and returns
-credits.  If `ZmPQTx` resend/archive semantics add no value after the design is
+available. Terminal completion acknowledges exactly that node and returns
+credits. If `ZmPQTx` resend/archive semantics add no value after the design is
 worked through, use a smaller intrusive queue with the same ownership and
 scheduled-turn discipline; do not use `ZmPQTx` by analogy alone.
 
 Global response completion is unordered across links and multiplexed streams.
-H1 response order is nevertheless per connection.  Preserve it with either:
+H1 response order is nevertheless per connection. Preserve it with either:
 
 - a small ordered queue/sequencer per H1 link feeding the global unordered Tx
   admission queue; or
@@ -382,25 +382,25 @@ H1 response order is nevertheless per connection.  Preserve it with either:
   until preceding responses commit.
 
 Do not create one globally ordered queue: one slow connection must not block
-responses for every other connection.  H2/H3 streams may complete out of
+responses for every other connection. H2/H3 streams may complete out of
 order subject to their own protocol dependencies.
 
 ### Make body production fair
 
-The application body callback executes synchronously on the Tx shard.  In
+The application body callback executes synchronously on the Tx shard. In
 `zhttpd`, `StreamResponse::body()` performs a complete `pread` loop there, so
-one large file can monopolize the shared Tx thread.  A response queue alone
+one large file can monopolize the shared Tx thread. A response queue alone
 does not fix this because one queue turn still produces the entire body.
 
 Add incremental/asynchronous body production with bounded chunks and explicit
-resume on transport capacity.  File I/O must not block the network Tx shard;
+resume on transport capacity. File I/O must not block the network Tx shard;
 use the existing async I/O facilities or a dedicated application/file-I/O
-shard, then move pooled `ZiIOBuf` references to Tx.  Preserve the current
+shard, then move pooled `ZiIOBuf` references to Tx. Preserve the current
 pooled-buffer model and avoid copying file chunks through contiguous scratch
 storage where direct buffer reads are available.
 
 Fixed-body generation may remain synchronous only within a configured small
-bound.  Charge retained header and body buffers against both per-message and
+bound. Charge retained header and body buffers against both per-message and
 aggregate budgets before allocation/retention, and return credits on every
 failure and cancellation path.
 
@@ -415,13 +415,13 @@ The current workload object is invoked from several contexts:
 - listener/connection callbacks depend on hub callback context.
 
 Make this contract explicit in `ZhttpServer.hh` and enforce it with debug
-shard assertions.  Prefer trailing-underscore methods for owner-only entry
+shard assertions. Prefer trailing-underscore methods for owner-only entry
 points and thin public dispatchers for cross-shard calls.
 
 The `emit` callback passed to `Workload::response()` is synchronous in the
 current implementation: it captures stack references to `link`, `request`,
-and `emitted`.  State that constraint in the contract or, preferably, remove
-the misleading callback-shaped API.  Viable replacements are:
+and `emitted`. State that constraint in the contract or, preferably, remove
+the misleading callback-shaped API. Viable replacements are:
 
 - a synchronous `respond(liveReq, emit)` whose name and documentation make
   the synchronous visitation explicit; or
@@ -434,7 +434,7 @@ Boolean and must define cancellation when the peer disconnects while
 application work is outstanding.
 
 Similarly, state whether a workload `Request` remains Rx-owned after parsing
-or is moved to an application worker/Tx owner.  Do not permit concurrent
+or is moved to an application worker/Tx owner. Do not permit concurrent
 access by adding locks around what should be shard-affined state.
 
 ## Priority 6: Simplify Request Metadata and Accounting
@@ -442,7 +442,7 @@ access by adding locks around what should be shard-affined state.
 `RequestInfo` contains storage for a fixed list of application headers
 (`authorization`, `range`, `referer`, and others) while the parser is already
 parameterized by `Workload::Request::Headers` and forwards those same headers
-to the application request.  This couples the generic service to `zhttpd`-like
+to the application request. This couples the generic service to `zhttpd`-like
 policy and enlarges every live request even when an application does not use
 those fields.
 
@@ -453,9 +453,9 @@ Keep only transport-neutral core metadata in the server:
 - transport, HTTP version, and security/framing facts; and
 - body/result accounting required by the framework contract.
 
-Let the application `Request` retain application-specific headers.  Move the
+Let the application `Request` retain application-specific headers. Move the
 static-file headers currently copied by `RequestInfo` into `zhttpd`'s
-`Request`.  Prefer retaining a typed peer endpoint or `ZiCxnInfo` subset over
+`Request`. Prefer retaining a typed peer endpoint or `ZiCxnInfo` subset over
 formatting only `remoteIP` into `EndpointString`; preserve the remote port and
 avoid formatting until diagnostics or access logging needs text.
 
@@ -471,14 +471,14 @@ struct RequestBody {
 };
 ```
 
-Update this group directly.  The current `RequestOps` duplicates the counters
-and repeatedly snapshots four of them into `RequestInfo`.  Preserve the
+Update this group directly. The current `RequestOps` duplicates the counters
+and repeatedly snapshots four of them into `RequestInfo`. Preserve the
 distinction between reset and discarded bytes even where terminal paths
 currently increment both.
 
 Use one owned request-target representation rather than the current
 `target`/offset/path/query plus fallback-storage collection if a local storage
-type can preserve the same no-extra-copy fast path.  Do not introduce a
+type can preserve the same no-extra-copy fast path. Do not introduce a
 temporary contiguous conversion solely to simplify the type.
 
 ## Priority 7: Share Client and Server Tx Machinery
@@ -498,13 +498,13 @@ parameterized by the small semantic differences:
 - commit/result accounting callbacks; and
 - link finish/failure policy.
 
-Keep CRTP/static dispatch and concrete body stream types.  Do not introduce a
-virtual message interface or `std::function`.  The factor should make one
+Keep CRTP/static dispatch and concrete body stream types. Do not introduce a
+virtual message interface or `std::function`. The factor should make one
 implementation responsible for optional/fixed/streaming body rules across
 H1/H2/H3 while allowing request and response adapters to supply their protocol
 operations.
 
-Within the service, flatten `sendResponse_()` after factoring.  Repeated empty
+Within the service, flatten `sendResponse_()` after factoring. Repeated empty
 response construction and repeated `link.finish()`/validation blocks should
 be centralized so every exit has explicit commit, failure, and credit-release
 behavior.
@@ -512,7 +512,7 @@ behavior.
 ## Priority 8: Consolidate the Server Header
 
 Merge `ZhttpService.hh` into `ZhttpServer.hh` and make that file the single
-authoritative server entry point.  It should contain:
+authoritative server entry point. It should contain:
 
 - `ServerConfig`;
 - the public multi-protocol `Server<Workload>` coordinator;
@@ -524,18 +524,18 @@ authoritative server entry point.  It should contain:
 Rename the current thin `Server<App, Profile>` before introducing the public
 `Server<Workload>` name, then move the coordinator from `ZhttpService.hh`.
 Keep the profile adapter in the same header under a clear internal name or
-implementation namespace.  Do not create `ZhttpServerHub.hh`; the purpose of
+implementation namespace. Do not create `ZhttpServerHub.hh`; the purpose of
 this cleanup is to consolidate the complete server implementation rather than
 move the existing split to a differently named file.
 
 Delete `ZhttpService.hh` and update all includes in `zhttpd`, tests, interop,
 installed-header lists, and dependent modules to include `ZhttpServer.hh`
-directly.  Do not leave a compatibility forwarding header.  `Zhttp.hh` should
+directly. Do not leave a compatibility forwarding header. `Zhttp.hh` should
 include only the consolidated header when full server support is enabled.
 
 Shared request/response Tx algorithms still belong in `ZhttpMessage.hh` or a
 narrowly named internal message-Tx header because they are used by both client
-and server.  Non-template enums, result formatting, and other suitable code
+and server. Non-template enums, result formatting, and other suitable code
 may move to `ZhttpServer.cc` to limit template/debug symbol bloat; this does not
 split the public header contract.
 
@@ -546,8 +546,8 @@ its shared layer.
 ### Make the `zhttpd` source names reflect their roles
 
 The split between `zhttpd.cc` and `zhttpdapp.cc` is intentional, but the names
-are misleading.  `zhttpd.cc` contains only `main()`, while `zhttpdapp.cc`
-contains `Zhttpd::run()` and the actual reusable server application.  The
+are misleading. `zhttpd.cc` contains only `main()`, while `zhttpdapp.cc`
+contains `Zhttpd::run()` and the actual reusable server application. The
 latter is compiled into `libzhttputil.la` so integration and interoperability
 programs such as `zhttpqirimpl.cc` can run `zhttpd` in-process without linking
 another `main()`.
@@ -562,8 +562,8 @@ Preserve that useful linkage boundary while renaming the files:
 
 Update `zhttp/util/Makefile.am` so `libzhttputil.la` contains `zhttpd.cc` and
 `zhttpdutil.cc`, while the `zhttpd` executable compiles `zhttpdmain.cc` and
-links that library.  Continue to expose `Zhttpd::run()` through `zhttpd.hh` for
-the in-process test/interop consumers.  Do not fold `main()` into the reusable
+links that library. Continue to expose `Zhttpd::run()` through `zhttpd.hh` for
+the in-process test/interop consumers. Do not fold `main()` into the reusable
 translation unit, which would reintroduce symbol conflicts for those users.
 
 ## Shutdown and Draining
@@ -581,7 +581,7 @@ Define shutdown in terms of the new ownership model:
 
 The existing extra Rx drain after native hub teardown is important and should
 remain, but it is not sufficient once application work and response queues can
-outlive parsing.  `LiveReq` ownership must make the drain condition observable
+outlive parsing. `LiveReq` ownership must make the drain condition observable
 rather than relying on captured references buried in scheduler closures.
 
 ## Tests Required by the Refactor
@@ -631,6 +631,6 @@ in less frequently built interop or `zws` targets.
 7. Complete shutdown/drain integration, telemetry, and the concurrency/failure
    test matrix.
 
-Each stage should leave one authoritative path.  Delete superseded state,
+Each stage should leave one authoritative path. Delete superseded state,
 names, and compatibility code as it lands rather than operating parallel old
 and new server lifecycles.

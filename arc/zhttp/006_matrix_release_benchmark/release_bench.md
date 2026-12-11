@@ -31,7 +31,7 @@ Raw output was captured in `/tmp/zhttpmatrix-j3n10000-release.out`.
 ## Post-consolidation success-path spot check
 
 After the executable teardown and span repairs, the GCC 16 release programs
-were checked again with 10,000 requests at concurrency three.  These runs
+were checked again with 10,000 requests at concurrency three. These runs
 precede the final library-owned resolver shutdown repair, which affects
 process teardown rather than the request data path.
 
@@ -53,7 +53,7 @@ libtool exec ./zhttp/test/zhttpmatrix \
 The row requires at least two requests, starts `zhttpd` with TLS and QUIC,
 runs `zhttp` with its normal prefer policy, and fails unless verbose connection
 reporting proves both the initial TLS connection and the subsequent QUIC
-connection.  The 10,000-request serial run passed in 6,597 ms (1,516 req/s).
+connection. The 10,000-request serial run passed in 6,597 ms (1,516 req/s).
 This is debug/instrumented throughput and is recorded as a reproducible policy
 baseline, not compared directly with the GCC release table above.
 

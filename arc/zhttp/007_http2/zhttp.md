@@ -3,34 +3,34 @@
 ## Objective
 
 Make HTTP over TCP, TLS, and QUIC use one coherent, library-owned integration
-model.  `zhttp`, `zhttpd`, other future HTTP applications and higher layers
+model. `zhttp`, `zhttpd`, other future HTTP applications and higher layers
 such as `zrest` should select and configure transports, supply
 application policy, and report results; they should not each normalize the
 `Ztcp`, `Ztls`, and `Zquic` APIs themselves.
 
 The target is compile-time composition with a consistent
-`Client`/`Server`/`Engine`/`Link` vocabulary.  It must not introduce virtual
+`Client`/`Server`/`Engine`/`Link` vocabulary. It must not introduce virtual
 dispatch, type erasure, extra buffering, or a lowest-common-denominator
-transport API on the data path.  TCP and TLS should share virtually all HTTP/1
-code.  All QUIC integration for HTTP/3 must be subsumed by `libZhttp`: an HTTP
+transport API on the data path. TCP and TLS should share virtually all HTTP/1
+code. All QUIC integration for HTTP/3 must be subsumed by `libZhttp`: an HTTP
 application must not implement QUIC links or streams, open H3 control streams,
 manage QPACK, route work between QUIC shards, or handle QUIC lifecycle events.
 It should use HTTP/3 in the same way it uses HTTP/1 over TCP or TLS and provide
 only declarative QUIC configuration where defaults are unsuitable.
 
 HTTP/3 necessarily retains connection streams, request streams, QPACK,
-flow-control, early-data, and migration internally.  Those are differences in
+flow-control, early-data, and migration internally. Those are differences in
 the `libZhttp` implementation, not differences in the ordinary application
 contract.
 
-Dependent compatibility is not a goal.  Replace the current integration
+Dependent compatibility is not a goal. Replace the current integration
 surface and update all in-tree users rather than preserving it with forwarding
 types.
 
 ## Normative application contract
 
 From the application's point of view, all three protocols follow the same
-engine and connection model.  Concrete engine, link, Rx stream, Tx stream, and
+engine and connection model. Concrete engine, link, Rx stream, Tx stream, and
 configuration types may differ, but one template implementation must be able
 to supply the core logic for all three.
 
@@ -44,7 +44,7 @@ Every HTTP engine has the same control sequence:
 4. when signalled to exit, call `stop()` and wait for connections to drain;
 5. call `final()` only after stop/drain completion.
 
-Protocol selection must not alter this control flow.  TCP listen setup, TLS
+Protocol selection must not alter this control flow. TCP listen setup, TLS
 credentials, QUIC endpoint startup, ALPN, control streams, and partial-start
 rollback are internal consequences of `init()`/`start()` configuration.
 
@@ -57,7 +57,7 @@ Configuration is the intended point of variation:
   heartbeat, migration, key log, qlog, and diagnostic tuning.
 
 Defaults should make ordinary QUIC configuration no more verbose than TLS
-configuration.  ALPN and mandatory HTTP/3 transport settings are library
+configuration. ALPN and mandatory HTTP/3 transport settings are library
 defaults, not application setup.
 
 ### Client connection flow
@@ -76,7 +76,7 @@ connect
 ```
 
 `connect()` and `connected()` mean that an application-visible HTTP message
-channel is ready.  Transport handshake, ALPN validation, H3 control-stream
+channel is ready. Transport handshake, ALPN validation, H3 control-stream
 creation, and initial request-stream allocation complete inside `libZhttp`
 before `connected()` is delivered.
 
@@ -94,7 +94,7 @@ connected(link)
 ```
 
 The process handler is in place before any received application message is
-dispatched.  Admission, accept, handshake, ALPN, and HTTP/3 control streams are
+dispatched. Admission, accept, handshake, ALPN, and HTTP/3 control streams are
 engine/link internals.
 
 ### Logical connection mapping
@@ -109,16 +109,16 @@ Use one application-visible `Zhttp::Link` contract with `txStream()`,
 
 This mapping is what makes the message-processing code genuinely common.
 Physical QUIC connections, unidirectional control streams, QPACK streams, and
-stream scheduling are not application connections.  A server creates the
+stream scheduling are not application connections. A server creates the
 application-visible H3 link when an inbound bidirectional request stream is
 ready; a client creates it after its hidden QUIC session is established and a
-request stream is available.  Concurrent H3 requests are multiple logical
+request stream is available. Concurrent H3 requests are multiple logical
 links sharing one private QUIC session, so no mutable "current stream" or
 cross-request Tx state is needed.
 
 Handler registration should use CRTP/static template composition where
-possible.  Do not introduce per-message virtual dispatch, `ZmFn` allocation,
-or type erasure merely to make the signatures look identical.  A shared
+possible. Do not introduce per-message virtual dispatch, `ZmFn` allocation,
+or type erasure merely to make the signatures look identical. A shared
 application link template should be instantiated with the protocol-specific
 `Zhttp` base and stream types.
 
@@ -150,21 +150,21 @@ not behavior:
 The two programs currently absorb those differences inconsistently:
 
 - `zhttp/test/zhttpd.cc` contains almost identical `HTTPServer` and
-  `TLSServer` engines and links.  Admission counting, remote-address capture,
+  `TLSServer` engines and links. Admission counting, remote-address capture,
   idle timer management, request parsing, response building, disconnect
-  accounting, and listen failure handling are repeated.  `H3Server` implements
+  accounting, and listen failure handling are repeated. `H3Server` implements
   the same application policies again around a separate link and stream graph.
 - `zhttp/test/zhttp.cc` has a useful TCP/TLS template layer, but has separate
   single-request and pooled HTTP/1 client stacks plus a largely independent
-  QUIC client.  Connection logging, completion, retries, redirects, request
+  QUIC client. Connection logging, completion, retries, redirects, request
   assignment, shutdown, and result accounting are consequently spread across
   several types.
 - HTTP/3 connection and QPACK plumbing is only partly factored into
-  `ZhttpH3Session.hh`.  Both programs still forward connection-stream methods,
+  `ZhttpH3Session.hh`. Both programs still forward connection-stream methods,
   initialize parser/builder QPACK hooks, open local control streams, finish
   streams, and route work to Rx/Tx owners manually.
 - the server repeats three `init` branches, three start/listen forms, and
-  reverse-order partial cleanup.  The client likewise repeats initialization,
+  reverse-order partial cleanup. The client likewise repeats initialization,
   start, timeout, disconnect, stop, and finalization around each protocol path.
 - buffer aliases, ALPN arrays, H3 limits, protocol labels, and transport
   metadata are declared at program level even where they are HTTP integration
@@ -174,13 +174,13 @@ The two programs currently absorb those differences inconsistently:
   callback shapes and naming.
 - HTTP/3 applications must currently supply `Zquic::Client`,
   `Zquic::Server`, `Zquic::CliLink`/`SrvLink`, and `Zquic::CliStream`/
-  `SrvStream` subclasses.  They also forward QPACK and connection-stream
+  `SrvStream` subclasses. They also forward QPACK and connection-stream
   callbacks, which is transport implementation rather than HTTP application
   policy.
 
 The programs are also large for their intended role: `zhttp.cc` is about 3,600
 lines and `zhttpd.cc` about 1,400 lines, whereas the two current session headers
-total only about 340 lines.  Not every program feature belongs in the library,
+total only about 340 lines. Not every program feature belongs in the library,
 but transport and HTTP session integration is currently on the wrong side of
 that boundary.
 
@@ -191,8 +191,8 @@ Use three layers.
 ### 1. Native transport traits
 
 Add a library-owned compile-time traits layer, initially in
-`zhttp/src/ZhttpTransport.hh`.  Define policy tags for TCP, TLS, and QUIC and
-specialize one `TransportTraits` contract for each.  The contract should expose:
+`zhttp/src/ZhttpTransport.hh`. Define policy tags for TCP, TLS, and QUIC and
+specialize one `TransportTraits` contract for each. The contract should expose:
 
 - transport identity and HTTP version (`H1` or `H3`);
 - secure, multiplexed, and datagram-backed compile-time flags;
@@ -205,13 +205,13 @@ specialize one `TransportTraits` contract for each.  The contract should expose:
   security, negotiated version, and ALPN;
 - defaults for HTTP ALPN and named buffer allocation policies.
 
-Traits are for static selection and construction inside `libZhttp`.  They must
+Traits are for static selection and construction inside `libZhttp`. They must
 not become a runtime vtable, a tagged union consulted for every buffer, or a
-place that copies native buffers into a common representation.  Native
+place that copies native buffers into a common representation. Native
 transport objects and callbacks must not leak through the ordinary public HTTP
 application API.
 
-This layer makes intentional differences visible in one place.  For example,
+This layer makes intentional differences visible in one place. For example,
 the QUIC server trait can adapt `Server<App, Link>` and `start()`, while the
 TCP/TLS traits adapt `Server<App>` and `listen()`.
 
@@ -241,15 +241,15 @@ using HTTP3 = Zhttp::H3<Zhttp::QUIC>;
 
 Exact tag spelling can follow nearby precedent during implementation, but the
 application-facing template shape must be identical for the three
-instantiations.  Invalid compositions such as H3/TCP should fail through the
+instantiations. Invalid compositions such as H3/TCP should fail through the
 established detector/`ZuIfT` style, not concepts or `requires`.
 
-The application-facing configuration should use `Zhttp` types.  A common
+The application-facing configuration should use `Zhttp` types. A common
 configuration supplies the multiplex, addresses, certificates, CA policy,
-timeouts, admission limits, and request concurrency.  A nested or optional
+timeouts, admission limits, and request concurrency. A nested or optional
 `Zhttp` QUIC configuration supplies non-default transport limits, heartbeat,
 early-data policy, migration policy, key logging, qlog, and diagnostic
-settings.  Applications should not need to construct `Zquic::ClientParams` or
+settings. Applications should not need to construct `Zquic::ClientParams` or
 `Zquic::ServerParams`, provide ALPN `"h3"`, or translate Zquic enums.
 
 Factor the following into common engine/link bases:
@@ -273,7 +273,7 @@ The normalized callbacks should report HTTP meanings and must not expose
 `Zquic::Stream`, QUIC frame types, or QUIC path types to the application.
 The application may receive different protocol-parameterized `Zhttp` link,
 Rx-stream, and Tx-stream types, but they implement the same compile-time
-operations and are consumed by the same template code.  Parser and builder
+operations and are consumed by the same template code. Parser and builder
 templates may receive native streams internally so that data stays in place.
 Optional observability callbacks should report transport-neutral HTTP
 connection state; detailed QUIC diagnostics belong to library
@@ -289,7 +289,7 @@ Do not force H1 and H3 into the same object layout:
   `Zhttp` parameters.
 
 The common contract should normalize the surrounding lifecycle and application
-callbacks, not erase these semantics.  The maximum permitted application-level
+callbacks, not erase these semantics. The maximum permitted application-level
 difference is configuration and explicitly requested transport-neutral
 telemetry; there must not be a QUIC-specific application subclassing contract.
 
@@ -307,7 +307,7 @@ application components if independently useful:
 - command-line choices for fault injection, migration tests, qlog/debug output,
   timeout/stall monitors, and test counters.
 
-These policies call the library API.  They must not own transport adapters.
+These policies call the library API. They must not own transport adapters.
 Fault injection, migration triggers, qlog, and QUIC diagnostics are expressed
 as `Zhttp` configuration or control operations; the library performs the
 native QUIC calls and callback handling.
@@ -336,26 +336,26 @@ Split the public integration surface so dependencies and ownership are obvious:
 - `Zhttp.hh`: HTTP parser/builder API plus the stable aggregate include.
 
 Use more files if a header becomes large, but organize by ownership and
-protocol role rather than by the history of the two programs.  Non-template
+protocol role rather than by the history of the two programs. Non-template
 logic and stable constants should move to `.cc` files where possible to avoid
 template/debug-info bloat.
 
 `libZhttp` should become an explicit upper layer over `libZtcp`, `libZtls`, and
-`libZquic`.  Update `zhttp/src/Makefile.am` include paths, installed headers,
+`libZquic`. Update `zhttp/src/Makefile.am` include paths, installed headers,
 and `libZhttp_la_LIBADD`; update generated build inputs through the normal
-Autotools flow.  There is no dependency cycle in the current module order
-(`ztcp`, `ztls`, `zquic`, then `zhttp`).  Replace the README statement that
+Autotools flow. There is no dependency cycle in the current module order
+(`ztcp`, `ztls`, `zquic`, then `zhttp`). Replace the README statement that
 core `libZhttp` intentionally does not depend on `libZquic`.
 
 If keeping transport headers optional is later required, preserve the same API
-with separate installed adapter headers.  Do not leave the adapters in the
+with separate installed adapter headers. Do not leave the adapters in the
 example/test programs merely to avoid declaring the dependency.
 
 ## Detailed implementation sequence
 
-Treat every phase below as a separately reviewable hand-off.  Do not begin the
+Treat every phase below as a separately reviewable hand-off. Do not begin the
 next phase until all acceptance criteria pass and the phase-ending
-`docs/guidelines.md` audit has repaired every issue it finds.  A phase may change
+`docs/guidelines.md` audit has repaired every issue it finds. A phase may change
 public APIs without compatibility shims, but it must leave the tree building
 and tests deterministic.
 
@@ -395,7 +395,7 @@ moving implementation.
 4. Characterize H1 close-delimited EOF, keep-alive reuse, TLS handshake
    failure, H3 control-stream readiness, H3 request-stream creation, and peer
    close during a response.
-5. Use `ZmBlock`/`ZmSemaphore` and callbacks for completion.  Do not add sleeps
+5. Use `ZmBlock`/`ZmSemaphore` and callbacks for completion. Do not add sleeps
    or polling.
 6. Keep these tests on the current implementation; this phase changes no
    production behavior.
@@ -421,7 +421,7 @@ moving implementation.
    into production code.
 3. Repair every finding in this phase; do not defer cleanup.
 4. Run `git diff --check`, rebuild with `make -j8`, and rerun the phase
-   acceptance tests after repairs.  Hand off only when the repaired diff still
+   acceptance tests after repairs. Hand off only when the repaired diff still
    meets every acceptance criterion.
 
 **Phase 1 hand-off record (complete):**
@@ -431,17 +431,17 @@ moving implementation.
   lifecycle, ownership, EOF, keep-alive, handshake-failure, H3-readiness, and
   exact-once close rules in `Zhttp.hh`.
 - The TCP, TLS, and QUIC runtime traces all reduce to the same application
-  order.  QUIC physical-connection callbacks are counted separately as private
-  H3 events.  Existing parser, multi-request, application, and H3 interop tests
+  order. QUIC physical-connection callbacks are counted separately as private
+  H3 events. Existing parser, multi-request, application, and H3 interop tests
   remain the behavioral coverage for the protocol-specific edge rules.
-- `make -j8` passed.  The first run exposed a pre-existing duplicate
+- `make -j8` passed. The first run exposed a pre-existing duplicate
   `ZmThreadPriority::N` declaration in `ZvThreadParams.hh`; removing that
-  redundant declaration repaired the full-tree build.  `make -C zhttp/test
+  redundant declaration repaired the full-tree build. `make -C zhttp/test
   -j8` passed and `make -C zhttp/test test` passed all 12 files/134 tests.
 - The concluding guideline audit found and repaired incomplete engine unwind
   on test initialization/start/listen failures and verified no sleeps,
   polling, broad lambda captures, anonymous namespaces, STL containers, or
-  fixed scratch arrays were introduced.  `git diff --check` and the build/test
+  fixed scratch arrays were introduced. `git diff --check` and the build/test
   gate passed after those repairs.
 - Remaining transport abstraction and program-owned parameter construction are
   owned by Phase 2; no Phase 1 cleanup is deferred.
@@ -470,7 +470,7 @@ without yet replacing the program-owned connection bodies.
    limits, and other mandatory H3 setup.
 4. Normalize connected metadata into one `Zhttp` value type.
 5. Add detector/`ZuIfT` contract checks for the common `txStream`,
-   `process`, `connected`, and `disconnected` operations.  Do not use concepts
+   `process`, `connected`, and `disconnected` operations. Do not use concepts
    or `requires`.
 6. Make `libZhttp` explicitly depend on `libZtcp`, `libZtls`, and `libZquic`.
 7. Adapt existing programs temporarily through the new configuration builders;
@@ -498,20 +498,20 @@ without yet replacing the program-owned connection bodies.
 3. Repair all findings, moving non-dependent declarations and stable logic out
    of templates where appropriate.
 4. Run `git diff --check`, rebuild with `make -j8`, and rerun the contract,
-   lifecycle, and existing application tests.  Hand off only after the repaired
+   lifecycle, and existing application tests. Hand off only after the repaired
    API still meets every acceptance criterion.
 
 **Phase 2 hand-off record (complete):**
 
 - Added public `ZhttpConfig.hh` protocol tags, engine/TLS/QUIC configuration,
   normalized connected metadata, migration vocabulary, and role-aware H3
-  defaults.  Added private `ZhttpTransport.hh` TCP/TLS/QUIC traits, native
+  defaults. Added private `ZhttpTransport.hh` TCP/TLS/QUIC traits, native
   parameter builders, endpoint operations, named HTTP buffer allocators, and
   detector/`ZuIfT` link-contract enforcement.
 - `libZhttp` now explicitly includes and links `libZtcp`, `libZtls`, and
-  `libZquic`; the README records the new ownership boundary.  Neither public
+  `libZquic`; the README records the new ownership boundary. Neither public
   configuration fields nor callback types expose native transport names.
-- Added `ZhttpTransportContractTest.cc`.  It instantiates all traits/configs
+- Added `ZhttpTransportContractTest.cc`. It instantiates all traits/configs
   and verifies identity, normalized metadata, HTTP/1.1 and H3 ALPN, client and
   server H3 flow defaults, and migration vocabulary.
 - Migrated all six `zhttp.cc`/`zhttpd.cc` initialization sites to the builders.
@@ -521,9 +521,9 @@ without yet replacing the program-owned connection bodies.
   defaults instead of overwriting them with zero, distinguished an explicit
   zero stream limit from the role default, documented non-obvious H3
   capacities, normalized `heartbeat` spelling, and assigned every transport
-  buffer allocator a `Zhttp` heap ID.  `git diff --check` passed.
+  buffer allocator a `Zhttp` heap ID. `git diff --check` passed.
 - `make -j8`, `make -C zhttp/test -j8`, and `make -C zhttp/test test` passed;
-  the latter ran 13 files/137 tests.  Shared H1 link/engine ownership is the
+  the latter ran 13 files/137 tests. Shared H1 link/engine ownership is the
   explicit scope of Phase 3.
 
 ### Phase 3: Deliver the common H1 engine/link slice for TCP and TLS
@@ -548,7 +548,7 @@ library-owned template instantiated for TCP and TLS.
    `connectFailed` without runtime dispatch.
 3. Move H1 admission, remote endpoint metadata, idle timers, exact-once active
    accounting, parser invocation, and response transmission into the library.
-4. Merge single-request and pooled H1 client paths.  A single request is pool
+4. Merge single-request and pooled H1 client paths. A single request is pool
    size/concurrency one.
 5. Preserve close-delimited EOF, HTTP/1.0 keep-alive, connection-close,
    reconnect, redirect, and graceful shutdown semantics.
@@ -576,23 +576,23 @@ library-owned template instantiated for TCP and TLS.
    dead compatibility code.
 3. Repair every finding, including deletion of superseded program adapters.
 4. Run `git diff --check`, rebuild with `make -j8`, and rerun the full H1,
-   lifecycle, and application test set.  Hand off only when the repaired slice
+   lifecycle, and application test set. Hand off only when the repaired slice
    meets every acceptance criterion.
 
 **Phase 3 hand-off record (complete):**
 
-- Added public `ZhttpLink.hh`, `ZhttpClient.hh`, and `ZhttpServer.hh`.  One
+- Added public `ZhttpLink.hh`, `ZhttpClient.hh`, and `ZhttpServer.hh`. One
   CRTP H1 client link and one CRTP H1 server link now normalize connection
   metadata, process dispatch, idle refresh, and exact-once admission release
   for both TCP and TLS.
 - Replaced the separate TCP/TLS clients and servers in `zhttp.cc` and
   `zhttpd.cc` with `H1PoolClient<Protocol>`, `H1Server<Protocol>`, and their
-  shared link templates.  The single-request client is now the same pool path
+  shared link templates. The single-request client is now the same pool path
   at concurrency one; all six superseded adapter types were deleted.
-- Added `ZhttpH1EngineTest.cc`.  Its connection body is instantiated unchanged
+- Added `ZhttpH1EngineTest.cc`. Its connection body is instantiated unchanged
   for TCP and TLS, exercises two sequential exchanges on one connection, and
   verifies identical callback counts/order plus exact-once TLS handshake
-  failure notification.  Existing parser/application tests retain
+  failure notification. Existing parser/application tests retain
   close-delimited EOF, HTTP/1.0, admission, pooling, redirect, and shutdown
   coverage.
 - The concluding guideline audit pinned the idle timer to the Rx owner thread,
@@ -602,11 +602,11 @@ library-owned template instantiated for TCP and TLS.
   `ZmScheduler::del()` cannot cancel a callback already queued on a worker;
   replacing it with a raw pointer would permit use-after-free.
 - The umbrella-header audit exposed an order-dependent
-  `ptls_iovec_t` specialization.  Moving that existing trait to
+  `ptls_iovec_t` specialization. Moving that existing trait to
   `ZtlsBackend.hh` makes it visible before either TLS or QUIC array
   instantiation and removes the include-order hazard.
 - `git diff --check`, `make -j8`, and `make -C zhttp/test test` passed after
-  repair; the suite ran 14 files/142 tests.  Private H3 logical-link ownership
+  repair; the suite ran 14 files/142 tests. Private H3 logical-link ownership
   is the explicit scope of Phase 4.
 
 ### Phase 4: Deliver the H3 logical-link slice over private QUIC sessions
@@ -670,10 +670,10 @@ contract while keeping every physical QUIC and H3 control mechanism inside
 2. Audit every H3 session/link/stream member by owner thread; inspect every
    cross-shard post, retained buffer, QPACK write, reference/back-pointer,
    close path, and diagnostic call.
-3. Repair every finding.  Do not add locks to legitimize non-owner access and
+3. Repair every finding. Do not add locks to legitimize non-owner access and
    do not retain a program-level escape hatch to native QUIC.
 4. Run `git diff --check`, rebuild with `make -j8`, and rerun the full H3,
-   lifecycle, and common-contract tests.  Hand off only when the repaired slice
+   lifecycle, and common-contract tests. Hand off only when the repaired slice
    meets every acceptance criterion.
 
 **Phase 4 hand-off record (complete):**
@@ -683,22 +683,22 @@ contract while keeping every physical QUIC and H3 control mechanism inside
   `Zhttp::Client`, `Server`, `ClientLink`, and `ServerLink` templates.
   Applications now use the same `init`, `start`, `connect`, `connected`,
   `txStream`, `process`, `disconnected`, `stop`, and `final` shape for TCP,
-  TLS, and QUIC.  Mandatory H3 control streams, ALPN validation, QPACK state,
+  TLS, and QUIC. Mandatory H3 control streams, ALPN validation, QPACK state,
   native stream routing, and physical-session shutdown stay in `libZhttp`.
 - Added `ZhttpH3EngineTest.cc` and factored the shared application body into
-  `ZhttpEngineFixture.hh`.  The H3 run names no `Zquic` type or private
+  `ZhttpEngineFixture.hh`. The H3 run names no `Zquic` type or private
   transport trait, uses only public `Zhttp` configuration, and drives two
-  concurrent logical links over one library-owned origin session.  Physical
+  concurrent logical links over one library-owned origin session. Physical
   and unidirectional streams do not enter the application trace; each
   bidirectional stream has one connected/process/disconnected lifecycle.
 - Client sessions now queue links during handshake, reuse an established
   same-origin session, allocate one native bidirectional stream per logical
   link, remove completed logical streams promptly, and drain the physical
-  endpoint before engine finalization.  Server sessions create the logical
+  endpoint before engine finalization. Server sessions create the logical
   link before dispatching initial bytes and notify every live logical link
   exactly once during peer close or engine drain.
 - The teardown audit exposed that the native client disconnect callback
-  precedes UDP endpoint destruction.  Added an optional, final-close-only
+  precedes UDP endpoint destruction. Added an optional, final-close-only
   `endpointDown()` hook to `Zquic::CliLink`; the Zhttp adapter uses it to move
   final cleanup back to the Rx owner before releasing session ownership.
   A gdb backtrace also caught and repaired an initial-endpoint replacement
@@ -707,15 +707,15 @@ contract while keeping every physical QUIC and H3 control mechanism inside
   QPACK accessors, removed per-message callback type erasure, split public
   dispatchers from Rx-owned close methods, eliminated retained completed
   logical-stream references, and made server pre-stop notification ordering
-  explicit.  The one `ZmContext` plus two function pointers in the client
+  explicit. The one `ZmContext` plus two function pointers in the client
   session registry exist only to bridge the incomplete CRTP application type
   on connection-control paths; message processing remains direct static
   dispatch with native buffers and no copying.
 - Existing H3 parser, static/dynamic QPACK, interop, stream/reset,
   flow-control, migration, qlog, lifecycle, and application tests remain
-  green.  `git diff --check`, full-tree `make -j8`, and
+  green. `git diff --check`, full-tree `make -j8`, and
   `make -C zhttp/test test` passed after repairs; the latter ran 15 files/144
-  tests.  Multi-engine partial-failure coordination is the explicit scope of
+  tests. Multi-engine partial-failure coordination is the explicit scope of
   Phase 5.
 
 ### Phase 5: Deliver uniform engine lifecycle and multi-transport coordination
@@ -768,39 +768,39 @@ application control layer, including partial failure and graceful drain.
 3. Repair every finding; specifically remove any synchronous assumption after
    `run`/`invoke` and any boolean state that duplicates an engine state.
 4. Run `git diff --check`, rebuild with `make -j8`, and rerun lifecycle,
-   failure-injection, and full application tests.  Hand off only when the
+   failure-injection, and full application tests. Hand off only when the
    repaired coordinator meets every acceptance criterion.
 
 **Phase 5 hand-off record (complete):**
 
-- Added `ZhttpEngines.hh`.  `Zhttp::Engines` owns the enabled engines in
+- Added `ZhttpEngines.hh`. `Zhttp::Engines` owns the enabled engines in
   declaration order, starts them through their native asynchronous control
   callbacks, prevents ingress before reverse-order drain, and finalizes in
   reverse order only after every started engine has completed its stop.
 - Partial init and start failures now have one unwind path and one completion
-  result.  Concurrent/repeated start and stop calls queue exact-once
+  result. Concurrent/repeated start and stop calls queue exact-once
   completions; start is idempotent while running, stop is idempotent while
   stopped, and stop-during-start drains the engines that actually started
   before reporting the interrupted start.
 - `zhttpd` now has one coordinator and one control sequence for any combination
-  of HTTP, HTTPS, and H3.  The parallel per-protocol init/start booleans,
+  of HTTP, HTTPS, and H3. The parallel per-protocol init/start booleans,
   protocol-specific start calls, and reverse cleanup ladder were deleted.
   The H1 and H3 client attempt paths in `zhttp` use the same coordinator while
   retaining redirect, fallback, and Alt-Svc policy in the application.
 - `ZhttpEngineLifecycleTest.cc` covers zero, one, and all engines; every init
   and start failure position; repeated start/stop; reverse stop/final order;
   synchronous and genuinely deferred stop-during-start; and exact-once
-  callbacks.  Existing H1/H3 engine tests supply real logical-link and private
+  callbacks. Existing H1/H3 engine tests supply real logical-link and private
   H3-session drain coverage.
 - The concluding guideline audit replaced the initial synchronous coordinator
   draft with continuation chaining, removed lifecycle booleans that duplicated
   engine state, exposed asynchronous H1 server start without changing its
   synchronous convenience API, and verified that callbacks run only after
   their traversal state has been released.
-- `git diff --check` and full-tree `make -j8` passed.  The first full suite run
+- `git diff --check` and full-tree `make -j8` passed. The first full suite run
   saw the existing randomized QUIC migration-drop matrix case fail once; that
   case passed immediately in isolation, and a complete rerun passed all 16
-  files/154 tests.  Removing the remaining program-local H3 adapters is the
+  files/154 tests. Removing the remaining program-local H3 adapters is the
   explicit scope of Phase 6.
 
 ### Phase 6: Migrate `zhttp` and `zhttpd` completely to the library API
@@ -857,44 +857,44 @@ same templated connection/message logic drives TCP, TLS, and QUIC.
 3. Repair every finding that is in the refactor's scope and delete all
    superseded code rather than retaining forwarders.
 4. Run `git diff --check`, rebuild with `make -j8`, rerun the complete zhttp
-   test suite, and repeat the native-symbol `rg` gate.  Hand off only when the
+   test suite, and repeat the native-symbol `rg` gate. Hand off only when the
    repaired programs meet every acceptance criterion.
 
 **Phase 6 hand-off record (complete):**
 
 - `zhttp.cc` now has one `PoolClient<Protocol>` and one
-  `PoolLink<App, Base>` core flow.  `zhttpd.cc` has one
+  `PoolLink<App, Base>` core flow. `zhttpd.cc` has one
   `AppServer<Protocol>`, `AppServerLink<Protocol>`, and
-  `StaticServer<Protocol>` flow.  TCP, TLS, and QUIC differ only in public
+  `StaticServer<Protocol>` flow. TCP, TLS, and QUIC differ only in public
   Zhttp type/configuration selection; request construction, response parsing,
   static response production, connection callbacks, and message processing
   are shared.
 - Added `ZhttpMessage.hh` and completed the normalized link operations
-  (`receive`, `transmit`, `finish`, and `active`).  H3 parser/builder QPACK
+  (`receive`, `transmit`, `finish`, and `active`). H3 parser/builder QPACK
   binding, control streams, logical/physical stream mapping, migration,
-  diagnostic filters, and graceful drain are library-owned.  The programs no
+  diagnostic filters, and graceful drain are library-owned. The programs no
   longer define native links/streams or forward QPACK state.
 - QUIC migration triggers and local-rebind configuration are now part of
-  `Zhttp::QUICConfig`.  The H3 client library performs migration on open,
+  `Zhttp::QUICConfig`. The H3 client library performs migration on open,
   after response headers, or after configured body bytes and defers logical
-  close until the migration outcome.  Applications only select policy.
+  close until the migration outcome. Applications only select policy.
 - gdb isolated two migration/reuse teardown defects during the migration:
   callback-form engine stop had bypassed Zhttp session drain, and a re-entrant
-  logical disconnect cleared the next stream's newly attached session.  The
+  logical disconnect cleared the next stream's newly attached session. The
   repaired lifecycle now drains before native stop and clears old state before
-  application callbacks.  Focused H3 single-request, 1,000-request reuse,
+  application callbacks. Focused H3 single-request, 1,000-request reuse,
   concurrent, migration-after-headers, migration-after-bytes, and Caddy
   migration cases pass.
 - The concluding guideline audit removed non-specific captures, native
   symbols, application QPACK/control code, duplicate protocol branches, and
-  stale migration callbacks.  `rg
+  stale migration callbacks. `rg
   'Ztcp::|Ztls::|Zquic::' zhttp/test/zhttp.cc zhttp/test/zhttpd.cc` and the
   corresponding native-header/QPACK gates return no matches;
   `git diff --check` passes.
 - `zhttp/README.md` now documents the common engine/link flow and shows
   protocol differences confined to `TCPConfig`, `TLSConfig`, and
-  `QUICConfig`.  Full-tree `make -j8` and `make -C zhttp/test test` pass; the
-  latter ran all 16 files/154 tests.  Release/resource hardening is the
+  `QUICConfig`. Full-tree `make -j8` and `make -C zhttp/test test` pass; the
+  latter ran all 16 files/154 tests. Release/resource hardening is the
   explicit scope of Phase 7.
 
 ### Phase 7: Harden, document, and release-verify the completed design
@@ -950,7 +950,7 @@ remaining performance, resource, documentation, and build risks.
 3. Repair every finding and rerun the relevant debug tests immediately after
    each repair group.
 4. Repeat `git diff --check`, the full gcc/clang debug matrix, and the clean
-   release rebuild/test.  The work is complete only when the repaired final
+   release rebuild/test. The work is complete only when the repaired final
    tree still satisfies every phase gate and final acceptance criterion.
 
 **Phase 7 hand-off record (2026-07-26):**
@@ -962,20 +962,20 @@ remaining performance, resource, documentation, and build risks.
   transports.
 - `zhttp/README.md` documents common configuration first, protocol overrides
   second, and one `init`/`start`/`connected`/`txStream`/`process`/`stop` flow
-  for TCP, TLS, and QUIC.  The application programs include and name only
+  for TCP, TLS, and QUIC. The application programs include and name only
   `Zhttp` transport types; static scans find no native transport include,
   `Ztcp::`, `Ztls::`, `Zquic::`, QPACK/control-stream, native session, or
   native link reference in `zhttp.cc` or `zhttpd.cc`.
 - The common engine fixture instantiates the same application contract for
-  TCP, TLS, and QUIC.  The H1 and H3 engine tests now repeat complete
-  init/start/connect-or-listen/stop/final cycles three times.  The release
+  TCP, TLS, and QUIC. The H1 and H3 engine tests now repeat complete
+  init/start/connect-or-listen/stop/final cycles three times. The release
   HTTP suite passes all 16 files and 160 tests.
 - The H3 migration-on-open, migration-after-headers, migration-after-bytes,
   repeated-stream-reuse, concurrent-stream, and Caddy migration rows pass.
   `mig-drop` remains active in diagnostic builds and is now explicitly skipped
   when `ZiMultiplex_FILTER` is not compiled, rather than passing unsupported
   diagnostic options to a release binary.
-- A Clang debug top-level build and the full HTTP test suite pass.  A Clang
+- A Clang debug top-level build and the full HTTP test suite pass. A Clang
   ASAN build with `-F -Q` compiled through all HTTP libraries, programs, and
   tests; the normalized lifecycle/transport/H1/H3 tests pass functionally.
   The repository LSAN suppressions account for OpenSSL/zpicotls caches.
@@ -983,8 +983,8 @@ remaining performance, resource, documentation, and build risks.
   Valgrind run reports 23,992 allocations, 23,111 frees, zero definitely,
   indirectly, or possibly lost bytes, and zero errors.
 - A clean Clang release configuration rebuilt the dependency and HTTP
-  libraries and all HTTP tests without an HTTP warning after repair.  The
-  release HTTP suite passes all 160 tests.  The top-level release build is
+  libraries and all HTTP tests without an HTTP warning after repair. The
+  release HTTP suite passes all 160 tests. The top-level release build is
   blocked later in the pre-existing `zquic/test/ZquicStreamTest.cc`, which
   calls debug-only `installOneRTT` and `growActivePath` members under
   `-DNDEBUG`; this does not prevent `libZquic`, `libZhttp`, or the HTTP suite
@@ -992,13 +992,13 @@ remaining performance, resource, documentation, and build risks.
 - GCC 16 debug compiles the dependency libraries and `libZhttp`, but GCC
   cannot compile any repository TAP test using `ZuTest.hh`: its local
   `ZuTest_Step step` objects produce a section-type conflict in section
-  `ZuTest`.  The same unrelated failure occurs in existing `ZuIDTest`,
+  `ZuTest`. The same unrelated failure occurs in existing `ZuIDTest`,
   `ZuCmpTest`, and HTTP test translation units, so no GCC HTTP test binary can
   be formed until that repository-wide test-harness issue is repaired.
 - A MinGW-w64 cross compiler is installed, but this configured in-tree
   checkout cannot be configured simultaneously out of tree, and `z.config
   -M` is the native MSYS2 path (`--build=x86_64-w64-mingw32`), not a Linux
-  cross-build path.  MinGW compilation therefore remains an environment gate,
+  cross-build path. MinGW compilation therefore remains an environment gate,
   not an HTTP source failure.
 - The concluding root `AGENTS.md`/`docs/guidelines.md` and
   `zquic/GUIDELINES.md` audit repaired the release-only qlog alias warning,
@@ -1009,7 +1009,7 @@ remaining performance, resource, documentation, and build risks.
   Final `git diff --check` and all application-boundary scans pass.
 
 **Final disposition:** the Zhttp unification and HTTP/3 encapsulation are
-complete and release-tested.  The two remaining full-matrix exceptions are
+complete and release-tested. The two remaining full-matrix exceptions are
 pre-existing repository test-infrastructure/toolchain gates outside the
 Zhttp change: GCC's `ZuTest` section conflict and the release-only
 `ZquicStreamTest` debug-helper calls.
@@ -1032,7 +1032,7 @@ Document this contract alongside the new types:
 | H3 path/migration | QUIC owner | handled internally; HTTP state unchanged |
 | completion to application | declared by API | exactly once per request/link |
 
-Large or variable data must remain in owner-managed buffers.  A callback that
+Large or variable data must remain in owner-managed buffers. A callback that
 needs to cross shards should post a stream/link reference and bounded metadata,
 not copy the payload or capture stack references.
 
@@ -1065,7 +1065,7 @@ Add or extend tests in this order:
 10. **Build matrix:** current gcc and clang debug builds, then a clean
    `z.config` release rebuild; include MinGW compilation where available.
 
-Use deterministic completion primitives and transport callbacks.  Do not add
+Use deterministic completion primitives and transport callbacks. Do not add
 sleep-based unit tests; existing shell-level process readiness loops may remain
 only until the programs expose a deterministic readiness mechanism.
 

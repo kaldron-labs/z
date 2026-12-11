@@ -3,7 +3,7 @@
 ## Target
 
 Implement QUIC v1 network path migration in `zquic` as a single-active-path
-feature.  This is not multipath: at any instant normal STREAM/control traffic
+feature. This is not multipath: at any instant normal STREAM/control traffic
 uses one active path, and at most one candidate path may be under validation.
 
 Ship the work as one coordinated change series across:
@@ -24,16 +24,16 @@ Implement these behaviors exactly:
 - Passive peer address change: when a valid packet arrives from a new remote
   tuple, start path validation for that tuple and keep the old path active until
   validation succeeds.
-- NAT rebinding: treat same-CID remote tuple changes as passive migration.  Do
+- NAT rebinding: treat same-CID remote tuple changes as passive migration. Do
   not reject them because local `activeMigration(false)` was configured.
 - Application active migration: allow an application to request migration to a
-  new local socket, remote tuple, or both.  Reject the request if the peer sent
+  new local socket, remote tuple, or both. Reject the request if the peer sent
   `disable_active_migration`.
 - Promotion: promote only after a matching `PATH_RESPONSE` for the active
-  candidate challenge.  Do not promote just because packets arrive from the new
+  candidate challenge. Do not promote just because packets arrive from the new
   tuple.
 - Fallback: if candidate validation times out, abandon the candidate and keep
-  the previous active path.  If local rebinding already made fallback
+  the previous active path. If local rebinding already made fallback
   impossible, close the connection with an explicit migration-failure reason.
 - CID use: use a fresh peer CID for active migration when one is available.
   Reuse the active peer CID only for zero-length CID connections or passive NAT
@@ -46,8 +46,8 @@ Implement these behaviors exactly:
 
 ## Implementation Slices
 
-Implement in these slices.  A later slice may start only after the previous
-slice's acceptance criteria are true.  Each slice must leave the tree building
+Implement in these slices. A later slice may start only after the previous
+slice's acceptance criteria are true. Each slice must leave the tree building
 and must not carry hidden broken behavior for a later slice to repair.
 
 ### Slice 0: Dependency And Baseline Audit
@@ -559,44 +559,44 @@ Validate these dependencies before coding and keep the implementation inside
 existing Z framework boundaries:
 
 - `zquic` already depends on `zi`, `zt`, `zm`, and `zu`; use those libraries
-  directly.  Do not introduce STL containers, `std::function`, `std::string`,
+  directly. Do not introduce STL containers, `std::function`, `std::string`,
   standalone socket wrappers, or a new event loop.
 - UDP socket creation/recreation must use `ZiMultiplex::udp()` /
   `ZiMultiplex::udp_()` with `ZiCxnOptions::udp(true)`, `ZiConnectFn`, and
-  `ZiFailFn`.  Do not call `socket()`, `bind()`, or `connect()` directly from
+  `ZiFailFn`. Do not call `socket()`, `bind()`, or `connect()` directly from
   `zquic` migration code; those are already centralized in `ZiMultiplex`.
 - UDP send/receive must continue through `ZiConnection::send()`,
-  `ZiConnection::recv()`, and `ZiIOContext`.  Do not add a parallel send queue
+  `ZiConnection::recv()`, and `ZiIOContext`. Do not add a parallel send queue
   outside `Zquic_::Endpoint_::Cxn_`.
 - Endpoint callbacks must use `ZmFn` with module-specific heap IDs, following
   `EndpointDiscFn`, `ZiConnectFn`, and `ZiFailFn`.
 - Connection lifetime must continue using `ZmRef<ZiConnection>`/`ZmRef<Cxn_>`
-  and the existing endpoint generation checks.  Do not add raw owning pointers
+  and the existing endpoint generation checks. Do not add raw owning pointers
   or shared ownership wrappers.
-- Timers must remain `ZmScheduler::Timer` instances owned by `ZquicLink`.  Do
+- Timers must remain `ZmScheduler::Timer` instances owned by `ZquicLink`. Do
   not add polling, sleeps, or timer scans.
 - Path mechanics must stay in the existing `Path` type in
-  `zquic/src/ZquicPath.hh`.  Use its anti-amplification, PMTUD, ECN, and
+  `zquic/src/ZquicPath.hh`. Use its anti-amplification, PMTUD, ECN, and
   diagnostics methods instead of duplicating path counters.
 - CID storage must continue using the existing `ZtArray<LinkCID,
-  ZtArrayHeapID<...>>` local and peer arrays plus `CxnRouter`.  Do not add a
+  ZtArrayHeapID<...>>` local and peer arrays plus `CxnRouter`. Do not add a
   second route table or hash just for migration.
 - Packet buffers must remain `ZiIOBuf` objects allocated by `PktRxBufAlloc<>`
-  and `PktTxBufAlloc<>`.  Do not add staging buffers for migration packets.
+  and `PktTxBufAlloc<>`. Do not add staging buffers for migration packets.
 - qlog work must use existing `ZquicLOG`, `ZquicLog.hh`, `ZquicLog.cc`,
-  `ZtEnumMap`, `ZtStruct`, and `ZtJSON` patterns.  Do not format JSON on Rx/Tx
+  `ZtEnumMap`, `ZtStruct`, and `ZtJSON` patterns. Do not format JSON on Rx/Tx
   threads.
 - `Zhttp` core currently does not link `libZquic.la` and its library Makefile
-  does not include `zquic/src`.  Therefore `zhttp/src/Zhttp.hh`,
+  does not include `zquic/src`. Therefore `zhttp/src/Zhttp.hh`,
   `ZhttpH3.hh`, `ZhttpH3Session.hh`, and `ZhttpQPack.hh` must not include
-  `<zof/Zquic.hh>` or name `Zquic::*` types.  Put QUIC-specific policy wiring
+  `<zof/Zquic.hh>` or name `Zquic::*` types. Put QUIC-specific policy wiring
   in `zhttp`/`zhttpd` integration code or in a separate optional adapter header
   that explicitly includes `Zquic.hh`.
 - If a future change intentionally makes `libZhttp` depend on `libZquic`, add
   `-I$(top_srcdir)/zquic/src` and `$(top_builddir)/zquic/src/libZquic.la` in
   `zhttp/src/Makefile.am` in the same commit and document why the core library
   dependency is now required.
-- No new external packages are required.  Do not edit `configure.ac`, `m4/`, or
+- No new external packages are required. Do not edit `configure.ac`, `m4/`, or
   top-level dependency checks for migration unless implementation discovery
   proves a missing platform socket capability that is not already wrapped by
   `ZiMultiplex` or `ZquicSock`.
@@ -604,7 +604,7 @@ existing Z framework boundaries:
 ## Public Zquic Types
 
 Add the following to `zquic/src/ZquicTypes.hh` near the existing path/protocol
-vocabulary.  Use `ZtEnum`/`ZtEnumMap` style, not `enum class`.
+vocabulary. Use `ZtEnum`/`ZtEnumMap` style, not `enum class`.
 
 ```c++
 struct PathRole {
@@ -638,7 +638,7 @@ struct MigrationMode {
 ```
 
 Add concrete value structs in the same header after `PMTUDState` and
-`PathECNState` are declared.  Keep them trivially movable and avoid heap-owned
+`PathECNState` are declared. Keep them trivially movable and avoid heap-owned
 strings.
 
 ```c++
@@ -676,7 +676,7 @@ struct MigrationResult {
 };
 ```
 
-Use the existing `PMTUDState::Base` initial value.  Do not invent a second
+Use the existing `PMTUDState::Base` initial value. Do not invent a second
 PMTUD enum for path info.
 
 ## Public Zquic Params
@@ -725,15 +725,15 @@ m_transportParams.activeCxnIDLimit = LocalActiveCxnIDLimit;
 
 Clamp `migrationCIDReserve()` to `LocalActiveCxnIDLimit - 1` in the setter.
 Use it as a low-water mark for issuing spare local CIDs, not as an increase to
-the advertised limit.  `LocalActiveCxnIDLimit` is already the local advertised
+the advertised limit. `LocalActiveCxnIDLimit` is already the local advertised
 policy cap and the existing `ZtArray<LinkCID, ...>` storage grows up to that
 limit.
 
 ## Internal State
 
 In `zquic/src/ZquicLink.hh`, extend the existing `PathState` rather than
-adding a parallel container.  Keep the type name `PathState` unless every
-existing reference is renamed in the same patch.  Rename the member
+adding a parallel container. Keep the type name `PathState` unless every
+existing reference is renamed in the same patch. Rename the member
 `m_validatingPath` to `m_migration` and update all existing references in one
 pass.
 
@@ -781,7 +781,7 @@ void notifyMigrationFailed_(const MigrationResult &);
 ```
 
 `startMigration_()` is the public-thread wrapper and must post to Tx when the
-caller is not already on Tx.  `startMigrationTx_()` contains all protocol state
+caller is not already on Tx. `startMigrationTx_()` contains all protocol state
 mutation and must assert `txInvoked_()`.
 
 ## State Machine
@@ -801,7 +801,7 @@ Implement exactly this transition table:
 | any non-idle | same candidate observed | unchanged | count duplicate observation |
 
 After `Promoted`, immediately clear `m_migration` to `Idle` after callbacks and
-route updates complete.  After `Failed`, clear it after callbacks and fallback
+route updates complete. After `Failed`, clear it after callbacks and fallback
 handling complete.
 
 ## Passive Migration Refactor
@@ -829,7 +829,7 @@ params.closeOnFailure = false;
 6. Call `startMigrationTx_(ZuMv(params))`.
 
 Classify `NATRebind` instead of `Passive` only when the packet uses the
-currently active DCID and only the UDP source tuple changed.  If that
+currently active DCID and only the UDP source tuple changed. If that
 distinction is not locally available at first, implement `Passive` first and
 add `NATRebind` only when route code passes the matched CID into link
 receive.
@@ -864,7 +864,7 @@ bool migrateRemote(ZiSockAddr remote) {
 
 Extend `zquic/src/ZquicSrvLink.hh` with `migrateRemote()` and `pathInfo()`.
 Do not add `migrateLocal()` for server accepted links in the first pass unless
-`Endpoint_` supports per-link connected UDP sockets.  Server-side local rebinding
+`Endpoint_` supports per-link connected UDP sockets. Server-side local rebinding
 of accepted links is explicitly phase 2.
 
 Add async snapshots to both link classes:
@@ -891,7 +891,7 @@ void pathUpdate(const PathInfo &) { ++m_txDiag.unhandledAppEvents; }
 ```
 
 Replace the old `pathUpdate(const ZiSockAddr &, ...)` and
-`migrationFailure(const ZiSockAddr &, ...)` callback signatures.  Update tests
+`migrationFailure(const ZiSockAddr &, ...)` callback signatures. Update tests
 and HTTP code in the same commit series.
 
 ## Endpoint Rebinding
@@ -911,13 +911,13 @@ bool rebindUDP(
 Implementation rules:
 
 - `rebindUDP()` is an `Endpoint_` orchestration helper, not a new socket
-  subsystem.  It must call `m_mx->udp()` or `m_mx->udp_()` with
+  subsystem. It must call `m_mx->udp()` or `m_mx->udp_()` with
   `ZiCxnOptions options; options.udp(true);`, just as `openUDP()` does.
-- `rebindUDP()` may be called from any thread.  If not already on the Rx
+- `rebindUDP()` may be called from any thread. If not already on the Rx
   thread, it posts to Rx before mutating endpoint state.
 - Do not mutate `m_local`, `m_remote`, `m_sockConfig`, or `m_generation` until
   the new socket has connected successfully.
-- Keep the old `CxnRef m_cxn` alive until the new socket is connected.  Mark it
+- Keep the old `CxnRef m_cxn` alive until the new socket is connected. Mark it
   closing only after the new socket is ready, using existing `Cxn_::disconnect`
   / close paths.
 - If open fails, keep the old socket active and invoke callback with
@@ -926,15 +926,15 @@ Implementation rules:
   old one, refresh `m_local` with `getsockname()`, and invoke callback with
   `(true, m_local)`.
 - Stale completions must be ignored by checking the captured generation.
-- Tx queue policy: do not move old queued Tx nodes to the new socket.  Migration
-  validation packets are generated after the new socket is ready.  Normal
+- Tx queue policy: do not move old queued Tx nodes to the new socket. Migration
+  validation packets are generated after the new socket is ready. Normal
   traffic stays on the old active path until promotion.
-- Use `Sock::initUDP()` and `SockConfig` for the new socket.  Do not duplicate
+- Use `Sock::initUDP()` and `SockConfig` for the new socket. Do not duplicate
   socket-option setup from `ZquicSock.cc`.
 
 For client active local migration, `CliLink::startMigrationTx_()` must call
 `Endpoint::rebindUDP()` first and continue candidate setup in the rebind
-callback.  Do not queue `PATH_CHALLENGE` before the new socket is ready.
+callback. Do not queue `PATH_CHALLENGE` before the new socket is ready.
 
 ## Candidate Setup
 
@@ -967,7 +967,7 @@ m_migration.state = MigrationState::Requested;
 m_migration.active = true;
 ```
 
-7. Generate challenge.  If generation fails, clear and fail with
+7. Generate challenge. If generation fails, clear and fail with
    `MigrationReason::Validation`.
 8. Set deadline from `pathValidDeadline_()`.
 9. Queue one `PATH_CHALLENGE`.
@@ -997,7 +997,7 @@ Update `onPathResponse_()`:
 4. Bind the selected peer CID with `bindPromotedCID_()`.
 5. Reset path PMTUD to `MinUDPPayload` and let the existing DPLPMTUD probe
    path rediscover the usable payload size.
-6. Reset or reinitialize congestion state for the new path.  Use the existing
+6. Reset or reinitialize congestion state for the new path. Use the existing
    `NewReno{app()->maxUDP()}` initialization and update congestion diagnostics.
 7. Cancel the path timer.
 8. Call `impl()->pathPromoted_()`.
@@ -1047,7 +1047,7 @@ Rules:
 - On promotion, mark all peer CIDs unassociated, then mark the promoted peer
   CID associated and update `m_peerCID`.
 - After promotion, send `RETIRE_CONNECTION_ID` for old peer CIDs that are
-  retired by `retire_prior_to` or local migration policy.  Do not retire the
+  retired by `retire_prior_to` or local migration policy. Do not retire the
   active promoted CID.
 
 Server route handling:
@@ -1064,7 +1064,7 @@ void refreshLinkRoutes_(Link *link) {
 ```
 
   `SrvLink::pathPromoted_()` must request this helper through the owning
-  server's Rx thread.  Do not let `ZquicLink` access `Server::m_routes`
+  server's Rx thread. Do not let `ZquicLink` access `Server::m_routes`
   directly from Tx.
 - Retired local CIDs must become tombstones, not simple deletes, when late
   packets may still arrive.
@@ -1092,7 +1092,7 @@ struct MigrationDiag {
 ```
 
 Add it as `RuntimeTxDiag::migration` or a top-level `RuntimeDiag::migration`.
-Prefer Tx diag because migration state is Tx-owned.  Update diagnostic printing
+Prefer Tx diag because migration state is Tx-owned. Update diagnostic printing
 in `zhttp/test/zhttp.cc` and `zhttp/test/zhttpd.cc`.
 
 Keep existing counters such as `pathValidationStarted` for local debugging.
@@ -1100,8 +1100,8 @@ New tests must assert the migration counters.
 
 ## qlog Event Sourcing Contract
 
-Migration qlog is not just diagnostic decoration.  It must be a complete event
-source for the migration state machine.  Given one qlog JSON-SEQ file, a test
+Migration qlog is not just diagnostic decoration. It must be a complete event
+source for the migration state machine. Given one qlog JSON-SEQ file, a test
 or operator must be able to replay every migration attempt and answer:
 
 - why the attempt started;
@@ -1118,7 +1118,7 @@ or operator must be able to replay every migration attempt and answer:
 ### qlog Types
 
 Extend qlog enums in `zquic/src/ZquicLog.hh` and writers in
-`zquic/src/ZquicLog.cc`.  Reuse existing `PathEvent` and `CIDEvent` for path
+`zquic/src/ZquicLog.cc`. Reuse existing `PathEvent` and `CIDEvent` for path
 and CID details, but add one migration-specific event type instead of trying to
 encode all state-machine transitions as generic path updates.
 
@@ -1159,7 +1159,7 @@ struct MigrationEvent {
 
 Add a qlog event name such as `MigrationUpd` in `EventName` and map it to a
 stable JSON event name under the existing zquic qlog namespace, for example
-`"zquic:migration_updated"`.  Do not use arbitrary string names at call sites.
+`"zquic:migration_updated"`. Do not use arbitrary string names at call sites.
 Extend existing qlog enums as needed:
 
 - add `PathReason::NATRebind`;
@@ -1172,15 +1172,15 @@ Extend existing qlog enums as needed:
   strings deterministically.
 
 The qlog writer must serialize `MigrationReason`, `MigrationState`, and
-`PathRole` through `ZtEnumMap`.  If those public enums are not directly usable
+`PathRole` through `ZtEnumMap`. If those public enums are not directly usable
 from `ZquicLog_`, add qlog-local enum maps with explicit conversion helpers on
-the logger thread.  Do not capture string versions of reasons or states.
+the logger thread. Do not capture string versions of reasons or states.
 
 ### Attempt Identity
 
 Add a Tx-owned monotonically increasing `m_migrationAttemptID` to `ZquicLink`.
 Increment it exactly once for each accepted migration attempt before any qlog
-`MigrationAction::Started` event is emitted.  Use the same `attemptID` in:
+`MigrationAction::Started` event is emitted. Use the same `attemptID` in:
 
 - all migration qlog events for that attempt;
 - path validation qlog events emitted for the candidate path;
@@ -1192,8 +1192,8 @@ Do not use wall-clock time or tuple fields as the correlation key.
 
 ### Required Migration Event Stream
 
-Emit the following qlog events for every path migration path.  "Migration event"
-means `MigrationEvent`.  "Path event" means existing `PathEvent`.  "CID event"
+Emit the following qlog events for every path migration path. "Migration event"
+means `MigrationEvent`. "Path event" means existing `PathEvent`. "CID event"
 means existing `CIDEvent`.
 
 Accepted app request:
@@ -1286,7 +1286,7 @@ Every migration qlog event must include:
 - `close_on_failure`.
 
 Every path/CID/PMTUD/ECN qlog event caused by migration must include the same
-`attempt_id`.  If adding `attemptID` to the existing event structs would bloat
+`attempt_id`. If adding `attemptID` to the existing event structs would bloat
 non-migration hot paths, add it as an optional zero/default field and only
 populate it inside `ZquicLOG` captures for migration call sites.
 
@@ -1301,7 +1301,7 @@ populate it inside `ZquicLOG` captures for migration call sites.
   packet buffers, payload, TLS secrets, tokens, or references.
 - Do not format JSON, reason strings, CID strings, or address strings on Tx/Rx.
   The logger thread owns enum-to-string and JSON serialization.
-- Do not make qlog required for protocol behavior.  Release builds with qlog
+- Do not make qlog required for protocol behavior. Release builds with qlog
   compiled out must execute the same migration state machine.
 
 ### Automated qlog Tests
@@ -1356,7 +1356,7 @@ the full event-sourcing contract above.
 
 ## Zhttp Library Changes
 
-Keep the core `Zhttp` library transport-neutral.  Do not include
+Keep the core `Zhttp` library transport-neutral. Do not include
 `<zof/Zquic.hh>` from `Zhttp.hh`, `ZhttpH3.hh`, `ZhttpH3Session.hh`, or
 `ZhttpQPack.hh`, because `libZhttp.la` currently does not depend on
 `libZquic.la`.
@@ -1376,7 +1376,7 @@ void migrationFailed(const MigrationResult &) { }
 ```
 
 Do not make QPACK tables, H3 parser state, request state, or GOAWAY state
-depend on migration.  Migration is transport continuity; H3 streams continue
+depend on migration. Migration is transport continuity; H3 streams continue
 unchanged unless QUIC disconnects.
 
 Add an optional adapter header only if shared QUIC/H3 policy helpers are needed:
@@ -1429,7 +1429,7 @@ void migrationFailed(const Zquic::MigrationResult &result);
 ```
 
 `migrationPromoted()` must update the printable `remote` field from
-`result.remote`, call `touch()`, and log local/remote addresses.  It must not
+`result.remote`, call `touch()`, and log local/remote addresses. It must not
 close active request streams.
 
 Extend `printDiag()` to include migration counters and active path address/MTU.
@@ -1445,7 +1445,7 @@ Update `zhttp/test/zhttp.cc` options:
 - `--quic-migrate-after-headers` for deterministic tests.
 - `--quic-migrate-after-bytes=N` for large-body tests.
 
-In `QUICClient::Link` implement the same four callbacks as server.  The client
+In `QUICClient::Link` implement the same four callbacks as server. The client
 must not call `failH3Link()` on migration failure unless the QUIC connection
 also disconnects or `closeOnFailure` was requested.
 
@@ -1455,7 +1455,7 @@ Trigger test migrations from the request/response flow:
 - after response headers are parsed;
 - after N response body bytes.
 
-Use `link->migrateLocal()` for local-port rebinding.  Do not fake migration by
+Use `link->migrateLocal()` for local-port rebinding. Do not fake migration by
 disconnecting and reconnecting.
 
 ## zhttpmatrix
@@ -1478,7 +1478,7 @@ Extend `zhttp/test/zhttpmatrix.cc`:
 
 ## Test Strategy
 
-Use layered automated coverage.  Do not rely only on full loopback or external
+Use layered automated coverage. Do not rely only on full loopback or external
 interop tests; those are too coarse to isolate state-machine errors.
 
 Mocked/faked/synthetic tests:
@@ -1517,7 +1517,7 @@ HTTP and interop tests:
   `haveCaddy()` is true.
 - Use existing curl support for curl-to-zhttpd passive peer/NAT migration only
   if the installed curl/ngtcp2 stack exposes a controllable migration or
-  rebinding behavior.  If not available, the test must be skipped explicitly
+  rebinding behavior. If not available, the test must be skipped explicitly
   and must not weaken mandatory zhttp-driven migration coverage.
 
 ## Tests To Add

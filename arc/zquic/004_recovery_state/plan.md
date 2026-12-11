@@ -7,7 +7,7 @@ traffic, stream churn, CID churn, sparse packet numbers, and blocked Tx cannot
 make connection-owned containers grow monotonically.
 
 The frame-tracking part of this is to replace the monotonic `m_ackdFrames`
-tombstone set with positive unackd-frame state.  `STREAM` frame tracking should
+tombstone set with positive unackd-frame state. `STREAM` frame tracking should
 be per stream and backed by `ZmPQueue`, so the source of truth becomes "which
 byte ranges remain unacknowledged" rather than "which previously sent frame keys
 were acknowledged".
@@ -28,7 +28,7 @@ IMPORTANT: Read `docs/guidelines.md` fully and align with it.
   `SentFrameAckHash`.
 - ACKd retransmittable frame refs are remembered in
   `PktTxSpace::m_ackdFrames`, also a `SentFrameAckHash`.
-- `m_ackdFrames` is monotonic until packet-space `clear()`.  This is correct
+- `m_ackdFrames` is monotonic until packet-space `clear()`. This is correct
   as a tombstone cache, but it is the wrong long-lived shape for high-volume
   stream data.
 - `m_packets` also grows for the lifetime of a packet space because ACKd/lost
@@ -58,9 +58,9 @@ IMPORTANT: Read `docs/guidelines.md` fully and align with it.
 - Loss/PTO retransmission should draw from unackd range state, not from an
   ever-growing ACKd-frame set.
 - Closed stream objects should be reaped once no Tx/Rx/API/recovery references
-  remain.  Keep compact stream-limit/final-offset state where needed; do not
+  remain. Keep compact stream-limit/final-offset state where needed; do not
   keep the full stream object just to remember that a stream existed.
-- CID state should be bounded active/unused/retired state.  Retired routes and
+- CID state should be bounded active/unused/retired state. Retired routes and
   reset-token lookup entries should be held only while useful for in-flight
   packets or RETIRE_CONNECTION_ID/NEW_CONNECTION_ID accounting.
 - ACK receive ranges should remain compact under normal reordering and bounded
@@ -72,58 +72,58 @@ IMPORTANT: Read `docs/guidelines.md` fully and align with it.
 
 - ngtcp2 removes a stream from `conn->strms`, removes it from the Tx priority
   queue if present, frees it, and returns the object to the allocator once both
-  directions are shut and Tx data/FIN or reset is ACKd.  Its destination CIDs
+  directions are shut and Tx data/FIN or reset is ACKd. Its destination CIDs
   are fixed-size unused/bound/retired ring buffers; retired DCIDs are kept for
   `3*PTO` to catch packets on old paths.
   ACK receive tracking is capped at `NGTCP2_MAX_ACK_RANGES + 1`; inserting a
-  new disjoint range past the cap drops the oldest range.  ACK frames sent by
+  new disjoint range past the cap drops the oldest range. ACK frames sent by
   ngtcp2 are also tracked in a small ring, and when the peer ACKs a packet that
   carried an ACK frame, ngtcp2 removes the receive ranges covered by that ACK.
   ACKd sent packets are removed from the retransmission buffer during ACK
-  processing.  Lost sent packets can remain briefly for spurious-loss handling,
+  processing. Lost sent packets can remain briefly for spurious-loss handling,
   but stale lost entries are removed by both count and time (`3*PTO`-style)
   limits.
 - MsQuic removes closed streams from the active stream table into a short
   `ClosedStreams` list, then drains that list by releasing the stream-set
-  reference.  Destination CID count is bounded by the active CID limit; retired
+  reference. Destination CID count is bounded by the active CID limit; retired
   destination CIDs are sent as RETIRE_CONNECTION_ID work and capped for abuse.
   Source CIDs are removed from the lookup and freed on peer retirement or
-  connection teardown.  Sent packet metadata is removed from `SentPackets` as
+  connection teardown. Sent packet metadata is removed from `SentPackets` as
   ACKd and returned to the packet pool after ACK/loss/congestion callbacks.
   Lost packets move to a separate `LostPackets` list, which is purged after
-  they are older than roughly `2*PTO` and below the largest ACKd packet.  ACK
+  they are older than roughly `2*PTO` and below the largest ACKd packet. ACK
   receive state is split into bounded ranges for duplicate detection and bounded
   ranges for packets still needing ACK; ACK-of-ACK processing raises the minimum
-  packet number retained in the ACK-to-send range.  Outbound control work is
+  packet number retained in the ACK-to-send range. Outbound control work is
   primarily connection and stream send flags, not a FIFO of repeated frames.
 - QUICHE moves closed streams from `stream_map_` to `closed_streams_`; streams
-  waiting for ACKs become temporary zombies until ACK state clears.  A cleanup
-  alarm clears the closed stream list.  Peer-issued CIDs are split into active,
-  unused, and to-be-retired vectors bounded by active CID limit.  Self-issued
-  retired CIDs are kept until a `3*PTO` alarm fires.  Its unackd packet map
+  waiting for ACKs become temporary zombies until ACK state clears. A cleanup
+  alarm clears the closed stream list. Peer-issued CIDs are split into active,
+  unused, and to-be-retired vectors bounded by active CID limit. Self-issued
+  retired CIDs are kept until a `3*PTO` alarm fires. Its unackd packet map
   pops useless packets from the front after retransmittable frames, RTT/loss,
-  and congestion uses have drained.  Receive ACK ranges are capped by
+  and congestion uses have drained. Receive ACK ranges are capped by
   `max_ack_ranges_`; the smallest intervals are trimmed, and
   `DontWaitForPacketsBefore()` removes ranges below the peer's ACK-of-ACK
-  watermark.  Its control frame manager still has a queue, but it has a hard
+  watermark. Its control frame manager still has a queue, but it has a hard
   maximum, removes ACKd frames from the head, tracks lost retransmissions
   separately, and treats newer WINDOW_UPDATE frames as superseding older ones.
 - mvfst records closed stream IDs in `closedStreams_` and reaps each stream once
   read callbacks, peek callbacks, and byte-event callbacks no longer need it.
   `removeClosedStream()` erases the stream from the main map and every scheduler
-  set.  Peer CIDs are bounded by the active CID limit; retiring one queues a
-  RETIRE_CONNECTION_ID frame and erases it from `peerConnectionIds`.  ACKd
-  outstanding packets are erased after ACK visitors run.  Declared-lost packets
-  are retained only briefly and cleared once older than PTO.  ACK receive ranges
+  set. Peer CIDs are bounded by the active CID limit; retiring one queues a
+  RETIRE_CONNECTION_ID frame and erases it from `peerConnectionIds`. ACKd
+  outstanding packets are erased after ACK visitors run. Declared-lost packets
+  are retained only briefly and cleared once older than PTO. ACK receive ranges
   are an interval set; ACK-of-ACK handling withdraws acknowledged intervals and
-  opportunistically purges old receive timestamp side data.  Pending outbound
+  opportunistically purges old receive timestamp side data. Pending outbound
   control state is structured as booleans, sets, and maps (`pendingEvents` and
   stream-manager sets); path responses are keyed per path and replaced rather
   than appended repeatedly.
 
 ## Reference-Derived Implications
 
-- Positive unackd state is the right source of retransmission truth.  None of
+- Positive unackd state is the right source of retransmission truth. None of
   the references keep an ever-growing "ackd frame key" tombstone set for stream
   or crypto data.
 - ACKd sent packet nodes should be removed immediately after ACK callbacks,
@@ -134,7 +134,7 @@ IMPORTANT: Read `docs/guidelines.md` fully and align with it.
   - ACK-of-ACK low-watermark advancement when a packet carrying an ACK frame is
     itself ACKd by the peer.
 - Outbound control state should be mostly latest-value slots, bits, and
-  per-stream/per-path keyed sets.  A generic FIFO is acceptable only for controls
+  per-stream/per-path keyed sets. A generic FIFO is acceptable only for controls
   whose values are truly distinct and still bounded.
 - Routes and CIDs need explicit active/unused/retired/tombstone lifetimes.
   `3*PTO` is a common conservative retention window for retired local CID route
@@ -177,7 +177,7 @@ CRYPTO ACK/loss handling should use crypto offset ranges and not stream IDs.
 
 ### Control Frames
 
-Control frames are not generally byte ranges.  Keep them separate:
+Control frames are not generally byte ranges. Keep them separate:
 
 - flow-control updates and blocked frames can remain keyed by semantic
   `SentFrameKey`;
@@ -186,18 +186,18 @@ Control frames are not generally byte ranges.  Keep them separate:
 - PATH_RESPONSE, HANDSHAKE_DONE, and similar one-shot controls should stay out
   of stream byte-range queues.
 
-Use a pending/unackd array directly indexed by control type.  The frame type
+Use a pending/unackd array directly indexed by control type. The frame type
 value should be the index, with a fixed offset only if the relevant frame type
-range is not zero-indexed.  This avoids hashing for the small, fixed control
+range is not zero-indexed. This avoids hashing for the small, fixed control
 surface while still keeping control frames out of byte-range queues.
 
 For controls that carry stream-specific state, the array entry can own a
-secondary compact per-stream map or queue only where necessary.  Do not force
+secondary compact per-stream map or queue only where necessary. Do not force
 all controls into one generic hash.
 
 ### Sent Packet History GC
 
-`PktTxSpace::m_packets` should not retain every sent packet indefinitely.  Once
+`PktTxSpace::m_packets` should not retain every sent packet indefinitely. Once
 unackd frame indexes become the source of truth for retransmission, packet
 history can be garbage-collected independently.
 
@@ -224,7 +224,7 @@ Start with a conservative retention rule:
 - never keep packets solely to answer whether a stream/crypto frame was ACKd.
 
 Add an explicit bounded `PktTxSpace` GC pass, e.g. `gcPackets()`, using the same
-batching posture as ACK/loss scans.  Run it after ACK/loss batches, PTO reclaim,
+batching posture as ACK/loss scans. Run it after ACK/loss batches, PTO reclaim,
 packet-space discard, and retransmit queue drain points where more packet
 history may become collectable.
 
@@ -241,7 +241,7 @@ current monotonic behavior:
 ### Stream GC
 
 `m_streams` should not retain every stream object for the full connection
-lifetime.  Add an explicit stream reap path with the same ownership checks used
+lifetime. Add an explicit stream reap path with the same ownership checks used
 by the reference implementations:
 
 - the stream is in terminal Rx state, or RESET_STREAM final size has been
@@ -272,7 +272,7 @@ as zombies while ACK/API work drains, but full stream objects should not be
 monotonic.
 
 For server links, teardown must also release dependent route and link-table
-references.  `Server::m_links` should drop the link after timers, routes,
+references. `Server::m_links` should drop the link after timers, routes,
 pending Tx/Rx posts, and route tombstones no longer require a strong reference.
 
 ### CID and Route GC
@@ -287,7 +287,7 @@ CID state should follow the active/unused/retired split used by the references:
   when `retire_prior_to` or path migration makes them obsolete; queue
   RETIRE_CONNECTION_ID for reliable transmission, then remove after the frame is
   ACKd or after bounded retry/connection-close cleanup;
-- route tombstones: bounded by count and/or expiry.  They may be useful for
+- route tombstones: bounded by count and/or expiry. They may be useful for
   stateless reset suppression, duplicate retirement, or late packets, but should
   not grow with every retired CID for the connection lifetime.
 
@@ -305,7 +305,7 @@ Add explicit GC to CID route state:
 
 `AckTracker::m_packets` already collapses the contiguous ACK prefix into
 `m_ackHead`, but sparse received packet-number ranges above the head can still
-grow with loss, reordering, or malicious gaps.  Add a bounded retention policy:
+grow with loss, reordering, or malicious gaps. Add a bounded retention policy:
 
 - retain ranges needed to emit accurate ACK frames for recently received packets;
 - discard packet spaces wholesale when Initial/Handshake spaces are discarded;
@@ -329,14 +329,14 @@ emitted:
 - ECN/timestamp side metadata only if needed for the existing ACK path.
 
 When that sent packet is ACKd by the peer, advance an ACK receive low watermark
-and drop/trim receive ranges below it.  This mirrors ngtcp2, MsQuic, QUICHE, and
+and drop/trim receive ranges below it. This mirrors ngtcp2, MsQuic, QUICHE, and
 mvfst ACK-of-ACK behavior and prevents retained receive ranges from depending
 only on local sparse-gap caps.
 
 ### Outbound Control Queue GC
 
 `m_controlQueue` should not grow with repeated flow-control, blocked, path, or
-one-shot control events while Tx is blocked.  Replace or augment queue scanning
+one-shot control events while Tx is blocked. Replace or augment queue scanning
 with coalesced pending state:
 
 - MAX_DATA, MAX_STREAM_DATA, MAX_STREAMS, DATA_BLOCKED, STREAM_DATA_BLOCKED, and
@@ -351,7 +351,7 @@ with coalesced pending state:
   stream terminal state makes them obsolete or ACKd.
 
 Flush should continue to drop stale controls before send, but stale-control GC
-should not depend on getting a send opportunity.  Run a bounded cleanup pass when
+should not depend on getting a send opportunity. Run a bounded cleanup pass when
 control state is updated, when stream/CID/path state changes, and before
 connection close/drain teardown.
 
@@ -379,7 +379,7 @@ For each recorded `SentFrameRef`:
 4. Continue recording the frame refs in `SentPkt` so packet ACK/loss accounting
    can update congestion and per-packet state.
 
-The add path must be idempotent for retransmitted ranges.  Overlapping stream
+The add path must be idempotent for retransmitted ranges. Overlapping stream
 or crypto data should merge or be ignored according to the unackd interval
 semantics.
 
@@ -395,7 +395,7 @@ When `ack_(SentPkt &p)` processes a packet:
    - clear ACKd control refs from the direct indexed control unackd array.
 3. Do not add ACKd stream/crypto keys to a tombstone hash.
 
-Late ACKs of already-lost packets must still subtract their frame ranges.  This
+Late ACKs of already-lost packets must still subtract their frame ranges. This
 is what prevents stale queued retransmits from being emitted later.
 
 After ACK processing, drop the packet payload/frame refs once any required
@@ -435,7 +435,7 @@ been queued.
 ### On PTO
 
 `reclaimOnPTO()` should select retransmission work from currently unackd state,
-not from packet tombstones.  Packet history can still determine recency and PTO
+not from packet tombstones. Packet history can still determine recency and PTO
 candidate priority, but the emitted work must be intersected with the unackd
 range queues.
 
@@ -444,7 +444,7 @@ history GC.
 
 ## Required `ZmPQueue` Work
 
-Audit existing `ZmPQueue` APIs for range subtraction support.  If absent, add a
+Audit existing `ZmPQueue` APIs for range subtraction support. If absent, add a
 small operation with these properties:
 
 - remove a `[key, end)` interval from the queue;

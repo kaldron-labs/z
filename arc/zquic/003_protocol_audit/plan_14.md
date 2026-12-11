@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 13 complete.
 
-`zquic` supports traffic secret updates and attempts next receive keys when short-packet decrypt fails.  The current behavior is optimistic and lacks a full old/new retention window and validated key phase state machine.  This plan hardens key update behavior while reusing existing crypto primitives.
+`zquic` supports traffic secret updates and attempts next receive keys when short-packet decrypt fails. The current behavior is optimistic and lacks a full old/new retention window and validated key phase state machine. This plan hardens key update behavior while reusing existing crypto primitives.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -64,7 +64,7 @@ New or changed data stores: retain bounded old/new secrets and discard deadlines
 - Do not allocate per-packet key state.
 
 ## Options and Open Questions
-- Option: keep key phase state in `Crypto` or in runtime packet protection.  Prefer `Crypto` if it already owns traffic secrets cleanly.
+- Option: keep key phase state in `Crypto` or in runtime packet protection. Prefer `Crypto` if it already owns traffic secrets cleanly.
 - Open question: exact discard duration should follow QUIC packet threshold/time guidance using existing RTT state.
 
 ## Acceptance Criteria

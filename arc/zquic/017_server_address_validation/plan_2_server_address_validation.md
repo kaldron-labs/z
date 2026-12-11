@@ -29,7 +29,7 @@ Add an address-validation token component with two token classes:
 - NEW_TOKEN token: proves ownership of a client address for a future connection
   and can be emitted after the connection is established.
 
-The token payload should be authenticated, versioned, and bounded.  It should
+The token payload should be authenticated, versioned, and bounded. It should
 not require server-side per-token storage for the default implementation.
 
 Suggested token fields:

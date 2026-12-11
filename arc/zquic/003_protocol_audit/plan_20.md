@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 19 complete.
 
-`zquic` already has broad unit and runtime tests, including recovery, PMTUD, streams, handshake, packet protection, and endpoint tests.  This plan fills gaps left by feature work and organizes regressions as standalone `zquic/test/*` binaries consistent with repository practice.
+`zquic` already has broad unit and runtime tests, including recovery, PMTUD, streams, handshake, packet protection, and endpoint tests. This plan fills gaps left by feature work and organizes regressions as standalone `zquic/test/*` binaries consistent with repository practice.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -67,7 +67,7 @@ New or changed data stores: no production data stores.
 - Do not weaken production APIs just to make tests simpler.
 
 ## Options and Open Questions
-- Option: one large runtime regression binary or several focused binaries.  Prefer focused binaries if build time remains reasonable.
+- Option: one large runtime regression binary or several focused binaries. Prefer focused binaries if build time remains reasonable.
 - Open question: whether timer determinism requires a scheduler test mode; add one only if existing scheduler cannot be controlled reliably.
 
 ## Acceptance Criteria

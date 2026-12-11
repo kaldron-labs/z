@@ -3,9 +3,9 @@
 ## Objective
 
 Repair every finding in the pending `zrest/src` routing change without adding
-compatibility shims.  In particular, remove `MReqRouter` and improve
+compatibility shims. In particular, remove `MReqRouter` and improve
 `MReqParser` so one parser implementation supports both ordinary request
-catalogs and hierarchical root catalogs.  Preserve static dispatch, embedded
+catalogs and hierarchical root catalogs. Preserve static dispatch, embedded
 hash storage, allocation-free path routing, and the projected-target contract.
 
 ## Change and compatibility policy
@@ -17,7 +17,7 @@ This repair is an intentional breaking change.
   programs.
 - Do not retain `MReqRouter`, legacy aliases, deprecated overloads, forwarding
   wrappers, dual template signatures, or conditional compatibility paths.
-- Update dependent code to the new API in the same change.  An old call site
+- Update dependent code to the new API in the same change. An old call site
   is a migration defect, not a reason to preserve the old interface.
 - Confirm the migration with repository-wide searches for removed symbols and
   old invocation forms.
@@ -29,10 +29,10 @@ artifacts throughout this repair.
 
 - Do not rerun `configure`, `z.config`, `autoreconf`, clean the tree, or switch
   build modes.
-- Rebuild and retest infrequently.  Do not run builds or tests after individual
+- Rebuild and retest infrequently. Do not run builds or tests after individual
   edits; wait until a major milestone described below is complete.
 - At each milestone, rebuild incrementally with the existing makefiles and
-  object files.  Rebuild the changed library source directory before its
+  object files. Rebuild the changed library source directory before its
   dependent test/example directories, and let `make` reuse everything that is
   still current.
 - Other build configurations are out of scope: do not verify other compilers,
@@ -50,7 +50,7 @@ artifacts throughout this repair.
   alternative without repeating route lookup.
 - Do not add virtual dispatch, heap allocation, locks, or linear route probes.
 - A concrete request must receive exactly the path view used for matching and
-  exact/query validation.  A nested child must receive exactly the suffix
+  exact/query validation. A nested child must receive exactly the suffix
   produced by root selection.
 - A public `Zhttp::Target` passed by the caller must have its original `path`
   restored before `operation()` returns, including rejection paths.
@@ -63,15 +63,15 @@ at the catalog lookup/matcher boundary.
 - For each HTTP method, derive the exact and prefix request subsets
   independently.
 - Map each subset to its declared `Path` types and require uniqueness within
-  that subset.  The same literal remains valid for different methods.  An
+  that subset. The same literal remains valid for different methods. An
   exact and a prefix route with the same literal remain separate categories;
   exact lookup deliberately has precedence over prefix matching.
 - Use the existing `ExactReq` trait for the exact subset and `PrefixReq` for
-  the prefix subset.  Expose a `ReqCatalogValid`-style trait so invalid cases
+  the prefix subset. Expose a `ReqCatalogValid`-style trait so invalid cases
   can be tested without intentionally breaking compilation, then place a
   `ZuAssert` where every real catalog is instantiated.
 - Size/build the exact hash from the exact subset, not the complete method
-  subset.  Avoid instantiating a zero-entry hash while retaining `-1` as the
+  subset. Avoid instantiating a zero-entry hash while retaining `-1` as the
   no-exact-route result.
 - Ensure the prefix `ZuMatcher` can only be instantiated after prefix-path
   uniqueness has been established.
@@ -94,7 +94,7 @@ use the overload with an explicit `-1` default.
   initialization.
 
 Add direct boundary tests and an `MResParser::status()` regression test using
-an uninitialized/empty request builder.  Verify that it rejects the status and
+an uninitialized/empty request builder. Verify that it rejects the status and
 does not construct response alternative zero.
 
 ## 3. Leave root-literal validity to applications
@@ -102,7 +102,7 @@ does not construct response alternative zero.
 Do not impose compile-time validation of root literals in the routing library.
 Root catalog paths are application-owned configuration; malformed, empty, or
 otherwise unconventional literals must not cause a library assertion or a
-compile-time failure.  Keep root lookup construction focused on matching the
+compile-time failure. Keep root lookup construction focused on matching the
 declared literals, and do not add duplicate-root or URI-component validation
 traits/tests at this boundary.
 
@@ -131,7 +131,7 @@ a second parser façade.
 ### Selection policies
 
 Give `MReqParser` a compile-time route/selection policy, defaulting to the
-ordinary request-catalog policy.  The exact spelling can follow nearby Z
+ordinary request-catalog policy. The exact spelling can follow nearby Z
 idioms, but the responsibilities should be equivalent to:
 
 - an ordinary-request policy parameterized by catalog and optional fixed
@@ -152,8 +152,8 @@ The policy supplies only the differences needed by `operation()`:
   forwarding into a child, which will apply its own leaf validity check).
 
 The root policy owns only the typed server pointer needed to initialize the
-selected child.  `MReqParser::init(server)` forwards that context into the
-policy; the ordinary default remains a zero-cost no-op.  Invalid selection or
+selected child. `MReqParser::init(server)` forwards that context into the
+policy; the ordinary default remains a zero-cost no-op. Invalid selection or
 failed child operation must destroy/null the just-created union alternative.
 
 ### One protocol-facing forwarding layer
@@ -168,7 +168,7 @@ or completion validity:
 - `complete()`;
 - `reset()`.
 
-Use one consistent pointer capture in `complete()`.  Preserve the existing
+Use one consistent pointer capture in `complete()`. Preserve the existing
 semantic difference between leaf validation and parent-to-child forwarding
 through the policy rather than through duplicated callback implementations.
 
@@ -182,25 +182,25 @@ through the policy rather than through duplicated callback implementations.
   `zum/src/zumd_daemon.hh`, and `zum/test/ZumTest.cc` from `MReqRouter` to the
   root-policy form of `MReqParser`.
 - Update fixed-skip users to the ordinary selection-policy spelling if adding
-  the policy changes the current `MReqParser<Catalog, Skip>` signature.  Since
+  the policy changes the current `MReqParser<Catalog, Skip>` signature. Since
   this is an intentional breaking change, update every in-tree dependent and
   remove the old spelling rather than adding an alias or forwarding wrapper.
 - Keep response-builder interoperability available for both ordinary and
-  nested parsers.  Tests and dependents that inspect `parser.u` must continue
+  nested parsers. Tests and dependents that inspect `parser.u` must continue
   to see the active alternative at the appropriate parser level, or be
   migrated to a concise typed accessor if the refactor introduces one.
 
 Add focused tests proving root hash selection, unknown/boundary root
 rejection, server-context initialization, typed dynamic-prefix projection,
 header/body callback continuity, completion propagation on valid and invalid
-leaf objects, reset/destruction, and target restoration.  These tests should
+leaf objects, reset/destruction, and target restoration. These tests should
 exercise the unified `MReqParser`; there should be no `MReqRouter` symbol left
 in the tree.
 
 ## 6. Remove redundant span construction
 
 Pass `path` and `root` directly to `lookup.findVal()` in `reqMatch()` and
-`rootMatch()`.  Rely on the designed interoperability of the Z span types; do
+`rootMatch()`. Rely on the designed interoperability of the Z span types; do
 not add replacement casts or temporary spans.
 
 ## 7. Remove or use dead declarations
@@ -208,7 +208,7 @@ not add replacement casts or temporary spans.
 - `ExactReq` becomes part of the request-catalog validation and exact-lookup
   construction described in section 1.
 - Remove the unused `Paths` alias from `GetRootLookup_` unless the finalized
-  validation directly uses it.  Do not leave a convenience alias with no
+  validation directly uses it. Do not leave a convenience alias with no
   consumer.
 
 Run the compiler with warnings enabled through the normal build and confirm no
@@ -229,21 +229,21 @@ Place them with the other ordered `Zu` dependencies and do not rely on
 ## 9. Use the project assertion idiom
 
 Replace the `static_assert` in `MResBuilder::init()` with `ZuAssert`, retaining
-the check that `Res` belongs to `GetResponses<Req>`.  Replace the new
+the check that `Res` belongs to `GetResponses<Req>`. Replace the new
 request-catalog validation `static_assert` in the test with `ZuAssert` as well
-so all new compile-time checks demonstrate the required idiom.  Do not add a
+so all new compile-time checks demonstrate the required idiom. Do not add a
 root-path assertion; root literal validity remains application-owned.
 
 ## Implementation order
 
-1. Add direct includes and request-catalog validation traits.  Leave root
+1. Add direct includes and request-catalog validation traits. Leave root
    literal validity to the application as specified in section 3.
 2. Correct invalid-index dispatch defaults and add their regression tests.
 3. Introduce scoped path projection and convert ordinary request dispatch.
 4. Generalize `MReqParser` with ordinary and root selection policies, migrate
    all callers, then delete `MReqRouter`.
 5. Remove redundant conversions/dead aliases and convert assertions.
-6. Complete focused `zrest` tests.  This is the first major milestone: only
+6. Complete focused `zrest` tests. This is the first major milestone: only
    now incrementally rebuild `zrest/src` and `zrest/test`, then run the focused
    `zrest` tests.
 7. Resolve issues found at the first milestone, complete the repository-wide
@@ -276,9 +276,9 @@ git diff --check
 
 Also use `rg` to confirm there are no remaining `MReqRouter` references and no
 legacy `MReqParser` invocation forms, compatibility wrappers, or new direct
-`static_assert` in the touched routing code.  Do not reconfigure or repeat the
+`static_assert` in the touched routing code. Do not reconfigure or repeat the
 same build/test sequence between milestones unless a milestone build exposes a
-failure that requires a targeted incremental rebuild.  The repair is complete
+failure that requires a targeted incremental rebuild. The repair is complete
 when invalid catalogs fail at compile time, invalid run-time indices return
 `-1`, hierarchical and ordinary routing share one protocol-forwarding
 implementation, callers observe their original target after dispatch, every

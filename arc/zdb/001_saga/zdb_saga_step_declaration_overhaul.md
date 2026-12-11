@@ -293,7 +293,7 @@ context->accounts->run(shard, [
   context->accounts->find<0>(shard, key,
     [this, context, saga, complete = ZuMv(complete)](auto object) mutable {
       if (!object) { complete(false); return; }
-      // This callback is on shard.  The saga wrapper must remain inline.
+      // This callback is on shard. The saga wrapper must remain inline.
       saga->update(context->accounts, ZuMv(object), [
         this, complete = ZuMv(complete)
       ](auto object_) mutable {

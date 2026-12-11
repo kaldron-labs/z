@@ -1,7 +1,7 @@
 # Zquic Heap Allocation and Buffer Copy Review
 
 Scope: `zquic/src` plus the `ztls/src/ZtlsPico.*` support added for the
-Zquic packet path.  Test-only allocations and copies are excluded except where
+Zquic packet path. Test-only allocations and copies are excluded except where
 they exercise production helpers.
 
 Status: implementation complete through Phase 10 of `plan.new.md`.
@@ -45,8 +45,8 @@ Remaining `new` sites in `zquic/src` are intentional and classified:
 | Endpoint connection | `Cxn_` has endpoint/multiplexer lifetime and a distinct heap. |
 
 `ztls/src/ZtlsPico.cc` intentionally contains variable-sized context allocations
-from `Ztls.Pico.Ctx`.  Those are named `ZmVHeap` blocks sized from
-`algo->context_size`, not per-cipher buckets or per-packet malloc/free calls.  The generic
+from `Ztls.Pico.Ctx`. Those are named `ZmVHeap` blocks sized from
+`algo->context_size`, not per-cipher buckets or per-packet malloc/free calls. The generic
 origin-less `Zi::VHeap` buffer fallback remains available for non-Zquic picotls
 buffer users, but the Zquic TLS output path uses origin-backed `ZiIOBuf`
 storage and tests assert no internal allocation in the covered common path.
@@ -66,7 +66,7 @@ Remaining copies are accepted in these categories:
 | Picotls buffer fallback | Origin-less picotls buffer growth copies old data into `Zi::VHeap` storage; this is outside the steady-state Zquic packet/TLS output path. |
 
 No per-STREAM-payload Tx copy into packet plaintext scratch remains in the
-runtime send paths.  Small ACK, frame-prefix, and padding bytes remain scratch
+runtime send paths. Small ACK, frame-prefix, and padding bytes remain scratch
 serialization, not payload buffer copying.
 
 ## Acceptance Checklist

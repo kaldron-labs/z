@@ -7,7 +7,7 @@
 ## Summary
 Preconditions: plans 1 and 2 complete.
 
-`zquic` already performs ACK-triggered packet-threshold loss for 1-RTT and immediately calls `retransmit_()` when loss is detected.  `PktTxSpace` also has utility behavior for time-threshold loss and retransmit queueing.  The remaining work is runtime integration: use a loss-time timer, apply loss detection across spaces, and connect persistent congestion to the congestion controller from plan 4.
+`zquic` already performs ACK-triggered packet-threshold loss for 1-RTT and immediately calls `retransmit_()` when loss is detected. `PktTxSpace` also has utility behavior for time-threshold loss and retransmit queueing. The remaining work is runtime integration: use a loss-time timer, apply loss detection across spaces, and connect persistent congestion to the congestion controller from plan 4.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -68,7 +68,7 @@ New or changed data stores: add per-space persistent congestion episode tracking
 - Do not make PMTUD probe loss affect cwnd; plan 10/4 handle probe classification.
 
 ## Options and Open Questions
-- Option: compute persistent congestion in `PktTxSpace` or in a runtime recovery facade.  Prefer runtime facade if it needs RTT/PTO context.
+- Option: compute persistent congestion in `PktTxSpace` or in a runtime recovery facade. Prefer runtime facade if it needs RTT/PTO context.
 - Open question: exact storage for lost interval endpoints if existing packet records do not retain enough metadata.
 
 ## Acceptance Criteria

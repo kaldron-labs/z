@@ -3,7 +3,7 @@
 ## Objective
 
 Normalize the `Zhttp` dependent-facing stream contracts before `zws` is
-implemented.  Preserve the repository-wide rule:
+implemented. Preserve the repository-wide rule:
 
 - Tx is obtained through `txStream()` or, where a borrowed lower layer makes
   direct return unsafe, callback-scoped `txStream(fn)`;
@@ -12,7 +12,7 @@ implemented.  Preserve the repository-wide rule:
 - protocol layers use `ZiRxLayer` and `ZiTxLayer` when they present a decoded
   or framed view over another stream.
 
-This plan owns only the required `zhttp` changes.  `ws.md` is a subsequent
+This plan owns only the required `zhttp` changes. `ws.md` is a subsequent
 dependent plan and starts only after this plan is complete.
 
 ## Current codebase and gap
@@ -28,7 +28,7 @@ The lower layers are already consistent and are not changed:
 | ordinary `Zhttp` links | expose `txStream()` | receive the concrete transport Rx stream in `process()` |
 
 `Zquic::Stream::rxStream()` exists for owner-side explicit re-entry after
-FIN/reset notification.  It is not the normal dependent delivery contract and
+FIN/reset notification. It is not the normal dependent delivery contract and
 does not justify adding an Rx accessor to TCP or TLS.
 
 The current upgraded logical-stream facade differs:
@@ -44,7 +44,7 @@ The implementation is already no-copy and correctly maps:
 - H2 Extended CONNECT to DATA/END_STREAM/RST_STREAM; and
 - H3 Extended CONNECT to DATA/QUIC FIN/RESET_STREAM/STOP_SENDING.
 
-Normalize only the dependent surface.  Do not redesign those data paths.
+Normalize only the dependent surface. Do not redesign those data paths.
 
 ## Two dependent-facing HTTP stream families
 
@@ -62,14 +62,14 @@ response:
 - H2 flow control remains in `zhttp`, H3/QUIC flow control remains in
   `zquic`, and H1 has no flow control.
 
-This plan does not change the body API or its proven Rx/Tx paths.  Body tests
+This plan does not change the body API or its proven Rx/Tx paths. Body tests
 are regression gates because the upgraded-stream implementation reuses
 `BodyRx` and H2/H3 DATA layers.
 
 ### Upgraded binary logical streams
 
 An upgraded logical stream represents generic reliable ordered bytes after H1
-Upgrade or H2/H3 Extended CONNECT.  It has no application protocol semantics.
+Upgrade or H2/H3 Extended CONNECT. It has no application protocol semantics.
 The target dependent contract is:
 
 ```c++
@@ -95,21 +95,21 @@ The dependent callback may be an overload alongside ordinary HTTP
 facade, so the two roles remain unambiguous at compile time.
 
 Use the established return convention: positive means progress, zero means
-await more input, and negative means dependent-protocol failure.  The
+await more input, and negative means dependent-protocol failure. The
 dependent must consume or copy every currently offered callback-scoped span
-before returning.  `StreamDispatch` maps a negative result to `reset()` for
+before returning. `StreamDispatch` maps a negative result to `reset()` for
 the affected logical stream; it does not turn zero/positive results into
 transport flow control.
 
 `txStream(fn)` is callback-scoped because H2 and H3 DATA `ZiTxLayer`s borrow a
-method-local lower Tx object.  Do not return a dangling layer.  An owning
+method-local lower Tx object. Do not return a dangling layer. An owning
 composite that permits zero-argument `txStream()` is outside this plan and is
 unnecessary for `zws`.
 
 ## Protocol neutrality
 
 Production `zhttp` owns generic HTTP negotiation and byte-stream capability,
-not the protocol carried over an upgraded stream.  It must contain no
+not the protocol carried over an upgraded stream. It must contain no
 dependent-protocol:
 
 - ALPN identifier;
@@ -119,7 +119,7 @@ dependent-protocol:
 - framing, masking, opcode, or close semantics.
 
 `zws` will supply `Upgrade: websocket`, `:protocol = websocket`, WebSocket
-headers, and WebSocket framing.  Generic zhttp tests may use values such as
+headers, and WebSocket framing. Generic zhttp tests may use values such as
 `opaque` or `websocket` as parser test data; no such value may select
 production behavior.
 
@@ -135,7 +135,7 @@ not affected by this rule.
 - No new queue, payload copy, gathering, allocation, virtual dispatch, type
   erasure, scheduler hop, lock, or flow-control logic.
 - No compatibility overloads for `streamProcess()`, `Stream::rx()`, or
-  `Stream::tx()`.  Update all dependents and tests atomically.
+  `Stream::tx()`. Update all dependents and tests atomically.
 - No hardcoded WebSocket behavior in `zhttp`.
 - Preserve explicit application `flush()` as the message/latency boundary.
 - Preserve `end()` ordering behind queued Tx and exact-once `Final`/`Error`
@@ -160,7 +160,7 @@ make -C zhttp -j3
 
 - After a failure, inspect the diff first and rebuild only the affected
   zhttp target after repair.
-- Diagnose an unexplained crash with gdb first, then valgrind.  Use an
+- Diagnose an unexplained crash with gdb first, then valgrind. Use an
   sanitizer build only if neither identifies the regression.
 
 ## Slice 0 — Freeze and audit the current contracts
@@ -217,7 +217,7 @@ Do not modify production source and do not rebuild in this slice.
 ### `docs/guidelines.md` alignment audit and repair
 
 Audit the proposed shape against the CRTP, naming, layering, Rx/Tx shard
-ownership, borrowed lifetime, allocation, and teardown guidance.  Repair this
+ownership, borrowed lifetime, allocation, and teardown guidance. Repair this
 plan before handoff if it implies an Rx accessor, retained borrowed stream,
 lock, synchronous wait, compatibility shim, or lower-layer ownership leak.
 
@@ -225,7 +225,7 @@ lock, synchronous wait, compatibility shim, or lower-layer ownership leak.
 
 ### Entry state
 
-Start from Slice 0's complete inventory.  All existing behavior is covered,
+Start from Slice 0's complete inventory. All existing behavior is covered,
 and the body API is explicitly outside the migration.
 
 ### Production changes
@@ -278,7 +278,7 @@ Update H3 in `ZhttpH3.hh` and `ZhttpH3Engine.hh`:
 - preserve QUIC FIN and RESET_STREAM/STOP_SENDING mapping; and
 - name any parser-only forwarding hook `streamRx_` and keep it internal.
 
-Update all zhttp tests and `zhttp/README.md` in the same source change.  Delete
+Update all zhttp tests and `zhttp/README.md` in the same source change. Delete
 the old names rather than forwarding them.
 
 ### Test changes
@@ -329,7 +329,7 @@ tests without rebuilding between them.
 
 Audit and repair naming, CRTP dispatch, type lengths, direct dependencies,
 hard-tab layout, member ordering, borrowed lifetimes, Rx/Tx ownership,
-allocation/copy behavior, scheduler hops, and teardown.  In particular:
+allocation/copy behavior, scheduler hops, and teardown. In particular:
 
 - `StreamDispatch` must disable ingress before finalizing its consumer;
 - no callback-scoped Rx/Tx object may be retained;
@@ -344,7 +344,7 @@ tests before handing off.
 
 ### Entry state
 
-Start from Slice 1's green normalized API.  No old dependent logical-stream
+Start from Slice 1's green normalized API. No old dependent logical-stream
 surface remains.
 
 ### Work

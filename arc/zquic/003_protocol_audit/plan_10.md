@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 9 complete.
 
-`Path` already implements PMTUD state transitions, probe attempts, hints, blackhole fallback, and tests.  Runtime currently does not send PMTUD probes or classify probe packets.  This plan wires the existing `Path` PMTUD utility into packet sending, ACK/loss recovery, and socket hints.
+`Path` already implements PMTUD state transitions, probe attempts, hints, blackhole fallback, and tests. Runtime currently does not send PMTUD probes or classify probe packets. This plan wires the existing `Path` PMTUD utility into packet sending, ACK/loss recovery, and socket hints.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -67,7 +67,7 @@ New or changed data stores: sent-packet record needs a PMTUD-probe flag and prob
 - Do not add pacing; plan 19 handles paced probe cadence if needed.
 
 ## Options and Open Questions
-- Option: use PING-only padded probes or include normal ack-eliciting data.  Prefer PING/padding for clear probe classification.
+- Option: use PING-only padded probes or include normal ack-eliciting data. Prefer PING/padding for clear probe classification.
 - Open question: platform coverage for asynchronous send-too-big errors through `Zi`.
 
 ## Acceptance Criteria

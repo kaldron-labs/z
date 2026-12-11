@@ -10,12 +10,12 @@ Ztc::Queue *rxQueue() const override;
 Ztc::Queue *txQueue() const override;
 ```
 
-The objects live for exactly as long as their owning link.  They are not
+The objects live for exactly as long as their owning link. They are not
 allocated, registered independently, reference-counted, locked, or dispatched
 to an owner thread.
 
 Every call to `Ztc::Queue::telemetry()` is intentionally an unclean
-cross-thread snapshot.  The implementation must:
+cross-thread snapshot. The implementation must:
 
 - read the current fields directly;
 - perform no Rx/Tx shard dispatch;
@@ -24,7 +24,7 @@ cross-thread snapshot.  The implementation must:
 - perform no unbounded traversal;
 - tolerate fields being sampled at different logical instants.
 
-Do not attempt to make `count == inCount - outCount`.  `QueueTelemetry`
+Do not attempt to make `count == inCount - outCount`. `QueueTelemetry`
 explicitly permits those values to differ.
 
 ## Audit result and scope
@@ -47,7 +47,7 @@ There are no direct implementations in `zhttp` or `zws`:
 - Extended CONNECT WebSockets are logical HTTP/2 or HTTP/3 streams and are not
   `Ztc::Link` objects.
 
-Make no production changes in `zhttp` or `zws`.  In particular:
+Make no production changes in `zhttp` or `zws`. In particular:
 
 - do not add `Ztc::Link` to a logical HTTP or WebSocket stream;
 - do not return HTTP pending/active arrays as queues;
@@ -74,22 +74,22 @@ Do not introduce a second counter when an existing always-on counter already
 has the required unit and update semantics.
 
 - TCP and TLS wire-call/wire-byte telemetry must continue to read the existing
-  `ZiConnection::{rxCalls,rxBytes,txCalls,txBytes}` counters.  Those fields are
+  `ZiConnection::{rxCalls,rxBytes,txCalls,txBytes}` counters. Those fields are
   unconditional `uint64_t` members in `ZiConnection`; do not shadow them in
   `Ztcp::Link` or `Ztls::Link`.
 - The new TCP/TLS queue-ingress counters specified below must be unconditional
-  `ZmAtomic<uint64_t>` members.  Do not place their declarations or updates
+  `ZmAtomic<uint64_t>` members. Do not place their declarations or updates
   behind `Ztcp_DEBUG`, `Ztls_DEBUG`, `ZiMultiplex_DEBUG`, `NDEBUG`, or any
   logging/qlog conditional.
 - QUIC must convert the four existing diagnostic fields used for link/queue
-  traffic telemetry to unconditional atomic storage.  Do not add parallel
+  traffic telemetry to unconditional atomic storage. Do not add parallel
   queue-only counters.
-- HTTP and WebSocket must inherit their native transport counters.  Do not add
+- HTTP and WebSocket must inherit their native transport counters. Do not add
   HTTP- or WebSocket-level shadows for the same activity.
 
 The existing `ZiConnection` counters remain plain owner-thread-exclusive
-`uint64_t` values.  Reading them uncleanly through an active connection is
-intentional and already part of the link telemetry contract.  Do not broaden
+`uint64_t` values. Reading them uncleanly through an active connection is
+intentional and already part of the link telemetry contract. Do not broaden
 this task by changing every `ZiConnection` counter to atomic storage.
 
 ## 1. Add `Ztc::LinkQueue`
@@ -196,7 +196,7 @@ ZmAtomic<uint64_t>	m_txInCount = 0;
 ZmAtomic<uint64_t>	m_txInBytes = 0;
 ```
 
-`send_()` is the single writer.  After its existing null/empty/disconnecting
+`send_()` is the single writer. After its existing null/empty/disconnecting
 checks, explicitly reject a missing current connection before counting:
 
 ```c++
@@ -210,11 +210,11 @@ m_txInCount.store_(m_txInCount.load_() + 1);
 m_txInBytes.store_(m_txInBytes.load_() + buf->length);
 ```
 
-Do not use `++`, `+=`, `xchAdd()`, or any other atomic RMW.  The storage is
+Do not use `++`, `+=`, `xchAdd()`, or any other atomic RMW. The storage is
 atomic only so a cross-thread scrape obtains an integral-width relaxed load.
 The app Tx shard remains the only writer.
 
-The counters are link-lifetime cumulative.  Do not reset them on connect,
+The counters are link-lifetime cumulative. Do not reset them on connect,
 disconnect, or reconnect.
 
 The declarations and both updates are unconditional in every build mode.
@@ -249,7 +249,7 @@ void txQueueTelemetry_(Ztc::QueueTelemetry &data) const;
 5. assign `data.count = Tx::txQueue.count_()`;
 6. leave `size` and `full` zero.
 
-Do not add Rx egress counters.  Accounting every possible
+Do not add Rx egress counters. Accounting every possible
 `ZiRxStream::advance()` and `consume()` removal would be a generic stream
 instrumentation change, not a cheap link-local update.
 
@@ -261,7 +261,7 @@ Add the same aliases, friend declaration, mutable adapter members, and pointer
 returns used by `Ztcp::Link`.
 
 Declare the adapters in the immutable member group after `m_app` and
-`m_isServer`.  Initialize them after those members:
+`m_isServer`. Initialize them after those members:
 
 ```c++
 Link(App *app, bool isServer) :
@@ -286,9 +286,9 @@ All four counters are Rx-shard-written:
 - TLS record protection/finalization also runs on Rx in the current design.
 
 Do not place the Tx ingress counters on another cache line merely because they
-describe Tx.  That would separate them from their actual mutating owner.
+describe Tx. That would separate them from their actual mutating owner.
 
-The counters are link-lifetime cumulative.  Do not clear them in
+The counters are link-lifetime cumulative. Do not clear them in
 `reset_tls_()`, on handshake restart, or on reconnect.
 
 The declarations and all four updates are unconditional in every build mode.
@@ -309,7 +309,7 @@ m_rxInBytes.store_(m_rxInBytes.load_() + buf->length);
 3. push the buffer as today.
 
 Count one ingress item per non-empty plaintext buffer published to
-`m_rxStream`.  Do not count:
+`m_rxStream`. Do not count:
 
 - encrypted record bytes;
 - handshake records before application data is enabled;
@@ -333,7 +333,7 @@ m_txInBytes.store_(m_txInBytes.load_() + buf->length);
 This single point counts every non-empty serialized TLS output record,
 including handshake, control, alert, and application records.
 
-Use relaxed load/modify/store only.  Do not use atomic RMW.
+Use relaxed load/modify/store only. Do not use atomic RMW.
 
 ### Exact snapshots
 
@@ -345,7 +345,7 @@ Use relaxed load/modify/store only.  Do not use atomic RMW.
 
 It must leave `outCount`, `outBytes`, `size`, and `full` zero.
 
-Do not use `ZiConnection::rxBytes()` here.  That counter is encrypted wire
+Do not use `ZiConnection::rxBytes()` here. That counter is encrypted wire
 traffic, while this queue contains plaintext.
 
 `txQueueTelemetry_()` must assign:
@@ -354,13 +354,13 @@ traffic, while this queue contains plaintext.
 - `inBytes = m_txInBytes.load_()`;
 - `count = Tx::txQueue.count_()`.
 
-It must snapshot `m_cxn` once.  When non-null, it must also assign:
+It must snapshot `m_cxn` once. When non-null, it must also assign:
 
 - `outCount = cxn->txCalls()`;
 - `outBytes = cxn->txBytes()`.
 
 The Tx ingress item is a TLS record; the wire egress call may be a partial
-write.  The counts are deliberately not required to match.
+write. The counts are deliberately not required to match.
 
 ## 4. Implement `Zquic::Link`
 
@@ -387,12 +387,12 @@ ZmAtomic<uint64_t>	packetsTx = 0;
 ZmAtomic<uint64_t>	bytesTx = 0;
 ```
 
-Leave every other `DiagCounter` unchanged.  These four fields are special
+Leave every other `DiagCounter` unchanged. These four fields are special
 because both `Ztc::LinkTelemetry` and `Ztc::QueueTelemetry` require them in
 release builds.
 
 The generated copy construction/assignment of `LinkRxDiag` and `LinkTxDiag`
-continues to work because `ZmAtomic` is copyable.  Preserve
+continues to work because `ZmAtomic` is copyable. Preserve
 `resetRuntimeDiag_()`; assigning `{}` must reset these four counters along with
 the other runtime diagnostics.
 
@@ -419,7 +419,7 @@ m_txDiag.packetsTx.store_(m_txDiag.packetsTx.load_() + 1);
 m_txDiag.bytesTx.store_(m_txDiag.bytesTx.load_() + bytes);
 ```
 
-Do not move these updates to endpoint completion.  Preserve the current
+Do not move these updates to endpoint completion. Preserve the current
 semantics:
 
 - Rx counts received datagrams presented to the link;
@@ -438,7 +438,7 @@ data.txBytes = m_txDiag.bytesTx.load_();
 ```
 
 Also change `txPackets_()` to return
-`m_txDiag.packetsTx.load_()`.  Other cold diagnostic snapshots may continue to
+`m_txDiag.packetsTx.load_()`. Other cold diagnostic snapshots may continue to
 copy the containing diagnostic structs.
 
 ### Types, construction, and returned pointers
@@ -447,7 +447,7 @@ Add the same `RxTelQueue`/`TxTelQueue` aliases, friend declaration, mutable
 adapter members, and pointer-return implementations used by TCP and TLS.
 
 Declare the adapters in the immutable member group after `m_app` and
-`m_isServer`.  Add them to the constructor initializer list before
+`m_isServer`. Add them to the constructor initializer list before
 `m_streams` and `m_closedStreams`, matching declaration order.
 
 ### Exact snapshots
@@ -460,8 +460,8 @@ Declare the adapters in the immutable member group after `m_app` and
 
 It must leave `outCount`, `outBytes`, `size`, and `full` zero.
 
-Do not calculate an Rx depth.  Retained Rx state is split across crypto packet
-spaces and arbitrary live streams.  In particular, do not traverse
+Do not calculate an Rx depth. Retained Rx state is split across crypto packet
+spaces and arbitrary live streams. In particular, do not traverse
 `m_streams`, `m_rxCrypto`, stream `rxQueue()` objects, or ACK ranges.
 
 `txQueueTelemetry_()` must assign:
@@ -484,10 +484,10 @@ uint64_t txQueueCount_() const {
 ```
 
 `ZuUnroll` must expand the fixed packet-space sequence at compile time; do not
-use a runtime `for` loop.  Each expanded operation calls the O(1)
+use a runtime `for` loop. Each expanded operation calls the O(1)
 `PktTxSpace::count()` accessor and must not inspect packet nodes.
 
-Leave `inCount`, `inBytes`, `size`, and `full` zero.  Do not combine stream,
+Leave `inCount`, `inBytes`, `size`, and `full` zero. Do not combine stream,
 crypto, control, retransmission, and packet values: they use different units.
 Do not call `queuedControlFrames()`; it traverses all streams and asserts Tx
 ownership.
@@ -508,7 +508,7 @@ checks:
 7. telemetry `id` and `type` match the queue key;
 8. `size == 0` and `full == 0`.
 
-Run the helper directly from a non-owner test thread at least once.  Do not
+Run the helper directly from a non-owner test thread at least once. Do not
 post the scrape to Rx or Tx.
 
 ### TCP
@@ -527,7 +527,7 @@ Extend `ztcp/test/ZtcpLoopTest.cc`.
   - Tx `outBytes >= Ping.length()`;
   - both queue depths are zero after the ping/pong drain.
 
-Use the existing semaphore completion.  Add no sleeps.
+Use the existing semaphore completion. Add no sleeps.
 
 ### TLS
 
@@ -562,7 +562,7 @@ Extend `zquic/test/ZquicLoopTest.cc`.
     returns `Base::txQueueCount_()`.
 
 The QUIC counter assertions must compile and run in both debug and release
-builds.  They are the regression check that these four diagnostic fields no
+builds. They are the regression check that these four diagnostic fields no
 longer compile away.
 
 ### Release coverage for every transport
@@ -629,7 +629,7 @@ make clean
 make -j8
 ```
 
-Then rerun the focused transport and dependent-module tests above.  Do not
+Then rerun the focused transport and dependent-module tests above. Do not
 validate release behavior with a partial rebuild.
 
 ## Acceptance checklist

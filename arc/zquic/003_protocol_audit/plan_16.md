@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 15 complete.
 
-`zquic` already writes, parses, and validates Retry packet integrity, and the client handles Retry.  Server-side policy and token validation are missing.  This plan adds a configurable token service and integrates it into server Initial acceptance.
+`zquic` already writes, parses, and validates Retry packet integrity, and the client handles Retry. Server-side policy and token validation are missing. This plan adds a configurable token service and integrates it into server Initial acceptance.
 
 ## Architecture Documentation
 New or changed components: add Retry policy/config to server engine params and a token generator/verifier interface.
@@ -60,7 +60,7 @@ New or changed data stores: token secret/config and optional stateless token met
 - Do not preserve old server accept behavior when policy explicitly requires Retry.
 
 ## Options and Open Questions
-- Option: expose token callbacks to the app or provide a default stateless token.  Prefer default plus optional hooks.
+- Option: expose token callbacks to the app or provide a default stateless token. Prefer default plus optional hooks.
 - Open question: token binding to client IP under NAT/load balancers; make binding configurable.
 
 ## Acceptance Criteria

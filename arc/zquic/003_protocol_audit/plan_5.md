@@ -7,7 +7,7 @@
 ## Summary
 Preconditions: plans 1 through 4 complete, especially ACK delay timer ownership from plan 1.
 
-`AckTracker` and `AckManager` already exist and tests cover ACK range behavior.  Runtime ACK generation is still snapshot/immediate-flush oriented.  This work wires ACK management into receive processing and packet assembly while preserving existing range tracking.
+`AckTracker` and `AckManager` already exist and tests cover ACK range behavior. Runtime ACK generation is still snapshot/immediate-flush oriented. This work wires ACK management into receive processing and packet assembly while preserving existing range tracking.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -17,7 +17,7 @@ Read `arc/zquic4/backlog.md` and `arc/zquic4/log.md` to understand the starting 
 ## Architecture Documentation
 New or changed components: add per-space runtime ACK state based on `AckManager`, plus largest-received timestamps.
 
-New or changed processes or threads: Rx records packet receipt and ACK needs; Tx emits ACK frames.  Cross-shard posts carry compact ACK snapshots.
+New or changed processes or threads: Rx records packet receipt and ACK needs; Tx emits ACK frames. Cross-shard posts carry compact ACK snapshots.
 
 New or changed interfaces: add internal methods to mark ACK-needed, mark immediate ACK, produce ACK frame, and commit ACK state after packet send.
 
@@ -68,7 +68,7 @@ New or changed data stores: store per-space largest receive timestamp and delaye
 - Do not alter receive reassembly behavior.
 
 ## Options and Open Questions
-- Option: keep `AckManager` timestamps in microseconds for frame encoding or `ZuTime` for scheduler integration.  Prefer `ZuTime` at runtime and convert at frame write.
+- Option: keep `AckManager` timestamps in microseconds for frame encoding or `ZuTime` for scheduler integration. Prefer `ZuTime` at runtime and convert at frame write.
 - Open question: exact immediate ACK thresholds for packet reordering; start with QUIC baseline behavior.
 
 ## Acceptance Criteria

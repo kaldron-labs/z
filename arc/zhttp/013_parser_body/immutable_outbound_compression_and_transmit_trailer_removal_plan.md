@@ -1,42 +1,42 @@
 # Immutable outbound compression and transmit-trailer removal plan
 
-Implement this as a breaking cleanup.  Do not preserve the current message-time
+Implement this as a breaking cleanup. Do not preserve the current message-time
 QPACK planner, builder trailer aliases, or compatibility forwarding APIs.
 Keep inbound H1/H2/H3 trailer parsing and `FieldSection::Trailers` unchanged.
 
 The QPACK dynamic table is connection-local: an encoder table cannot literally
-be shared by all connections.  "Built once per run" therefore has two parts:
+be shared by all connections. "Built once per run" therefore has two parts:
 
 - At `Client` / `Server` initialization, derive and materialize one immutable
   seed catalog from application-declared compile-time `Headers`, including
   fixed pairs and H3-eligible declared names.
 - After each H3 peer's SETTINGS establishes its encoder capacity, install that
   catalog into the connection's Tx table and send the corresponding encoder
-  instructions exactly once.  Message construction thereafter only reads
+  instructions exactly once. Message construction thereafter only reads
   acknowledged entries and never changes table entries, ownership, storage,
-  or capacity.  Protocol counters such as the peer-acknowledged insert count
+  or capacity. Protocol counters such as the peer-acknowledged insert count
   remain connection-local Tx state and may advance from decoder-stream input.
 
 HPACK has no encoder stream and the peer cannot populate its decoder table
-before receiving a header block.  H2 therefore prepares, but does not transmit,
-one immutable bootstrap before the first message on each connection.  The
+before receiving a header block. H2 therefore prepares, but does not transmit,
+one immutable bootstrap before the first message on each connection. The
 bootstrap contains pre-encoded representations for declared fixed key/value
 pairs and the corresponding immutable post-bootstrap encoder-table snapshot.
 The first successfully committed message carries those prepared incremental-
 indexing representations as its real fixed fields, then atomically publishes
-the already-built snapshot locally.  Runtime-valued declarations and runtime-
-named fields never enter the bootstrap.  Sending performs no entry insertion,
+the already-built snapshot locally. Runtime-valued declarations and runtime-
+named fields never enter the bootstrap. Sending performs no entry insertion,
 eviction, hashing, allocation, or adaptive capacity mutation.
 
 If dynamic QPACK is disabled, has zero effective capacity, or cannot contain a
-seed entry, continue with static-table and literal field encoding.  This is an
+seed entry, continue with static-table and literal field encoding. This is an
 optional optimization and must not make startup or a connection fail merely
 because a seed cannot be installed.
 
-The non-negotiable H2/H3 hot-path invariant is **one pass: emission**.  Building
+The non-negotiable H2/H3 hot-path invariant is **one pass: emission**. Building
 an initial field section must traverse the application Builder exactly once
-and encode each resulting field exactly once.  There is no hot-path sizing
-encode, dry run, validation pass, re-plan, or fallback re-encode.  H1 satisfies
+and encode each resulting field exactly once. There is no hot-path sizing
+encode, dry run, validation pass, re-plan, or fallback re-encode. H1 satisfies
 this implicitly by writing its textual field lines once into the message's
 scratch section; retain that property and cover it in the common contract
 tests.
@@ -44,31 +44,31 @@ tests.
 The tightened Builder cardinality contract is per message:
 
 Here, "per message" means one construction of the initial field section after
-the protocol has accepted the request/response start metadata.  A failed
+the protocol has accepted the request/response start metadata. A failed
 transport which never starts that construction invokes no header provider; a
-started construction never restarts or replays its traversal.  A redirect or
+started construction never restarts or replays its traversal. A redirect or
 retry is a distinct transmission attempt which may traverse the same Builder
-again.  The `replayable()` and `reproducible()` predicates do not exist: every
+again. The `replayable()` and `reproducible()` predicates do not exist: every
 Builder must reproduce the same message on every attempt.
 
 - For every `Key` in `Headers`, call `header<Key>(l)` exactly once if the
-  concrete Builder implements that overload.  During that one provider call,
+  concrete Builder implements that overload. During that one provider call,
   the Builder may call `l(value)` zero or one times to emit the application-
   supplied value for that declared occurrence.
 - A non-`void` value paired with `Key` in `Headers` is still emitted directly
-  as the declared compile-time field.  An implemented `header<Key>(l)` is then
+  as the declared compile-time field. An implemented `header<Key>(l)` is then
   the single opportunity to emit zero or one additional value for that key;
   it does not replace or suppress the declared fixed value.
-- Call the non-template `header(l)` exactly once unconditionally.  The Builder
+- Call the non-template `header(l)` exactly once unconditionally. The Builder
   base supplies the no-op fallback, so no compile-time detection or
-  conditioning is needed.  During that one provider call, the Builder may call
+  conditioning is needed. During that one provider call, the Builder may call
   `l(key, value)` repeatedly, selecting the key and value independently on
   every callback.
-- Compile-time overload detection applies only to `header<Key>(l)`.  Do not
+- Compile-time overload detection applies only to `header<Key>(l)`. Do not
   apply it to the non-template `header(l)` or remove its inherited no-op
   fallback.
 - The number of provider calls is independent of how many times each provider
-  calls back.  Empty providers still receive their one provider call.
+  calls back. Empty providers still receive their one provider call.
 
 ## 1. Define the outbound header and QPACK contracts
 
@@ -79,7 +79,7 @@ Builder must reproduce the same message on every attempt.
      be called zero or one times.
    - Document the non-template `header(l)` as a synchronous provider called
      exactly once per message unconditionally; its `l(key, value)` may be
-     called zero or more times with different keys and values.  Retain the
+     called zero or more times with different keys and values. Retain the
      Builder base's no-op fallback and delete all compile-time conditioning on
      this call.
    - Specify compile-time detection only for the concrete
@@ -92,10 +92,10 @@ Builder must reproduce the same message on every attempt.
      - A non-`void` `(Key, Value)` pair in `Headers` is an exact seed candidate
        for both H2 and H3.
      - A `Key` paired with `void` is a name-only seed candidate for H3, but not
-       H2.  Values later supplied by `header<Key>(l)` are never seed inputs.
+       H2. Values later supplied by `header<Key>(l)` are never seed inputs.
      - Keys and values supplied by `header(l)` are never seed inputs.
    - State the mutation rule independently of C++ value type: `bodyHdrs` may
-     target only a `Headers` entry whose declared `Value` is `void`.  A
+     target only a `Headers` entry whose declared `Value` is `void`. A
      non-`void` compile-time value is immutable for the message and remains
      eligible for exact static/dynamic compression.
 2. Introduce a small type-level traversal in the shared field/QPACK layer that
@@ -107,32 +107,32 @@ Builder must reproduce the same message on every attempt.
    parallel header declaration format.
 3. Define deterministic seed eligibility:
    - Require each selected fixed value to be a single printable value suitable
-     for an outbound field with stable, exact bytes.  A `Placeholder`, patched
+     for an outbound field with stable, exact bytes. A `Placeholder`, patched
      value, parser-only value list, or other value whose transmitted bytes are
-     not fixed at initialization is not an exact candidate.  This is a
+     not fixed at initialization is not an exact candidate. This is a
      compile-time seed classification only; the message caller does not inspect
-     value types while rendering or patching.  Reject structurally invalid
+     value types while rendering or patching. Reject structurally invalid
      outbound declarations and otherwise leave mutable values on the runtime
      literal path.
    - Materialize every selected key and fixed value once into shared byte
-     strings.  Represent an H3 name-only candidate as the QPACK dynamic entry
+     strings. Represent an H3 name-only candidate as the QPACK dynamic entry
      `(Key, "")`; QPACK has no name-only entry representation, and the empty
      value exists only to make the declared name available for later dynamic
      name references.
    - Exclude forbidden/pseudo/never-index names and entries larger than the
-     configured table capacity.  Seed ineligibility is not Client/Server
+     configured table capacity. Seed ineligibility is not Client/Server
      initialization failure; the corresponding fields remain literal/static
      on the message path.
    - Skip an exact candidate when that exact key/value pair exists in the
-     protocol's static table.  Skip an H3 name-only candidate when that name
+     protocol's static table. Skip an H3 name-only candidate when that name
      already has a QPACK static-table name index.
    - Deduplicate exact pairs and H3 name-only candidates while preserving
-     declaration order.  If the same name has both an exact candidate and a
+     declaration order. If the same name has both an exact candidate and a
      name-only candidate, retain the exact entry and omit the redundant empty
      entry because the exact dynamic entry also supplies a name reference.
    - For every H2 exact candidate, prebuild both wire choices needed by the
      first message: its literal-with-incremental-indexing representation and
-     its non-indexing/static fallback.  Restrict the prepared indexing form to
+     its non-indexing/static fallback. Restrict the prepared indexing form to
      static-name or literal-name encoding so it is independent of unpublished
      dynamic indices.
    - Never call an application Builder instance, `header<Key>(l)`, or
@@ -148,7 +148,7 @@ Builder must reproduce the same message on every attempt.
      fixed pairs into one seed catalog.
 5. Keep the catalog immutable after successful `Client::init` / `Server::init`
    and retain it in initialization-owned state shared read-only by H3 links.
-   Use Z containers and an identified heap.  Connection table entries should
+   Use Z containers and an identified heap. Connection table entries should
    retain views/indices into this catalog plus connection-local QPACK metadata;
    do not allocate, copy, or stringify seed names/values per connection or per
    message.
@@ -181,12 +181,12 @@ Builder must reproduce the same message on every attempt.
 
 1. Delete `HeaderPatches`, `HeaderPatches::Value`, its `Print` wrapper, tuple
    slots, `patch()` forwarding, and every Client/Server/H1/H2/H3 adapter member
-   or test fixture built around them.  Delete `IsPlaceholder` and all
-   `if constexpr (IsPlaceholder<...>)` / `suppressPads` filtering.  Do not add
+   or test fixture built around them. Delete `IsPlaceholder` and all
+   `if constexpr (IsPlaceholder<...>)` / `suppressPads` filtering. Do not add
    a replacement wrapper, tagged union, variant, hash, list, or other dynamic
    patch structure.
 2. Keep `Placeholder` only as an ordinary printable value which reports its
-   configured length and fills that many bytes.  Its renderer has no patching
+   configured length and fills that many bytes. Its renderer has no patching
    knowledge and is handled through the same value-emission path as strings,
    numbers, and other printable values.
 3. Give each protocol-neutral request/response Builder caller a fixed span
@@ -202,38 +202,38 @@ Builder must reproduce the same message on every attempt.
      printable type.
    - A non-`void` compile-time `Value` emitted directly from `Headers` is fixed
      by definition: it does not occupy the application-value slot and
-     `bodyHdrs` cannot mutate it.  Reject a `bodyHdrs` keyed callback targeting
-     such an entry at compile time.  This preserves exact HPACK/QPACK seed and
+     `bodyHdrs` cannot mutate it. Reject a `bodyHdrs` keyed callback targeting
+     such an entry at compile time. This preserves exact HPACK/QPACK seed and
      snapshot invariants.
      Any optional additional value emitted by `header<Key>(l)` for that same
      non-`void` key is likewise outside `bodyHdrs` and needs no span slot.
    - Repeated `header(l)` runtime fields remain legal but are not declared,
-     indexed, or patchable.  Do not create storage for them.
+     indexed, or patchable. Do not create storage for them.
 4. Make emitted spans stable and protocol-correct:
    - H1 records the contiguous bytes after `"key: "` and before CRLF in the
      retained header output.
    - H2/H3 values emitted by `header<Key>(l)` for a `void` declaration always
      use a literal field representation with an uncompressed/non-Huffman
-     contiguous value payload.  Make no attempt to compress or look up the
+     contiguous value payload. Make no attempt to compress or look up the
      runtime value: proceed directly to literal-value emission without testing
-     for an exact static or dynamic-table match.  The field name may still use
-     a static or frozen dynamic name reference.  Direct non-`void` compile-time
+     for an exact static or dynamic-table match. The field name may still use
+     a static or frozen dynamic name reference. Direct non-`void` compile-time
      values remain eligible for prepared exact indexing because they are
      immutable.
    - Render the entire initial header section into one stack-backed,
-     spill-capable scratch buffer.  The inline size is only a fast-path
+     spill-capable scratch buffer. The inline size is only a fast-path
      optimization; `ZtScratch` grows on the heap when the section is larger.
      The Builder streams each value directly into that buffer, either as literal
-     bytes or through the HPACK/QPACK encoder.  For strings and
+     bytes or through the HPACK/QPACK encoder. For strings and
      buffer-printable values with a known length, reserve the contiguous value
-     payload and render directly into it.  For a printable whose length is not
+     payload and render directly into it. For a printable whose length is not
      known without rendering, reserve length-prefix headroom, render it once
-     in place, and finalize the prefix around those bytes.  Do not create a
+     in place, and finalize the prefix around those bytes. Do not create a
      second value array, splice/append one array into another, copy the value,
      or render it again.
    - Record payload offsets while the spill-capable buffer can still grow,
      resolve them to final spans after emission, and keep that final backing
-     storage stable until `bodyHdrs` completes and the message commits.  Span recording is part of
+     storage stable until `bodyHdrs` completes and the message commits. Span recording is part of
      the sole emission pass; do not run a count/print pass or rescan output to
      recover it.
 5. Tighten the `Builder::bodyHdrs(l)` contract:
@@ -246,19 +246,19 @@ Builder must reproduce the same message on every attempt.
    - For each callback, resolve `Key` to its compile-time `Headers` index, load
      that one span from the fixed array, and immediately call `mutator(span)`.
    - The Builder must request only a declared header value actually emitted by
-     `header<Key>(l)` for a `void` entry in that message.  The key must identify
+     `header<Key>(l)` for a `void` entry in that message. The key must identify
      one unique `Headers` occurrence; a non-`void` entry is not a valid mutation
-     target.  Mutation is in-place and length-preserving; neither caller nor
+     target. Mutation is in-place and length-preserving; neither caller nor
      mutator may resize or replace the span.
    - If the Builder omits `bodyHdrs`, make no call and perform no patch work.
 6. Simplify `MessageTx::fixed()` and `fixedH2_()` into one ordering contract for
    all protocols: produce/measure the retained body, emit the retained initial
    headers once while recording spans, invoke `bodyHdrs` once to perform all
    requested mutations, finish framing, validate retained budgets, then commit
-   headers/body in wire order.  Remove the H1-only early-header/late-`patch()`
+   headers/body in wire order. Remove the H1-only early-header/late-`patch()`
    branch and protocol-specific patch timing.
 7. Remove `suppressPads` from Client/Server request/response adapters and empty
-   message paths.  Continue suppressing framing-owned fields by declared key
+   message paths. Continue suppressing framing-owned fields by declared key
    policy (`rejectContentLength`, transfer-encoding ownership, body policy),
    not by inspecting the emitted value's C++ type.
 
@@ -281,20 +281,20 @@ Builder must reproduce the same message on every attempt.
 - With `ZhttpHeaders(("foo", "bar"), "baz")`, tests prove `foo: bar` may use
   exact static/dynamic compression and has no mutable slot, while every emitted
   `baz` value bypasses value-compression lookup and has a stored raw literal
-  span which `bodyHdrs` may mutate.  A compile-time fixture rejects an attempted
+  span which `bodyHdrs` may mutate. A compile-time fixture rejects an attempted
   `bodyHdrs` mutation of `foo`.
 - Empty/no-body and forbidden-content-length tests pass without value-type
   filtering.
 
 ## 3. Seed each H3 connection once
 
-1. Add connection Tx state for `Unseeded`, `Seeded`, and `Disabled`.  It remains
+1. Add connection Tx state for `Unseeded`, `Seeded`, and `Disabled`. It remains
    Tx-shard-owned alongside `QPackTxTable`.
 2. Keep `QPackTxTable::init()` responsible only for allocating the configured
-   connection-local storage.  Do not populate it before the peer's SETTINGS is
+   connection-local storage. Do not populate it before the peer's SETTINGS is
    known: the peer-advertised maximum capacity bounds encoder inserts.
 3. Record the peer's QPACK maximum-table-capacity setting while parsing
-   SETTINGS, defaulting it to zero when omitted.  When the complete peer
+   SETTINGS, defaulting it to zero when omitted. When the complete peer
    SETTINGS frame has been validated and the local encoder stream is ready,
    post exactly one Tx-shard operation that:
    - Computes the effective capacity from local and peer limits.
@@ -310,17 +310,17 @@ Builder must reproduce the same message on every attempt.
      `QPackTxTable` only after the encoder-stream write succeeds.
    - Marks the connection `Seeded` after installing a non-empty prefix, or
      `Disabled` when the catalog is empty, effective capacity is zero, or no
-     first entry fits.  Retries or duplicate SETTINGS must not seed it again.
-4. Define failure behavior transactionally.  Build the complete seed encoder
+     first entry fits. Retries or duplicate SETTINGS must not seed it again.
+4. Define failure behavior transactionally. Build the complete seed encoder
    instruction bytes in per-connection cold-path storage before publishing
-   table entries and submit them as one ordered write.  If writing fails,
+   table entries and submit them as one ordered write. If writing fails,
    follow the existing H3 connection error path and do not publish the local
-   entries.  A connection being closed after a transport-level partial write
+   entries. A connection being closed after a transport-level partial write
    is sufficient; it must never continue with divergent encoder state.
-5. Continue handling Insert Count Increment on the Tx shard.  A seeded entry
+5. Continue handling Insert Count Increment on the Tx shard. A seeded entry
    becomes usable by message encoding only when its absolute index is covered
    by `knownReceivedCount()`.
-6. Remove capacity changes and eviction after seeding.  Duplicate or invalid
+6. Remove capacity changes and eviction after seeding. Duplicate or invalid
    peer SETTINGS remain protocol errors; they do not trigger reseeding or
    message-time table reconstruction.
 
@@ -344,12 +344,12 @@ Builder must reproduce the same message on every attempt.
    `canCommit()` use, message-time `setCapacity()`, message-time `insert()`,
    `deferCompression()`, and the plan/re-plan/emit callback cycle from
    `ZhttpH3.hh`.
-2. Replace it with one emission function.  It must invoke `operation()`,
+2. Replace it with one emission function. It must invoke `operation()`,
    `host()`, and `status()` once as applicable; invoke `header<Key>(l)` once
    for every `Key` in `Headers` whose concrete overload exists; and invoke the
-   non-template `header(l)` once unconditionally.  These counts are per
+   non-template `header(l)` once unconditionally. These counts are per
    message, regardless of whether either provider calls its callback zero,
-   one, or many times.  Encode every callback field exactly once.  Encoding
+   one, or many times. Encode every callback field exactly once. Encoding
    decisions are final as each field is visited; no later condition may
    restart or replay the message.
    Validate names and values inline during that traversal; latch failure and
@@ -361,9 +361,9 @@ Builder must reproduce the same message on every attempt.
    - Otherwise emit the entire section once into one scratch buffer with
      sufficient headroom, obtain its final byte length, finalize the field-
      section and frame prefixes in that headroom, and flush the already-
-     encoded spans to the transmit stream.  Do not splice or append a second
+     encoded spans to the transmit stream. Do not splice or append a second
      array into the section.
-   - Do not run a count-only encoder.  Buffering encoded output is permitted;
+   - Do not run a count-only encoder. Buffering encoded output is permitted;
      invoking providers or encoding fields a second time is not.
 4. For each emitted field, choose encoding without mutation:
    - Prefer an exact QPACK static-table index.
@@ -390,7 +390,7 @@ Builder must reproduce the same message on every attempt.
    concurrency limit; registration must not allocate or resize on the message
    path.
 6. Make `QPackTxTable`'s post-seed interface express the invariant: message
-   code receives const lookup access only.  Restrict capacity/insertion methods
+   code receives const lookup access only. Restrict capacity/insertion methods
    to the cold-path seeding owner rather than leaving them callable from the
    builder.
 7. Remove obsolete QPACK build-failure values and logging which refer to
@@ -402,9 +402,9 @@ Builder must reproduce the same message on every attempt.
 - Instrumented H3 tests prove `header<Key>(l)` is called exactly once per
   message for each implemented declared-key overload and the non-template
   `header(l)` is called exactly once per message, including through the base
-  no-op fallback.  Cover zero/one keyed-value emission and
+  no-op fallback. Cover zero/one keyed-value emission and
   zero/one/multiple runtime emissions, including multiple distinct runtime
-  keys.  The test must also prove there is no count-only traversal before
+  keys. The test must also prove there is no count-only traversal before
   emission.
 - `rg` finds no message-path call to `QPackTxTable::setCapacity`, `insert`,
   `canCommit`, `trackSection`, or `deferCompression`.
@@ -420,7 +420,7 @@ Builder must reproduce the same message on every attempt.
 ## 5. Make H2 header construction emission-only
 
 1. Add Tx-shard-owned `Cold` / `Warm` / `Reserved` / `Frozen` / `Disabled`
-   HPACK state to each H2 connection.  When the peer's initial SETTINGS
+   HPACK state to each H2 connection. When the peer's initial SETTINGS
    completes, before admitting any outbound message:
    - For every initialization-owned warm plan, select the longest prefix which
      fits the effective peer/local HPACK capacity.
@@ -428,25 +428,25 @@ Builder must reproduce the same message on every attempt.
      immutable post-bootstrap table snapshot containing exactly that prefix.
    - Prepare any required HPACK table-size-update bytes.
    - Store the bound plans in a connection array whose size/capacity was fixed
-     from the initialization-time plan registry.  Binding references existing
+     from the initialization-time plan registry. Binding references existing
      strings/fragments/metadata and performs no formatting, hashing, insertion,
      or heap allocation.
-   Enter `Warm` only after every registered plan is bound and ready.  Enter
+   Enter `Warm` only after every registered plan is bound and ready. Enter
    `Disabled` instead when capacity is zero or no plan is registered.
 2. Gate the first outbound header block until the peer's initial SETTINGS has
-   completed and the connection is `Warm` or `Disabled`.  In `Warm`, select its
+   completed and the connection is `Warm` or `Disabled`. In `Warm`, select its
    bound plan by a compile-time plan index; this must be an O(1) lookup, not a
-   scan or construction step.  Atomically reserve the bootstrap for that
-   message and enter `Reserved` before invoking its Builder.  While `Reserved`,
+   scan or construction step. Atomically reserve the bootstrap for that
+   message and enter `Reserved` before invoking its Builder. While `Reserved`,
    gate all other outbound header blocks on the connection so concurrent
-   streams cannot encode against an unpublished or different HPACK state.  If
+   streams cannot encode against an unpublished or different HPACK state. If
    the Builder's `Headers` set is unregistered, use ordinary static/literal
-   non-indexing emission and freeze an empty table after successful commit.  A
+   non-indexing emission and freeze an empty table after successful commit. A
    `Disabled` connection sends normally without reservation and remains
-   `Disabled`.  Do not discover capacity, select a prefix, or construct a
+   `Disabled`. Do not discover capacity, select a prefix, or construct a
    bootstrap while handling the first Builder.
 3. Refactor `H2_::HeaderBlock` in `ZhttpH2Hub.hh` so one initial field section
-   has one HPACK emission traversal.  Remove the `CountBytes`-then-`Bytes`
+   has one HPACK emission traversal. Remove the `CountBytes`-then-`Bytes`
    pattern from `fieldPrint_()`, `field_()`, table-size-update output, and
    `endHeaders()`.
 4. During the single Builder traversal:
@@ -465,25 +465,25 @@ Builder must reproduce the same message on every attempt.
      prebuilt incremental-indexing
      fragment for each
      directly emitted non-`void` `(Key, Value)` selected into the snapshot;
-     write its prebuilt static/non-indexing fragment otherwise.  The fixed
+     write its prebuilt static/non-indexing fragment otherwise. The fixed
      field remains in its normal declaration position in the message—never add
      a synthetic priming header.
    - Never incrementally index values from `header<Key>(l)`, even when `Key`
      has a `void` declaration; encode them using static/dynamic lookup or a
      literal without indexing.
    - Never incrementally index fields from `header(l)`.
-   - In `Frozen` or `Disabled`, no field may cause insertion or eviction.  Use
+   - In `Frozen` or `Disabled`, no field may cause insertion or eviction. Use
      existing static/dynamic exact or name lookup, otherwise a literal without
      indexing.
    - Remove adaptive `HPackEncoder::plan()` / per-field `commit()` from message
-     construction.  Runtime fields use a direct non-mutating lookup-and-emit
+     construction. Runtime fields use a direct non-mutating lookup-and-emit
      path and create no owned plan/value copy.
    - Do not expose the prepared snapshot for lookup while assembling the first
      block; unpublished entries cannot be referenced before their prepared
      incremental-indexing fields appear on the wire.
 6. After emission completes, split the already-encoded HPACK bytes at the peer
    maximum frame size and prepend HEADERS/CONTINUATION frame headers with their
-   now-known lengths.  Move/chain the encoded bytes into frames; do not run an
+   now-known lengths. Move/chain the encoded bytes into frames; do not run an
    HPACK count encoder and do not regenerate a field to determine frame
    boundaries.
 7. Publish HPACK state transactionally without mutating it:
@@ -492,7 +492,7 @@ Builder must reproduce the same message on every attempt.
      snapshot and from `Reserved` to `Frozen`, then release gated streams in
      their existing Tx order.
    - For retained/deferred messages, keep the snapshot unpublished until
-     message commit and keep other streams gated.  A discarded/failed retained
+     message commit and keep other streams gated. A discarded/failed retained
      message returns to `Warm`, preserves the same bytes/snapshot for the next
      attempt, and releases the next gated stream to reserve it.
    - On direct encode/queue failure, discard the buffered block, return to
@@ -504,10 +504,10 @@ Builder must reproduce the same message on every attempt.
      them on the owning Tx shard after all previously encoded header blocks.
      Gate new header blocks, prepare a truncated immutable snapshot and the
      mandated table-size-update bytes, atomically replace the local lookup view
-     with that snapshot on the control path, then release the gate.  The next
+     with that snapshot on the control path, then release the gate. The next
      message writes the prepared update before its fields and performs const
      lookup against the already-truncated view; it does not publish, evict, or
-     resize anything on its send path.  Capacity increases never add entries or
+     resize anything on its send path. Capacity increases never add entries or
      reopen `Warm`.
    - If a capacity change arrives while `Reserved`, order it after resolution
      of that bootstrap block, then prepare/gate the next-message transition;
@@ -538,8 +538,8 @@ Builder must reproduce the same message on every attempt.
   gated streams in Tx order.
 - Given `ZhttpHeaders(("foo", "bar"), "baz")`, the first committed message may
   carry the prebuilt incremental-indexing form of `foo: bar` when it lacks an
-  HPACK static exact entry, then publish the prebuilt table snapshot.  It never
-  inserts any runtime value emitted for `baz`.  Later messages do not change
+  HPACK static exact entry, then publish the prebuilt table snapshot. It never
+  inserts any runtime value emitted for `baz`. Later messages do not change
   the table through field emission.
 - Profiling/allocation instrumentation proves first-message fixed-field output
   performs no HPACK planning, string formatting, hashing, insertion, eviction,
@@ -552,12 +552,12 @@ Builder must reproduce the same message on every attempt.
 1. Apply the cardinality contract from section 1 to H1 and H2 as well as H3:
    emit every fixed `(Key, Value)` pair, conditionally call the concrete
    application's `header<Key>(l)` once for every declared key, and call the
-   non-template `header(l)` once per message unconditionally.  The inherited
-   base fallback is the no-op implementation.  Library-owned fields such as
+   non-template `header(l)` once per message unconditionally. The inherited
+   base fallback is the no-op implementation. Library-owned fields such as
    Server `alt-svc` must be emitted independently of the application callback.
 2. Remove `BuilderTrailers`, the common Builder `Trailers` alias, and the
    `Trailers` template parameter from H1/H2/H3 `Builder_`, `Request`, and
-   `Response` transmit types.  Propagate the breaking signatures through
+   `Response` transmit types. Propagate the breaking signatures through
    `ZhttpClient.hh`, `ZhttpServer.hh`, WebSocket adapters, utilities, interop
    programs, and tests.
 3. H1:
@@ -571,10 +571,10 @@ Builder must reproduce the same message on every attempt.
    - Remove trailer HEADERS output from `finish()` and end/flush the message
      directly.
 6. Keep all parser states, semantic validation, callbacks, and tests needed to
-   accept trailers from H1/H2/H3 peers.  Parsing support is deliberately
+   accept trailers from H1/H2/H3 peers. Parsing support is deliberately
    asymmetric with message construction.
 7. Remove transmit fixtures which declare `Trailers`; replace their assertions
-   with initial-header/body completion assertions.  Retain or add parser-only
+   with initial-header/body completion assertions. Retain or add parser-only
    fixtures that feed peer trailer wire data and assert
    `FieldSection::Trailers` callbacks.
 
@@ -594,14 +594,14 @@ Builder must reproduce the same message on every attempt.
 
 1. Remove Tx-table machinery used only for churn: eviction-on-message,
    per-entry section reference counts, reference arrays, `maxSections`, order
-   compaction, and blocked-section admission.  Retain only immutable seeded
+   compaction, and blocked-section admission. Retain only immutable seeded
    entry metadata, protocol counters required for acknowledged lookup, and the
    separate minimal outstanding-section tracker required for decoder-stream
    validation.
-2. Revisit `qpackTxSections` / blocked-stream configuration.  Preserve peer
+2. Revisit `qpackTxSections` / blocked-stream configuration. Preserve peer
    SETTINGS parsing for interoperability, but do not use the value to admit
    table mutation: messages only reference entries already acknowledged by the
-   decoder and therefore never create blocked sections.  Size the minimal
+   decoder and therefore never create blocked sections. Size the minimal
    acknowledgement tracker from the existing connection/stream concurrency
    limit, not from dynamic-table churn policy.
 3. Update `ZhttpQPackDynamicTest`:
@@ -618,7 +618,7 @@ Builder must reproduce the same message on every attempt.
    single-pass Builder contract and table immutability across multiple
    messages/concurrent streams.
 6. Add regression Builders whose providers consume counters or one-shot
-   guards.  One H3 message must succeed with each implemented provider observed
+   guards. One H3 message must succeed with each implemented provider observed
    exactly once, including a runtime provider which emits several different
    key/value pairs during that single call; a Builder omitting the runtime
    overload must enter the inherited no-op fallback exactly once.
@@ -634,7 +634,7 @@ Builder must reproduce the same message on every attempt.
   delays Insert Count Increment, or never acknowledges seeded entries.
 - H2 exposes only fixed compile-time pairs from the first committed message to
   peer HPACK insertion; all insertion representations and the resulting local
-  snapshot are prebuilt before that message is admitted.  Runtime values and
+  snapshot are prebuilt before that message is admitted. Runtime values and
   every later message are non-mutating.
 
 ## 8. Verification and documentation
@@ -668,20 +668,20 @@ Builder must reproduce the same message on every attempt.
   provider once per message unconditionally, and does not mutate or allocate
   dynamic-table state.
 - H2 message construction likewise performs one HPACK emission pass only; it
-  does not size-encode or regenerate fields before framing them.  Only fixed
+  does not size-encode or regenerate fields before framing them. Only fixed
   pairs in the first committed message may populate the peer's HPACK table,
   using prebuilt bytes and an atomically published prebuilt local snapshot;
   sending never incrementally mutates the local table, and subsequent message
   fields never change it.
 - H1 implements the same provider cardinality and remains implicitly
   emission-only through direct textual output.
-- `HeaderPatches` and all placeholder-specific dispatch are gone.  Fixed-body
+- `HeaderPatches` and all placeholder-specific dispatch are gone. Fixed-body
   mutation uses one compile-time-sized span array, one `bodyHdrs` provider call
   with repeated keyed callbacks, and no allocation or value-type branching.
 - Fixed compile-time pairs from application `Headers` are eligible for H2 and
-  H3 dynamic tables when absent from the corresponding static table.  H3 may
+  H3 dynamic tables when absent from the corresponding static table. H3 may
   additionally seed a declared runtime-valued key as `(Key, "")` when the name
-  has no QPACK static name index.  Runtime callback values and runtime-named
+  has no QPACK static name index. Runtime callback values and runtime-named
   fields never seed either table.
 - H1/H2/H3 message builders cannot declare or emit trailers, while all three
   parsers continue to accept peer trailers.

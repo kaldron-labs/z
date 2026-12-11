@@ -31,7 +31,7 @@ backpressure, and backing release through Zutcp. Adapter-specific wire
 coverage is documented with the packet and transport fixtures.
 [Zquic integration tests](itest/README.md) · [Zutcp native fixtures](../zutcp/itest/README.md)
 
-This file is a map for navigating the implementation.  Required review rules
+This file is a map for navigating the implementation. Required review rules
 for editing `zquic` live in `zquic/GUIDELINES.md`.
 
 ## Public Surface
@@ -68,7 +68,7 @@ so allocation size and alignment match the derived runtime type.
 `ClientParams` and `ServerParams` alias
 `HubParams`, which configures the multiplexer, Rx/Tx threads, TLS paths,
 ALPN, qlog, transport limits, idle timeout, maximum UDP payload, congestion control, ECN, and
-address validation policy.  It also configures single-active-path migration:
+address validation policy. It also configures single-active-path migration:
 `migrationMode()` defaults to `MigrationMode::Passive`, `activeMigration(true)`
 advertises active migration support, `migrationCIDReserve()` reserves spare
 connection IDs for migration, and `migrationCloseOnFailure()` selects whether
@@ -99,7 +99,7 @@ transport rejects active requests when the peer sent
 `migrationState()` snapshots, and applications may implement
 `pathUpdate(const PathInfo &)`, `migrationStarted(const MigrationResult &)`,
 `migrationPromoted(const MigrationResult &)`, and
-`migrationFailed(const MigrationResult &)`.  This is QUIC v1 path migration,
+`migrationFailed(const MigrationResult &)`. This is QUIC v1 path migration,
 not multipath: normal STREAM/control traffic uses one active path while at most
 one candidate path is being validated.
 
@@ -215,7 +215,7 @@ again on Tx; they add no payload copy or receive wrapper.
   ECN path state, and PMTUD/DPLPMTUD state.
 - `ZquicSched.hh`: stream scheduling and pacing helpers.
 - `ZquicBuf.hh` and `ZquicPQueue.hh`: packet/stream/CRYPTO buffer allocation
-  aliases and priority queues.  Buffer rules are in `zquic/GUIDELINES.md`.
+  aliases and priority queues. Buffer rules are in `zquic/GUIDELINES.md`.
 - `ZquicDiag.hh` / `ZquicDiag.cc`: diagnostic counters and stable formatter
   helpers.
 - `ZquicLog.hh` / `ZquicLog.cc`: qlog JSON-SEQ writer, event model, ring,
@@ -254,14 +254,14 @@ again on Tx; they add no payload copy or receive wrapper.
   path fallback, diagnostics, and qlog events.
 - QUIC path migration covers passive peer tuple changes, NAT rebinding, client
   active migration, local UDP endpoint rebinding, CID selection, diagnostics,
-  and qlog migration event sourcing.  HTTP/3 policy uses this API from
+  and qlog migration event sourcing. HTTP/3 policy uses this API from
   `Zhttp`; HTTP/3 itself is not part of `Zquic`.
 - HTTP/3, QPACK, WebTransport, DATAGRAM, multipath, and QUIC v2 are not
   exposed by this module.
 
 ## Tests
 
-Tests are standalone binaries under `zquic/test`.  Useful entry points:
+Tests are standalone binaries under `zquic/test`. Useful entry points:
 
 - `ZquicQueueTest` exercises stream retirement, bounded routing, packet scheduling,
   crypto buffering, and endpoint capacity.

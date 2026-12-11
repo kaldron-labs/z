@@ -2,26 +2,26 @@
 
 This refactor gives HTTP locator and request-target syntax one owner, removes
 the duplicated target splitting, and makes the distinction between a URL, a
-URI reference, and an HTTP request-target explicit.  It is an intentionally
+URI reference, and an HTTP request-target explicit. It is an intentionally
 breaking cleanup: propagate API changes through every dependent application,
 test, example, and document; do not add compatibility aliases or forwarding
 overloads.
 
-The phases are cumulative.  Each phase concludes with an acceptance record and
-a `docs/guidelines.md` audit.  Keep breaking propagation within a phase when
-practical.  If a phase boundary is intentionally left unbuildable because the
+The phases are cumulative. Each phase concludes with an acceptance record and
+a `docs/guidelines.md` audit. Keep breaking propagation within a phase when
+practical. If a phase boundary is intentionally left unbuildable because the
 next phase immediately propagates the same break, mark it as an interim rather
 than a validation checkpoint: do not create a compatibility path and do not
-attempt its conditional build/test criteria.  Carry those criteria into the
+attempt its conditional build/test criteria. Carry those criteria into the
 next buildable phase.
 
 ## Terminology and ownership decisions
 
 ### Keep `URL`
 
-Retain `Zhttp::URL` and `ZhttpURL.hh`.  The type represents an absolute
+Retain `Zhttp::URL` and `ZhttpURL.hh`. The type represents an absolute
 `http` or `https` locator with an origin and a path/query used to construct an
-HTTP request.  It is not a scheme-generic RFC 3986 URI implementation:
+HTTP request. It is not a scheme-generic RFC 3986 URI implementation:
 
 - only `http` and `https` schemes are accepted;
 - HTTP default ports and origin comparison are intrinsic behavior;
@@ -29,8 +29,8 @@ HTTP request.  It is not a scheme-generic RFC 3986 URI implementation:
 - the value is consumed directly by the HTTP client and redirect machinery.
 
 Calling this type `URI` would overstate its supported syntax and obscure its
-HTTP-specific semantics.  Use *URI reference* only for the relative-or-
-absolute input accepted by redirect resolution.  A dedicated owning
+HTTP-specific semantics. Use *URI reference* only for the relative-or-
+absolute input accepted by redirect resolution. A dedicated owning
 `URIReference` type is not needed unless a future caller needs to retain one
 independently of an HTTP URL.
 
@@ -51,53 +51,53 @@ namespace Scheme {
 }
 ```
 
-Parsing performs case-insensitive string-to-enum conversion once.  Printing
-performs enum-to-static-name conversion.  `URL::secure()` and origin
-comparisons use the enum directly.  Do not retain a `URLString scheme` or
+Parsing performs case-insensitive string-to-enum conversion once. Printing
+performs enum-to-static-name conversion. `URL::secure()` and origin
+comparisons use the enum directly. Do not retain a `URLString scheme` or
 repeatedly compare it with `"http"` and `"https"`.
 
 The scheme definition includes its default port (`80` for HTTP, `443` for
-HTTPS), exposed as `Scheme::defltPort(T)`.  It does not contain the URL's
-authority port.  `URL::port` and `Origin::port` hold the effective port after
+HTTPS), exposed as `Scheme::defltPort(T)`. It does not contain the URL's
+authority port. `URL::port` and `Origin::port` hold the effective port after
 applying an explicit authority port or the scheme default; `explicitPort`
-records whether it appeared on the wire.  Origin equality and hashing always
+records whether it appeared on the wire. Origin equality and hashing always
 use the effective port, so `http://host` and `http://host:80` have the same
 origin even though complete-URL printing can preserve the explicit-port
 distinction.
 
 Retain the host as a span into the parse buffer, but lowercase its ASCII bytes
-in place during parsing.  This is intentionally a destructive parse over a
+in place during parsing. This is intentionally a destructive parse over a
 mutable span, consistent with other Z parsers: it obtains normalized origin
 comparison and hashing without an owned lowercase copy or scratch buffer.
 `OriginView` therefore consists of `Scheme::T`, the already-normalized host
 span, the port, and literal metadata; its equality and hash operate directly on
-those values.  An owning `Origin` used as a retained cache key stores the enum
+those values. An owning `Origin` used as a retained cache key stores the enum
 and one copy of the normalized host, never a scheme string or a second
-canonicalization.  Both hashes combine the enum value, normalized host bytes,
+canonicalization. Both hashes combine the enum value, normalized host bytes,
 and effective port; equality and hashing use the same fields and default-port
 normalization.
 
 The mutation contract must be explicit: path, query, fragment, delimiters, and
 all case-sensitive data remain byte-for-byte unchanged, while the host is
-normalized in the supplied buffer.  Callers which require pristine wire bytes
+normalized in the supplied buffer. Callers which require pristine wire bytes
 must consume or snapshot them before destructive parsing; the URL abstraction
 must not retain a second copy merely to offer both spellings.
 
 Use the existing H1 header-name path as the implementation precedent:
 `parseLine()` supplies `ZuSpan<uint8_t>`, `parseKV()` identifies the key, and
 `Zhttp::normalize()` lowercases that span before exposing a const view to the
-next layer.  Generalize/rename that small primitive to the unambiguous
+next layer. Generalize/rename that small primitive to the unambiguous
 `lowerASCII(ZuSpan<uint8_t>)`, use it from both `parseKV()` and the shared
-authority parser, and delete any private lowercase-copy loop.  This is a
+authority parser, and delete any private lowercase-copy loop. This is a
 mutation utility, not URL policy, so it remains in `ZhttpUtil.hh`.
 
-`ZfURI` keeps its existing name and purpose.  It is the framework facility for
+`ZfURI` keeps its existing name and purpose. It is the framework facility for
 URI-style quoting, percent decoding, and structured query serialization; it
 does not own HTTP URL or request-target parsing.
 
 ### Introduce `RequestTarget`
 
-An HTTP request-target is not generally a URL.  HTTP/1 can carry four forms:
+An HTTP request-target is not generally a URL. HTTP/1 can carry four forms:
 
 ```text
 /path?query                 origin-form
@@ -109,7 +109,7 @@ host:port                   authority-form (CONNECT)
 HTTP/2 and HTTP/3 represent the corresponding information with pseudo-header
 fields, and extended CONNECT has no single H1 request-target equivalent.
 Introduce a wire-neutral, non-owning `RequestTarget` view declared in
-`ZhttpURL.hh`.  It classifies the four H1 forms plus extended CONNECT and
+`ZhttpURL.hh`. It classifies the four H1 forms plus extended CONNECT and
 exposes the applicable components without itself allocating or copying source
 bytes:
 
@@ -139,23 +139,23 @@ struct RequestTarget {
 ```
 
 The final spelling may follow nearby enum conventions, but the type must
-retain these semantics.  Spans borrow the parser or caller input and are valid
-only for the synchronous callback in which the view is supplied.  Owners such
+retain these semantics. Spans borrow the parser or caller input and are valid
+only for the synchronous callback in which the view is supplied. Owners such
 as `Service::RequestInfo` copy the fields they retain.
 
-Constructing the view itself never allocates.  H1 components point into the
-mutable request-line buffer.  H2/H3 components point into the message-owned
+Constructing the view itself never allocates. H1 components point into the
+mutable request-line buffer. H2/H3 components point into the message-owned
 pseudo-header strings which `Fields::Semantics` must already retain until the
 section is complete; they cannot safely point into shared compression-table
-entries.  That required decode-lifetime copy is not repeated by
+entries. That required decode-lifetime copy is not repeated by
 `RequestTarget`.
 
 `raw` is the contiguous protocol-native target when one exists: the H1
 request-line target, H2/H3 `:path` for ordinary/asterisk requests, or
-`:authority` for classic CONNECT.  It is empty for extended CONNECT because
-that operation exists only as a pseudo-header tuple.  Consumers must use the
+`:authority` for classic CONNECT. It is empty for extended CONNECT because
+that operation exists only as a pseudo-header tuple. Consumers must use the
 typed components rather than assuming every form has a reconstructable raw
-span.  `scheme < 0` denotes absence; do not spend a separate `hasScheme` byte.
+span. `scheme < 0` denotes absence; do not spend a separate `hasScheme` byte.
 
 Do not call this type `URL`, `URI`, or `Path`: each would be wrong for at least
 one request-target form.
@@ -172,7 +172,7 @@ empty query:
 
 The current two-output `splitTarget()` in `Zhttpd.hh` loses this distinction.
 The private `URL_::splitTarget()` preserves it, but is inaccessible to other
-users.  Replace both with one public zero-copy operation in `ZhttpURL.hh`, for
+users. Replace both with one public zero-copy operation in `ZhttpURL.hh`, for
 example:
 
 ```c++
@@ -185,9 +185,9 @@ struct PathQuery {
 ZhttpAPI PathQuery splitPathQuery(ZuBSpan);
 ```
 
-`splitPathQuery()` performs only the structural split.  It does not decode,
+`splitPathQuery()` performs only the structural split. It does not decode,
 normalize, add a leading slash, remove dot segments, or apply filesystem
-policy.  Parsing a complete request-target is a separate operation which uses
+policy. Parsing a complete request-target is a separate operation which uses
 this primitive.
 
 ### Parsing versus policy
@@ -209,7 +209,7 @@ this primitive.
 - MIME selection and HTML/path quoting.
 
 Do not decode or path-normalize before the HTTP layer has established the
-request-target's structural spans.  Host lowercasing is the sole intentional
+request-target's structural spans. Host lowercasing is the sole intentional
 destructive normalization; path, query, and other case-sensitive octets remain
 available to access logs, redirects, signatures, and proxy behavior.
 
@@ -374,7 +374,7 @@ public:
 ```
 
 Declare public enums with `ZtEnumNS(..., int8_t, ...)`, consistent with
-`docs/guidelines.md`; do not hand-write `enum T`.  Scheme enumerator names are the
+`docs/guidelines.md`; do not hand-write `enum T`. Scheme enumerator names are the
 wire spellings `Scheme::http` and `Scheme::https`, so `Scheme::name()` and
 `Scheme::lookup()` compose with parsing and printing without a second name map.
 Because URI schemes are case-insensitive, parsing mixed-case input uses
@@ -382,19 +382,19 @@ Because URI schemes are case-insensitive, parsing mixed-case input uses
 `URL_::equalCI()` implementation rather than introducing another comparison
 loop.
 
-Use distinct URL, request-target, and Alt-Svc public error domains.  They have
+Use distinct URL, request-target, and Alt-Svc public error domains. They have
 different caller actions and must not retain unrelated values in one enum as
-the current `URLCode` does.  Their implementations may share a private syntax
-error representation and map it at the public boundary.  Rename the current
+the current `URLCode` does. Their implementations may share a private syntax
+error representation and map it at the public boundary. Rename the current
 inconsistent `URLCode`/`URLError` pair and propagate the break.
 Request-target errors identify both a component and an offset because H2/H3
 pseudo-header inputs are discontiguous; H1 errors use `RequestTargetField::Raw`.
 
-`URL` is a parsed, non-owning view.  Its constructor destructively parses and
+`URL` is a parsed, non-owning view. Its constructor destructively parses and
 splits the supplied mutable span once; `authorityRaw` retains the contiguous
 authority production needed by `AuthorityView::raw`, all component spans point
-into that input, and the host bytes are lowercased there.  It never owns or copies
-the scheme, authority, path, query, or fragment.  Delete the current owned
+into that input, and the host bytes are lowercased there. It never owns or copies
+the scheme, authority, path, query, or fragment. Delete the current owned
 `scheme`, `host`, and combined `target` representation, the static output-
 parameter `parse()` API, and the output-parameter `pathQuery()` overload.
 Do not retain a convenience constructor from `ZuBSpan`/`ZuCSpan`: immutable
@@ -402,119 +402,119 @@ callers must make ownership and its one required copy explicit with
 `URLStorage`.
 
 For `http://host` the stored `URL::path` is the empty span found in the input,
-so complete-URL printing does not invent a slash.  `URL::pathQuery()` supplies
+so complete-URL printing does not invent a slash. `URL::pathQuery()` supplies
 the HTTP request-target semantic default `/` from static storage when that path
 is empty, while preserving `hasQuery`; it still performs no scan, allocation,
-or copy.  Test complete-URL printing and request-target printing separately.
+or copy. Test complete-URL printing and request-target printing separately.
 
 `URLStorage` is the explicit owning counterpart for immutable inputs and URLs
-which must outlive their source bytes.  It owns one URL byte buffer plus
+which must outlive their source bytes. It owns one URL byte buffer plus
 component offsets,
-not separately allocated component strings.  `url()` cheaply returns a
-rebased `URL` view.  Copy and move operations preserve offsets rather than
-embedded pointers, so moving storage cannot leave stale spans.  Naming may be
+not separately allocated component strings. `url()` cheaply returns a
+rebased `URL` view. Copy and move operations preserve offsets rather than
+embedded pointers, so moving storage cannot leave stale spans. Naming may be
 shortened if local precedent supports it, but ownership must remain explicit
-at call sites.  `assign(ZuBSpan)` is the explicit copy boundary for immutable
+at call sites. `assign(ZuBSpan)` is the explicit copy boundary for immutable
 input; `adopt(URLString &&)` transfers existing mutable storage and normalizes
-it in place without another copy.  Distinct names avoid ambiguous conversion
+it in place without another copy. Distinct names avoid ambiguous conversion
 between Z strings, byte spans, and the owning `URLString` type.
 
 `URLStorage::assign()`, `adopt()`, and `resolve()` commit only after the
 candidate parses successfully, leaving the previous owned URL unchanged on
-error.  Constructing a borrowed `URL` is destructive even on failure: callers
+error. Constructing a borrowed `URL` is destructive even on failure: callers
 may inspect the error and offset, but must not assume that host bytes preceding
 the error retained their original case.
 
 Make `URL`, `AuthorityView`, `OriginView`, and `PathQuery` normal `ZuPrint`
 delegates: each defines `template <typename S> void print(S &s) const` and the
-corresponding `friend ZuPrintFn ZuPrintType(T *)`.  `URL::print()` emits the
+corresponding `friend ZuPrintFn ZuPrintType(T *)`. `URL::print()` emits the
 complete absolute URL; the smaller views emit only their grammar production.
-Delete allocating `URL::str()`.  Change `URL::authority()` from an allocating
-`URLString` result to a cheap `AuthorityView`; preserve the succinct name.  A
+Delete allocating `URL::str()`. Change `URL::authority()` from an allocating
+`URLString` result to a cheap `AuthorityView`; preserve the succinct name. A
 caller which actually needs an owned string obtains one naturally with
 `URLString s; s << url;` or `s << url.authority();`; a Builder or `ZiTxStream`
-writes the same view straight to the transport.  Printing must stream the
+writes the same view straight to the transport. Printing must stream the
 stored spans and punctuation directly, without assembling a temporary
 contiguous value.
 
-Do not add an allocating `requestTarget()` hot-path convenience.  The request
+Do not add an allocating `requestTarget()` hot-path convenience. The request
 Builder consumes `URL::pathQuery()` and streams the printable view directly;
-its `hasQuery` bit controls the optional `?`.  URL and authority serialization
+its `hasQuery` bit controls the optional `?`. URL and authority serialization
 should integrate with
 `ZuPrint`/streaming so callers materialize a `URLString` only when they
 explicitly need retained text.
 
 Retain fragment and query spans plus their separate presence bits in `URL`.
 Printing the complete URL includes the fragment; constructing the HTTP
-request-target never does.  The view preserves explicit empty query and
+request-target never does. The view preserves explicit empty query and
 fragment values without allocating.
 
 Bracketed IPv6 validation must not change the representation: `host` remains
-a span into the URL or header buffer.  Use or add a span-native numeric-address
+a span into the URL or header buffer. Use or add a span-native numeric-address
 parser so validation works equally for writable message storage and read-only
-H2/H3 compression-table values.  Do not allocate termination scratch and do
-not temporarily overwrite `]` merely to call a NUL-terminated OS API.  If the
+H2/H3 compression-table values. Do not allocate termination scratch and do
+not temporarily overwrite `]` merely to call a NUL-terminated OS API. If the
 framework lacks that entry point, add it to `ZiIP` and reuse it here; do not put
 a second IPv6 numeric parser in Zhttp.
 
 Factor authority handling into one read-only structural parser plus a mutable
-normalization entry point.  The read-only path validates and fills
+normalization entry point. The read-only path validates and fills
 `AuthorityView` with `normalized == false`; it is needed when H2/H3 values alias
-compression-table storage.  The mutable path calls the same parser, applies
+compression-table storage. The mutable path calls the same parser, applies
 `lowerASCII()` to the returned host subspan, and sets `normalized == true`.
 `URL`, H1 request targets, and message-owned H2/H3 pseudo-header storage use the
-mutable path.  Only a normalized `AuthorityView` may produce an `OriginView` or
-an owning `Origin`.  Alt-Svc may inspect a read-only authority transiently and
+mutable path. Only a normalized `AuthorityView` may produce an `OriginView` or
+an owning `Origin`. Alt-Svc may inspect a read-only authority transiently and
 normalizes directly into cache storage if it retains the value.
 
 ## File organization
 
 `ZhttpURL.hh` declares only the public URL/target model and small value/view
-types.  Non-trivial parsing remains out of line in `ZhttpURL.cc`; consolidation
+types. Non-trivial parsing remains out of line in `ZhttpURL.cc`; consolidation
 means one semantic owner and public API, not forcing the complete parser
 inline into a header.
 
 `AltSvcValue`, `AltSvcCursor`, `AltSvcCache`, and their storage types are not
-URL values.  Move them to `ZhttpAltSvc.hh/.cc`, while reusing the authoritative
-authority parser from the URL component.  Delete the current owning `AltSvc`
+URL values. Move them to `ZhttpAltSvc.hh/.cc`, while reusing the authoritative
+authority parser from the URL component. Delete the current owning `AltSvc`
 parse-result object; a field is parsed by the cursor, `clear` is cursor state,
-and printable lists use a non-owning `AltSvcValuesView` adaptor.  A small
-`AltSvcClear` printable tag represents the complete `clear` field value.  Origin
+and printable lists use a non-owning `AltSvcValuesView` adaptor. A small
+`AltSvcClear` printable tag represents the complete `clear` field value. Origin
 semantics remain with
 `URL`, because HTTP URL origins are used by both the client and Alt-Svc cache.
 Provide a zero-copy `OriginView` (`Scheme::T`, host span, port) for comparisons
 and an owning `Origin` snapshot only for retained hash/cache keys.
 
-Apply the same view/owner rule to Alt-Svc.  `AltSvcValue` is a parsed borrowed
+Apply the same view/owner rule to Alt-Svc. `AltSvcValue` is a parsed borrowed
 view: `protocolID` (the Alt-Svc `protocol-id`, such as `h3`) and an explicitly
 supplied `host` are spans into the field value; the quoted `alt-authority` is
-represented by `host`, `port`, and literal/omission flags.  The `:port`
-shorthand borrows the effective host from the supplied `OriginView`.  Numeric
+represented by `host`, `port`, and literal/omission flags. The `:port`
+shorthand borrows the effective host from the supplied `OriginView`. Numeric
 and derived fields (`port`, `maxAge`, `persist`, `h3`, `ipv6Literal`) are stored
 by value, and a presence bit records whether the host was omitted so
-serialization can preserve the shorthand.  Lowercase an explicit host in place
+serialization can preserve the shorthand. Lowercase an explicit host in place
 when the field bytes are message-owned and writable; an inherited host is
-already normalized by its `OriginView`.  A value which aliases H2/H3
+already normalized by its `OriginView`. A value which aliases H2/H3
 compression-table storage remains read-only and is normalized directly into
-`AltSvcValueStorage` only if retained.  Do not copy it merely to make a
+`AltSvcValueStorage` only if retained. Do not copy it merely to make a
 transient view lowercase.
 
 As with `URL`, a mutable Alt-Svc parse may have lowercased earlier host spans
-before reporting a later syntax error.  Cache state remains transactional, but
+before reporting a later syntax error. Cache state remains transactional, but
 the caller must not rely on restoration of case-insensitive source bytes.
 
 Do not name the left-hand token `alpn`: the Alt-Svc field grammar calls it
-`protocol-id`.  It encodes/identifies the alternative protocol and is distinct
+`protocol-id`. It encodes/identifies the alternative protocol and is distinct
 from the quoted `alt-authority`; it is not the entire `protocol-id="authority"`
-production.  Preserve `protocolID` bytes case-sensitively.  Rename `h3ALPN()`
+production. Preserve `protocolID` bytes case-sensitively. Rename `h3ALPN()`
 to a protocol-id-specific predicate such as `h3Protocol()` and make its exact
 wire-token semantics explicit.
 
 Parsing an Alt-Svc field must not first build an owning array of alternatives.
 Use an allocation-free cursor/iterator or synchronous callback parser which
-yields one `AltSvcValue` view at a time and enforces `maxAlternatives`.  The
-caller consumes each view synchronously.  The client cache validates the whole
-field before a second pass snapshots only values it retains.  `clear` is a
+yields one `AltSvcValue` view at a time and enforces `maxAlternatives`. The
+caller consumes each view synchronously. The client cache validates the whole
+field before a second pass snapshots only values it retains. `clear` is a
 field-level result and cannot coexist with yielded alternatives.
 
 Prefer an out-of-line cursor for the parsing state:
@@ -530,29 +530,29 @@ public:
 ```
 
 A mutable-message constructor/adapter may additionally accept
-`ZuSpan<uint8_t>` and normalize host bytes as they are identified.  A small
-templated `each(L &&)` wrapper may provide callback syntax where useful.  This
+`ZuSpan<uint8_t>` and normalize host bytes as they are identified. A small
+templated `each(L &&)` wrapper may provide callback syntax where useful. This
 keeps the non-trivial parser in `ZhttpAltSvc.cc`, makes input provenance and
 callback synchrony explicit, and avoids both `ZmFn` erasure and an owning result
 array.
 
-Preserve all-or-nothing parsing and cache update semantics.  The cache first
+Preserve all-or-nothing parsing and cache update semantics. The cache first
 runs the allocation-free cursor to the end to validate the complete field,
-`maxAlternatives`, and `clear` exclusivity.  Only after successful validation
+`maxAlternatives`, and `clear` exclusivity. Only after successful validation
 and cache-capacity admission does it run a second cursor over the still-live
 header span, snapshot live alternatives into a prospective cache entry, and
-atomically replace or delete the origin entry.  A malformed trailing
+atomically replace or delete the origin entry. A malformed trailing
 alternative or rejected new origin therefore cannot partially change the cache
-or allocate value storage.  The second linear scan is preferable to an owning
+or allocate value storage. The second linear scan is preferable to an owning
 intermediate parse array.
 
 Define an explicit owning `AltSvcValueStorage` (or equivalently named cache
-record) for values which survive the header callback.  It owns one compact
+record) for values which survive the header callback. It owns one compact
 buffer for the retained textual fields plus offsets and scalar metadata, not
-separate strings for protocol ID and host.  Copy/move preserves offsets rather
+separate strings for protocol ID and host. Copy/move preserves offsets rather
 than embedded self-pointers; callers reacquire a view after moving the owner.
 The cache stores this owner; public parse results do not silently acquire
-ownership.  For `:port`, retain no duplicate host: bind the cached value view
+ownership. For `:port`, retain no duplicate host: bind the cached value view
 to the cache entry's owning `Origin`; an explicitly different host is copied
 once into the value owner, lowercasing directly into that destination if the
 source was read-only.
@@ -585,10 +585,10 @@ struct AltSvcValue {
 ```
 
 For example, the method emits `h3=":443"; ma=86400` or
-`h3="example.com:443"; ma=60; persist=1`.  It streams the protocol ID,
+`h3="example.com:443"; ma=60; persist=1`. It streams the protocol ID,
 alt-authority, and parameters directly to `S`; it does not construct an
-intermediate `URLString`.  Its output is a canonical valid Alt-Svc alternative
-with the same semantics.  Keep field-list printing on a small printable
+intermediate `URLString`. Its output is a canonical valid Alt-Svc alternative
+with the same semantics. Keep field-list printing on a small printable
 view/adaptor which inserts commas between values; do not put cache ownership or
 parsing into the printing interface.
 
@@ -603,20 +603,20 @@ small public value/view in `ZhttpURL.hh`; do not introduce a second parser or
 an internal compatibility header.
 
 Update `Zhttp.hh`, `Makefile.am`, README material, and boundary manifests for
-the new Alt-Svc file.  Delete stale comments which describe `ZhttpURL` as also
+the new Alt-Svc file. Delete stale comments which describe `ZhttpURL` as also
 owning Alt-Svc parsing.
 
 ## Build and test policy
 
-Use only the existing clang/debug build.  Minimize rebuilding: batch each
+Use only the existing clang/debug build. Minimize rebuilding: batch each
 phase, compile the smallest affected targets at stable checkpoints, and do not
-run a build while a deliberately breaking propagation is incomplete.  Do not
+run a build while a deliberately breaking propagation is incomplete. Do not
 clean the tree or configure gcc/release variants.
 
 Interim validation is limited to focused deterministic functional unit tests.
 Run the complete interoperability matrix only after the final repository and
 `docs/guidelines.md` audits; the successful full matrix must be the final
-validation action.  Every phase's listed build/test criteria are conditional on
+validation action. Every phase's listed build/test criteria are conditional on
 that phase being a buildable checkpoint; an interim phase explicitly records
 them as deferred rather than running a knowingly meaningless build.
 
@@ -624,7 +624,7 @@ them as deferred rather than running a knowingly meaningless build.
 
 Add `Scheme`, `AuthorityView`, `PathQuery`, `TargetForm`, `RequestTarget`,
 the three coherent parse-error domains, and the public split/parse declarations
-to `ZhttpURL.hh`.  `AltSvcParseCode`/`AltSvcParseError` initially remain beside
+to `ZhttpURL.hh`. `AltSvcParseCode`/`AltSvcParseError` initially remain beside
 the still-unsplit Alt-Svc declarations and move with them in phase 5; this is
 the final error API, not a compatibility shim.
 `RequestTarget::parseH1()` parses a request-line target, while
@@ -634,11 +634,11 @@ Implement the shared primitives in `ZhttpURL.cc` by adapting the existing
 private helpers rather than adding another parsing path.
 
 Rename the existing in-place `Zhttp::normalize(ZuSpan<uint8_t>)` helper to
-`lowerASCII()` and propagate its H1 `parseKV()` call.  Use the same helper for
+`lowerASCII()` and propagate its H1 `parseKV()` call. Use the same helper for
 mutable URL, authority, and eligible Alt-Svc host spans; do not introduce a
-second ASCII-folding implementation.  Replace read-only case-insensitive
+second ASCII-folding implementation. Replace read-only case-insensitive
 scheme and Alt-Svc parameter comparisons with `ZuICmp`, then delete
-`URL_::equalCI()` and its scalar `lower()` helper.  Until phase 5 removes the
+`URL_::equalCI()` and its scalar `lower()` helper. Until phase 5 removes the
 old owning Alt-Svc representation, implement `lowerCopy()` as one ordinary copy
 followed by `lowerASCII()` over the destination rather than retaining another
 folding loop.
@@ -665,15 +665,15 @@ Define and test these invariants:
 - validation does not percent-decode or dot-normalize the raw target.
 
 The shared authority implementation provides read-only validation and mutable
-normalization paths over the same structural parser.  The mutable path leaves
-its host span in caller storage after lowercasing it in place.  Origin equality
+normalization paths over the same structural parser. The mutable path leaves
+its host span in caller storage after lowercasing it in place. Origin equality
 and hashing consume only that normalized representation; neither relies on a
-lowercase component copy.  Numeric-literal validation is span-native, and the
+lowercase component copy. Numeric-literal validation is span-native, and the
 returned authority and URL views still point only into caller input.
 
 Use the same authority parser for absolute URLs, CONNECT authority-form, and
 Alt-Svc authority values, with explicit policy parameters for default or
-required ports rather than caller-specific forks.  Its explicit-port policy
+required ports rather than caller-specific forks. Its explicit-port policy
 also distinguishes HTTP authorities, which reject port zero, from local socket
 bind authorities such as QUIC migration's `127.0.0.1:0`, where zero requests an
 ephemeral port; do not reintroduce a second host/port splitter for that case.
@@ -724,21 +724,21 @@ Centralize these operations on the same component representation:
 - dot-segment removal and path merging.
 
 Resolution writes the merged result directly into the candidate
-`URLStorage` buffer.  Delete the current temporary `absolute`, `path`, `query`,
+`URLStorage` buffer. Delete the current temporary `absolute`, `path`, `query`,
 and combined-target strings; use source spans plus destination offsets and
 perform dot removal while emitting the one retained result.
 
 Give `URL`, `AuthorityView`, `OriginView`, and `PathQuery` their `ZuPrint`
 delegates during this phase and propagate callers from `str()`/`authority()` to
-direct streaming.  This includes direct use by message Builders and
+direct streaming. This includes direct use by message Builders and
 `ZiTxStream`; string materialization remains an explicit caller-side choice.
 
 Propagate the `Origin` scheme/host representation break immediately through the
 existing Alt-Svc cache and client call sites, even though their file and parse-
-result cleanup occurs in phase 5.  Do not leave a temporary string-scheme
+result cleanup occurs in phase 5. Do not leave a temporary string-scheme
 constructor or compatibility owner between phases.
 
-`removeDots()` applies only during RFC 3986 reference resolution.  It must not
+`removeDots()` applies only during RFC 3986 reference resolution. It must not
 be silently applied to an inbound HTTP request-target or to the server's raw
 access-log value.
 
@@ -755,19 +755,19 @@ Make URL lifetimes visible at every call site:
   parser callback returns.
 
 Resolve a response `Location` synchronously while its header span is valid,
-writing the result directly into attempt-owned `URLStorage`.  Delete the
+writing the result directly into attempt-owned `URLStorage`. Delete the
 intermediate `Attempt::location` copy and do not first copy, later parse, and
-then copy the resolved URL again.  `URLStorage::resolve(base, location)` accepts
+then copy the resolved URL again. `URLStorage::resolve(base, location)` accepts
 the read-only header span, emits absolute or relative results once into its own
-mutable buffer, and parses/normalizes that destination in place.  This works
+mutable buffer, and parses/normalizes that destination in place. This works
 for H1 buffers and H2/H3 compression-table aliases without casting away const
 or creating an intermediate URL view into the header value.
 
 Update client request Builders (`zhttp.cc`, fallback/cancellation tests, and
 other dependents) to use `URL::pathQuery()` without re-splitting or
-materializing a request-target string.  Their `host(l)` callback passes the
+materializing a request-target string. Their `host(l)` callback passes the
 printable `URL::authority()` view, not bare `URL::host`, so an explicit port is
-preserved in H1 `Host`, H2/H3 `:authority`, and classic CONNECT.  Ensure a query
+preserved in H1 `Host`, H2/H3 `:authority`, and classic CONNECT. Ensure a query
 containing `/`, `?`, percent escapes, or an empty value round-trips correctly.
 Protocol `host()` lambdas accept the printable value generically and pass it to
 their stream/count-and-encode path; do not coerce it to `ZuCSpan` or materialize
@@ -842,16 +842,16 @@ For H2/H3:
   request-target.
 
 Parse `:scheme` through the same string-to-`Scheme::T` operation used by H1
-absolute-form and `URL`.  Change `Fields::scheme` and dependent semantic state
+absolute-form and `URL`. Change `Fields::scheme` and dependent semantic state
 to carry the enum after validation; do not continue passing a string merely so
 each consumer can compare it again.
 
 H2/H3 decoder callbacks may expose values which alias static or dynamic
-compression-table storage; never mutate those spans.  `Fields::Semantics`
-already has to retain pseudo-header values until `finish()`.  Copy `:authority`
+compression-table storage; never mutate those spans. `Fields::Semantics`
+already has to retain pseudo-header values until `finish()`. Copy `:authority`
 exactly once into that message-owned `Fields::String`, normalize its host in
-place there, and let the delivered `RequestTarget` borrow it.  This is required
-message state, not scratch normalization storage.  Keep H1 allocation-free by
+place there, and let the delivered `RequestTarget` borrow it. This is required
+message state, not scratch normalization storage. Keep H1 allocation-free by
 normalizing its request-line buffer directly.
 
 Change the request Parser-sink callback to receive the typed view:
@@ -861,7 +861,7 @@ void operation(Method::T, const RequestTarget &);
 ```
 
 Propagate this intentional break through `Fields::Semantics`, H1/H2/H3
-parsers, `ClientMessage`, `Service`, fixtures, tests, and examples.  Do not
+parsers, `ClientMessage`, `Service`, fixtures, tests, and examples. Do not
 retain the old `(Method::T, ZuBSpan)` overload or detect it with SFINAE.
 For extended CONNECT, the receive-side `:protocol` value is delivered only as
 `RequestTarget::protocol` within this callback; `protocol()` remains a
@@ -875,12 +875,12 @@ operation(l) -> l(method, target)
 ```
 
 The current `l(method, path, query)` form cannot distinguish `/path` from
-`/path?` because both supply an empty query span.  Do not add a fourth
-primitive boolean argument or keep the old form as an overload.  `target` is
+`/path?` because both supply an empty query span. Do not add a fourth
+primitive boolean argument or keep the old form as an overload. `target` is
 any `ZuPrint`-compatible object representing the complete path/query production;
 the standard value is the small borrowed `PathQuery`, whose `hasQuery` bit
-prints `?` even when `query` is empty.  Protocol lambdas forward and print the
-actual type without coercing it to a span.  This retains custom `print(S&)` /
+prints `?` even when `query` is empty. Protocol lambdas forward and print the
+actual type without coercing it to a span. This retains custom `print(S&)` /
 `operator <<` behavior and avoids allocating a receive-side `RequestTarget`
 merely for transmission.
 
@@ -900,11 +900,11 @@ Serializers combine those semantic inputs as follows:
   `protocol()` for the H2/H3 pseudo-header tuple.
 
 The transport-neutral client Builder does not emit H1 absolute-form; accepting
-and parsing absolute-form remains required for servers and proxies.  If a
+and parsing absolute-form remains required for servers and proxies. If a
 future proxy transmit API needs it, add an explicit proxy-target callback
-rather than overloading `PathQuery` with a complete URL.  Validate each
+rather than overloading `PathQuery` with a complete URL. Validate each
 method/host/protocol combination before emitting any start line or pseudo-header
-block.  As with custom header values, the bytes produced by an arbitrary
+block. As with custom header values, the bytes produced by an arbitrary
 printable target remain the application Builder's contract; do not buffer them
 solely to reparse outbound syntax.
 
@@ -919,7 +919,7 @@ solely to reparse outbound syntax.
   protocol-native semantics.
 - Validated H2/H3 scheme state is `Scheme::T`, with no protocol-specific
   `"http"`/`"https"` comparisons outside the shared parser.
-- All transmit Builders use `operation(l) -> l(method, target)`.  URL-backed
+- All transmit Builders use `operation(l) -> l(method, target)`. URL-backed
   Builders pass `PathQuery`, custom printable target types remain intact, and
   absent versus empty queries are preserved on H1/H2/H3.
 - A non-span target with custom `print(S&)` has functional coverage through H1
@@ -931,7 +931,7 @@ solely to reparse outbound syntax.
   extended CONNECT behavior remains distinct.
 - The shared H2/H3 pseudo-header synthesis reports the offending
   `RequestTargetField` and field-local offset rather than an ambiguous offset
-  into a nonexistent concatenation.  H2/H3 message parsers map any such
+  into a nonexistent concatenation. H2/H3 message parsers map any such
   failure to their existing invalid-field-section/protocol-error path; they do
   not invent a second public diagnostics channel merely to preserve the richer
   internal parse result.
@@ -948,18 +948,18 @@ solely to reparse outbound syntax.
 ## Phase 4 — Migrate `Service` and `zhttpd`
 
 Change `Service::RequestInfo` to retain the information its workload needs
-from the typed target.  For H1 and the H2/H3 forms with a native `raw` span,
+from the typed target. For H1 and the H2/H3 forms with a native `raw` span,
 retain that target once and represent path/query/authority subviews as offsets
-where this remains clear and move-safe.  For extended CONNECT, retain the
+where this remains clear and move-safe. For extended CONNECT, retain the
 required pseudo-header components independently; do not concatenate a fake raw
-target merely for logging.  No workload calls a second splitter.
+target merely for logging. No workload calls a second splitter.
 
-Delete `Zhttpd::splitTarget()`.  `StaticPlanner` consumes the parsed
-path/query supplied by `RequestInfo`.  Keep `decodeNormalizePath()` and
+Delete `Zhttpd::splitTarget()`. `StaticPlanner` consumes the parsed
+path/query supplied by `RequestInfo`. Keep `decodeNormalizePath()` and
 filesystem security policy local to `Zhttpd`, but have it operate only on the
 already selected raw path component.
 
-Dispatch on `TargetForm` before filesystem planning.  Static-file handling may
+Dispatch on `TargetForm` before filesystem planning. Static-file handling may
 consume origin-form and the path component of accepted absolute-form requests;
 authority-form, asterisk-form, and extended CONNECT never fall through into
 path decoding merely because their `path` span is empty or unusual.
@@ -981,7 +981,7 @@ mechanisms.
 ### Phase 4 acceptance criteria
 
 - `Zhttpd.hh` contains no `splitTarget` or equivalent `?` scan.
-- Each server request target is parsed once at the protocol boundary.  Each
+- Each server request target is parsed once at the protocol boundary. Each
   component needed beyond the callback is copied at most once into Rx-owned
   retained state; extended CONNECT does not incur an additional synthesized
   target copy.
@@ -1001,8 +1001,8 @@ mechanisms.
 
 Move Alt-Svc parsing and cache declarations from `ZhttpURL.hh` to
 `ZhttpAltSvc.hh`, and their definitions from `ZhttpURL.cc` to
-`ZhttpAltSvc.cc`.  Move the already-distinct
-`AltSvcParseCode`/`AltSvcParseError` declarations with them.  Reuse the URL component's
+`ZhttpAltSvc.cc`. Move the already-distinct
+`AltSvcParseCode`/`AltSvcParseError` declarations with them. Reuse the URL component's
 authority parser; do not copy authority, IPv6, port, or case-folding logic.
 Move Alt-Svc-only token/parameter/whitespace scanners with the parser, and
 factor a helper into `ZhttpUtil.hh` only when it is genuinely shared; do not
@@ -1012,31 +1012,31 @@ Keep `AltSvcParseCode` declared with `ZtEnumNS(..., int8_t, ...)`, like the
 other public parse domains; do not hand-write `enum T` during the move.
 
 At the same time, replace component-owning parse results with the borrowed
-`AltSvcValue` view and allocation-free field parser described above.  The
+`AltSvcValue` view and allocation-free field parser described above. The
 response-header callback must consume the field synchronously while its source
-span is valid.  Normalize in place only for writable message-owned bytes; never
-mutate H2/H3 compression-table aliases.  Feed yielded views directly into
+span is valid. Normalize in place only for writable message-owned bytes; never
+mutate H2/H3 compression-table aliases. Feed yielded views directly into
 Alt-Svc policy; only cache-accepted alternatives become
-`AltSvcValueStorage`.  Delete the current `AltSvc`/`AltSvcValues` owning parse
-result.  Cache query APIs return borrowed cache views synchronously or copy
+`AltSvcValueStorage`. Delete the current `AltSvc`/`AltSvcValues` owning parse
+result. Cache query APIs return borrowed cache views synchronously or copy
 explicitly into caller-selected ownership, rather than disguising copies behind
-the old type.  Use the validation-then-snapshot transaction above so this does
+the old type. Use the validation-then-snapshot transaction above so this does
 not weaken failure atomicity.
 
 Use `AltSvcCache::get(origin, l)` for callback iteration on the cache-owning
-shard.  Each callback receives an `AltSvcValue` view valid only for that call;
+shard. Each callback receives an `AltSvcValue` view valid only for that call;
 do not return a borrowed array which can outlive hash-node mutation.
 
 Add `ZuPrint` integration for `AltSvcValue` and the comma-separated field
-adapter.  Round-trip tests must stream directly into both a Z string and a
-test stream/sink, reparse the result, and compare semantics.  Cover inherited
+adapter. Round-trip tests must stream directly into both a Z string and a
+test stream/sink, reparse the result, and compare semantics. Cover inherited
 host (`:port`), explicit reg-name, bracketed IPv6, default and explicit
-`ma`, `persist`, multiple alternatives, and `clear`.  Printing `clear` belongs
+`ma`, `persist`, multiple alternatives, and `clear`. Printing `clear` belongs
 to `AltSvcClear`; it is not an `AltSvcValue`.
 
 Split `ZhttpURLTest` into focused URL/request-target and Alt-Svc tests if that
-improves target ownership (`ZhttpURLTest` and `ZhttpAltSvcTest`).  Update build
-manifests and public aggregate includes.  Preserve source compatibility only
+improves target ownership (`ZhttpURLTest` and `ZhttpAltSvcTest`). Update build
+manifests and public aggregate includes. Preserve source compatibility only
 where an aggregate include naturally provides both components; do not leave
 type aliases in `ZhttpURL.hh`.
 
@@ -1086,8 +1086,8 @@ terminology; do not rename them merely because the word overlaps.
 ## Phase 6 — Integrated validation
 
 Complete the repository-wide parser/name searches and audit the entire change
-against `docs/guidelines.md`.  Repair every identified ownership, allocation, copy,
-parsing, naming, layout, sharding, or performance issue.  Then build the
+against `docs/guidelines.md`. Repair every identified ownership, allocation, copy,
+parsing, naming, layout, sharding, or performance issue. Then build the
 complete repository in the existing clang/debug configuration and run the
 complete deterministic functional test set, with particular coverage for:
 
@@ -1114,7 +1114,7 @@ repository/`docs/guidelines.md` audit, complete clang/debug build, and affected
 functional tests until the stable checkpoint is clean.
 
 Only after those steps pass, run the full H1/H2/H3 interoperability matrix as
-the final validation action.  If it exposes a defect, repair it, repeat the
+the final validation action. If it exposes a defect, repair it, repeat the
 affected audit/build/functional checks, and make a successful full matrix the
 new final action.
 
@@ -1126,9 +1126,9 @@ new final action.
   interoperability testing begins.
 - Client requests, redirects, server dispatch, access logs, static-file
   planning, H1, H2, H3, CONNECT, and Alt-Svc all use the consolidated model.
-- H1 request-targets are split without copying.  H2/H3 pseudo-header values are
+- H1 request-targets are split without copying. H2/H3 pseudo-header values are
   retained once for section lifetime, then split without secondary component
-  copies.  No path is percent-decoded or normalized at the protocol boundary;
+  copies. No path is percent-decoded or normalized at the protocol boundary;
   case-insensitive hosts are lowercased at the first message-owned mutable
   boundary, and shared compression-table storage is never mutated.
 - Repository-wide searches find no duplicate URL, authority, path/query,

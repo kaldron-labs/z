@@ -21,12 +21,12 @@ The common contract directly composes:
 - local and peer stream-establishment capability.
 
 HTTP version, framing, compression, flow control, scheduling, and physical
-connection ownership remain below the contract.  A dependent protocol such as
+connection ownership remain below the contract. A dependent protocol such as
 WebSocket may retain profile-specific opening-handshake code, but its
 established framing, message, control, and close logic must be one template
 that consumes the common logical stream.
 
-Backward compatibility is not a goal.  Once all in-tree users have migrated,
+Backward compatibility is not a goal. Once all in-tree users have migrated,
 delete `Zhttp::Tunnel`, the `tunnel*` link methods, and the `tunnel*` parser
 callbacks rather than retaining aliases or forwarding shims.
 
@@ -45,7 +45,7 @@ end()
 reset()
 ```
 
-It contains only a raw `Link *`.  It has no Rx stream and is therefore not a
+It contains only a raw `Link *`. It has no Rx stream and is therefore not a
 complete logical-stream abstraction.
 
 Receive is exposed independently by the H2 and H3 parsers:
@@ -74,7 +74,7 @@ The resulting gaps are:
   and running one stream contract across H1 TCP, H1 TLS, H2 TLS, and H3 QUIC.
 
 Do not solve these gaps by adding a virtual base, type erasure, another receive
-queue, a copied contiguous buffer, or an owning adapter.  The target remains a
+queue, a copied contiguous buffer, or an owning adapter. The target remains a
 small borrowed template facade over the current link and current Rx object.
 
 ## Architectural boundary
@@ -101,8 +101,8 @@ The opening handshake cannot be made completely protocol-blind:
   `SETTINGS_ENABLE_CONNECT_PROTOCOL`;
 - H3 uses RFC 9220 and requires the corresponding H3 setting.
 
-The binding selects and validates the opening handshake.  Once it succeeds,
-the consumer receives only the common stream contract.  The consumer must not
+The binding selects and validates the opening handshake. Once it succeeds,
+the consumer receives only the common stream contract. The consumer must not
 branch on H1/H2/H3, TCP/TLS/QUIC, HTTP frame types, or physical-connection
 ownership.
 
@@ -120,14 +120,14 @@ Lower-layer ownership does not move:
 ## Target API
 
 Add `zhttp/src/ZhttpStream.hh` and expose a borrowed
-`Zhttp::Stream<Link, Rx = void>` facade.  Use class-template argument
+`Zhttp::Stream<Link, Rx = void>` facade. Use class-template argument
 deduction so callers do not spell concrete link or Rx types.
 
 The Rx-bearing form is constructed only inside the common receive-process
-callback.  The application drives `ZiRxLayer` in the normal order:
+callback. The application drives `ZiRxLayer` in the normal order:
 `input()` first makes pending input/terminal state visible, `events()` reads
 and clears the resulting flags, and `consume()` advances payload without
-copying.  A consume of the last final bytes may raise `Final`, which is
+copying. A consume of the last final bytes may raise `Final`, which is
 observed on the next loop iteration:
 
 ```c++
@@ -214,12 +214,12 @@ These functions forward only to the final link boundary:
 | `reset()` | `streamTxReset()` |
 
 Use a partial specialization or a small private base to omit `rx()` from the
-Rx-less form.  Do not use `void *`, `std::function`, virtual dispatch, a
-variant, or a run-time profile tag.  The facade stores raw pointers to the
+Rx-less form. Do not use `void *`, `std::function`, virtual dispatch, a
+variant, or a run-time profile tag. The facade stores raw pointers to the
 longer-lived link and callback-scoped Rx object and performs no allocation.
 It must not be retained after the input or Tx callback returns.
 
-`tx(callback)` is intentionally callback-scoped.  It does not promise socket
+`tx(callback)` is intentionally callback-scoped. It does not promise socket
 send completion and must not expose a lower stream beyond its valid lifetime.
 It also does not flush:
 
@@ -228,21 +228,21 @@ It also does not flush:
 - H3 obtains `H3::dataStream()` over the selected QUIC request stream.
 
 Keep the name `tx`, rather than `send`, to make clear that the callback
-receives the composed Tx stream and may write more than one span.  Preserve
+receives the composed Tx stream and may write more than one span. Preserve
 `ZiTxLayer` headroom/tailroom composition and propagate each application
-`flush()` through the composed layers.  A flush demarcates an application
+`flush()` through the composed layers. A flush demarcates an application
 production/message boundary and forces prompt handoff toward the transport;
 lower-layer framing, flow control, and packetization may still divide or
-combine transport output.  The application may issue multiple flushes in one
+combine transport output. The application may issue multiple flushes in one
 `tx()` callback, using either `tx.flush()` or the existing
 `tx << Zi::flush()` manipulator.
 
 Retain normal `ZiTxStream`/`ZiTxLayer` RAII semantics: destruction at callback
-scope exit flushes any residual buffered output.  The facade and link adapter
-must not add another explicit final flush around the callback.  Applications
+scope exit flushes any residual buffered output. The facade and link adapter
+must not add another explicit final flush around the callback. Applications
 must not rely on scope-exit destruction to demarcate messages or achieve
 minimum latency; tests and examples explicitly flush each completed
-application message.  `end()` is called only after `tx()` returns and is
+application message. `end()` is called only after `tx()` returns and is
 therefore ordered after explicit flushes and any residual scope-exit flush.
 
 `end()` means that no more local application bytes will be sent:
@@ -258,15 +258,15 @@ therefore ordered after explicit flushes and any residual scope-exit flush.
 - H2 cancels only the selected logical stream;
 - H3 issues STOP_SENDING/RESET_STREAM for only the selected request stream.
 
-Both operations are idempotent.  `reset()` dominates a pending `end()`.
+Both operations are idempotent. `reset()` dominates a pending `end()`.
 Neither may synchronously infer completion from `run()` or `invoke()`.
 Completion remains continuation-driven.
 
-The facade contains no lifecycle state.  Keep stream lifecycle and terminal
+The facade contains no lifecycle state. Keep stream lifecycle and terminal
 notification state on the owning link/session, Rx-owned unless an existing
-lower-layer state machine already owns it.  Public `end()`/`reset()` entry
+lower-layer state machine already owns it. Public `end()`/`reset()` entry
 points are thin dispatchers; their owner-shard variants use the repository's
-trailing-underscore convention.  Cross-shard posts capture only fixed
+trailing-underscore convention. Cross-shard posts capture only fixed
 metadata or destination-owned buffer handles, never a borrowed Rx view.
 
 `localCap()` and `peerCap()` describe whether the selected profile can
@@ -277,9 +277,9 @@ establish the logical stream:
 - H1 peer capability becomes true only after a valid Upgrade request or `101`
   response has been accepted.
 
-H1 has no pre-handshake capability advertisement.  Code choosing an H1
+H1 has no pre-handshake capability advertisement. Code choosing an H1
 opening request must not treat an initial false `peerCap()` as rejection; it
-learns peer capability from the handshake response.  Do not introduce a
+learns peer capability from the handshake response. Do not introduce a
 three-state capability enum unless an actual in-tree selection policy needs
 to distinguish unknown from rejected.
 
@@ -297,8 +297,8 @@ streamProcess(stream)    // inspect stream.rx().events(), then consume input
 - `Error` reports reset, cancellation, or lower-layer failure.
 
 `Final` and `Error` are mutually exclusive terminal events and each is
-delivered at most once.  After either terminal event, no application callback
-is permitted.  They replace separate application-facing
+delivered at most once. After either terminal event, no application callback
+is permitted. They replace separate application-facing
 `streamRxEnd()`/`streamRxReset()` callbacks; maintaining both mechanisms
 would duplicate terminal notification and make exact-once behavior
 ambiguous.
@@ -313,22 +313,22 @@ The bindings normalize events at their existing protocol transition sites:
 | `Error` | abort/transport failure | RST_STREAM/parser cancellation | RESET_STREAM/applicable STOP_SENDING/parser failure |
 
 Engine teardown after ingress has been disabled is not a peer event and is
-silent at this interface.  Local `end()`/`reset()` likewise do not synthesize
+silent at this interface. Local `end()`/`reset()` likewise do not synthesize
 Rx flags; a later peer/lower-layer outcome is reported only if dispatch is
 still active and has not already delivered a terminal event.
 
 Existing parser `complete(state)` hooks remain available for parser/engine
-cleanup and ordinary HTTP message completion.  After entry into
+cleanup and ordinary HTTP message completion. After entry into
 `ParserState::Stream`, they must not become a second application
 logical-stream terminal path; the workload observes only `Final`/`Error` through
 `streamProcess()`.
 
 `Zhttp::StreamDispatch<Link, Consumer>` is the shared, non-owning adapter
-between the protocol-owned Rx layer and this application hook.  It stores raw
-back-pointers to the logical link and consumer.  Its `process(rx)` function
-constructs the Rx-bearing facade and calls `streamProcess()`.  Bind it while
+between the protocol-owned Rx layer and this application hook. It stores raw
+back-pointers to the logical link and consumer. Its `process(rx)` function
+constructs the Rx-bearing facade and calls `streamProcess()`. Bind it while
 the logical link is established, prevent new dispatch before teardown, and
-clear it only after pending Rx callbacks have drained.  It performs no
+clear it only after pending Rx callbacks have drained. It performs no
 allocation, buffering, cross-shard post, or type erasure.
 
 Its required shape is:
@@ -348,16 +348,16 @@ public:
 ```
 
 `disable_()` and `final_()` are owner-shard lifecycle operations, not a
-synchronous public `stop()` contract.  The owner prevents ingress before
+synchronous public `stop()` contract. The owner prevents ingress before
 `disable_()`, posts the Rx drain continuation, calls `final_()` from that
-continuation, and only then advances to Tx drain.  The two pointer null values
+continuation, and only then advances to Tx drain. The two pointer null values
 encode disabled/final state; do not add independent booleans or atomics.
 `init()` is once-only, `process()` becomes a no-op after `disable_()`, and
 `final_()` asserts that the link is already null before clearing the consumer
 pointer.
 
 H2 and H3 parsers continue to use `Zhttp::BodyRx`/`ZiRxLayer` for bounded,
-no-copy DATA delivery.  Extend `BodyRx` locally in `Zhttp`, without changing
+no-copy DATA delivery. Extend `BodyRx` locally in `Zhttp`, without changing
 its payload path, so it can:
 
 - invoke the same process callback with `Input`;
@@ -379,11 +379,11 @@ cancel()                    // silent teardown; never invokes process
 
 `start(process)` consumes/delivers the initially pending `Start` even if no
 payload has arrived, so establishment itself hands the common stream to the
-consumer.  `finish(process)`/`fail(process)` are idempotent against
+consumer. `finish(process)`/`fail(process)` are idempotent against
 already-terminal state and return whether the requested transition was
-valid.  They prime the layer sufficiently for the subsequent
+valid. They prime the layer sufficiently for the subsequent
 `input()`/`events()` loop to observe the flag, but the application remains
-responsible for reading and clearing events.  Do not use `cancel()` to
+responsible for reading and clearing events. Do not use `cancel()` to
 represent a peer reset.
 
 Replace the parser's three tunnel callbacks with one concrete-Rx callback:
@@ -395,13 +395,13 @@ void streamProcess(Rx &rx) { dispatch.process(rx); }
 
 The existing H2 END_STREAM and H3 FIN/reset detection sites feed
 `BodyRx`'s `Final`/`Error` events and invoke this callback at those same
-sites.  Do not relocate frame parsing, add a scheduler turn, or add a queue.
+sites. Do not relocate frame parsing, add a scheduler turn, or add a queue.
 
 Native `ZiRxStream` does not expose `input()`/`events()`, so H1 must not pass
-it directly as the common Rx type.  Add a thin `H1::StreamRx` implemented as
-a `ZiRxLayer` over the current native TCP/TLS `ZiRxStream`.  It exposes native
+it directly as the common Rx type. Add a thin `H1::StreamRx` implemented as
+a `ZiRxLayer` over the current native TCP/TLS `ZiRxStream`. It exposes native
 spans and advances them in place, synthesizes `Start`/`Input`, and raises
-`Final`/`Error` from the existing disconnect outcome.  It owns no payload,
+`Final`/`Error` from the existing disconnect outcome. It owns no payload,
 does not gather or copy, and never retains the callback-scoped native stream
 pointer after the native process callback returns.
 
@@ -418,7 +418,7 @@ available()
 ```
 
 Do not force the native H1 queue into `BodyRx`, and do not flatten H2/H3 DATA
-into a new queue.  Normalize behavior with stacked `ZiRxLayer` composition,
+into a new queue. Normalize behavior with stacked `ZiRxLayer` composition,
 not storage or copying.
 
 ## Naming migration
@@ -455,9 +455,9 @@ later slice or leave mixed callback/event terminal reporting.
 
 Each slice starts from the complete, green exit state of the preceding slice.
 Do not begin code from a later slice early, and do not hand off a slice with
-expected failures.  The only temporary production surface is
+expected failures. The only temporary production surface is
 `Zhttp::Tunnel`: H3 compiled callers need it through Slice 2, and stale
-documentation names it through Slice 4.  It is deleted in Slice 5.
+documentation names it through Slice 4. It is deleted in Slice 5.
 
 | Slice | Entry state | Exit state handed to next slice |
 | --- | --- | --- |
@@ -479,7 +479,7 @@ At each handoff, record in the implementation change:
 
 ## Build discipline for every slice
 
-Use the existing configured build exactly as it is: clang debug.  Throughout
+Use the existing configured build exactly as it is: clang debug. Throughout
 this plan:
 
 - do not run `z.config`, `configure`, `autoreconf`, or any equivalent
@@ -504,7 +504,7 @@ make -j3 zhttp
 
 Do not build `zquic` merely because `zhttp` uses it; build it only if that
 slice changes `zquic` source or an installed dependency that requires its
-recompilation.  The planned implementation is confined to `zhttp`, its tests,
+recompilation. The planned implementation is confined to `zhttp`, its tests,
 and documentation unless an acceptance test proves a lower-layer change is
 necessary, so the normal slice gate is one incremental `make -j3 zhttp`.
 Run all relevant tests against that completed incremental build without
@@ -539,13 +539,13 @@ Extend the existing `ZhttpH2MessageTest`, `ZhttpH2EngineTest`,
 - no application callback after the stream's terminal callback.
 
 Where current lower-layer state already promises idempotent end/reset and
-reset dominance, add assertions.  If it does not, record that as a Slice 2 or
+reset dominance, add assertions. If it does not, record that as a Slice 2 or
 3 delta rather than changing production code here.
 
 Extend `ZhttpTransportContractTest` to freeze current `ZiRxLayer` event
 semantics: `Start` is initially pending, `input()` raises `Input`, consuming
 the final region raises `Final`, `events()` reads and clears flags, and a
-refill failure raises `Error`.  Record that native `ZiRxStream` lacks this
+refill failure raises `Error`. Record that native `ZiRxStream` lacks this
 event surface; do not change `zi` in this slice.
 
 Extend `ZhttpParserTest`, `ZhttpH1EngineTest`, or a focused new H1 fixture to
@@ -559,7 +559,7 @@ record the current TCP/TLS behavior needed for Slice 4:
 - disconnect is reported exactly once after pending Rx/Tx work drains.
 
 Do not add `ZhttpStream.hh`, rename symbols, or change wire/lifecycle
-behavior in this slice.  Do not write a mock test against a type that is not
+behavior in this slice. Do not write a mock test against a type that is not
 introduced until Slice 1.
 
 ### Acceptance gate
@@ -580,19 +580,19 @@ introduced until Slice 1.
 
 Audit only the added tests and any test utilities for callback-scoped
 ownership, no hidden copies/allocations, owner-shard access, deterministic
-continuation-based completion, and absence of sleeps/polling.  Repair every
+continuation-based completion, and absence of sleeps/polling. Repair every
 violation and leave the Slice 0 test suite green before starting Slice 1.
 
 ## Slice 1 — Install the final facade and link-operation boundary
 
 ### Entry state
 
-Start only after Slice 0's baseline tests pass.  Production code still has
+Start only after Slice 0's baseline tests pass. Production code still has
 the original `Tunnel`, all H2/H3 link methods and parser callbacks are named
 `tunnel*`, and H1 has no stream support.
 
 Add `ZhttpStream.hh`, its public library include, CTAD guides, and the
-Rx-bearing/Rx-less forms described above.  Add
+Rx-bearing/Rx-less forms described above. Add
 `StreamDispatch<Link, Consumer>` in the same header or a directly included
 internal header.
 
@@ -609,7 +609,7 @@ specializations:
 - `streamTxReset()`.
 
 This slice is a mechanical operation-boundary rename, not the client/server
-factoring work of Slices 2 and 3.  Remove the old five `tunnel*` link methods
+factoring work of Slices 2 and 3. Remove the old five `tunnel*` link methods
 after the new facade compiles.
 
 Retain `ZhttpTunnel.hh` temporarily, but change `Tunnel<Link>` to contain or
@@ -619,14 +619,14 @@ Thus the stable new implementation never depends on old `tunnel*` link
 methods; only unmigrated callers depend on the temporary wrapper.
 
 The final `Stream::tx()`/link boundary does not call `flush()` around the
-callback.  Normal `ZiTxLayer` destruction still flushes residual output at
+callback. Normal `ZiTxLayer` destruction still flushes residual output at
 scope exit, preserving Slice 0 behavior through temporary `Tunnel::send()`
-without a compatibility-specific flush.  New `Stream` tests and every
+without a compatibility-specific flush. New `Stream` tests and every
 migrated caller must flush explicitly at application message boundaries.
 
 Extend `Zhttp::BodyRx` with callback-bearing final/error event injection in
 this slice and test it in `ZhttpTransportContractTest`, but do not connect it
-to the H2/H3 parsers until their respective migration slices.  This
+to the H2/H3 parsers until their respective migration slices. This
 establishes the final event mechanism before either protocol depends on it.
 
 Add internal SFINAE/static-contract machinery:
@@ -639,7 +639,7 @@ Add internal SFINAE/static-contract machinery:
   `flush()`;
 - unsupported methods fail at compile time at the link boundary.
 
-Keep detection traits internal.  Do not use concepts or `requires`.  Add
+Keep detection traits internal. Do not use concepts or `requires`. Add
 `ZhttpStreamTest` (or extend `ZhttpTransportContractTest`) with mock
 event-bearing Rx layers, H2/H3 client/server instantiations, CTAD checks,
 `StreamDispatch::process()` callback-shape checks, explicit/multiple Tx flush
@@ -684,10 +684,10 @@ Document explicitly that:
 
 Audit header structure, direct includes, SFINAE style, class/member layout,
 name lengths, raw-pointer lifetime, dispatch-disable/drain ordering,
-CRTP/static dispatch, and avoidance of STL/type erasure.  Confirm the
-temporary wrapper points toward the final API, not vice versa.  Inspect
+CRTP/static dispatch, and avoidance of STL/type erasure. Confirm the
+temporary wrapper points toward the final API, not vice versa. Inspect
 optimized output for the facade's forwarding hot path if inlining is not
-obvious.  Repair all findings and rerun the focused contract plus Slice 0
+obvious. Repair all findings and rerun the focused contract plus Slice 0
 tests before Slice 2.
 
 ## Slice 2 — Migrate H2 receive and factor H2 logical links
@@ -730,7 +730,7 @@ the existing H2 logical-stream/session state, not in `Stream` or
 `StreamDispatch`.
 
 Bind one `StreamDispatch` in each H2 test/application parser owner before
-calling `link.receive(parser, rx)`.  Its parser CRTP methods delegate
+calling `link.receive(parser, rx)`. Its parser CRTP methods delegate
 synchronously:
 
 ```c++
@@ -740,25 +740,25 @@ void streamProcess(Rx &rx) { dispatch.process(rx); }
 
 On DATA, END_STREAM, or reset, the H2 parser raises the corresponding
 `Input`, `Final`, or `Error` flags in its existing `BodyRx` and invokes this
-same callback.  The dispatch target receives only public
-`streamProcess(Stream)`.  Disable dispatch before logical-link teardown and
-clear its raw pointers in the Rx drain continuation.  Do not retain the
+same callback. The dispatch target receives only public
+`streamProcess(Stream)`. Disable dispatch before logical-link teardown and
+clear its raw pointers in the Rx drain continuation. Do not retain the
 callback-scoped `BodyRx::Layer`.
 
 Do not move H2 flow-control windows, DATA framing, HPACK, admission, or
-scheduling into `Zhttp::Stream`.  Do not add locks to make logical streams
+scheduling into `Zhttp::Stream`. Do not add locks to make logical streams
 cross-shard callable.
 
 Update H2 builders and parsers so `ParserState::Stream` is entered only after
-a valid, capability-authorized Extended CONNECT handshake.  Ordinary CONNECT
+a valid, capability-authorized Extended CONNECT handshake. Ordinary CONNECT
 and ordinary request/response bodies must retain their existing behavior.
 Immediately after that transition, call `BodyRx::start(process)` so the
 consumer receives `Start` and the common stream even if the peer sends no
 DATA.
 
 Migrate `ZhttpH2MessageTest` and `ZhttpH2EngineTest` to the new API in this
-slice.  Keep README and `ws.md` edits for Slice 5 so Slice 2 does not edit
-documentation that still has to describe unmigrated H3.  Do not retain H2
+slice. Keep README and `ws.md` edits for Slice 5 so Slice 2 does not edit
+documentation that still has to describe unmigrated H3. Do not retain H2
 parser `tunnel*` forwarders.
 
 ### Acceptance gate
@@ -786,9 +786,9 @@ parser `tunnel*` forwarders.
 
 Audit Rx/Tx shard ownership, continuation ordering, duplicate client/server
 blocks, iterator lifetime, buffer ownership, dispatch raw-pointer lifetime,
-and exact-once terminal notification.  Verify that reset and end dispatch to
+and exact-once terminal notification. Verify that reset and end dispatch to
 the existing owner-shard operations and that no code assumes
-`run()`/`invoke()` completed synchronously.  Repair findings and rerun H2
+`run()`/`invoke()` completed synchronously. Repair findings and rerun H2
 focused tests plus the unchanged H3 baseline before Slice 3.
 
 ## Slice 3 — Migrate H3 receive and factor H3 logical links
@@ -810,7 +810,7 @@ Rename only H3 parser state and callbacks:
 - replace `tunnelReset()` with `BodyRx` `Error` injection.
 
 Apply the Slice 2 `StreamDispatch` pattern to H3 test/application parser
-owners.  Factor only the duplicated H3 client/server link operations into one
+owners. Factor only the duplicated H3 client/server link operations into one
 compile-time utility:
 
 - local and peer RFC 9220 capability;
@@ -820,7 +820,7 @@ compile-time utility:
 - STOP_SENDING/RESET_STREAM.
 
 Keep DATA delivery, frame parsing, peer FIN detection, and reset detection in
-their existing H3 parser locations.  At those same sites raise
+their existing H3 parser locations. At those same sites raise
 `Input`/`Final`/`Error` in the existing `BodyRx` and delegate the one
 `streamProcess(Rx &)` callback to `StreamDispatch`; do not move them into the
 link utility.
@@ -831,7 +831,7 @@ Implement any H3 idempotence or reset-dominance delta recorded by Slice 0 in
 the existing H3 request-stream/session state, not in the facade or dispatch
 adapter.
 
-Preserve the current proven H3 framing and Tx paths.  This is an interface
+Preserve the current proven H3 framing and Tx paths. This is an interface
 migration, not an H3 Rx/Tx rewrite:
 
 - retain current QPACK integration;
@@ -850,8 +850,8 @@ Map existing QUIC terminal events exactly once:
 - a local `reset()` posts the current Tx-owner stop/reset sequence.
 
 Migrate `ZhttpH3EngineTest` and the H3 stream sections of
-`ZhttpQPackDynamicTest` in the same slice.  Do not retain H3 parser `tunnel*`
-forwarders.  Leave `ZhttpTunnel.hh`, its aggregate-header/build-list entries,
+`ZhttpQPackDynamicTest` in the same slice. Do not retain H3 parser `tunnel*`
+forwarders. Leave `ZhttpTunnel.hh`, its aggregate-header/build-list entries,
 README, and `ws.md` present until Slice 5; at the Slice 3 exit no `.cc` caller
 may explicitly instantiate `Tunnel`.
 
@@ -882,8 +882,8 @@ may explicitly instantiate `Tunnel`.
 Audit the H3 utility and dispatch binding for CRTP factoring, raw
 back-pointers, Rx/Tx separation, bounded work per scheduler turn,
 continuation captures, exact-once terminal notification, and preservation of
-pooled-buffer ownership.  Compare the diff specifically against the Slice 0
-H3 Tx/Rx path and remove any accidental rewrite.  Repair findings and rerun
+pooled-buffer ownership. Compare the diff specifically against the Slice 0
+H3 Tx/Rx path and remove any accidental rewrite. Repair findings and rerun
 H3 focused tests plus the unchanged H2 gate before Slice 4.
 
 ## Slice 4 — Add H1 Upgrade stream adaptation
@@ -899,11 +899,11 @@ normal header-only response while leaving following bytes unread.
 Implement the same link operations in the generic H1 TCP/TLS links.
 
 Add one `H1::StreamBinding<Link, Consumer>` utility in `Zhttp`; do not put the
-mode switch in `ztcp` or `ztls`.  The generic H1
+mode switch in `ztcp` or `ztls`. The generic H1
 `ClientLink<App, Impl, Profile>` and
 `ServerLink<App, Impl, Profile, Session>` each own this binding, specialized
 through their existing `App`/`Impl` types and shared by `H1TCP` and `H1TLS`.
-It owns only H1 logical-stream state and a `StreamDispatch`.  Its explicit
+It owns only H1 logical-stream state and a `StreamDispatch`. Its explicit
 states are `HTTP`, `Stream`, and `Terminal`, using a `ZtEnum` in accordance
 with `docs/guidelines.md`.
 
@@ -930,7 +930,7 @@ Expose two H1-establishment operations outside the common facade:
   and changes `HTTP` to `Stream`.
 
 The application continues to use the existing H1 builder/parser to emit and
-validate `Upgrade` and `Connection` fields.  Do not move WebSocket- or
+validate `Upgrade` and `Connection` fields. Do not move WebSocket- or
 profile-specific header rules into the generic binding.
 
 Give generic H1 client/server links the already-final Slice 1 operation
@@ -946,10 +946,10 @@ surface:
 - peer EOF/disconnect raises `Final`/`Error` through the same
   `streamProcess()` event path used by H2/H3.
 
-`Stream::rx()` returns the binding-owned `H1::StreamRx` layer.  That layer
+`Stream::rx()` returns the binding-owned `H1::StreamRx` layer. That layer
 temporarily points at the native TCP/TLS `ZiRxStream` only while the native
 process callback is active and forwards span/advance operations without
-copying.  It is not `BodyRx` and adds no queue.
+copying. It is not `BodyRx` and adds no queue.
 
 Update the generic H1 link `process(rx)` path precisely:
 
@@ -965,32 +965,32 @@ Update the generic H1 link `process(rx)` path precisely:
 4. in `Terminal`, consume nothing and initiate no new work.
 
 The stream consumer must consume all input it accepts according to the native
-process callback contract.  Do not loop in `Zhttp` merely because unread
+process callback contract. Do not loop in `Zhttp` merely because unread
 input remains.
 
 If the current TCP/TLS layer cannot distinguish graceful end from abort
 without violating teardown ordering, keep both operations distinct in
 `H1::StreamBinding` state but allow them to converge on the existing
-physical `disconnect()` primitive.  A local end must first disable further
+physical `disconnect()` primitive. A local end must first disable further
 application Tx and order disconnect after the preceding `tx()` callback has
-returned, including its explicit and residual scope-exit flushes.  `end()`
-itself must not call `flush()`.  Completion is the later
-continuation-driven disconnect notification.  Do not redesign `ztcp`,
+returned, including its explicit and residual scope-exit flushes. `end()`
+itself must not call `flush()`. Completion is the later
+continuation-driven disconnect notification. Do not redesign `ztcp`,
 `ztls`, or `zi` without a failing acceptance test proving that a lower-layer
 addition is necessary.
 
 On peer disconnect, raise exactly one terminal event in `H1::StreamRx` and
 invoke `streamProcess()`: `Final` for graceful peer EOF, `Error` for known
-abort/reset/failure.  Then prevent further stream dispatch and follow the
-existing link/session disconnect path.  During engine teardown, prevent
+abort/reset/failure. Then prevent further stream dispatch and follow the
+existing link/session disconnect path. During engine teardown, prevent
 ingress first, call `StreamDispatch::disable_()` on Rx, drain Rx, call
 `final_()`, then advance to the existing Tx drain and completion
-continuation.  Teardown after dispatch is disabled is silent; it does not
-synthesize an application `Error`.  Do not infer synchronous completion from
+continuation. Teardown after dispatch is disabled is silent; it does not
+synthesize an application `Error`. Do not infer synchronous completion from
 `disconnect()`.
 
 Transport-specific configuration and TLS behavior remain in their current
-profile traits.  Migrate or add H1 Upgrade cases in `ZhttpParserTest` and
+profile traits. Migrate or add H1 Upgrade cases in `ZhttpParserTest` and
 `ZhttpH1EngineTest`; do not edit H2/H3 machinery in this slice.
 
 ### Acceptance gate
@@ -1021,7 +1021,7 @@ profile traits.  Migrate or add H1 Upgrade cases in `ZhttpParserTest` and
 
 Audit the H1 mode transition, owner-shard state, Tx completion assumptions,
 dispatch disable/clear lifetime, disconnect sequencing, timer cancellation,
-and three-phase teardown.  Confirm that no code assumes `run()`/`invoke()` or
+and three-phase teardown. Confirm that no code assumes `run()`/`invoke()` or
 `disconnect()` is synchronous and that the enum follows `ZtEnum` guidance.
 Repair findings and rerun the four-profile fixture plus affected H1 tests
 before Slice 5.
@@ -1048,7 +1048,7 @@ records and necessarily name the removed API; exclude them from the product
 vocabulary gate rather than rewriting their history.
 
 Update `ws.md` so the WebSocket binding performs profile-specific
-establishment and hands the same `Zhttp::Stream` to one codec.  Its established
+establishment and hands the same `Zhttp::Stream` to one codec. Its established
 Rx, Tx, ping/pong, close, end, and reset logic must not mention H1/H2/H3,
 TCP/TLS/QUIC, HTTP DATA, or `Zhttp::Tunnel`.
 
@@ -1071,7 +1071,7 @@ Then delete:
 
 The link methods and parser callbacks were already removed in Slices 1–3;
 finding one now is a failed earlier-slice handoff, not new Slice 5 migration
-work.  Return to and repair the responsible slice before proceeding.  Do not
+work. Return to and repair the responsible slice before proceeding. Do not
 leave aliases, deprecated names, or compatibility forwarders.
 
 ### Acceptance gate
@@ -1096,9 +1096,9 @@ leave aliases, deprecated names, or compatibility forwarders.
 ### `docs/guidelines.md` alignment audit and repair
 
 Perform a repository-wide dead-code, compatibility-shim, naming, include,
-duplication, API-boundary, and documentation/code agreement audit.  Delete
-stale code rather than preserving it.  Confirm no later layer reimplements
-framing, flow control, buffering, or teardown owned below it.  Repair all
+duplication, API-boundary, and documentation/code agreement audit. Delete
+stale code rather than preserving it. Confirm no later layer reimplements
+framing, flow control, buffering, or teardown owned below it. Repair all
 issues and rerun affected focused tests before final verification.
 
 ## Slice 6 — Final lifecycle, interoperability, and performance verification
@@ -1111,7 +1111,7 @@ repository contains no `Tunnel`/`tunnel*` API; all focused tests are green
 under the unchanged current clang debug configuration.
 
 If the Slice 5 audit changed source after its build gate, perform one final
-incremental `make -j3 zhttp`; otherwise do not rebuild.  Then run the focused
+incremental `make -j3 zhttp`; otherwise do not rebuild. Then run the focused
 regression set:
 
 - H1 TCP/TLS engine and lifecycle tests;
@@ -1138,8 +1138,8 @@ Exercise:
 - no callback after terminal completion;
 - repeated connect/open/exchange/close cycles.
 
-Use deterministic synchronization, not sleeps.  Inspect the code diff first
-for any regression.  For an unexplained crash use gdb first, then valgrind.
+Use deterministic synchronization, not sleeps. Inspect the code diff first
+for any regression. For an unexplained crash use gdb first, then valgrind.
 Do not create an ASAN/LSAN, gcc, or release build while executing this plan.
 
 Compare allocation/copy instrumentation and latency before and after:
@@ -1177,9 +1177,9 @@ Compare allocation/copy instrumentation and latency before and after:
 Perform the final full alignment audit: style, naming, compile-time dispatch,
 allocation, copying, buffer pooling, Rx/Tx ownership, continuations,
 three-phase teardown, timer cancellation, exact-once callbacks, test
-determinism, and dead-code removal.  Trace teardown explicitly as:
+determinism, and dead-code removal. Trace teardown explicitly as:
 disable new work, post/drain Rx, post/drain Tx, release ownership/notify the
-completion continuation.  Repair every finding and rerun only the affected
+completion continuation. Repair every finding and rerun only the affected
 focused tests plus the final regression gate.
 
 ## Completion criteria

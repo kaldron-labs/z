@@ -7,7 +7,7 @@
 ## Summary
 Preconditions: plans 1 through 7 complete.
 
-`zquic` already has a `Path` utility with anti-amplification accounting, active max UDP, PMTUD state, and tests.  Runtime send/receive paths do not use it.  This plan wires one active path into `Link` runtime and uses it for packet budgets and byte accounting.
+`zquic` already has a `Path` utility with anti-amplification accounting, active max UDP, PMTUD state, and tests. Runtime send/receive paths do not use it. This plan wires one active path into `Link` runtime and uses it for packet budgets and byte accounting.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -17,7 +17,7 @@ Read `arc/zquic4/backlog.md` and `arc/zquic4/log.md` to understand the starting 
 ## Architecture Documentation
 New or changed components: add active `Path` state to client and server links.
 
-New or changed processes or threads: Rx records received bytes on the path; Tx reserves/sends bytes.  Cross-shard updates must carry fixed metadata only.
+New or changed processes or threads: Rx records received bytes on the path; Tx reserves/sends bytes. Cross-shard updates must carry fixed metadata only.
 
 New or changed interfaces: add internal accessors for active path allowance and path byte accounting.
 
@@ -67,7 +67,7 @@ New or changed data stores: active path stores local/remote addresses, validatio
 - Do not add locks for path state.
 
 ## Options and Open Questions
-- Option: embed `Path` directly in `Link` or store active/candidate paths in a small container.  Direct member is sufficient before migration.
+- Option: embed `Path` directly in `Link` or store active/candidate paths in a small container. Direct member is sufficient before migration.
 - Open question: exact handshake point for server validation in all Retry/no-Retry cases; align with transport parameter validation.
 
 ## Acceptance Criteria

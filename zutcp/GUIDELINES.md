@@ -370,14 +370,14 @@ profiling and any non-ASan Memcheck build from the active development tree.
 
 # zutcp supplementary guidelines
 
-These guidelines are the audit checklist for code changes in `zutcp`.  They
+These guidelines are the audit checklist for code changes in `zutcp`. They
 supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
-or reviewing `zutcp` code.  Implementation discovery and source navigation live
+or reviewing `zutcp` code. Implementation discovery and source navigation live
 in `README.md`.
 
 # General zutcp
 
-- Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+- Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
   make non-owner access convenient.
 - Keep protocol state changes close to the RFC mechanism they implement.
   Cross-thread entry points should snapshot only destination-owned metadata and
@@ -449,24 +449,24 @@ its retirement. ZiTx advances queued output in the common completion turn rather
 than posting the former per-packet scheduler continuation; pacing remains above
 this queue. Measure bounded-drain latency when changing the capacity.
 
-`BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-limit.  The active path payload starts at the QUIC minimum and is raised only by
+`BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+limit. The active path payload starts at the QUIC minimum and is raised only by
 PMTUD/DPLPMTUD success.
 
-Transmit packet protection is source-to-destination.  Retained plaintext
+Transmit packet protection is source-to-destination. Retained plaintext
 stream/control byte ranges are gathered as read-only inputs and encrypted
-directly into the final Tx packet buffer.  Do not add an intermediate
+directly into the final Tx packet buffer. Do not add an intermediate
 ciphertext staging buffer.
 
-Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+Receive packet protection decrypts in place in the Rx packet buffer. STREAM
 receive data is represented by retained slices of that decrypted packet buffer:
 `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-span.  Frame-processing APIs that accept STREAM payload must require the packet
+span. Frame-processing APIs that accept STREAM payload must require the packet
 reference; do not add a frame-only STREAM copy fallback.
 
-CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
 CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-reassembly.  In-order CRYPTO delivery and TLS output should use direct
+reassembly. In-order CRYPTO delivery and TLS output should use direct
 spans/origin-backed buffers when possible.
 
 Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -476,7 +476,7 @@ array before copying them into stream storage. TLS output already has a
 its ranges for retransmission until the existing epoch/reset teardown retires
 them. Packet protection reads those ranges directly into final UDP output.
 
-Hidden fallback copies below the public API boundary are forbidden.  Any new
+Hidden fallback copies below the public API boundary are forbidden. Any new
 copy path must be documented in this section and covered by a test that explains
 why the copy is required.
 

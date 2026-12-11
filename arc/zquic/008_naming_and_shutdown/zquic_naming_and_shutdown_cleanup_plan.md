@@ -14,19 +14,19 @@ Make `Zquic` lifecycle and shutdown follow the Z Framework engine model:
   being split across `Server::releaseLink_()`, `Server::clearLinks_()`, route
   retirement, and external timer teardown.
 
-This is a breaking API cleanup.  Update dependents rather than adding legacy
+This is a breaking API cleanup. Update dependents rather than adding legacy
 wrappers.
 
 ## Current Problems
 
 `Zquic::Engine::init_()` currently performs post-constructor setup and also
-starts asynchronous work through `warmup_()`.  `final()` blocks by posting an Rx
+starts asynchronous work through `warmup_()`. `final()` blocks by posting an Rx
 continuation which posts a Tx continuation; this duplicates lifecycle control
 that should be owned by `ZmEngine`.
 
 `Server::init()` initializes and opens endpoint state indirectly through
 `Endpoint::init()`, while `listen()` closes/reinitializes the endpoint and opens
-UDP.  `Server::final()` calls `close()`, so destruction currently performs
+UDP. `Server::final()` calls `close()`, so destruction currently performs
 runtime stop work instead of requiring an already stopped object.
 
 server link teardown is split:
@@ -38,7 +38,7 @@ server link teardown is split:
 - `Server::clearLinks_()` repeats the same external teardown loop and clears
   `m_routes`.
 
-That division makes ownership hard to audit.  The owner knows the table and
+That division makes ownership hard to audit. The owner knows the table and
 routes, the link knows its timers/runtime state, and neither has a single
 authoritative disconnect sequence.
 
@@ -127,10 +127,10 @@ void disconnected(Link *) { }
 ## Server Lifecycle
 
 `Server::init(params)` should only validate server-specific TLS requirements
-and initialize base engine state.  It must not call `Endpoint::init()` or open
+and initialize base engine state. It must not call `Endpoint::init()` or open
 UDP.
 
-Delete `listen()` as the lifecycle API.  Starting the server is `start()`.
+Delete `listen()` as the lifecycle API. Starting the server is `start()`.
 Update zhttp and tests from:
 
 ```cpp
@@ -171,7 +171,7 @@ server.final();
 - runs on Rx
 - is idempotent under `ZmEngine`; the implementation should still tolerate a
   second call during `Stopping`/`StartPending`
-- calls `Endpoint::disconnect()` up front before link disconnects.  Endpoint
+- calls `Endpoint::disconnect()` up front before link disconnects. Endpoint
   disconnect is local endpoint I/O teardown and is not part of `m_stopCount`
 - sets `m_stopCount = m_links->count_()`
 - calls `disconnect()` on each link
@@ -183,7 +183,7 @@ server.final();
 - otherwise calls `stopped(true)` from the last stopping-path
   `disconnected(Link *)`
 
-Use one stop counter.  Do not add an `m_stopping` flag; the `ZmEngine` state is
+Use one stop counter. Do not add an `m_stopping` flag; the `ZmEngine` state is
 the source of truth:
 
 ```cpp
@@ -227,14 +227,14 @@ void disconnected(Link *link) {
 During server stop, `Server::stop_()` has already dispatched every link
 disconnect and then cleared `m_links`, so `Server::disconnected()` must not try
 to delete the link from the table when `ZmEngine` is in `Stopping` or
-`StartPending`.  It only advances the link stop count.  Outside stop,
+`StartPending`. It only advances the link stop count. Outside stop,
 `m_links->del(link)` remains the normal owner release path.
 
 Route retirement should have happened before this callback when the engine is
-running.  During server stop, `m_routes.clear()` makes per-link route retirement
+running. During server stop, `m_routes.clear()` makes per-link route retirement
 redundant.
 
-Do not reintroduce a `+ 1` endpoint item into `m_stopCount`.  Endpoint
+Do not reintroduce a `+ 1` endpoint item into `m_stopCount`. Endpoint
 disconnect has its own I/O callback path; server stop link accounting is only
 for owned QUIC links.
 
@@ -257,10 +257,10 @@ and [zhttpd H3 listen](/home/count0/src/z/zhttp/test/zhttpd.cc:1220).
 `Client::init(params)` remains a data-member initialization step only.
 
 `Client::start_()` can use the base engine start path and complete without
-opening a UDP endpoint.  Individual `CliLink` instances still initiate outbound
+opening a UDP endpoint. Individual `CliLink` instances still initiate outbound
 connections.
 
-`Client::stop_()` should complete the base engine stop path.  The client engine
+`Client::stop_()` should complete the base engine stop path. The client engine
 does not own a server-style link table today, so link lifetime remains
 application-owned unless a later cleanup introduces a client link registry.
 
@@ -274,7 +274,7 @@ void disconnected(Link *) { }
 Client link ownership is external, so the engine owner callback is a no-op.
 
 Client public `connect()` and `disconnect()` should require the engine to be
-running.  Tests and zhttp clients must call `client.start()` after `init()` and
+running. Tests and zhttp clients must call `client.start()` after `init()` and
 `client.stop()` before `final()`.
 
 ## Link Teardown Vocabulary
@@ -284,8 +284,8 @@ Separate protocol close from ownership teardown:
 - an internal/protected close-state helper records QUIC close intent.
 - `disconnect()` tears down local runtime ownership and prevents further work.
 
-`disconnect()` is the hard lifetime transition.  It should not depend on
-successfully sending a CONNECTION_CLOSE frame.  If a graceful close packet is
+`disconnect()` is the hard lifetime transition. It should not depend on
+successfully sending a CONNECTION_CLOSE frame. If a graceful close packet is
 desired, that work must happen before final disconnect, or through a separate
 protocol-close path that eventually calls `disconnect()`.
 
@@ -293,10 +293,10 @@ Rename `Link::shutdown_()` to `Link::disconnect()` and make it the common
 teardown primitive.
 
 Do not leave current public `Link::close(uint64_t)` as an inherited public API
-on `SrvLink`.  If the close-state mutation is still needed, rename it to an
+on `SrvLink`. If the close-state mutation is still needed, rename it to an
 internal/protected helper (for example an app/transport close-state helper
 around `m_appClose`) and update client/server internals and unit tests to call
-that helper through intentional test accessors.  Otherwise deleting
+that helper through intentional test accessors. Otherwise deleting
 `SrvLink::close()` would still leave `s0->close()` binding to the base
 `Link::close()`.
 
@@ -315,12 +315,12 @@ bool disconnecting_() const { return m_disconnecting.load_(); }
 bool live_() const { return !disconnecting_(); }
 ```
 
-Then convert existing `up_()` call sites to one of these forms.  Do not keep
+Then convert existing `up_()` call sites to one of these forms. Do not keep
 both `m_up` and `m_disconnecting`.
 
 ## Link Disconnect Sequence
 
-`Link::disconnect()` must be idempotent.  Use an atomic exchange/CAS so only the
+`Link::disconnect()` must be idempotent. Use an atomic exchange/CAS so only the
 first caller starts teardown:
 
 ```cpp
@@ -348,7 +348,7 @@ void disconnect() {
 ```
 
 `delTimers_()` must use `ZmScheduler::del`, not `cancel`, because this is final
-timer teardown.  Include every connection-owned and path timer:
+timer teardown. Include every connection-owned and path timer:
 
 - ACK delay
 - loss
@@ -363,30 +363,30 @@ discard, PMTUD, and path timers; preserve that complete set when moving final
 teardown into `disconnect()`.
 
 `cancelTimers_()` remains live-state cleanup and should continue to use
-`cancel()`.  `disconnect()`/final teardown uses `del()`.
+`cancel()`. `disconnect()`/final teardown uses `del()`.
 
 Delete `teardownTimers(Fn)` entirely unless implementation proves a concrete
-remaining need for it.  In the target design, final timer teardown is not a
+remaining need for it. In the target design, final timer teardown is not a
 generic callback-taking helper; it is the first fixed phase of
-`Link::disconnect()`.  The current server callers disappear when
-`releaseLink_()` and `clearLinks_()` are deleted.  The current client
+`Link::disconnect()`. The current server callers disappear when
+`releaseLink_()` and `clearLinks_()` are deleted. The current client
 `closeEndpoint_()` use should be replaced by a direct transition into the
 common `Base::disconnect()` sequence, with the public client disconnect
 callback invoked from that sequence instead of being threaded through
 `teardownTimers(Fn)`.
 
 Delete `m_timerTeardown` with `teardownTimers(Fn)` unless a new concrete need
-appears.  Its current job is to suppress timer scheduling/callbacks during the
+appears. Its current job is to suppress timer scheduling/callbacks during the
 generic teardown helper; after this cleanup, `m_disconnecting` is the teardown
 liveness gate and `delTimers_()` is called only from the fixed disconnect
 sequence.
 
 ## Link Disconnected Completion
 
-Link disconnect completion has one owner-release point.  `disconnected()` is
+Link disconnect completion has one owner-release point. `disconnected()` is
 the public/internal wrapper that can be called off Rx; it `rxInvoke`s the
-Rx-thread implementation `disconnected_()`.  Callers that are already on the Rx
-thread may call `disconnected_()` directly.  This follows the Z convention:
+Rx-thread implementation `disconnected_()`. Callers that are already on the Rx
+thread may call `disconnected_()` directly. This follows the Z convention:
 the unsuffixed function is the cross-thread wrapper, and the trailing-underscore
 function is the on-shard implementation.
 
@@ -402,7 +402,7 @@ void disconnected() {
 ```
 
 `disconnected_()` is the only function that calls
-`app()->disconnected(impl())`.  It completes link-local teardown:
+`app()->disconnected(impl())`. It completes link-local teardown:
 
 - assert Rx thread
 - clear or reset runtime state that must not survive ownership release
@@ -414,7 +414,7 @@ void disconnected() {
 - notify the owner engine with `app()->disconnected(impl())`
 
 `app()->disconnected(impl())` must have exactly one call site in
-`disconnected_()`.  No client/server variant, CRTP hook, wrapper, or
+`disconnected_()`. No client/server variant, CRTP hook, wrapper, or
 caller-side release path should call the owner callback directly.
 
 For server links, route retirement should be conditional:
@@ -424,7 +424,7 @@ if (app()->ZmEngine<App>::state() == ZmEngineState::Running)
   retireRoutes_(server->routes());
 ```
 
-In practice, avoid exposing `routes()` broadly.  Prefer a narrow server method:
+In practice, avoid exposing `routes()` broadly. Prefer a narrow server method:
 
 ```cpp
 void retireLinkRoutes_(Link *link) {
@@ -461,25 +461,25 @@ Keep these two callback meanings distinct:
   ownership and advance server stop, and is called only by `disconnected_()`.
 
 Do not accidentally call the application link event for every server stop
-unless that semantic change is intended.  Preserve existing notify/no-notify
+unless that semantic change is intended. Preserve existing notify/no-notify
 behavior while moving owner release into the common disconnect completion.
 
 ## Server Receive Path Changes
 
 `Server::received_()` currently calls `releaseLink_(link)` when routed packet
-processing returns false.  Replace that with:
+processing returns false. Replace that with:
 
 ```cpp
 link->disconnect();
 ```
 
 If the server is not running or is stopping, incoming datagrams should be
-dropped without stateless reset generation.  During stop, the endpoint is
+dropped without stateless reset generation. During stop, the endpoint is
 closing and the route table is being cleared; emitting resets from half-torn
 state is not useful.
 
 `addLink_()` should reject new links unless the engine state is `Running` or
-startup has completed far enough to accept traffic.  The conservative rule is
+startup has completed far enough to accept traffic. The conservative rule is
 to accept only in `Running`; endpoint readiness should call `started(true)`
 before datagrams can create links in normal operation.
 
@@ -495,7 +495,7 @@ before datagrams can create links in normal operation.
 
 The only current `Zquic::Server::allLinks()` user is
 [H3Server::printDiag](/home/count0/src/z/zhttp/test/zhttpd.cc:822), which uses
-a heap `ZtArray` solely to snapshot links for diagnostic aggregation.  Move
+a heap `ZtArray` solely to snapshot links for diagnostic aggregation. Move
 that snapshot responsibility into `allLinks()` with `ZtLocalArray`.
 
 ## Client Link Changes
@@ -512,7 +512,7 @@ Recommended migration:
    but make it call `Endpoint::disconnect()` and then enter the common
    `Base::disconnect()` path.
 3. If `Base::disconnect()` blocks all Tx sends through `m_disconnecting`, do
-   not set it before sending an intended CONNECTION_CLOSE packet.  Protocol
+   not set it before sending an intended CONNECTION_CLOSE packet. Protocol
    close work must precede final teardown.
 4. Ensure the callback passed to public `disconnect(Fn)` runs after endpoint
    disconnect has been initiated and the common disconnect sequence has at
@@ -530,11 +530,11 @@ opens a new endpoint/runtime, before any new endpoint callback can be accepted.
 Delete public `SrvLink::close()` unless implementation introduces a distinct
 graceful protocol-close API that sends CONNECTION_CLOSE before local teardown.
 Current server-link `close()` usage is app/test initiated local shutdown, and
-should become `disconnect()`.  Keeping both names for the same local teardown
+should become `disconnect()`. Keeping both names for the same local teardown
 path would preserve the old owner-release confusion.
 
 Because current `Link::close(uint64_t)` is public in the base, deleting the
-`SrvLink` override is not sufficient by itself.  The base close-state helper
+`SrvLink` override is not sufficient by itself. The base close-state helper
 must be made non-public or explicitly hidden so `SrvLink` does not retain an
 accidental inherited `close()` API.
 
@@ -549,7 +549,7 @@ If a future graceful protocol close is needed, name it separately from local
 teardown and make it eventually enter `disconnect()` after any intended close
 packet work has been queued.
 
-Delete `SrvLink::close_()` with `SrvLink::close()`.  It currently has three
+Delete `SrvLink::close_()` with `SrvLink::close()`. It currently has three
 concerns:
 
 - mark base runtime closed
@@ -566,23 +566,23 @@ Those concerns should be split without preserving `close_()`:
   disconnect completion; only that completion function calls
   `app()->disconnected(impl())`
 
-Remove `m_releaseDeferred` if it becomes redundant.  Its current purpose is to
+Remove `m_releaseDeferred` if it becomes redundant. Its current purpose is to
 avoid releasing while still inside receive processing after a peer
-CONNECTION_CLOSE/APPLICATION_CLOSE.  A deferred common `disconnect()` should
+CONNECTION_CLOSE/APPLICATION_CLOSE. A deferred common `disconnect()` should
 cover that directly: mark disconnecting, return false from receive, and let the
 queued teardown continuation release the link after the current receive stack
 has unwound.
 
 Peer `CONNECTION_CLOSE`/`APPLICATION_CLOSE` handling should call the base
 runtime-close helper, notify the application link event if the current behavior
-requires it, and then enter `disconnect()`.  It should not route through
+requires it, and then enter `disconnect()`. It should not route through
 `SrvLink::close_()`.
 
 ## Endpoint Implications
 
 `Endpoint::openUDP()` returns after scheduling/starting UDP setup; readiness is
-reported later through `endpointReady_()`.  Therefore `Server::start_()` should
-not call `started(true)` immediately after `openUDP()` succeeds.  Startup
+reported later through `endpointReady_()`. Therefore `Server::start_()` should
+not call `started(true)` immediately after `openUDP()` succeeds. Startup
 success belongs in `endpointReady_()`.
 
 Replace the current three-connection endpoint state with one connection
@@ -593,7 +593,7 @@ using CxnRef = ZmRef<Cxn_>;
 CxnRef m_cxn;
 ```
 
-`m_cxn` is mutated only on the Rx thread.  Tx may access the same ref for
+`m_cxn` is mutated only on the Rx thread. Tx may access the same ref for
 sending; do not maintain separate `m_txCxn`, `m_closingCxn`,
 `m_txGeneration`, `m_closingGeneration`, or `m_txClosing` state.
 Cross-shard sends should snapshot the `CxnRef` and verify it is still the
@@ -601,8 +601,8 @@ current `m_cxn` by pointer comparison before sending, matching the stale
 notification pattern below; Tx must not own a parallel connection identity.
 
 `Endpoint::disconnect()` is the local endpoint teardown API used by
-`Server::stop_()` and `CliLink::disconnect_()`.  It should call
-`m_cxn->disconnect()` when `m_cxn` is non-null.  The disconnect notification
+`Server::stop_()` and `CliLink::disconnect_()`. It should call
+`m_cxn->disconnect()` when `m_cxn` is non-null. The disconnect notification
 then follows the `Ztcp` pattern:
 
 ```cpp
@@ -647,16 +647,16 @@ This removes the current bridge state where Rx stores an active raw
 The single `CxnRef m_cxn` is the endpoint connection identity; stale
 notifications are ignored by pointer comparison.
 
-`Server::final()` should not call endpoint disconnect.  If endpoint state is
+`Server::final()` should not call endpoint disconnect. If endpoint state is
 still active during `final()`, that is a lifecycle bug: the server was
 finalized without a successful `stop()`.
 
 ## State and Race Cases
 
-`ZmEngine` owns start/stop interleaving.  If `stop()` is called while starting,
+`ZmEngine` owns start/stop interleaving. If `stop()` is called while starting,
 or `start()` is called while stopping, `ZmEngine` records the pending transition
 and sequences `stop_()` after `start_()` completes, or `start_()` after
-`stop_()` completes.  `Zquic::Engine` and `Server` do not need special pending
+`stop_()` completes. `Zquic::Engine` and `Server` do not need special pending
 state handling beyond observing `ZmEngine::state()` where needed, completing
 the current phase with `started(ok)` or `stopped(ok)`, and letting `ZmEngine`
 call the next phase.

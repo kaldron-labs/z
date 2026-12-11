@@ -5,7 +5,7 @@
 ## Summary
 Preconditions: plans 1 through 12 complete.
 
-`zquic` already uses CRTP hooks and no-op defaults in several places.  The application event surface is incomplete and some unsupported events disappear silently.  This plan expands the CRTP callback surface using local style: safe base defaults, direct `impl()` calls, and no virtual dispatch.
+`zquic` already uses CRTP hooks and no-op defaults in several places. The application event surface is incomplete and some unsupported events disappear silently. This plan expands the CRTP callback surface using local style: safe base defaults, direct `impl()` calls, and no virtual dispatch.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -65,7 +65,7 @@ New or changed data stores: diagnostics add counters for unhandled/defaulted eve
 - Do not add DATAGRAM callbacks before plan 17.
 
 ## Options and Open Questions
-- Option: group callback metadata into small structs to keep signatures short.  Prefer structs if signatures would exceed local naming/readability constraints.
+- Option: group callback metadata into small structs to keep signatures short. Prefer structs if signatures would exceed local naming/readability constraints.
 - Open question: whether callbacks should be allowed to synchronously queue sends; follow existing stream API precedent.
 
 ## Acceptance Criteria

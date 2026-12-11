@@ -9,9 +9,9 @@ compile-time field property:
 ZuFieldProp::Range<Minimum, Maximum>
 ```
 
-Both endpoints are mandatory template arguments and are inclusive.  As with
+Both endpoints are mandatory template arguments and are inclusive. As with
 other comma-containing field properties, `Range` is parenthesized in the
-macro DSL.  The field type argument list retains only the default value, so a
+macro DSL. The field type argument list retains only the default value, so a
 declaration such as:
 
 ```c++
@@ -27,8 +27,8 @@ becomes:
 An omitted `Range` continues to mean the scalar type's full existing range;
 `Field::minimum()`, `Field::maximum()`, and the type-erased minimum/maximum
 constants therefore remain available and return the same intrinsic bounds as
-today.  `ZtVFieldProp::Range` distinguishes an explicitly constrained field
-from one using those intrinsic bounds.  This is a metadata/API migration, not
+today. `ZtVFieldProp::Range` distinguishes an explicitly constrained field
+from one using those intrinsic bounds. This is a metadata/API migration, not
 an instruction to make every serializer enforce ranges; existing consumers
 that validate bounds retain their inclusive `minimum <= value <= maximum`
 rule.
@@ -46,12 +46,12 @@ rule.
    generic one-value/type/sequence extractors in `ZuStruct.hh` to accommodate
    this one pair property.
 3. Add `Range` to the `ZtVFieldProp` flags and add the corresponding
-   `Value_<ZuFieldProp::Range<Minimum, Maximum>>` mapping.  Keep it a field
+   `Value_<ZuFieldProp::Range<Minimum, Maximum>>` mapping. Keep it a field
    property: do not add it to `ZtFieldType_Props`, because two fields of the
    same printed/scanned type may have different ranges and the range does not
    change type formatting or enum/flags metadata.
 4. Extend `ZtVField::print_()` to render the `Range` bit normally with the
-   other simple properties.  The actual endpoint values remain available
+   other simple properties. The actual endpoint values remain available
    through the existing type-erased `constant` dispatcher rather than adding
    duplicate endpoint storage to every `ZtVField`.
 
@@ -61,24 +61,24 @@ Apply the same shape to the integer macro and the `Float`, `Fixed`, and
 `Decimal` adapters:
 
 1. Remove `Min` and `Max` from `ZtField_*` template parameter lists and from
-   their read-only/read-write specializations.  Keep the existing `Def`
+   their read-only/read-write specializations. Keep the existing `Def`
    function argument, since the default remains a field type argument.
 2. Retain the existing intrinsic-bound helpers (`ZuCmp<T>::minimum()` and
    `maximum()`, floating infinities, `ZuFixedMin`/`ZuFixedMax`, and the
    `ZuDecimal` bounds), but use them only when `HasRange<Props>` is false.
 3. Implement `Field::minimum()` and `Field::maximum()` by selecting the two
    values from `GetRange<Props>` when present and otherwise selecting the
-   intrinsic bounds.  Convert the selected endpoints through the field's
+   intrinsic bounds. Convert the selected endpoints through the field's
    canonical scalar type at the same boundary as the current function-valued
    arguments, preserving integer-width and floating-point behavior.
 4. Update each `constantFn()` `Minimum` and `Maximum` arm to call those field
-   accessors.  This preserves the compile-time and type-erased APIs while
+   accessors. This preserves the compile-time and type-erased APIs while
    removing the old endpoint function template parameters.
 5. Keep `Bool` unchanged: it has no configurable minimum/maximum field
    arguments, and its fixed `false`/`true` endpoints are not part of this
    migration.
 6. Do not add implicit default-in-range validation or change incremental
-   scalar scanning.  Those are separate contracts.  If an ordering assertion
+   scalar scanning. Those are separate contracts. If an ordering assertion
    is added, apply it only after converting both endpoints to the field scalar
    type so the comparison matches the values exposed to consumers.
 
@@ -89,7 +89,7 @@ Update the header's DSL documentation from `[, default, min, max]` to
 ## 3. Migrate declarations and dependants
 
 Change every four-argument scalar declaration atomically; do not retain a
-compatibility overload for the old form.  The current tree contains these
+compatibility overload for the old form. The current tree contains these
 explicit ranges:
 
 - `zt/test/ZtStructTest.cc`, `zt/test/ZtCLITest.cc`, and
@@ -101,16 +101,16 @@ explicit ranges:
 - `zum/src/zuserdb.cc`: migrate the password length to `Range<6, 60>`.
 
 After the edits, search multiline declarations for all integer, float, fixed,
-and decimal field types with more than one post-default argument.  The
+and decimal field types with more than one post-default argument. The
 completion gate is that no declaration still encodes bounds positionally.
 
 The only current non-test dependent that directly calls
 `Field::minimum()`/`Field::maximum()` is the legacy typed-loading path in
-`zv/src/ZvCf.hh`.  Its calls should continue to compile unchanged and should
-receive the new property endpoints.  Coordinate this with the separate
+`zv/src/ZvCf.hh`. Its calls should continue to compile unchanged and should
+receive the new property endpoints. Coordinate this with the separate
 `ZvCf` replacement: if that code is deleted first, preserve the same endpoint
 use in whichever checked typed configuration loader replaces its range
-validation.  `ZtCLI`, `ZtURI`, `ZtJSON`, and `ZvNewCf` currently do not enforce
+validation. `ZtCLI`, `ZtURI`, `ZtJSON`, and `ZvNewCf` currently do not enforce
 field ranges merely by loading a node, so this migration must not claim to add
 validation to those adapters.
 
@@ -129,7 +129,7 @@ Extend `ZtStructTest` to cover both representations:
    compile-time API.
 4. In the checked range consumer, verify values exactly equal to both
    endpoints are accepted and values immediately outside an integral range
-   are rejected.  This pins the inclusive semantics without attributing range
+   are rejected. This pins the inclusive semantics without attributing range
    enforcement to adapters that do not provide it.
 5. Keep CLI/URI serialization and loading tests for the migrated declarations
    to prove moving metadata out of type arguments does not alter their default
@@ -143,5 +143,5 @@ Extend `ZtStructTest` to cover both representations:
 3. Run a top-level `make -j8`, followed by the configured test suite.
 4. Finish with searches for positional scalar ranges, direct assumptions
    about the old `ZtField_*<Base, Def, Min, Max, ...>` arity, and all
-   `Field::minimum()`/`Field::maximum()` consumers.  No shim or deprecated old
+   `Field::minimum()`/`Field::maximum()` consumers. No shim or deprecated old
    declaration form should remain.

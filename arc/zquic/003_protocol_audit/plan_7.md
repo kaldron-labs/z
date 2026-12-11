@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 6 complete.
 
-`zquic` already has packet builders, control queues, stream frame builders, and ACK appending.  Runtime packet assembly is conservative: one queued control frame and at most one stream frame per packet, with fixed packet number length.  This plan makes packet assembly budget-driven while preserving existing frame priority.
+`zquic` already has packet builders, control queues, stream frame builders, and ACK appending. Runtime packet assembly is conservative: one queued control frame and at most one stream frame per packet, with fixed packet number length. This plan makes packet assembly budget-driven while preserving existing frame priority.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -65,7 +65,7 @@ New or changed data stores: track largest acknowledged packet per space for pack
 - Do not relax congestion/path/flow budgets.
 
 ## Options and Open Questions
-- Option: build a small frame-priority iterator or keep explicit loops in send functions.  Prefer explicit loops first to match current code.
+- Option: build a small frame-priority iterator or keep explicit loops in send functions. Prefer explicit loops first to match current code.
 - Open question: whether coalescing should be limited to handshake until path budgeting is complete.
 
 ## Acceptance Criteria

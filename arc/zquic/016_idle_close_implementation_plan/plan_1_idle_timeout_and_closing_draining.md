@@ -4,7 +4,7 @@ Scope: implement `audit.md` priority work item 1:
 
 > Implement active idle timeout and complete closing/draining timer behavior.
 
-Acceptance criteria are defined by `idle_closing.md`.  Where local design is
+Acceptance criteria are defined by `idle_closing.md`. Where local design is
 ambiguous, align behavior with `../zngtcp2`: compute idle expiry as
 `idle_ts + max(negotiated_idle_timeout, 3 * PTO)` and retain closing/draining
 state for `3 * PTO`.
@@ -121,7 +121,7 @@ When local `close()` is used:
   transmit drain and no close/drain retention timer.
 
 Use zngtcp2's example behavior as the peer/RFC baseline: store the next
-`CONNECTION_CLOSE` packet and use a `3 * PTO` close-wait timer.  This baseline
+`CONNECTION_CLOSE` packet and use a `3 * PTO` close-wait timer. This baseline
 does not override the local `disconnect()`/`close()` policy above.
 
 ### Draining state
@@ -164,7 +164,7 @@ If closing drops keys or responds to unauthenticated attributed datagrams:
 - apply the same rule per unvalidated source address.
 
 Even when keys are retained, add a simple close-response rate limiter so a peer
-cannot force a close packet for every received packet.  A minimal policy is
+cannot force a close packet for every received packet. A minimal policy is
 acceptable: for example, respond to the first packet and then only after a
 short interval or after a progressively increasing packet count.
 

@@ -2,23 +2,23 @@
 
 This refactor restores the receive architecture to its intended reactive
 model: transports append received `ZiIOBuf` nodes to `ZiRxStream`, then prompt
-the next protocol layer to interpret the enlarged queue.  That layer consumes
-and processes each complete frame it can recognize.  A trailing partial frame
-remains unconsumed until a later append prompts interpretation again.  No read
+the next protocol layer to interpret the enlarged queue. That layer consumes
+and processes each complete frame it can recognize. A trailing partial frame
+remains unconsumed until a later append prompts interpretation again. No read
 operation asks a decoder or transport to produce more data.
 
 `ZiRxLayer` has one separate purpose: composing protocol layers while
-accumulating the headroom and tailroom required by those layers.  It is not a
+accumulating the headroom and tailroom required by those layers. It is not a
 logical-message stream, a refill source, a decoder callback interface, or an
 owner of input/final/error state.
 
-The change is intentionally breaking.  Propagate it through `zi`, `zhttp`,
+The change is intentionally breaking. Propagate it through `zi`, `zhttp`,
 `zws`, all dependent examples and tests, and the public comments and boundary
-documents.  Do not retain `rxRefill_()`, `RxRefill`, `RxEvent`, the current
+documents. Do not retain `rxRefill_()`, `RxRefill`, `RxEvent`, the current
 pull-style `ZiRxLayer`, or compatibility adapters which emulate them.
 
 This plan supersedes the receive-side callback-scoped refill contract currently
-described in `ZhttpMessage.hh`, `ZhttpStream.hh`, and related documentation.  It
+described in `ZhttpMessage.hh`, `ZhttpStream.hh`, and related documentation. It
 does not change the direct, layered transmit design in `zhttp12.md`: Tx remains
 incremental and uses accumulated head/tail room for in-place framing.
 
@@ -34,31 +34,31 @@ incremental and uses accumulated head/tail room for in-place framing.
 
 ## Historical cause
 
-The queue-backed `Zi::RxStream<Queue>` predates the defect.  Its contract is
+The queue-backed `Zi::RxStream<Queue>` predates the defect. Its contract is
 push-driven: `push()` appends a node, `consume()` examines queued spans, and a
 frame callback returning zero leaves the queue unchanged.
 
 Commit `5b0f779` (`zhttp: add H2 and layered streams`, 28 July 2026) added a
-second class named `Zi::RxLayer` to `ZiRxStream.hh`.  That class called
+second class named `Zi::RxLayer` to `ZiRxStream.hh`. That class called
 implementation callbacks `rxRefill_()`, `rxSpan_()`, `rxAdvance_()`, and
-`rxCancel_()`, and introduced `RxRefill::{Wait,Input,Final,Error}`.  It did not
+`rxCancel_()`, and introduced `RxRefill::{Wait,Input,Final,Error}`. It did not
 replace the original queue stream, but it put an unrelated pull abstraction
 beside it under the receive-layer name.
 
 Commit `55fa35b` (`zhttp: unify streaming transports`, later the same day)
 introduced `Zhttp::BodyRx` and used the pull-style `ZiRxLayer` for HTTP body
-callbacks.  HTTP parsers first consumed body bytes from the native queue, then
+callbacks. HTTP parsers first consumed body bytes from the native queue, then
 offered a borrowed span through `rxRefill_()`, requiring the application to
-consume the complete offer synchronously.  Subsequent changes extended the
+consume the complete offer synchronously. Subsequent changes extended the
 same mechanism to H1 upgraded streams, H2/H3 extended CONNECT, and WebSocket
-messages.  `RxEvent` then became an application-visible substitute for
+messages. `RxEvent` then became an application-visible substitute for
 ordinary start/end/reset callbacks.
 
-That evolution inverted receive ownership.  The application now pulls a span
+That evolution inverted receive ownership. The application now pulls a span
 which the protocol has already consumed, and failure to consume it is treated
-as a protocol error.  Several parsers also consume and publish fragments of a
-protocol frame before that frame is complete.  H2 returns flow-control credit
-when a DATA frame is parsed rather than when its body bytes are consumed.  This
+as a protocol error. Several parsers also consume and publish fragments of a
+protocol frame before that frame is complete. H2 returns flow-control credit
+when a DATA frame is parsed rather than when its body bytes are consumed. This
 refactor removes those inversions rather than renaming or wrapping them.
 
 ## Target contracts
@@ -97,15 +97,15 @@ The precise API may retain the existing `span()`, `advance()`, `consume()`, and
   the queue.
 
 `input()`, `available()`, `complete()`, `failed()`, and `events()` are not part
-of the queue contract.  Add a succinct `uint64_t length()` accessor maintained
+of the queue contract. Add a succinct `uint64_t length()` accessor maintained
 on every queue mutation for pressure and flow-control accounting; retain
-`empty()` and boolean conversion for ordinary read loops.  Failure and logical
+`empty()` and boolean conversion for ordinary read loops. Failure and logical
 completion belong to the parser/session which understands them.
 
 ### `ZiRxLayer` only composes buffer geometry
 
 Restore `ZiRxLayer` solely as the receive-side geometry composer used while
-constructing a protocol stack.  It may follow `ZiTxLayer`'s accumulated
+constructing a protocol stack. It may follow `ZiTxLayer`'s accumulated
 head/tail-room vocabulary, but it is not a behavioral mirror of `ZiTxLayer`
 and does not need an `Impl` callback contract merely for symmetry:
 
@@ -120,11 +120,11 @@ and does not need an `Impl` callback contract merely for symmetry:
 
 Protocol interpreters separately advance, rewind, truncate, or otherwise
 transform complete frames within the provisioned geometry and append decoded
-buffers to the next queue.  None of that behavior belongs to `ZiRxLayer`.
+buffers to the next queue. None of that behavior belongs to `ZiRxLayer`.
 
 Do not force protocols to instantiate `ZiRxLayer` when they need no additional
-receive geometry.  A direct `ZiRxStream` remains the correct object in that
-case.  Add focused `zi` tests which stack at least three synthetic geometry
+receive geometry. A direct `ZiRxStream` remains the correct object in that
+case. Add focused `zi` tests which stack at least three synthetic geometry
 layers and prove the lowest allocator provisions the cumulative head/tail
 room; do not put parsing or buffer-publication callbacks in that test, and do
 not use an HTTP test as the foundational contract test.
@@ -142,7 +142,7 @@ Every receive layer follows the same sequence:
 6. each append to the next queue reactively prompts the next interpreter.
 
 Append, interpretation, decoded append, and the resulting upper-layer prompt
-are synchronous on the owning Rx shard.  The fixed protocol-stack depth bounds
+are synchronous on the owning Rx shard. The fixed protocol-stack depth bounds
 call-stack nesting; work performed within any one interpreter turn remains
 batch-bounded so a stream cannot starve unrelated Rx work.
 
@@ -161,39 +161,39 @@ HTTP body ZiRxStream
 WebSocket message ZiRxStream
 ```
 
-HTTP bodies are framed too.  A non-chunked H1 body is bounded by its declared
+HTTP bodies are framed too. A non-chunked H1 body is bounded by its declared
 content length; a chunked H1 body is a sequence of chunk-length-delimited
-frames; an H2/H3 body is a sequence of DATA frames.  A layer must not publish
+frames; an H2/H3 body is a sequence of DATA frames. A layer must not publish
 the available prefix of any such frame merely because some bytes arrived.
 Content-length, chunk length, H2/H3 frame length, WebSocket frame length, and
 equivalent protocol bounds are framing decisions made before consumption.
 
 An application callback is a prompt to interpret an already-populated stream.
-If its own framing function returns zero, those bytes remain queued.  When the
+If its own framing function returns zero, those bytes remain queued. When the
 protocol later appends another complete decoded payload frame it calls the
 application again, allowing the application frame to complete across
 transport buffers, HTTP chunks/DATA frames, and WebSocket fragments without
 making any lower layer pull for data.
 
 Start, final, EOF, reset, and error are explicit protocol callbacks or parser
-state transitions.  They are never synthesized by a read from an empty
-stream.  The protocol must prompt the consumer after the last append before a
-logical terminal callback.  Unread bytes after that final prompt are not a
+state transitions. They are never synthesized by a read from an empty
+stream. The protocol must prompt the consumer after the last append before a
+logical terminal callback. Unread bytes after that final prompt are not a
 wire-protocol failure: the terminal callback either deliberately receives the
 queue so the consumer can drain/discard it, or the protocol discards the
 remainder after the terminal callback returns.
 
-This distinction applies only to unread decoded/application bytes.  EOF/FIN
+This distinction applies only to unread decoded/application bytes. EOF/FIN
 with a partial wire-protocol frame still queued is a framing error; that prefix
 is never published upward as a final payload fragment.
 
 ### Transactional framed transfer, copying, and ownership
 
 Decoded payload must not be copied through a temporary span merely to cross a
-protocol boundary.  Add one foundational framed transfer/splice operation to
-`ZiRxStream` and reuse it from H1, H2, H3, and WebSocket parsing.  It first
-scans with the normal frame callback without mutating either queue.  If the
-frame is incomplete it returns zero and changes nothing.  Only after the exact
+protocol boundary. Add one foundational framed transfer/splice operation to
+`ZiRxStream` and reuse it from H1, H2, H3, and WebSocket parsing. It first
+scans with the normal frame callback without mutating either queue. If the
+frame is incomplete it returns zero and changes nothing. Only after the exact
 frame boundary is known does it atomically consume the framed prefix, strip or
 retain the caller-specified framing bytes, and append decoded payload to the
 destination:
@@ -216,19 +216,19 @@ destination:
   split-node path.
 
 Do not provide or use an unchecked operation which transfers “whatever is
-currently available.”  Framing must precede queue mutation.  The common
+currently available.”  Framing must precede queue mutation. The common
 operation may accept head/tail padding counts or a small in-place transform so
 H1 chunk delimiters, H2 padding, H3 frame fields, and WebSocket framing are
 removed without a second traversal or a protocol-specific copy path.
 
-The operation is a queue mutation, not a decoder pull.  It is called while a
-protocol parser already owns both streams on the Rx shard.  Extend the existing
+The operation is a queue mutation, not a decoder pull. It is called while a
+protocol parser already owns both streams on the Rx shard. Extend the existing
 `extract()` implementation or factor common internals rather than maintaining
 two divergent node-splitting algorithms.
 
 If the current transport-specific queue aliases prevent moving a node into a
 common decoded queue, consolidate their identical `ZmList<ZiIOBuf>` intrusion
-at the `zi` level.  Preserve role-specific `Zi::IOBufAlloc` heap IDs and pool
+at the `zi` level. Preserve role-specific `Zi::IOBufAlloc` heap IDs and pool
 tuning; do not solve type friction with a heap-allocated wrapper node or an STL
 container.
 
@@ -243,47 +243,47 @@ void complete(State::T);                 // framing terminal, delivered once
 ```
 
 `Rx` is a real queue-backed `ZiRxStream`-compatible object owned by the HTTP
-message/parser on the Rx shard.  Complete HTTP body frames are appended before
-the callback is made.  The application applies the same reactive rule to its
+message/parser on the Rx shard. Complete HTTP body frames are appended before
+the callback is made. The application applies the same reactive rule to its
 own framing: consume each complete application frame and leave the trailing
-partial frame untouched.  A raw body sink may deliberately treat each queued
-span as a complete frame and drain it.  The application must not retain the
+partial frame untouched. A raw body sink may deliberately treat each queued
+span as a complete frame and drain it. The application must not retain the
 stream reference outside the callback, but unread queue nodes remain owned by
 the message and are presented again after the next complete HTTP body frame is
-appended.  Header and body spans remain mutable where the parser owns the
+appended. Header and body spans remain mutable where the parser owns the
 received buffers.
 
 HTTP exposes the body queue as scatter/gather input; it does not coalesce body
 nodes, retain a complete-body scratch buffer, or provide a body-level gather
-facility.  Applications which require contiguous application records own and
-manage that gather buffer themselves.  That policy, allocation, and copy cost
+facility. Applications which require contiguous application records own and
+manage that gather buffer themselves. That policy, allocation, and copy cost
 are application concerns and must not leak back into HTTP framing or
-flow-credit accounting.  `ZiRxStream::consume()` likewise presents the native
+flow-credit accounting. `ZiRxStream::consume()` likewise presents the native
 spans of a completed application frame successively; it does not silently
 allocate a contiguous scratch copy on the application's behalf.
 
 The body owner brackets each synchronous `body(rx)` prompt with the stream's
-maintained `length()`.  The decrease is the application-consumption delta used
+maintained `length()`. The decrease is the application-consumption delta used
 for H2/H3 flow-control accounting; an explicit terminal discard accounts for
-the remaining length.  Do not add a consume observer, virtual hook, or
+the remaining length. Do not add a consume observer, virtual hook, or
 transport callback to the foundational `ZiRxStream` merely to obtain this
 delta.
 
 ### QUIC payload credit follows semantic consumption
 
 Zquic's reactive delivery remains intact, but its receive-credit boundary must
-change.  Removing contiguous bytes from `Zquic::Stream::m_rx` means only that
+change. Removing contiguous bytes from `Zquic::Stream::m_rx` means only that
 the H3 interpreter accepted ownership; it does not mean the body/tunnel
-application consumed those bytes.  `MAX_DATA` and `MAX_STREAM_DATA` must not be
+application consumed those bytes. `MAX_DATA` and `MAX_STREAM_DATA` must not be
 extended merely because a STREAM/RESET_STREAM frame was admitted,
 `processRx_()` returned successfully, or the native queue became shorter.
 Keep admitted/received accounting for validating peer flow-control limits
 separate from retired accounting which replenishes those limits.
 
 Add an Rx-shard operation which explicitly retires a known number of consumed
-or deliberately discarded QUIC stream bytes.  The final succinct name should
-follow Zquic vocabulary.  It updates checked per-stream and connection retired
-byte counters and drives the existing batched flow-update scheduling.  It is
+or deliberately discarded QUIC stream bytes. The final succinct name should
+follow Zquic vocabulary. It updates checked per-stream and connection retired
+byte counters and drives the existing batched flow-update scheduling. It is
 an accounting notification, not a producer callback, and must not read,
 refill, or retain an application stream reference.
 
@@ -299,37 +299,37 @@ H3 assigns credit ownership while atomically processing a complete frame:
   deferred remainder once before releasing the logical or QUIC stream.
 
 A received RESET_STREAM final size still consumes connection admission credit
-for newly accounted bytes.  Because reset discards the stream rather than
+for newly accounted bytes. Because reset discards the stream rather than
 publishing that data, retire those newly admitted bytes and any queued/deferred
 bytes through the same exactly-once terminal settlement; do not treat reset
 receipt itself as evidence that previously delivered payload was consumed.
 
 The connection retired total is the checked sum of unique stream bytes
-retired.  Retransmission, overlap, reordering, repeated terminal calls, and
-already-retired protocol bytes must never advance either counter twice.  A
+retired. Retransmission, overlap, reordering, repeated terminal calls, and
+already-retired protocol bytes must never advance either counter twice. A
 stalled application may therefore leave Zquic's native queue empty while the
 deferred ledger remains non-zero and both advertised receive windows remain
 bounded.
 
 Propagate the explicit retirement contract through Zquic's public stream
-defaults, direct consumers, examples, and tests.  A direct application retires
+defaults, direct consumers, examples, and tests. A direct application retires
 the native-queue length delta it actually consumed, while a protocol layer
 such as H3 partitions that delta into immediately retired protocol bytes and
-deferred payload bytes.  Returning from `process()` without consuming input
-retires nothing.  Do not preserve an automatic native-dequeue-equals-consumed
+deferred payload bytes. Returning from `process()` without consuming input
+retires nothing. Do not preserve an automatic native-dequeue-equals-consumed
 fallback for compatibility.
 
 `bodyEach()` may remain only as an explicitly eager convenience over bytes
-already in that queue.  Its loop uses `while (rx)`/`empty()` and a frame
-callback returning the current span length.  It never calls `input()`, never
-waits, and never causes decoding or transport activity.  `bodyDrain()` is the
-discarding specialization.  Rename or delete either helper if its remaining
+already in that queue. Its loop uses `while (rx)`/`empty()` and a frame
+callback returning the current span length. It never calls `input()`, never
+waits, and never causes decoding or transport activity. `bodyDrain()` is the
+discarding specialization. Rename or delete either helper if its remaining
 call sites become clearer as ordinary `consume()` loops; do not preserve it
 solely for compatibility.
 
 ### Extended byte streams and WebSocket terminals
 
-Replace stream-embedded `RxEvent` flags with explicit callbacks.  The final
+Replace stream-embedded `RxEvent` flags with explicit callbacks. The final
 names should follow the containing API's local vocabulary; the required
 separation is:
 
@@ -341,24 +341,24 @@ separation is:
   prompt, and message end callbacks; connection close and protocol error remain
   distinct from a successful message end.
 
-Do not pass an `RxEvent` bitmask as a new argument.  That would preserve the
+Do not pass an `RxEvent` bitmask as a new argument. That would preserve the
 combined lifecycle API while merely moving it out of `ZiRxLayer`.
 
 ## Build and test execution policy
 
-Use only the existing clang/debug build.  If configuration is required, use
-`./z.config -d -L <prefix>`.  Do not configure or validate gcc, release, or a
+Use only the existing clang/debug build. If configuration is required, use
+`./z.config -d -L <prefix>`. Do not configure or validate gcc, release, or a
 compiler/sanitizer matrix during this refactor.
 
-Minimize rebuilding.  Batch each phase and build the smallest affected `src`
-targets before their dependent test targets.  Do not clean the repository or
-rebuild at a phase boundary merely because the phase ended.  A phase may be an
+Minimize rebuilding. Batch each phase and build the smallest affected `src`
+targets before their dependent test targets. Do not clean the repository or
+rebuild at a phase boundary merely because the phase ended. A phase may be an
 intentional propagation checkpoint at which the tree is temporarily
 unbuildable; record the deferral and do not manufacture a compatibility shim
-or run a knowingly unproductive build.  Resume validation at the next stable
+or run a knowingly unproductive build. Resume validation at the next stable
 checkpoint.
 
-Interim testing is limited to deterministic functional unit tests.  Defer the
+Interim testing is limited to deterministic functional unit tests. Defer the
 full external-peer H1/H2/H3/WebSocket interoperability matrix until phase 7.
 That matrix is the final validation action after the final repository search,
 `docs/guidelines.md` audit and repair, clang/debug build, and functional tests.
@@ -367,7 +367,7 @@ That matrix is the final validation action after the final repository search,
 
 Separate queue storage from protocol geometry in `ZiRxStream.hh` (or split the
 geometry class into a directly named header if that produces cleaner direct
-dependencies).  Preserve the existing queue-backed `RxStream` and delete from
+dependencies). Preserve the existing queue-backed `RxStream` and delete from
 the foundational receive API:
 
 - `RxRefill` and its `Wait`, `Input`, `Final`, and `Error` states;
@@ -377,15 +377,15 @@ the foundational receive API:
   `rxRefill_()`/`rxSpan_()`/`rxAdvance_()`/`rxCancel_()` implementation
   contract.
 
-Implement the geometry-only `ZiRxLayer` contract described above.  Use the
+Implement the geometry-only `ZiRxLayer` contract described above. Use the
 same accumulated head/tail-room vocabulary and buffer-bound assertions as
 `ZiTxLayer`, without copying its `prepareBuf_()`/behavioral callback role.
 Ensure the lowest allocator receives the complete requirement before any
-protocol writes into a buffer.  Do not add an `Impl` callback contract,
+protocol writes into a buffer. Do not add an `Impl` callback contract,
 receive queue, completion, or error flags to the replacement layer.
 
 Add an incrementally maintained queue byte length for backlog and flow-control
-accounting.  Update every existing `RxStream` mutation (`push`, `advance`,
+accounting. Update every existing `RxStream` mutation (`push`, `advance`,
 `consume`, `extract`, `clean`, move construction, and move assignment) in one
 change so the count cannot drift.
 
@@ -421,16 +421,16 @@ types to keep them compiling.
 ## Phase 2 — Add framed queue transfer and HTTP body storage
 
 Implement the transactional framed transfer/splice operation and its pooled
-split-buffer path.  Exercise incomplete, full-node, partial-head-node,
+split-buffer path. Exercise incomplete, full-node, partial-head-node,
 multi-node, empty, exact-boundary, padded, and allocation-failure cases in
-`ZiRxStreamTest`.  Explicitly prove that an incomplete frame mutates neither
+`ZiRxStreamTest`. Explicitly prove that an incomplete frame mutates neither
 queue, source bytes following a completed frame remain in source order, and the
 destination preserves pre-existing partial application data.
 
 Replace `Zhttp::BodyRx` with a small HTTP body owner whose readable member is a
-real queue-backed stream.  It may track message-specific accounting such as
+real queue-backed stream. It may track message-specific accounting such as
 received bytes, queued bytes, body limit, and terminal state, but those values
-must not be exposed as `ZiRxStream` refill/events.  It provides protocol-side
+must not be exposed as `ZiRxStream` refill/events. It provides protocol-side
 operations such as append/transfer, prompt, reset, and discard; the app sees
 only the queue stream in `body(rx)`.
 
@@ -453,17 +453,17 @@ The body owner observes these rules:
 
 Update the common Parser comments and `Zhttp::Stream_::IsRx` detection to the
 queue contract (`consume`, `empty`/boolean conversion, and any deliberate
-`length` accessor).  Do not detect the removed lifecycle members.
+`length` accessor). Do not detect the removed lifecycle members.
 
 Rewrite `bodyEach()`/`bodyDrain()` now, before protocol migration, so their
-semantics cannot accidentally reintroduce a pull.  Add tests showing that
+semantics cannot accidentally reintroduce a pull. Add tests showing that
 `bodyEach()` consumes all currently queued spans, preserves callback order,
 and returns immediately on an empty queue.
 
 This is an intentional structural checkpoint: replacing `BodyRx` breaks the
-still-unmigrated H1/H2/H3 parsers.  Build and run the independent `zi` framed
+still-unmigrated H1/H2/H3 parsers. Build and run the independent `zi` framed
 transfer tests, but do not build Zhttp or introduce old-shaped methods on the
-new body owner merely to make this phase compile.  Author the body-owner tests
+new body owner merely to make this phase compile. Author the body-owner tests
 now and defer their execution through phase 3 to the stable Zhttp checkpoint
 at the end of phase 4.
 
@@ -486,7 +486,7 @@ at the end of phase 4.
 - HTTP body limits and queue counts remain correct regardless of application
   consumption.
 - `bodyEach()` is demonstrably eager over existing input only.
-- Focused `zi` transfer tests pass.  Zhttp body-owner tests are present but
+- Focused `zi` transfer tests pass. Zhttp body-owner tests are present but
   explicitly deferred to phase 4 because protocol propagation is incomplete.
 - Audit phase 2 against `docs/guidelines.md` and repair intrusive ownership, heap
   IDs, split-copy choice, hidden allocation, temporary contiguity, counter
@@ -495,9 +495,9 @@ at the end of phase 4.
 ## Phase 3 — Migrate H1 body and upgraded-stream receive paths
 
 Change the H1 parser so it no longer consumes an available entity span and
-re-offers it through `BodyRx::offer()`.  Instead, parse the start line, headers,
+re-offers it through `BodyRx::offer()`. Instead, parse the start line, headers,
 chunk-size lines, chunk delimiters, trailers, and pipelined messages
-reactively.  Each H1 framing state consumes only a complete frame and
+reactively. Each H1 framing state consumes only a complete frame and
 transfers only the decoded entity bytes into the message body queue.
 
 For fixed/content-length and EOF-delimited bodies:
@@ -535,23 +535,23 @@ For chunked bodies:
 - apply the transfer fast path when a body region occupies complete nodes and
   copy only the smaller side at a coalesced body/framing boundary.
 
-Delete `ZhttpH1Stream::StreamRx`.  On a successful H1 Upgrade/CONNECT handoff,
+Delete `ZhttpH1Stream::StreamRx`. On a successful H1 Upgrade/CONNECT handoff,
 the native receive queue already contains any bytes read beyond the HTTP
 headers; pass that queue to the upgraded-stream consumer and continue appending
-future transport input to it.  Replace `terminal(RxRefill::T, ...)` with
-explicit peer-end and reset/error dispatch.  Ensure the handoff neither drops
+future transport input to it. Replace `terminal(RxRefill::T, ...)` with
+explicit peer-end and reset/error dispatch. Ensure the handoff neither drops
 nor duplicates bytes coalesced with the final HTTP header line.
 
 Apply bounded backlog policy without pulling: prompt the body/stream consumer
 after complete-frame appends, retain an incomplete protocol frame in the lower
 queue and an incomplete application frame in the upper queue, and stop making
-protocol progress when the configured/body maximum is reached.  Do not spin a
+protocol progress when the configured/body maximum is reached. Do not spin a
 parser loop which repeatedly scans the same incomplete frame or prompts a
 consumer when neither queue changed.
 
 H2/H3 still use the deleted refill interface at this checkpoint, so phase 3 is
-also intentionally not a Zhttp build checkpoint.  Do not compile Zhttp or add
-a transitional H2/H3 adapter.  Carry the H1 and common body-owner functional
+also intentionally not a Zhttp build checkpoint. Do not compile Zhttp or add
+a transitional H2/H3 adapter. Carry the H1 and common body-owner functional
 tests into the stable phase 4 build after the same break has been propagated
 through every HTTP version.
 
@@ -592,7 +592,7 @@ is complete.
 Apply the complete-frame rule to every H2/H3 frame type, not only DATA.
 HEADERS plus CONTINUATION and QPACK instruction sequences may have
 higher-level multi-frame state, but each individual wire frame/instruction is
-consumed only after its own declared production is complete.  Unknown frames
+consumed only after its own declared production is complete. Unknown frames
 are likewise skipped only when their complete declared payload is queued.
 
 For H2:
@@ -622,7 +622,7 @@ For H2:
 
 When a message ends normally with unread body bytes, prompt the application
 once, then discard any remainder and settle both connection and stream credit
-before releasing the logical stream.  Apply the same credit settlement when
+before releasing the logical stream. Apply the same credit settlement when
 DATA is discarded for a closed/reset stream.
 
 For H3:
@@ -665,11 +665,11 @@ For H3:
 - map FIN and reset to explicit logical callbacks after the final data prompt.
 
 Replace `H2::Parser::m_bodyRx`, `H3::Parser::m_bodyRx`, `start()`, `offer()`,
-`finish()`, and `fail()` with the common push body owner.  Content-length and
+`finish()`, and `fail()` with the common push body owner. Content-length and
 maximum-body validation uses bytes appended, not queue-drain progress.
 
 Extended CONNECT/tunnel delivery uses the same populated queue but a distinct
-logical-stream terminal contract.  Replace `RxEvent::Start/Final/Error` with
+logical-stream terminal contract. Replace `RxEvent::Start/Final/Error` with
 explicit stream establishment, data prompt, peer end, and reset/error calls.
 Preserve the existing `Zhttp::Stream` Tx facade and its end/reset operations;
 this phase changes only Rx lifecycle signaling and ownership.
@@ -728,7 +728,7 @@ atomically consumed and interpreted. Remove
 `Codec::rxRefill_()`, `rxSpan_()`, `rxAdvance_()`, `rxCancel_()`, `m_input`,
 `m_layerActive`, and the pull-style `RxLayer` member.
 
-Add one real queue-backed message stream owned by the codec.  For data frames:
+Add one real queue-backed message stream owned by the codec. For data frames:
 
 - consume frame headers and masking keys as WebSocket protocol bytes;
 - after the complete declared frame is queued, unmask client payload in place
@@ -752,16 +752,16 @@ Replace `RxEvent`-driven application behavior with explicit callbacks:
   connection/control outcomes.
 
 If the application rejects a message/data prompt, stop ingress and perform the
-existing close/reset policy exactly once.  A consumer returning without
+existing close/reset policy exactly once. A consumer returning without
 consuming a trailing incomplete application frame is not itself rejection and
-must not be turned into a protocol error.  After the final data prompt and
+must not be turned into a protocol error. After the final data prompt and
 message-end callback, discard any unread message bytes before starting the next
 message; they must neither leak across the message boundary nor be reported as
-a WebSocket wire error.  Enforce `maxQueuedInput` from the maintained queue
+a WebSocket wire error. Enforce `maxQueuedInput` from the maintained queue
 byte length; never call a refill method to discover pressure.
 
 Propagate this contract through H1, H2, and H3 WebSocket engines, sample
-clients/servers, Autobahn programs, benchmarks, and protocol fixtures.  Update
+clients/servers, Autobahn programs, benchmarks, and protocol fixtures. Update
 CRTP defaults to drain the already-populated queue and implement harmless
 start/end no-ops; do not preserve event-mask fallbacks.
 
@@ -792,7 +792,7 @@ start/end no-ops; do not preserve event-mask fallbacks.
 
 Update every application, fixture, example, benchmark, interop program,
 README, public contract comment, boundary manifest, and test to the
-reactive/explicit-terminal model.  In particular:
+reactive/explicit-terminal model. In particular:
 
 - replace `while (rx.input())` with ordinary queue-driven loops;
 - replace `available()` with the deliberate queue `length()` only where a byte
@@ -824,13 +824,13 @@ ZiRxLayer<
 ```
 
 Classify matches rather than blindly replacing names: unrelated device/input
-APIs may legitimately use `input()` or `failed()`.  There must be no match
+APIs may legitimately use `input()` or `failed()`. There must be no match
 which preserves receive-stream pull, refill, or embedded logical lifecycle
-semantics.  `ZiRxLayer` matches are permitted only for geometry stacking.
+semantics. `ZiRxLayer` matches are permitted only for geometry stacking.
 
-Review all receive loops for a progress invariant.  A loop may continue after
+Review all receive loops for a progress invariant. A loop may continue after
 bytes were consumed, a node was transferred, or parser state advanced without
-input; it must return when input is incomplete and no progress occurred.  Cap
+input; it must return when input is incomplete and no progress occurred. Cap
 mixed-workload I/O turns where a peer can supply an unbounded sequence.
 
 ### Phase 6 acceptance criteria
@@ -855,10 +855,10 @@ mixed-workload I/O turns where a peer can supply an unbounded sequence.
 ## Phase 7 — Integrated validation
 
 First repeat the repository-wide residue searches and the complete
-`docs/guidelines.md` audit.  Repair every finding.  Then perform the smallest
+`docs/guidelines.md` audit. Repair every finding. Then perform the smallest
 dependency-ordered clang/debug rebuild which proves all changed `zi`, `ztcp`,
 `ztls`, `zquic`, `zhttp`, and `zws` library/test targets use current headers
-and libraries.  Run the complete deterministic functional test set with
+and libraries. Run the complete deterministic functional test set with
 specific coverage for:
 
 - partial consumer framing across two or more appended buffers;
@@ -888,7 +888,7 @@ specific coverage for:
 - geometry accumulation through multiple receive and transmit layers.
 
 After the functional checkpoint is stable, use `libtool exec` for focused
-valgrind checks of affected targets.  Run sanitizer checks only if the existing
+valgrind checks of affected targets. Run sanitizer checks only if the existing
 clang/debug configuration is already instrumented; do not reconfigure or
 create another build variant during this refactor.
 
@@ -897,7 +897,7 @@ and repeat the affected dependency build, functional tests, repository search,
 and `docs/guidelines.md` audit until clean.
 
 Only then run the full H1/H2/H3 and WebSocket external-peer interoperability
-matrix.  It must be the final validation action.  If interoperability exposes
+matrix. It must be the final validation action. If interoperability exposes
 a defect, repair it, repeat the affected audit/build/functional checks, and
 make a successful full matrix the new final action.
 

@@ -20,7 +20,7 @@ offloaded to a dedicated qlog thread when enabled in `Zquic_DEBUG` builds.
 ## Design
 
 Add `zquic/src/ZquicLog.hh` and `zquic/src/ZquicLog.cc` as the home for all
-qlog-related code.  Do not scatter writer implementation, JSON formatting, or
+qlog-related code. Do not scatter writer implementation, JSON formatting, or
 thread lifecycle logic through the packet path.
 
 Use `ZiLog` as the template structure:
@@ -37,7 +37,7 @@ Use `ZiLog` as the template structure:
   thread
 
 The qlog thread must be configured alongside the existing `rx` and `tx` thread
-configuration.  Treat it as a first-class runtime thread, not a side effect of
+configuration. Treat it as a first-class runtime thread, not a side effect of
 the application callback layer.
 
 If qlog is enabled at runtime:
@@ -49,9 +49,9 @@ If qlog is enabled at runtime:
   `EngineParams`; do not add separate client/server qlog configuration unless
   a real semantic difference appears during implementation.
 
-Builds without `Zquic_DEBUG` must compile qlog out.  The disabled path should
+Builds without `Zquic_DEBUG` must compile qlog out. The disabled path should
 reduce to an empty inline/no-op test with no event object construction, no
-formatting, no heap allocation, and no cross-thread post.  `Zquic_DEBUG` builds
+formatting, no heap allocation, and no cross-thread post. `Zquic_DEBUG` builds
 should still default qlog off unless explicitly configured.
 
 ## Depended API Review
@@ -60,10 +60,10 @@ Review these APIs before implementation and use them only as described here:
 
 - `ZiFileSink`
   - Actual behavior: `ZiFileSink` is a `ZiSink` implementation for ordinary
-    `ZiLog` events.  Its public write path is `pre(ZeLogBuf &, ZeEventInfo &)`
-    plus `post(ZeLogBuf &, ZeEventInfo &)`.  `pre()` prepends timestamp,
+    `ZiLog` events. Its public write path is `pre(ZeLogBuf &, ZeEventInfo &)`
+    plus `post(ZeLogBuf &, ZeEventInfo &)`. `pre()` prepends timestamp,
     thread, severity, component, and function text; `post()` appends newline and
-    writes the buffer to its private `ZiFile`.  It does not expose a raw JSON
+    writes the buffer to its private `ZiFile`. It does not expose a raw JSON
     record write API.
   - Intended qlog use: do not pipe qlog records through `ZiFileSink::pre()` /
     `post()` because that would corrupt JSON-SEQ with ordinary log prefixes.
@@ -76,60 +76,60 @@ Review these APIs before implementation and use them only as described here:
 - `ZiFile`
   - Actual behavior used here: `ZiFile` provides the raw file open/write/close
     operations used by `ZiFileSink`.
-  - Intended qlog use: own the file exclusively on the qlog thread.  Open during
+  - Intended qlog use: own the file exclusively on the qlog thread. Open during
     `ZquicLog::init()`/`start()` on that thread, write only from posted qlog
     lambdas or qlog-thread helper functions, and close during `stop()`/`final()`.
     Rx/Tx threads must never call `ZiFile::write()` for qlog.
 
 - `ZtStruct`
   - Actual behavior: `ZtStruct` provides compile-time field metadata and facets
-    consumed by `ZtJSON`.  JSON field names can be controlled with
+    consumed by `ZtJSON`. JSON field names can be controlled with
     `ZuFieldProp::JSON::ID`; save/load filtering is controlled through the
     established Zt field properties.
   - Intended qlog use: define small qlog header/event structs with the JSON
     facet, lower-case qlog field names, and explicit JSON IDs when C++ member
-    names differ from qlog names.  Prefer value fields and bounded arrays/spans
+    names differ from qlog names. Prefer value fields and bounded arrays/spans
     that are already owned by the qlog-thread lambda.
 
 - `ZtJSON`
   - Actual behavior: `ZtJSON::save<Facet>(stream, object)` serializes
-    `ZtStruct`-described objects to JSON using stream-style output.  It handles
+    `ZtStruct`-described objects to JSON using stream-style output. It handles
     JSON field names, quoting/escaping, byte formatting, number formatting, and
-    time formatting based on field properties.  `ZtJSON::scan()` is a parser and
+    time formatting based on field properties. `ZtJSON::scan()` is a parser and
     can mutate input while decoding strings; it is for tests/parsing, not qlog
     emission.
   - Intended qlog use: on the qlog thread, build JSON-SEQ records by writing
     ASCII record separator `0x1e`, then `ZtJSON::save<ZuFacet::JSON>(buf,
-    record)`, then newline.  Use `ZtJSON::scan()` only in tests that validate
+    record)`, then newline. Use `ZtJSON::scan()` only in tests that validate
     emitted records, and pass it mutable test buffers.
 
 - `ZtLocalArray`
   - Actual behavior: `ZtLocalArray(Array, size)` constructs an `Array` with an
     initial `ZmVAlloc` stack buffer and heap fallback; `ZtLocalArray(Array,
-    length, size)` starts with the specified length.  It extends `ZtArray`-style
+    length, size)` starts with the specified length. It extends `ZtArray`-style
     containers and is empty unless constructed with a length.
   - Intended qlog use: use it only on the qlog thread for temporary JSON output
-    buffers or bounded value arrays.  For stream-style JSON output, use an array
+    buffers or bounded value arrays. For stream-style JSON output, use an array
     type that supports `operator <<`, for example a `ZtArray<char, ...>`-derived
-    buffer or `ZeLogBuf` if its fixed builtin capacity is sufficient.  Check
+    buffer or `ZeLogBuf` if its fixed builtin capacity is sufficient. Check
     allocation failure via the container boolean state before writing.
 
 - `ZmRing` and `ZmRingFn`
   - Actual behavior: `ZmRingFn` stores callable records in the ring; captured
     lambdas may allocate through the configured heap/cache if they do not fit in
-    the ring record path.  `Ring::push(size)` can block/wait depending on ring
-    parameters, while `tryPush(size)` is the non-blocking path.  `push()` returns
+    the ring record path. `Ring::push(size)` can block/wait depending on ring
+    parameters, while `tryPush(size)` is the non-blocking path. `push()` returns
     `nullptr` on EOF, no reader, or non-blocking full failure.
   - Intended qlog use: use `ZmRing<ZmRingMW<true>>` or the closest `ZiLog`
-    pattern for multi-producer Rx/Tx posts to a single qlog reader.  Use
+    pattern for multi-producer Rx/Tx posts to a single qlog reader. Use
     `tryPush()` or an explicitly non-blocking ring configuration for qlog event
-    enqueue so Rx/Tx never wait behind qlog.  Increment drop/backpressure
-    diagnostics if enqueue fails.  Keep lambda captures small enough to avoid
+    enqueue so Rx/Tx never wait behind qlog. Increment drop/backpressure
+    diagnostics if enqueue fails. Keep lambda captures small enough to avoid
     `ZmRingFn` heap allocation in normal packet-path events.
 
 - `ZmThread`
   - Actual behavior: constructing or running a `ZmThread` starts the target
-    lambda; `join()` waits for completion.  Capturing lambdas are heap-allocated
+    lambda; `join()` waits for completion. Capturing lambdas are heap-allocated
     into the thread context.
   - Intended qlog use: start one qlog thread from `ZquicLog::start()` with
     `ZmThreadParams().name(qlogThreadName).priority(ZmThreadPriority::Low)`.
@@ -138,7 +138,7 @@ Review these APIs before implementation and use them only as described here:
 
 ## Phased Implementation
 
-Complete the phases in order.  Do not add broad packet-path instrumentation
+Complete the phases in order. Do not add broad packet-path instrumentation
 before the disabled fast path, qlog thread, non-blocking enqueue path, and file
 output path are proven, because later phases depend on those guarantees.
 
@@ -149,12 +149,12 @@ Dependencies: none.
 Implementation:
 
 1. Add build-time qlog gating.
-   - Define qlog implementation code under `#ifdef Zquic_DEBUG`.  A secondary
+   - Define qlog implementation code under `#ifdef Zquic_DEBUG`. A secondary
      `ZQUIC_QLOG` alias is acceptable only if it is derived from
      `Zquic_DEBUG`.
    - When `Zquic_DEBUG` is not defined, expose no-op inline APIs in
      `ZquicLog.hh` so call sites compile away.
-   - Keep the qlog enabled predicate cheap enough for packet-path use.  It
+   - Keep the qlog enabled predicate cheap enough for packet-path use. It
      should be compile-time false when `Zquic_DEBUG` is not defined and a simple
      runtime flag check when `Zquic_DEBUG` is defined.
    - Add `ZquicLog.hh` to `pkginclude_HEADERS` because `Zquic.hh` call sites and
@@ -191,7 +191,7 @@ Implementation:
      or drop pending records according to explicit stop policy, and release
      writer state.
    - Keep construction/deletion private and singleton-owned.
-   - Make repeated `init`/`final` and `start`/`stop` behavior explicit.  Follow
+   - Make repeated `init`/`final` and `start`/`stop` behavior explicit. Follow
      `ZiLog` where practical, but avoid silently carrying old qlog output paths,
      file state, or ring sizing across a new `Engine::init()`.
 
@@ -249,8 +249,8 @@ Implementation:
 
 1. Add qlog file writer.
    - Do not add a general sink abstraction, sink fanout, syslog/debug sinks, or
-     application-provided sink callbacks.  qlog always writes to a file.
-   - Do not use `ZiFileSink::pre()` / `post()` for qlog records.  Those methods
+     application-provided sink callbacks. qlog always writes to a file.
+   - Do not use `ZiFileSink::pre()` / `post()` for qlog records. Those methods
      format ordinary log lines and would prepend non-JSON text.
    - Add `ZquicLogSink`, based on the `ZiFileSink` example: path/options
      storage, file open in init/start, file close in final/stop, optional aging
@@ -271,7 +271,7 @@ Implementation:
    - Keep file open/write failures visible through diagnostics but do not let
      qlog failure perturb transport behavior.
    - Prefer one qlog trace per connection with shared writer state owned by the
-     qlog thread.  If the initial implementation writes a single process file,
+     qlog thread. If the initial implementation writes a single process file,
      include per-connection trace IDs so traces can still be split later.
 
 Verification:
@@ -315,7 +315,7 @@ Implementation:
      capture the raw values and instantiate/serialize the qlog record on the
      qlog thread.
    - For CIDs, tokens, reset tokens, ACK ranges, and frame payload summaries,
-     copy only bounded metadata required by qlog.  Do not copy full packet
+     copy only bounded metadata required by qlog. Do not copy full packet
      buffers or stream payload bytes.
    - If an event needs derived text, names, or JSON field selection, capture the
      enum/integer state and derive the text on the qlog thread.
@@ -349,7 +349,7 @@ Acceptance:
 
 ### Phase 5: Reference Coverage Matrix
 
-Dependencies: Phase 4 complete.  The matrix must be complete before broad
+Dependencies: Phase 4 complete. The matrix must be complete before broad
 instrumentation begins.
 
 Implementation:
@@ -362,12 +362,12 @@ Implementation:
      - `../quiche` Google Quiche qlog trace coverage
      - `../mvfst` Facebook mvfst qlogger coverage
    - Build a coverage matrix mapping qlog event names/categories expected by
-     mainstream qlog tooling to `zquic` instrumentation points.  Include packet,
+     mainstream qlog tooling to `zquic` instrumentation points. Include packet,
      transport, recovery, congestion, security, path, stream, and connection
      lifecycle events.
    - Identify every `zquic` Rx/Tx/recovery/timer/path/security point needed to
      generate the matrix events that apply to implemented `zquic`
-     functionality.  If a qlog event is omitted because the underlying QUIC
+     functionality. If a qlog event is omitted because the underlying QUIC
      feature is not implemented, document that omission in the matrix.
 
 Verification:
@@ -489,12 +489,12 @@ Acceptance:
 ## Notes
 
 - Follow `ZiLog` closely for singleton shape, ring posting, worker thread
-  lifecycle, and `ZiFileSink`-style file handling in `ZquicLogSink`.  Do not add
+  lifecycle, and `ZiFileSink`-style file handling in `ZquicLogSink`. Do not add
   `ZiLog`'s general sink abstraction or multiple-sink behavior to qlog.
-- Keep the first implementation intentionally compact.  Add enough event
+- Keep the first implementation intentionally compact. Add enough event
   coverage to debug interop and recovery timelines before adding every optional
   qlog field.
-- Prefer lost qlog events over transport latency.  qlog must never become a
+- Prefer lost qlog events over transport latency. qlog must never become a
   reason for Rx or Tx to block.
 - The qlog implementation should be suitable for `Zquic_DEBUG` developer and
   staging builds; builds without `Zquic_DEBUG` should compile it out unless a

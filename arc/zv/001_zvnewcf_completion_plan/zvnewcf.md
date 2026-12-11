@@ -265,7 +265,7 @@ object as well as the canonical implicit-root input.
 
 Add `ZvNewCf.hh` to `zv/src`'s `pkginclude_HEADERS`, add `ZvNewCf.cc` to
 `libZv_la_SOURCES`, and add `ZvNewCfTest` to `zv/test/Makefile.am` with a separate
-`ZvNewCfTest_SOURCES` entry.  `ZvNewCf` lives in `zv` because its contextual load
+`ZvNewCfTest_SOURCES` entry. `ZvNewCf` lives in `zv` because its contextual load
 errors use `ZeString` and `ZeEXCEPT`.
 
 `ZvNewCfTest.cc` must contain these groups:

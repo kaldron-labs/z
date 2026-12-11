@@ -6,14 +6,14 @@ Replace the finite-workload `Zhttp::Client::submit(Request *, unsigned)` API
 and its private pending ring with an application-defined intrusive
 `ZmPQueue` driven by `ZmPQTx`.
 
-The application will allocate and enqueue request nodes incrementally.  A
+The application will allocate and enqueue request nodes incrementally. A
 request remains in the transmit queue while it is queued or in flight and is
-retired after its terminal response has been processed.  Applications such as
+retired after its terminal response has been processed. Applications such as
 `zhttp` can therefore bound the number of live request objects independently
 of the total workload: a run of 100,000 requests with an outstanding limit of
 32 needs approximately 32 request nodes rather than a 100,000-element array.
 
-This is a breaking API change.  Remove `submit` and the old admission
+This is a breaking API change. Remove `submit` and the old admission
 configuration and migrate all direct consumers in the same change; do not add
 a compatibility overload or an adapter which recreates whole-workload
 pre-allocation.
@@ -33,7 +33,7 @@ pre-allocation.
 - uses `m_sealed`, `m_active`, and `m_count` to release `wait()`.
 
 The utility consequently allocates a `ZtArray<Request_>` of
-`options.requests` elements before calling `submit()`.  The active direct
+`options.requests` elements before calling `submit()`. The active direct
 consumers are `zhttp/util/zhttp.cc`, `ZhttpClientCancelTest.cc`, and
 `zhttpclientfallbacktest.cc`.
 
@@ -49,7 +49,7 @@ consumers are `zhttp/util/zhttp.cc`, `ZhttpClientCancelTest.cc`, and
   application's `archive_()` hook; and
 - `abort(key)` removes only an unsent node and leaves a sequence gap.
 
-The unordered specialization is a prerequisite for HTTP correctness.  A later
+The unordered specialization is a prerequisite for HTTP correctness. A later
 response must retire only its own node and must not destroy an earlier request
 which is still in flight.
 
@@ -72,7 +72,7 @@ public:
 };
 ```
 
-The final application type is the `Impl` used to specialize `ZmPQTx`.  A
+The final application type is the `Impl` used to specialize `ZmPQTx`. A
 consumer has the following shape:
 
 ```c++
@@ -116,8 +116,8 @@ This arrangement is intentional:
   calls.
 
 Use a no-overlap request queue: request keys identify discrete messages and
-must be unique, so clipping or overwriting a request is invalid.  Give the
-outer request node an application heap ID.  Prefer a thread-affined intrusive
+must be unique, so clipping or overwriting a request is invalid. Give the
+outer request node an application heap ID. Prefer a thread-affined intrusive
 base when ownership is moved to the Tx shard and the Rx side uses only the raw
 pointer protected by queue lifetime; use an atomic base only if an application
 actually retains references concurrently across shards.
@@ -126,15 +126,15 @@ actually retains references concurrently across shards.
 
 - Remove `submit(Request_ *, unsigned)` and `submit_()`.
 - Expose a thin app-facing `enqueue(ZmRef<Request>)` dispatcher and an
-  on-Tx `enqueue_(ZmRef<Request>)` variant.  `enqueue_()` calls `TxQ::send()`;
+  on-Tx `enqueue_(ZmRef<Request>)` variant. `enqueue_()` calls `TxQ::send()`;
   the public function only posts the movable reference to the configured Tx
-  thread.  Do not make off-shard queue access acceptable by adding a lock.
+  thread. Do not make off-shard queue access acceptable by adding a lock.
 - Expose the queue's key-based abort operation through the same dispatcher
-  pattern.  The on-Tx form returns or passes the aborted `ZmRef<Request>` to
+  pattern. The on-Tx form returns or passes the aborted `ZmRef<Request>` to
   the application so it can requeue it, classify it as cancelled, or discard
-  it.  An aborted unsent request was never admitted and must not accidentally
+  it. An aborted unsent request was never admitted and must not accidentally
   receive a normal response completion.
-- Preserve active-request cancellation as a distinct client operation.  Make
+- Preserve active-request cancellation as a distinct client operation. Make
   its public identity key-based (or node-based if local precedent proves
   cleaner), dispatch first to Tx to resolve the queued-versus-sent race, and:
   - abort an unsent node in `TxQ`; or
@@ -142,19 +142,19 @@ actually retains references concurrently across shards.
   This retains exact-once terminal completion without scanning or mutating the
   Tx queue from Rx.
 - Add explicit `seal()`/`seal_()` because removing `submit()` also removes its
-  implicit end-of-workload signal.  Enqueueing remains valid until sealed.
+  implicit end-of-workload signal. Enqueueing remains valid until sealed.
   `wait()` completes only after sealing, terminal completion of every admitted
-  request, and archival/retirement of the final queue node.  Long-lived clients
+  request, and archival/retirement of the final queue node. Long-lived clients
   which do not use finite-workload `wait()` need not seal.
 
 Do not expose inherited `ZmPQTx` mutators as accidentally off-shard-safe public
-APIs.  Application code already executing on the Tx thread may use the
+APIs. Application code already executing on the Tx thread may use the
 underscored variants to elide another scheduler post.
 
 ### Configuration and diagnostics
 
 - Retain `ClientConfig::concurrency()` as the HTTP in-flight limit.
-- Remove `ClientConfig::maxPending()` and `admissionBatch()`.  Queue capacity
+- Remove `ClientConfig::maxPending()` and `admissionBatch()`. Queue capacity
   and producer batching belong to the application-defined `TxQ`; retaining
   either setting would create two competing admission limits.
 - Remove the corresponding initialization validation and the `m_pending`
@@ -164,7 +164,7 @@ underscored variants to elide another scheduler post.
   - `active()` for requests assigned to HTTP attempts; and
   - application/`TxQ`-provided `outstanding()` for intrusive nodes retained in
     the queue, including queued and in-flight requests.
-- Keep `completed()` and `failed()` as terminal-result telemetry.  They remain
+- Keep `completed()` and `failed()` as terminal-result telemetry. They remain
   Rx-owned, with the same relaxed diagnostic-read expectations as today.
 
 ## Threading and Ownership
@@ -179,9 +179,9 @@ underscored variants to elide another scheduler post.
 | Request node lifetime | Tx queue | The queue retains the node until Rx terminal work has posted completion to Tx and archival retires it. |
 
 An HTTP response is an Rx-side acknowledgement, but `TxQ::ackd()` is a
-Tx-owned operation.  Therefore response-driven terminal completion must post
+Tx-owned operation. Therefore response-driven terminal completion must post
 a continuation from Rx onto the client's Tx thread; that continuation, not the
-Rx response path, calls `TxQ::ackd()`.  The same rule applies to every other
+Rx response path, calls `TxQ::ackd()`. The same rule applies to every other
 Rx-originated terminal outcome.
 
 `init()` must resolve and retain both `m_rxThread` and `m_txThread` from
@@ -190,17 +190,17 @@ Add `txRun_()` and debug shard assertions parallel to `rxRun_()`.
 
 The Tx-to-Rx admission post may capture a raw `Request *`: the Tx queue owns
 the intrusive reference until the matching terminal Rx-to-Tx completion has
-been processed.  Shutdown and abort paths must preserve that ordering.  Do not
+been processed. Shutdown and abort paths must preserve that ordering. Do not
 add a per-attempt reference back to `Client`, and do not archive/remove a sent
 node merely because its Rx continuation has been posted.
 
 ## Queue-to-HTTP Flow Control
 
-The private Rx pending ring disappears.  `ZmPQTx` itself becomes the only
+The private Rx pending ring disappears. `ZmPQTx` itself becomes the only
 pending-request queue.
 
 1. `enqueue_()` inserts the node into `RequestQ`; `ZmPQTx` schedules `send()`.
-2. `send_()` runs on Tx.  If all `concurrency()` credits are reserved, it
+2. `send_()` runs on Tx. If all `concurrency()` credits are reserved, it
    returns `false`; `ZmPQTx` records transient `SendFailed` state without
    advancing permanently past the request.
 3. With a credit available, `send_()` reserves it and posts the raw node
@@ -211,24 +211,24 @@ pending-request queue.
    failure except during a stopping race.
 5. Terminal Rx completion invokes `observed()`/`completed()` exactly once,
    frees the Rx attempt slot, and posts fixed metadata (key/range and result)
-   to Tx.  It must not call `TxQ::ackd()` directly from Rx.
+   to Tx. It must not call `TxQ::ackd()` directly from Rx.
 6. The posted Tx continuation returns the admission credit, calls the unordered
    `TxQ::ackd(requestKey)` to detach exactly that node, and calls `TxQ::start()`
    to resume a sender which stopped on capacity.
 7. Unordered `ackd()` calls the application's `archive_()` with the detached
-   node.  The hook persists it if required or simply performs application
+   node. The hook persists it if required or simply performs application
    bookkeeping; releasing the hook's reference retires a non-persistent node.
 
-The credit count is Tx-owned and must never exceed `concurrency()`.  Initialize
+The credit count is Tx-owned and must never exceed `concurrency()`. Initialize
 any per-credit bookkeeping once in `init()`; do not allocate a bookkeeping
-object for each admission.  Each `send()`/`resend()` turn handles one request
+object for each admission. Each `send()`/`resend()` turn handles one request
 and yields through `reschedule*()`, so a large queue cannot monopolize the Tx
 thread.
 
 `idleSend()` and `idleResend()` should normally be no-ops because `ZmPQTx`
-already owns the `Sending`/`Resending` flags.  Add a client-local busy flag only
+already owns the `Sending`/`Resending` flags. Add a client-local busy flag only
 if needed to coalesce a separate cross-shard admission post, and clear it in
-the corresponding idle callback.  Do not duplicate `ZmPQTx`'s state machine.
+the corresponding idle callback. Do not duplicate `ZmPQTx`'s state machine.
 
 ## `ZmPQTx` Callback Contract in `Client`
 
@@ -264,18 +264,18 @@ It must not call cumulative `archived(endKey)`, which could remove other live
 nodes after an out-of-order response.
 
 Treat a queue-level resend as a new HTTP admission of the same request, not as
-the client's internal transport retry.  Internal retries and redirects remain
-inside the existing `LiveReq` and keep one terminal result.  No resend-specific
+the client's internal transport retry. Internal retries and redirects remain
+inside the existing `LiveReq` and keep one terminal result. No resend-specific
 concurrency guard is needed: `send_()` and `resend_()` are serialized on the
 same Tx thread.
 
 ## Unordered Completion and Archival
 
-No client-local completion reorder structure is needed.  Each terminal Rx
-post carries only the request key.  On Tx, unordered `ackd(key)` deletes the
+No client-local completion reorder structure is needed. Each terminal Rx
+post carries only the request key. On Tx, unordered `ackd(key)` deletes the
 exact queue node and invokes `archive_()` with a reference that preserves its
-lifetime through application bookkeeping.  Other active nodes remain in the
-queue regardless of response order.  An aborted unsent key needs no later
+lifetime through application bookkeeping. Other active nodes remain in the
+queue regardless of response order. An aborted unsent key needs no later
 cumulative gap crossing; `sendGap_()` remains a no-op.
 
 ## Lifecycle and Shutdown
@@ -292,7 +292,7 @@ cumulative gap crossing; `sendGap_()` remains a no-op.
 ### Seal and natural drain
 
 `seal_()` prevents further enqueueing but does not cancel queued or active
-requests.  Natural drain is complete only when:
+requests. Natural drain is complete only when:
 
 - the application has sealed;
 - no Rx attempt is active;
@@ -301,7 +301,7 @@ requests.  Natural drain is complete only when:
 - no send, resend, archive, or cross-shard continuation can recreate work.
 
 Release `Runtime::wait()` from a continuation after those conditions become
-true.  A momentarily empty producer queue before `seal()` is idle, not complete.
+true. A momentarily empty producer queue before `seal()` is idle, not complete.
 
 ### Stop and final
 
@@ -343,14 +343,14 @@ Refactor `zhttp/util/zhttp.cc` as the reference application:
   and exit-status behavior unchanged.
 
 Use `--jobs`/`options.concurrency` as the initial outstanding bound unless a
-separate queue-depth option is deliberately introduced.  With queue nodes
+separate queue-depth option is deliberately introduced. With queue nodes
 retained through response completion, this gives at most `jobs` live request
-objects and naturally replenishes one node as another is archived.  If a
+objects and naturally replenishes one node as another is archived. If a
 larger pending reservoir is desired later, expose it as an application option,
 not `ClientConfig`.
 
 The producer must cap work per Tx scheduler turn if the queue bound can be
-large.  Unordered `ackd()` removes the completed node before calling
+large. Unordered `ackd()` removes the completed node before calling
 `archive_()`, so refill observes the released queue capacity.
 
 Update `zhttp/util/zhttpboundary.md` to classify queue ownership, incremental
@@ -387,7 +387,7 @@ responsibilities.
   `Request *` retained by the owning `LiveReq`.
 - Remove the unused `Admission` ring helper and its stale source comment if the
   repository-wide reference audit confirms that only `ZhttpAdmissionTest`
-  uses it.  The new `ZmPQTx` path supersedes it.
+  uses it. The new `ZmPQTx` path supersedes it.
 
 ### `zhttp/src/ZhttpConfig.hh`
 
@@ -404,7 +404,7 @@ responsibilities.
   `Request` is the queue node which publicly derives from it, document
   application queue/archive hooks, and replace the `submit()` example.
 - Search the full repository for `Zhttp::Client<`, `.submit(`,
-  `.maxPending(`, `.admissionBatch(`, and the removed telemetry.  Propagate all
+  `.maxPending(`, `.admissionBatch(`, and the removed telemetry. Propagate all
   active dependents directly and add no shims.
 - Delete `ZhttpAdmissionTest.cc` and its Automake entry if it only covers the
   removed private-ring design; replace that coverage with the queue-aware
@@ -493,7 +493,7 @@ not sleeps or polling:
     coverage for H1, H2, and H3.
 
 Build `zhttp/src` before dependents, build the default test target before
-running it, then run the enabled `zhttp/test` and `zhttp/itest` suites.  Run the
+running it, then run the enabled `zhttp/test` and `zhttp/itest` suites. Run the
 utility under ASan/LSan and valgrind for a smaller bounded workload to verify
 queue/archive shutdown and intrusive node lifetime.
 

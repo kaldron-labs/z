@@ -2,7 +2,7 @@
 
 ## Context
 
-`ZiIP` is currently an IPv4-only wrapper over `struct in_addr`.  That leaks
+`ZiIP` is currently an IPv4-only wrapper over `struct in_addr`. That leaks
 through the public API and storage model:
 
 - `ZiIP` inherits `in_addr`, stores only `s_addr`, prints dotted IPv4, resolves
@@ -21,17 +21,17 @@ semantics, avoid heap allocation and STL, use explicit sentinel values, prefer
 compile-time dispatch/switches over virtual abstraction, and propagate breaking
 API changes through dependent code instead of adding compatibility shims.
 
-Verification scope follows the current top-level `Makefile.am`.  Update source
+Verification scope follows the current top-level `Makefile.am`. Update source
 where APIs or schemas require it, including work-in-progress modules that are not
 in active top-level `SUBDIRS`, but do not make tests or gates depend on those
-modules.  Examples include `zcmd`, `zrest`, `zws`, `zproxy`, and similar WIP
+modules. Examples include `zcmd`, `zrest`, `zws`, `zproxy`, and similar WIP
 trees: update their source/schema references when required, but do not attempt to
-build or test them.  Windows-specific code paths should be kept correct at the
+build or test them. Windows-specific code paths should be kept correct at the
 source level, but Windows-only libraries and IOCP/Winsock test runs are excluded
 from this plan while they are outside the active top-level build.
 
 Except for adding the `ZiIPType` discrimination needed to identify IPv6, keep
-the existing IPv4 behavior and representation style as-is.  The IPv6 path
+the existing IPv4 behavior and representation style as-is. The IPv6 path
 should align with the IPv4 precedent: use the underlying OS socket/address types
 directly wherever possible and do not add redundant byte swapping or byte-order
 normalization.
@@ -332,7 +332,7 @@ Gate:
   treating null, IPv4 wildcard, and IPv6 wildcard as the same value.
 
 Gate: rebuild generated flatbuffer outputs as required by the active repo build,
-compile `zfb`, `zdb`, and `zdb_pq`, then run affected tests.  Update `zcmd`
+compile `zfb`, `zdb`, and `zdb_pq`, then run affected tests. Update `zcmd`
 schema/source references if required by the API change, but do not attempt to
 build or test `zcmd` while it remains a work-in-progress module outside active
 top-level `SUBDIRS`.
@@ -381,7 +381,7 @@ re-enabled and expected to build.
 - Public `ZiMultiplex` entry points remain thin Rx dispatchers; address work is
   value-captured and destination-owned.
 - Tests cover active Linux epoll paths for `ZiSockAddr` sizing, accept/connect,
-  UDP `recvfrom`/`sendto`, and resolver round trips.  Windows IOCP source paths
+  UDP `recvfrom`/`sendto`, and resolver round trips. Windows IOCP source paths
   are reviewed/updated but Windows-only test execution is excluded from the gate.
 
 ## Required Work Slices
@@ -496,7 +496,7 @@ green, and unlock the next slice without compatibility shims.
 6. Dependent modules and examples
    - Sweep `zrest`, `ztcp`, `ztls`, `zhttp`, `zquic`, `zproxy`, `zdb`, command
      examples, and tests for bracketed IPv6 literals and type-aware address
-     handling.  Work-in-progress modules such as `zrest`, `zws`, and `zproxy`
+     handling. Work-in-progress modules such as `zrest`, `zws`, and `zproxy`
      remain source-update scope only while outside active top-level `SUBDIRS`.
    - Read module-specific guidelines before editing modules that have them, e.g.
      `zquic/GUIDELINES.md`.
@@ -521,7 +521,7 @@ green, and unlock the next slice without compatibility shims.
   without overloading IPv4 fields.
 - Public I/O entry points preserve Rx/Tx ownership and value-capture semantics.
 - All slice gates have passed, followed by a top-level `make -j8`.
-- Linux epoll builds compile the IPv6 address/socket code.  Windows-specific
+- Linux epoll builds compile the IPv6 address/socket code. Windows-specific
   source uses Winsock APIs rather than assuming POSIX `inet_pton`, but
   Windows-only compile/test runs are excluded while those libraries are outside
   the active top-level build.

@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 8 complete.
 
-`zquic` already parses PATH_CHALLENGE/PATH_RESPONSE and queues PATH_RESPONSE on receive.  It also has CID tracking and reset tokens.  Missing behavior is the path-validation state machine: candidate paths, challenge generation, response matching, timeout, promotion, and safe fallback.
+`zquic` already parses PATH_CHALLENGE/PATH_RESPONSE and queues PATH_RESPONSE on receive. It also has CID tracking and reset tokens. Missing behavior is the path-validation state machine: candidate paths, challenge generation, response matching, timeout, promotion, and safe fallback.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -68,7 +68,7 @@ New or changed data stores: maintain active, validating, and retired path/CID as
 
 ## Options and Open Questions
 - Option: represent validating path as a single member first, then expand to a small container if simultaneous probes are required.
-- Open question: whether NAT rebinding should preserve the existing DCID until validation or immediately switch to an unused peer CID.  Start conservative and bind a candidate CID before promotion.
+- Open question: whether NAT rebinding should preserve the existing DCID until validation or immediately switch to an unused peer CID. Start conservative and bind a candidate CID before promotion.
 
 ## Acceptance Criteria
 - Implementation is audited and aligned with `docs/guidelines.md`

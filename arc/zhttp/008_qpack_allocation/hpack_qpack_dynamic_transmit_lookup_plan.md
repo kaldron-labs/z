@@ -19,12 +19,12 @@ compile-time static exact match
   -> literal name
 ```
 
-Static HPACK/QPACK tables continue to use `ZuMatcher`.  Dynamic tables use
+Static HPACK/QPACK tables continue to use `ZuMatcher`. Dynamic tables use
 bounded, pre-sized, connection-local hashes established by `zhttp1.md`; no
 active header path may allocate, grow an array, resize a hash, gather a
 segmented value, or take a lock.
 
-`zhttp1.md` is an entry prerequisite.  This plan must not restore fixed-size
+`zhttp1.md` is an entry prerequisite. This plan must not restore fixed-size
 hashes, peer-authorized allocation, lazy hash growth, or ambiguous QPACK
 capacity semantics while adding the new indices.
 
@@ -45,17 +45,17 @@ instance has no string-to-index hash.
 
 There is an additional integration defect: `H2Config::headerTableSize()` is
 the local decoder limit advertised to the peer, but it is also used directly
-to initialize the local encoder.  The encoder must instead be bounded by
+to initialize the local encoder. The encoder must instead be bounded by
 trusted local Tx policy and the peer's `SETTINGS_HEADER_TABLE_SIZE`.
 
 `H2::HeaderBlock::field()` invokes the encoder twice: once into `CountBytes`
-and once into the actual framed output.  Dynamic-table mutation inside either
+and once into the actual framed output. Dynamic-table mutation inside either
 call would double-insert or make the two passes encode different bytes.
 
 ### QPACK
 
-After `zhttp1.md`, `QPackTxTable` has a bounded exact name/value hash.  The H3
-builder uses it for an eligible dynamic indexed field.  It does not have a
+After `zhttp1.md`, `QPackTxTable` has a bounded exact name/value hash. The H3
+builder uses it for an eligible dynamic indexed field. It does not have a
 name-only index, so:
 
 - a literal field whose name exists only in the dynamic table repeats the
@@ -75,7 +75,7 @@ must remain unchanged.
   that owned storage.
 - Ordered table storage remains authoritative for RFC index calculation,
   eviction order, capacity accounting, and decoding.
-- Hashes are accelerators.  Every result is range- and identity-checked
+- Hashes are accelerators. Every result is range- and identity-checked
   against the authoritative ordered entry before use.
 - Relocation or compaction of ordered entries rebuilds all borrowed-key hashes
   without resizing them.
@@ -86,13 +86,13 @@ Both protocols can contain repeated names and repeated name/value pairs.
 Lookup selects the newest eligible entry because it has the smallest dynamic
 relative index.
 
-Eviction is oldest-first.  A hash entry therefore must not be deleted merely
+Eviction is oldest-first. A hash entry therefore must not be deleted merely
 because an older duplicate was evicted while a newer duplicate remains.
 Deletion must verify that the hash currently points to the evicted absolute
-entry.  Compaction rebuilds indices from the surviving newest entries.
+entry. Compaction rebuilds indices from the surviving newest entries.
 
 Where protocol eligibility can exclude the newest matching QPACK entry, the
-name index must still find the newest eligible older match.  Use an
+name index must still find the newest eligible older match. Use an
 absolute-index same-name chain in ordered entries:
 
 - the name hash maps a name to its newest absolute entry;
@@ -101,13 +101,13 @@ absolute-index same-name chain in ordered entries:
 - absolute lookup validates every hop against the live window; and
 - reaching an evicted absolute index terminates the chain safely.
 
-Do not scan the entire dynamic table.  The cost is proportional only to
+Do not scan the entire dynamic table. The cost is proportional only to
 duplicates of one name.
 
 ### No gathered values
 
 The existing field API includes `(value1, separator, value2)` to avoid
-constructing a contiguous temporary.  Exact dynamic lookup must preserve that
+constructing a contiguous temporary. Exact dynamic lookup must preserve that
 property.
 
 Define a small borrowed field-view type representing:
@@ -117,8 +117,8 @@ Define a small borrowed field-view type representing:
 - the exact combined value length.
 
 Its equality and hash functions must produce the same result for logically
-identical contiguous and segmented values.  Hash directly across the segments;
-do not build a temporary `ZtString`, fixed array, or heap buffer.  Keep this
+identical contiguous and segmented values. Hash directly across the segments;
+do not build a temporary `ZtString`, fixed array, or heap buffer. Keep this
 helper local to `zhttp` unless another concrete user justifies a foundation
 API.
 
@@ -133,15 +133,15 @@ inspect static/dynamic tables and policy
   -> after output is accepted, commit any dynamic-table insertion once
 ```
 
-A plan contains only borrowed input views plus fixed-size indices/flags.  It
+A plan contains only borrowed input views plus fixed-size indices/flags. It
 does not own or gather header strings.
 
-Counting and emission consume the same plan.  Neither mutates the dynamic
-table.  Commit occurs exactly once and only for a successfully emitted
-incremental insertion.  Failure before commit leaves the table unchanged.
+Counting and emission consume the same plan. Neither mutates the dynamic
+table. Commit occurs exactly once and only for a successfully emitted
+incremental insertion. Failure before commit leaves the table unchanged.
 
 For a complete HPACK header block, commits must follow the exact order in which
-the corresponding encoded fields become ordered on the connection.  H2 must
+the corresponding encoded fields become ordered on the connection. H2 must
 not allow scheduler reordering of header blocks to diverge from encoder-table
 mutation order.
 
@@ -159,9 +159,9 @@ Normalize H2 configuration:
 
 The peer setting is a scalar permission and never authorizes allocation.
 Pre-size HPACK Tx order, exact hash, and name hash once from the trusted local
-Tx ceiling.  Apply a peer reduction by evicting as necessary and queueing the
+Tx ceiling. Apply a peer reduction by evicting as necessary and queueing the
 RFC-required dynamic table size update at the beginning of the next header
-block.  A later increase may raise effective capacity only to the preallocated
+block. A later increase may raise effective capacity only to the preallocated
 local ceiling and likewise emits the required update without allocating.
 
 ### Representation selection
@@ -190,17 +190,17 @@ non-indexed literal and do not insert.
 
 ## Target QPACK name lookup
 
-Add a second bounded Tx hash keyed by name.  It is pre-sized from the same
+Add a second bounded Tx hash keyed by name. It is pre-sized from the same
 trusted local maximum-entry bound as the exact hash.
 
 Use it in two distinct contexts:
 
 1. **Field-section literal name reference.**  Select the newest same-name
    entry that is before the section base and known received under the current
-   non-blocking policy.  Encode a relative dynamic name reference and add its
+   non-blocking policy. Encode a relative dynamic name reference and add its
    absolute entry to section reference tracking.
 2. **Encoder-stream insertion name reference.**  Select the newest live
-   same-name entry at the current insert count.  Encoder-stream ordering makes
+   same-name entry at the current insert count. Encoder-stream ordering makes
    a prior insertion available here; encode Insert With Name Reference with
    the dynamic flag and correct relative index.
 
@@ -256,7 +256,7 @@ QPACK tests must cover:
 #### `docs/guidelines.md` alignment audit and repair
 
 Audit tests for hard tabs, Z containers, bounded scratch storage, no hidden
-gathers, and deterministic assertions.  Repair all findings before Slice 2.
+gathers, and deterministic assertions. Repair all findings before Slice 2.
 
 ### Slice 2 — Introduce allocation-free field views and plans
 
@@ -274,7 +274,7 @@ The common mechanics must:
 - contain no owning string or variable-size container.
 
 Keep HPACK and QPACK representation enums separate where their wire formats
-differ.  Factor only the field-view/hash mechanics that are actually
+differ. Factor only the field-view/hash mechanics that are actually
 identical.
 
 #### Acceptance criteria
@@ -288,7 +288,7 @@ identical.
 #### `docs/guidelines.md` alignment audit and repair
 
 Audit borrowed lifetime, side-effect-free planning, naming length, template
-use, and absence of STL or generic abstraction overhead.  Repair all findings
+use, and absence of STL or generic abstraction overhead. Repair all findings
 before Slice 3.
 
 ### Slice 3 — Build bounded HPACK Tx exact and name indices
@@ -305,12 +305,12 @@ The HPACK Tx table must contain:
 - newest-same-name linkage; and
 - byte capacity and live-window accounting.
 
-Initialize all Tx storage once from the trusted local Tx ceiling.  Zero
-capacity allocates nothing.  Insert, evict, compact, exact lookup, name lookup,
+Initialize all Tx storage once from the trusted local Tx ceiling. Zero
+capacity allocates nothing. Insert, evict, compact, exact lookup, name lookup,
 and rebuild never resize or grow.
 
 Update H2 SETTINGS handling so `SETTINGS_HEADER_TABLE_SIZE` is snapshotted on
-Rx and posted to Tx with frame-size and Extended CONNECT settings.  Do not
+Rx and posted to Tx with frame-size and Extended CONNECT settings. Do not
 read Rx-owned peer settings from the encoder.
 
 #### Acceptance criteria
@@ -327,7 +327,7 @@ read Rx-owned peer settings from the encoder.
 #### `docs/guidelines.md` alignment audit and repair
 
 Audit Tx ownership, local/no-lock hashes, pre-sizing, failure atomicity,
-borrowed hash keys, and SETTINGS cross-shard handoff.  Repair all findings
+borrowed hash keys, and SETTINGS cross-shard handoff. Repair all findings
 before Slice 4.
 
 ### Slice 4 — Convert HPACK encoding to plan/emit/commit
@@ -345,12 +345,12 @@ Remove the encoder's misleading `const` path and assert Tx ownership in its
 mutating entry points.
 
 Handle pending table-size changes at the beginning of the next header block,
-before any field representation.  Coalesce multiple peer setting changes as
+before any field representation. Coalesce multiple peer setting changes as
 required by RFC 7541 while preserving the minimum reduction that must be
 signalled.
 
 Verify that H2 queues complete header blocks in the same connection order in
-which plans are committed.  If current scheduling can reorder blocks, add one
+which plans are committed. If current scheduling can reorder blocks, add one
 Tx-owned header-block serialization queue; do not add locks or cross-shard
 table access.
 
@@ -368,7 +368,7 @@ table access.
 #### `docs/guidelines.md` alignment audit and repair
 
 Audit the plan/emit/commit boundary, Tx serialization, callback lifetimes,
-failure ordering, and active-path allocation.  Repair all findings before
+failure ordering, and active-path allocation. Repair all findings before
 Slice 5.
 
 ### Slice 5 — Add the bounded QPACK name index
@@ -381,12 +381,12 @@ Extend the `zhttp1.md` QPACK Tx storage with:
   eligibility.
 
 Update insertion, failed-insert rollback, eviction, capacity reduction,
-compaction, and hash rebuild as one atomic storage change.  Then update H3
+compaction, and hash rebuild as one atomic storage change. Then update H3
 field planning and encoder insertion planning to select the new name
 representations.
 
 Field-section planning must include a dynamic name reference in its required
-insert count and reference list.  If the section cannot be tracked under
+insert count and reference list. If the section cannot be tracked under
 `zhttp1.md`, rebuild the complete plan without any dynamic exact or name
 reference before emitting its prefix.
 
@@ -408,7 +408,7 @@ reference before emitting its prefix.
 
 Audit bounded duplicate-chain traversal, exact/name hash consistency,
 reference tracking, failure atomicity, and absence of post-emission
-compensation.  Repair all findings before Slice 6.
+compensation. Repair all findings before Slice 6.
 
 ### Slice 6 — Policy, limits, and malformed-state closure
 
@@ -425,7 +425,7 @@ Exercise interactions that are easy to miss:
 - QPACK known-received count lag; and
 - connection reset with outstanding HPACK/QPACK state.
 
-Do not add a linear full-table fallback.  If a hash or same-name chain
+Do not add a linear full-table fallback. If a hash or same-name chain
 invariant fails, reject the local plan before output and surface a focused
 internal failure.
 

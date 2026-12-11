@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 3 complete.
 
-`zquic` already has a `NewReno` utility with cwnd, ssthresh, bytes-in-flight, loss, and persistent-congestion methods.  Runtime sends do not use it; budgets usually set congestion allowance to `app()->maxUDP()`.  This plan wires `NewReno` into runtime packet accounting without adding new congestion algorithms.
+`zquic` already has a `NewReno` utility with cwnd, ssthresh, bytes-in-flight, loss, and persistent-congestion methods. Runtime sends do not use it; budgets usually set congestion allowance to `app()->maxUDP()`. This plan wires `NewReno` into runtime packet accounting without adding new congestion algorithms.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -70,7 +70,7 @@ New or changed data stores: sent-packet entries may need byte length and PMTUD-p
 
 ## Options and Open Questions
 - Option: store bytes-in-flight only in `NewReno` or mirror aggregate bytes in sent-packet spaces for diagnostics.
-- Open question: whether server anti-amplification or cwnd should cap first when both apply.  Use the minimum effective allowance.
+- Open question: whether server anti-amplification or cwnd should cap first when both apply. Use the minimum effective allowance.
 
 ## Acceptance Criteria
 - Implementation is audited and aligned with `docs/guidelines.md`

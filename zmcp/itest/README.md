@@ -12,7 +12,7 @@ make -C zmcp/itest test
 ```
 
 `zmcphttptest` exercises fixed and streamed MCP calls over H1 TCP, H1 TLS, H2
-TLS, and H3 QUIC, plus the legacy HTTP lifecycle.  It requires OpenSSL and
+TLS, and H3 QUIC, plus the legacy HTTP lifecycle. It requires OpenSSL and
 available local TCP/UDP ports.
 
 `zmcpstdiotest` exercises dedicated blocking Rx/Tx workers, stdio server

@@ -2,7 +2,7 @@
 
 ## Purpose and Ordering
 
-This is a precursor to `plan2.md`.  Complete this rename first so the client
+This is a precursor to `plan2.md`. Complete this rename first so the client
 and server APIs use the same application-facing verb before the server-side
 Parser/Builder boundary and per-link response TxQ are introduced.
 
@@ -17,7 +17,7 @@ The client still names a pool slot because it must select a destination pool.
 The future server call is link-local and therefore needs no slot or separate
 link parameter.
 
-Backward compatibility is not required.  Delete the old names rather than
+Backward compatibility is not required. Delete the old names rather than
 adding forwarding overloads.
 
 ## 1. Rename `Client::enqueue()`
@@ -72,7 +72,7 @@ to:
 void send(ZmRef<Request> request);
 ```
 
-Keep it as the thread-safe ingress wrapper.  It posts the owning request
+Keep it as the thread-safe ingress wrapper. It posts the owning request
 reference to the configured Tx thread and does not invoke request Builder
 callbacks on the caller's thread.
 
@@ -89,7 +89,7 @@ bool submit_(ZmRef<Request> request);
 ```
 
 Do not name this helper `send_()`: `Pool` already implements the
-`ZmPQTx` callback `send_(Request *, bool)`.  Although those signatures could be
+`ZmPQTx` callback `send_(Request *, bool)`. Although those signatures could be
 overloaded, keeping queue ingress distinct from the TxQ drain callback makes
 the ownership and thread boundary explicit.
 
@@ -116,7 +116,7 @@ Tx-ingress shutdown is resolved later on the Tx thread.
 
 ## 3. Make `ZmPQTx::send` Name Hiding Deliberate
 
-`Pool` publicly derives from its configured `TxQ`.  `TxQ::Msg` is `Request`, so
+`Pool` publicly derives from its configured `TxQ`. `TxQ::Msg` is `Request`, so
 the new:
 
 ```cpp
@@ -167,7 +167,7 @@ perform a blind repository-wide textual substitution.
 
 ## 5. Preserve Semantics
 
-This precursor is a naming and boundary-clarification change only.  Do not
+This precursor is a naming and boundary-clarification change only. Do not
 change:
 
 - request ownership or intrusive reference-counting;
@@ -201,7 +201,7 @@ Perform these checks in order:
 
 The existing cancellation and fallback suites provide the behavioral coverage
 for submission, multiple pools, sealing, cancellation, retries, and transport
-fallback.  No new behavioral test binary is needed solely for the rename, but
+fallback. No new behavioral test binary is needed solely for the rename, but
 add a compile-time or focused unit assertion if name hiding makes overload
 resolution unclear during implementation.
 

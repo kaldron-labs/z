@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plan 1 complete enough to provide explicit PTO/key-discard timer ownership.
 
-`zquic` already has `PktTxSpace`, sent packet records, retransmittable `SentFrameRef`, ACK processing, and 1-RTT PTO.  The gap is runtime use: ACK processing returns early for non-1RTT effects, PTO is scheduled only for 1-RTT, and handshake CRYPTO loss recovery is incomplete.
+`zquic` already has `PktTxSpace`, sent packet records, retransmittable `SentFrameRef`, ACK processing, and 1-RTT PTO. The gap is runtime use: ACK processing returns early for non-1RTT effects, PTO is scheduled only for 1-RTT, and handshake CRYPTO loss recovery is incomplete.
 
 The plan is to keep the existing packet-space array and extend runtime state transitions so every packet number space has the same ACK/loss/PTO bookkeeping, while preserving packet-space-specific frame legality and key discard.
 
@@ -18,7 +18,7 @@ Read `arc/zquic4/backlog.md` and `arc/zquic4/log.md` to understand the starting 
 ## Architecture Documentation
 New or changed components: enhance `PktTxSpace` usage and add packet-space helpers for Initial, Handshake, and 1-RTT selection.
 
-New or changed processes or threads: Tx thread owns sent-packet mutation.  Rx decrypt/parse posts ACK snapshots to Tx as today.
+New or changed processes or threads: Tx thread owns sent-packet mutation. Rx decrypt/parse posts ACK snapshots to Tx as today.
 
 New or changed interfaces: add internal APIs that accept `CryptoLevel::T`/packet space and return outstanding ACK-eliciting/in-flight state.
 

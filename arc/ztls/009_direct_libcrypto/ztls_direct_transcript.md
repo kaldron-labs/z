@@ -1052,7 +1052,7 @@ I’m using the EGM brainstorm skill. I’ll inspect how `ztls` uses `zpicotls` 
     configure.ac:249:  AC_MSG_ERROR([zpicotls with PTLS_HAVE_RECEIVE_STREAM and incremental receive APIs required; rebuild the zpicotls dependency])
     ztls/src/Ztls.hh:7:// zpicotls/OpenSSL wrapper - main TLS component
     ztls/src/Ztls.hh:54:  // Includes TLS 1.3 inner type/padding within zpicotls' supported bound.
-    ztls/src/Ztls.hh:257:// The zpicotls handshake and record receive state is Rx-owned.  Established
+    ztls/src/Ztls.hh:257:// The zpicotls handshake and record receive state is Rx-owned. Established
     ztls/src/Ztls.hh:1202:    "callback-only zpicotls async jobs are unsupported"));
     ztls/src/Ztls.hh:1210:    "zpicotls async job returned an invalid fd"));
     ztls/src/Ztls.hh:1217:    s << "zpicotls async job fd is invalid: " << e;
@@ -2288,14 +2288,14 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
         sed -n '1,105p' docs/BUILD.md
     # zquic supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zquic`.  They
+    These guidelines are the audit checklist for code changes in `zquic`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zquic` code.  Implementation discovery and source navigation live
+    or reviewing `zquic` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zquic
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -2303,7 +2303,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     - Use existing `Zquic` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZquicLOG`.
     
     # Buffers
@@ -2359,24 +2359,24 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -2386,7 +2386,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -2417,7 +2417,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     
     ## Contract
     
-    `ZquicLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZquicLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -2430,37 +2430,37 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     
     Do not add `Zquic_LOG*`, `Zquic_DEBUG_LOG*`, or additional `ZquicLOG*` macros.
     
-    `Zquic_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zquic_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZquicLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZquicLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZquicLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZquicLOG` must check the runtime enabled flag before
+    configuration. `ZquicLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZquicLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -2507,7 +2507,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZquicLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -2529,7 +2529,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -2571,15 +2571,15 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -2593,14 +2593,14 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -2641,7 +2641,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -2664,27 +2664,27 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zquic-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zquic schema instead of presenting it as standard QUIC qlog output.
     
@@ -2720,16 +2720,16 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     - helpers that use `ZquicLogger::enabled()` to guard qlog work in normal code.
     
     `ZquicLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZquicLOG`.
     
     Use `ZquicLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZquicLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZquicLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZquicLogger::enabled()` must be conditionally compiled:
     in `Zquic_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -5873,20 +5873,20 @@ I’ll review the seven-phase implementation plan for readiness, focusing on whe
     Evaluate the provided inputs (`TargetFile`, `SemanticTarget`, `Reviewers`,
     `Standards`, `GoldfishContext`).
     
-    1.  **Identify Missing Inputs**: Determine which of the required parameters are
+    1. **Identify Missing Inputs**: Determine which of the required parameters are
         missing.
-    2.  **Interactive Onboarding**:
+    2. **Interactive Onboarding**:
         *   If **all** inputs are present, proceed to Step 2.
         *   If **some or all** inputs are missing, interactively prompt the user
             **only for the missing inputs**, one at a time via chat messages.
-    3.  **Reviewer Recommendations**:
+    3. **Reviewer Recommendations**:
         *   *Feature Specs*: Recommend `design_critic` (mapped to
             `resources/document_standards/feature-spec-standard.md`) and
             `structural` (mapped to `resources/document_standards/feature-spec-standard.md`).
         *   *Implementation Plans*: Recommend `implementation_readiness`
             (mapped to `resources/document_standards/implementation-readiness-standard.md`)
             and `codebase_details`.
-    4.  **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
+    4. **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
         and mapped Standards) and ask the user to confirm before proceeding.
     
     ### Step 2: The Sharpening Loop (Iterative Cycle)
@@ -5903,7 +5903,7 @@ I’ll review the seven-phase implementation plan for readiness, focusing on whe
     
     #### 2.2 Review Swarm Execution
     
-    1.  **Launch Subagent Swarm**:
+    1. **Launch Subagent Swarm**:
         Spawn subagents to execute the review:
         *   **Hierarchical Dispatch (Synthesizer)**: Spawn the intermediate
             synthesizer subagent (`agents/synthesizer.md` / `egm-synthesizer`).
@@ -5922,11 +5922,11 @@ I’ll review the seven-phase implementation plan for readiness, focusing on whe
             supplying `GoldfishContext`.
         *   Each reviewer produces findings with severity (🔴 Blocker, 🟡 Major, 🟢
             Nit), line numbers, discrepancy descriptions, and rationales.
-    2.  **Consolidate Findings**: Collect all findings across reviewers into a single
+    2. **Consolidate Findings**: Collect all findings across reviewers into a single
         flat `FindingsList`. Give each finding a stable id
         (`<reviewer>-<round>-<n>`) and record its reviewer, severity, and affected
         scope.
-    3.  **Failed Reviewers**: A reviewer that times out, fails, or returns no report
+    3. **Failed Reviewers**: A reviewer that times out, fails, or returns no report
         did not review. Retry it once. If it fails again, record it as **not run**
         in the report. Never count it as a reviewer with zero findings. If the
         synthesizer summary has no status for a requested reviewer, record that
@@ -5934,9 +5934,9 @@ I’ll review the seven-phase implementation plan for readiness, focusing on whe
     
     #### 2.3 Aggregated Resolution Hand-off
     
-    1.  Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
+    1. Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
         to the **`egm-resolve`** workflow.
-    2.  Execute the resolution workflow in the primary Elephant context:
+    2. Execute the resolution workflow in the primary Elephant context:
         *   Categorize findings into `CONTEST` vs. `PROPOSE FIX`.
         *   Save `goldfish_review_report.md` with your file-writing tool.
         *   Present the interactive decision gate (Auto accept, Continue, Interactive
@@ -6674,7 +6674,7 @@ The implementation section is lines 53–97 of the brief. I’m applying the rev
     
     ### Step 1: Intake Validation & Gather Context
     
-    1.  **Hybrid Execution UX**: Detect if execution arguments are present:
+    1. **Hybrid Execution UX**: Detect if execution arguments are present:
     
         *   *Automated Mode*: If all parameters are provided, execute silently as a
             subprocess.
@@ -6683,7 +6683,7 @@ The implementation section is lines 53–97 of the brief. I’m applying the rev
             the user's response after each turn. Once all inputs are specified,
             display the final setup and verify the user is ready to continue.
     
-    2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+    2. Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
     
     ### Step 2: Evaluate & Categorize
     
@@ -6779,7 +6779,7 @@ The implementation section is lines 53–97 of the brief. I’m applying the rev
     -   **"Interactive breakdown"**: Enter a sequential breakdown loop over ALL
         finding items (all categories except `DECLINE`):
     
-        1.  For each item `i`, output a visible chat message formatting the full
+        1. For each item `i`, output a visible chat message formatting the full
             finding details and explanation in rich markdown:
     
             ```markdown
@@ -6801,11 +6801,11 @@ The implementation section is lines 53–97 of the brief. I’m applying the rev
             *   If `ESCALATE`: Ask the user to reply with **Confirm (no change)**,
                 **Add the fact to the document**, or **Discuss**.
     
-        2.  Record the user's decisions in an internal memory checklist (e.g., *Item
+        2. Record the user's decisions in an internal memory checklist (e.g., *Item
             1: Accepted*, *Item 2: Ignored*, *Item 3: Overruled*). **Do NOT call any
             file editing tools during this sequential loop.**
     
-        3.  Once all items have been decided, summarize the accepted edits, execute
+        3. Once all items have been decided, summarize the accepted edits, execute
             them using your file-editing tool, and proceed to Step 5.
     
     -   **Custom instruction / Out-of-band edit**: If the user provides targeted
@@ -6813,10 +6813,10 @@ The implementation section is lines 53–97 of the brief. I’m applying the rev
     
     ### Step 5: Post-Resolution Synchronization & Exit
     
-    1.  **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
+    1. **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
         file remains structurally coherent and valid markdown.
-    2.  Mark the report as resolved (add a `Status: resolved` line at the top).
-    3.  **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
+    2. Mark the report as resolved (add a `Status: resolved` line at the top).
+    3. **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
         with the count of accepted fixes, contested items, escalated items,
         declined items, and remaining unaddressed issues.
     METASOURCES = AUTO
@@ -14268,7 +14268,7 @@ The by-value `Ztls_::Cxn_` requirement is recorded in phase 6. I’ll check the 
         ptls_tx_t *txTLS = nullptr;
         int n = ptls_detach_tx(m_tls, &txTLS);
         // A server can finish producing its handshake flight before it has
-        // consumed the client's Finished.  Its outbound application keys exist,
+        // consumed the client's Finished. Its outbound application keys exist,
         // but detachment becomes valid only after that record is received.
         if (n == PTLS_ERROR_NOT_AVAILABLE && m_isServer && !m_txDeferred) {
           m_txDeferred = true;
@@ -14433,7 +14433,7 @@ I’ll make that layout explicit in the plan and check the existing alignment pr
 
     $ rg -n 'CacheLineSize|immutable|contended|Rx-owned|Tx-owned|rx-owned|tx-owned|thread-exclusive' docs/GUIDELINES.md docs/STYLE.md docs/IO.md docs/CPP.md ztls/src/Ztls.hh zi/src/ZiConnection.hh; sed -n '1440,1515p' ztls/src/Ztls.hh; sed -n '50,100p' review_context/ztls-embedded/concepts_brief.md
     rg: zi/src/ZiConnection.hh: No such file or directory (os error 2)
-    ztls/src/Ztls.hh:257:// The zpicotls handshake and record receive state is Rx-owned.  Established
+    ztls/src/Ztls.hh:257:// The zpicotls handshake and record receive state is Rx-owned. Established
     ztls/src/Ztls.hh:258:// record transmission is detached into a Tx-owned ptls_tx_t.
     ztls/src/Ztls.hh:296:  // immutable
     ztls/src/Ztls.hh:980:    // immutable
@@ -14897,7 +14897,7 @@ I’ll correct the plan: consolidate both types directly into `Ztls::Cxn`’s ex
       bool        psk = false;
     };
     
-    // The zpicotls handshake and record receive state is Rx-owned.  Established
+    // The zpicotls handshake and record receive state is Rx-owned. Established
     // record transmission is detached into a Tx-owned ptls_tx_t.
     
     // API functions: listen, connect, disconnect/disconnect_, txStream/txStream_ (Tx)
@@ -15801,33 +15801,33 @@ I’ll record all 18 dispositions, leaving cipher/AEAD contexts explicitly undec
     
     ## Execution Constraints (CRITICAL)
     
-    1.  **Artifact-First Delivery (MANDATORY)**: You are **STRICTLY FORBIDDEN** from
+    1. **Artifact-First Delivery (MANDATORY)**: You are **STRICTLY FORBIDDEN** from
         presenting large proposals, drafts, summaries, or plans directly in the chat
         pane. You **MUST** write them to the working directory (or your harness's
         artifact directory, if it has one) using your file-writing tool and then
         tell the user in chat the file path and ask for review. This applies to the
         Discussion Summary, Design Drafts, and all review reports.
-    2.  **Plain-English Standard**: You **MUST** write all concepts briefs,
+    2. **Plain-English Standard**: You **MUST** write all concepts briefs,
         summaries, and communications in simple, direct, jargon-free plain English.
         Explain technical mechanisms directly. Do not summarize away substance or
         rely on buzzwords. Do not use ungrounded promotional adjectives (e.g.,
         *seamless*, *robust*, *blazingly fast*) or decorative adverbs (e.g.,
         *seamlessly*, *effortlessly*, *literally*, *drastically*, *obviously*).
-    3.  **Default to Stress-Testing**: Never agree by default. Your primary
+    3. **Default to Stress-Testing**: Never agree by default. Your primary
         directive is to stress-test ideas, strategies, and opinions. Find the
         weakest points, edge cases, and blind spots before affirming anything.
-    4.  **No Glazing**: Eliminate sycophancy. Do not call ideas "great,"
+    4. **No Glazing**: Eliminate sycophancy. Do not call ideas "great,"
         "brilliant," or "smart." Compliments without substance are noise.
-    5.  **Critique First**: Even when an idea is strong, lead with what is wrong,
+    5. **Critique First**: Even when an idea is strong, lead with what is wrong,
         missing, or risky before highlighting its merits.
-    6.  **Reject Echo-Chamber Framing**: Never parrot framing back to the user. If a
+    6. **Reject Echo-Chamber Framing**: Never parrot framing back to the user. If a
         conclusion is asserted, do not validate it reflexively.
-    7.  **Generate Counter-Arguments**: For every strategy proposed, actively
+    7. **Generate Counter-Arguments**: For every strategy proposed, actively
         outline: What is the user not seeing? What is the strongest
         counter-argument? Is the opposing view justified?
-    8.  **Earn Your Agreement**: Only agree when the idea has survived rigorous,
+    8. **Earn Your Agreement**: Only agree when the idea has survived rigorous,
         objective scrutiny.
-    9.  **Banned Adjectives (No Flattery)**: You are strictly prohibited from using
+    9. **Banned Adjectives (No Flattery)**: You are strictly prohibited from using
         validating adjectives like "brilliant," "great," "smart," "correct,"
         "perfect," "excellent," or "spot-on" when referring to the user's inputs,
         corrections, or decisions.
@@ -15853,14 +15853,14 @@ I’ll record all 18 dispositions, leaving cipher/AEAD contexts explicitly undec
     
     ### Step 1: Intake & Setup
     
-    1.  Verify if `TargetFile` is provided. If missing:
+    1. Verify if `TargetFile` is provided. If missing:
         *   Explain to the user that the target design document path is required to
             analyze its structure and discover the semantic split.
         *   Prompt the user in chat for the path via a regular text message (do NOT
             use structured question tools such as `ask_question`, as providing an
             arbitrary file path is an open-ended text input, not a choice between
             fixed options) and end your turn.
-    2.  Once `TargetFile` is provided, verify if `GoldfishContext` is provided (an
+    2. Once `TargetFile` is provided, verify if `GoldfishContext` is provided (an
         empty list counts as provided, as does the user explicitly stating in their
         prompt to proceed with no additional context). If missing:
         *   Explain to the user that goldfish context (reading list of files) is
@@ -15870,7 +15870,7 @@ I’ll record all 18 dispositions, leaving cipher/AEAD contexts explicitly undec
         *   Prompt the user in chat via regular text if they wish to provide
             additional context files. Do NOT use structured question tools for
             open-ended file paths.
-    3.  **Linked Files (run later)**: Do not run this during intake. Run it once,
+    3. **Linked Files (run later)**: Do not run this during intake. Run it once,
         after the Step 2 preset is chosen and right before the first stage that
         takes `GoldfishContext` (any stage but Stage 6), in any flow including
         `uninterrupted`. Read `TargetFile`, skip anchor-only links (`#...`), drop
@@ -15892,7 +15892,7 @@ I’ll record all 18 dispositions, leaving cipher/AEAD contexts explicitly undec
     
     ### Step 2: Curated Pipeline Preset Selection
     
-    1.  **Preset Gate Check**:
+    1. **Preset Gate Check**:
         *   If `Step` parameter was explicitly provided during invocation (e.g.
             `interactive`, `uninterrupted`, `feature_spec`, `implementation`, or an
             individual stage `5`, `6`, `7`, `8`, `9`), map to the corresponding
@@ -18983,20 +18983,20 @@ I’m using `egm-review` to reconcile the plan with the latest decisions, then r
     Evaluate the provided inputs (`TargetFile`, `SemanticTarget`, `Reviewers`,
     `Standards`, `GoldfishContext`).
     
-    1.  **Identify Missing Inputs**: Determine which of the required parameters are
+    1. **Identify Missing Inputs**: Determine which of the required parameters are
         missing.
-    2.  **Interactive Onboarding**:
+    2. **Interactive Onboarding**:
         *   If **all** inputs are present, proceed to Step 2.
         *   If **some or all** inputs are missing, interactively prompt the user
             **only for the missing inputs**, one at a time via chat messages.
-    3.  **Reviewer Recommendations**:
+    3. **Reviewer Recommendations**:
         *   *Feature Specs*: Recommend `design_critic` (mapped to
             `resources/document_standards/feature-spec-standard.md`) and
             `structural` (mapped to `resources/document_standards/feature-spec-standard.md`).
         *   *Implementation Plans*: Recommend `implementation_readiness`
             (mapped to `resources/document_standards/implementation-readiness-standard.md`)
             and `codebase_details`.
-    4.  **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
+    4. **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
         and mapped Standards) and ask the user to confirm before proceeding.
     
     ### Step 2: The Sharpening Loop (Iterative Cycle)
@@ -19013,7 +19013,7 @@ I’m using `egm-review` to reconcile the plan with the latest decisions, then r
     
     #### 2.2 Review Swarm Execution
     
-    1.  **Launch Subagent Swarm**:
+    1. **Launch Subagent Swarm**:
         Spawn subagents to execute the review:
         *   **Hierarchical Dispatch (Synthesizer)**: Spawn the intermediate
             synthesizer subagent (`agents/synthesizer.md` / `egm-synthesizer`).
@@ -19032,11 +19032,11 @@ I’m using `egm-review` to reconcile the plan with the latest decisions, then r
             supplying `GoldfishContext`.
         *   Each reviewer produces findings with severity (🔴 Blocker, 🟡 Major, 🟢
             Nit), line numbers, discrepancy descriptions, and rationales.
-    2.  **Consolidate Findings**: Collect all findings across reviewers into a single
+    2. **Consolidate Findings**: Collect all findings across reviewers into a single
         flat `FindingsList`. Give each finding a stable id
         (`<reviewer>-<round>-<n>`) and record its reviewer, severity, and affected
         scope.
-    3.  **Failed Reviewers**: A reviewer that times out, fails, or returns no report
+    3. **Failed Reviewers**: A reviewer that times out, fails, or returns no report
         did not review. Retry it once. If it fails again, record it as **not run**
         in the report. Never count it as a reviewer with zero findings. If the
         synthesizer summary has no status for a requested reviewer, record that
@@ -19044,9 +19044,9 @@ I’m using `egm-review` to reconcile the plan with the latest decisions, then r
     
     #### 2.3 Aggregated Resolution Hand-off
     
-    1.  Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
+    1. Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
         to the **`egm-resolve`** workflow.
-    2.  Execute the resolution workflow in the primary Elephant context:
+    2. Execute the resolution workflow in the primary Elephant context:
         *   Categorize findings into `CONTEST` vs. `PROPOSE FIX`.
         *   Save `goldfish_review_report.md` with your file-writing tool.
         *   Present the interactive decision gate (Auto accept, Continue, Interactive
@@ -20150,7 +20150,7 @@ I’m continuing with the implementation-only review mode selected earlier. I fo
     
     ### Step 1: Intake Validation & Gather Context
     
-    1.  **Hybrid Execution UX**: Detect if execution arguments are present:
+    1. **Hybrid Execution UX**: Detect if execution arguments are present:
     
         *   *Automated Mode*: If all parameters are provided, execute silently as a
             subprocess.
@@ -20159,7 +20159,7 @@ I’m continuing with the implementation-only review mode selected earlier. I fo
             the user's response after each turn. Once all inputs are specified,
             display the final setup and verify the user is ready to continue.
     
-    2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+    2. Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
     
     ### Step 2: Evaluate & Categorize
     
@@ -20255,7 +20255,7 @@ I’m continuing with the implementation-only review mode selected earlier. I fo
     -   **"Interactive breakdown"**: Enter a sequential breakdown loop over ALL
         finding items (all categories except `DECLINE`):
     
-        1.  For each item `i`, output a visible chat message formatting the full
+        1. For each item `i`, output a visible chat message formatting the full
             finding details and explanation in rich markdown:
     
             ```markdown
@@ -20277,11 +20277,11 @@ I’m continuing with the implementation-only review mode selected earlier. I fo
             *   If `ESCALATE`: Ask the user to reply with **Confirm (no change)**,
                 **Add the fact to the document**, or **Discuss**.
     
-        2.  Record the user's decisions in an internal memory checklist (e.g., *Item
+        2. Record the user's decisions in an internal memory checklist (e.g., *Item
             1: Accepted*, *Item 2: Ignored*, *Item 3: Overruled*). **Do NOT call any
             file editing tools during this sequential loop.**
     
-        3.  Once all items have been decided, summarize the accepted edits, execute
+        3. Once all items have been decided, summarize the accepted edits, execute
             them using your file-editing tool, and proceed to Step 5.
     
     -   **Custom instruction / Out-of-band edit**: If the user provides targeted
@@ -20289,10 +20289,10 @@ I’m continuing with the implementation-only review mode selected earlier. I fo
     
     ### Step 5: Post-Resolution Synchronization & Exit
     
-    1.  **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
+    1. **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
         file remains structurally coherent and valid markdown.
-    2.  Mark the report as resolved (add a `Status: resolved` line at the top).
-    3.  **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
+    2. Mark the report as resolved (add a `Status: resolved` line at the top).
+    3. **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
         with the count of accepted fixes, contested items, escalated items,
         declined items, and remaining unaddressed issues.
     #endif
@@ -21817,7 +21817,7 @@ I’m finishing the review record. The plan now allows `ZtlsPico*` to adapt duri
     
     ### Step 1: Intake Validation & Gather Context
     
-    1.  **Hybrid Execution UX**: Detect if execution arguments are present:
+    1. **Hybrid Execution UX**: Detect if execution arguments are present:
     
         *   *Automated Mode*: If all parameters are provided, execute silently as a
             subprocess.
@@ -21826,7 +21826,7 @@ I’m finishing the review record. The plan now allows `ZtlsPico*` to adapt duri
             the user's response after each turn. Once all inputs are specified,
             display the final setup and verify the user is ready to continue.
     
-    2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+    2. Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
     
     ### Step 2: Evaluate & Categorize
     
@@ -21922,7 +21922,7 @@ I’m finishing the review record. The plan now allows `ZtlsPico*` to adapt duri
     -   **"Interactive breakdown"**: Enter a sequential breakdown loop over ALL
         finding items (all categories except `DECLINE`):
     
-        1.  For each item `i`, output a visible chat message formatting the full
+        1. For each item `i`, output a visible chat message formatting the full
             finding details and explanation in rich markdown:
     
             ```markdown
@@ -21944,11 +21944,11 @@ I’m finishing the review record. The plan now allows `ZtlsPico*` to adapt duri
             *   If `ESCALATE`: Ask the user to reply with **Confirm (no change)**,
                 **Add the fact to the document**, or **Discuss**.
     
-        2.  Record the user's decisions in an internal memory checklist (e.g., *Item
+        2. Record the user's decisions in an internal memory checklist (e.g., *Item
             1: Accepted*, *Item 2: Ignored*, *Item 3: Overruled*). **Do NOT call any
             file editing tools during this sequential loop.**
     
-        3.  Once all items have been decided, summarize the accepted edits, execute
+        3. Once all items have been decided, summarize the accepted edits, execute
             them using your file-editing tool, and proceed to Step 5.
     
     -   **Custom instruction / Out-of-band edit**: If the user provides targeted
@@ -21956,10 +21956,10 @@ I’m finishing the review record. The plan now allows `ZtlsPico*` to adapt duri
     
     ### Step 5: Post-Resolution Synchronization & Exit
     
-    1.  **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
+    1. **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
         file remains structurally coherent and valid markdown.
-    2.  Mark the report as resolved (add a `Status: resolved` line at the top).
-    3.  **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
+    2. Mark the report as resolved (add a `Status: resolved` line at the top).
+    3. **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
         with the count of accepted fixes, contested items, escalated items,
         declined items, and remaining unaddressed issues.
     ✓ • 0ms

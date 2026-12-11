@@ -16,9 +16,9 @@ Make QPACK table storage deterministic and latency-safe:
 - shutdown follows the existing asynchronous Rx-drain, Tx-drain, release
   sequence.
 
-This plan fixes the current QPACK allocation and sizing model.  It does not add
+This plan fixes the current QPACK allocation and sizing model. It does not add
 HPACK dynamic encoding or QPACK dynamic name-only lookup; those are separate
-compression-policy changes.  The storage APIs established here must permit a
+compression-policy changes. The storage APIs established here must permit a
 future secondary name index to be pre-sized from the same local entry bound.
 
 ## Current code and defects
@@ -36,11 +36,11 @@ The current defects are:
 
 1. `QPackTxTable` constructs a 128-slot entry hash and a 64-slot section hash
    for every connection, even when dynamic QPACK is disabled.
-2. Both hashes are dynamically resizable `ZmLHash` instances.  Crossing their
+2. Both hashes are dynamically resizable `ZmLHash` instances. Crossing their
    initial load limit allocates a doubled table and rehashes every live entry
    synchronously on the Tx shard.
 3. `QPackTxTable::setMaxCapacity()` reserves `capacity >> 5` ordered entries
-   from the peer-advertised `SETTINGS_QPACK_MAX_TABLE_CAPACITY`.  A peer can
+   from the peer-advertised `SETTINGS_QPACK_MAX_TABLE_CAPACITY`. A peer can
    therefore cause a large allocation independently of local policy.
 4. The ordered Tx array is pre-sized from that peer value, while the exact
    lookup hash is not pre-sized from it at all.
@@ -48,7 +48,7 @@ The current defects are:
    advertised decoder capacity with the local encoder's desired capacity.
 6. `QPackRxTable::maxCapacityBytes_` is set directly only by tests; production
    connection setup does not initialize it from local SETTINGS.
-7. The section hash has no explicit local bound.  Peer
+7. The section hash has no explicit local bound. Peer
    `SETTINGS_QPACK_BLOCKED_STREAMS` is not that bound: the current encoder only
    references known-received entries, so its sections are not blocked, and
    acknowledged-reference tracking can still span many concurrent streams.
@@ -72,7 +72,7 @@ Define unambiguous local H3/QPACK configuration:
   sections whose dynamic references may require acknowledgement.
 
 Use these names consistently in `QUICConfig`, `H3::Params`, connection setup,
-tests, and diagnostics.  Remove the ambiguous `qpackTableCapacity` and
+tests, and diagnostics. Remove the ambiguous `qpackTableCapacity` and
 `qpackBlockedStreams` names rather than retaining compatibility forwarders.
 
 The peer supplies:
@@ -87,7 +87,7 @@ effectiveTxCapacity = min(qpackTxCapacity, peerTxCapacity)
 ```
 
 `peerBlocked` is retained for protocol correctness and any future blocking
-policy, but it must not size the section table.  The current known-received-only
+policy, but it must not size the section table. The current known-received-only
 encoder continues to create zero blocked streams.
 
 ### Allocation bounds
@@ -100,9 +100,9 @@ maxTxEntries = qpackTxCapacity >> 5
 ```
 
 All conversions and power-of-two rounding must be overflow-checked before
-allocation.  Local configuration validation must reject values which cannot be
+allocation. Local configuration validation must reject values which cannot be
 represented by the selected Z containers or which exceed an explicit
-repository-appropriate maximum.  Do not silently clamp a requested local
+repository-appropriate maximum. Do not silently clamp a requested local
 limit.
 
 Peer values are validated for protocol representation and stored as scalars.
@@ -125,8 +125,8 @@ allocate.
 - Compaction may move ordered entries only within existing capacity and must
   rebuild borrowed-span hash keys in place without resizing.
 
-The table owns all strings.  Hash keys remain borrowed spans into the ordered
-entries.  Any operation which can relocate an ordered entry must rebuild the
+The table owns all strings. Hash keys remain borrowed spans into the ordered
+entries. Any operation which can relocate an ordered entry must rebuild the
 hash before subsequent lookup.
 
 ### Section admission
@@ -187,7 +187,7 @@ containers merely for testing.
 #### `docs/guidelines.md` alignment audit and repair
 
 Audit the new tests for Z container use, bounded stack storage, hard tabs,
-concise names, and absence of timing-dependent assertions.  Repair every
+concise names, and absence of timing-dependent assertions. Repair every
 deviation before handing off to Slice 2.
 
 ### Slice 2 — Normalize QPACK configuration and capacity semantics
@@ -197,8 +197,8 @@ In `ZhttpConfig.hh` and `ZhttpQPack.hh`:
 1. Replace ambiguous QPACK configuration with
    `qpackRxCapacity`, `qpackTxCapacity`, `qpackRxBlocked`, and
    `qpackTxSections`.
-2. Give all four values explicit conservative defaults.  Dynamic table
-   capacities default to zero.  A zero Tx section limit disables dynamic
+2. Give all four values explicit conservative defaults. Dynamic table
+   capacities default to zero. A zero Tx section limit disables dynamic
    references.
 3. Validate local limits once during engine initialization.
 4. Introduce a small value-type limits snapshot passed into each H3
@@ -206,7 +206,7 @@ In `ZhttpConfig.hh` and `ZhttpQPack.hh`:
    connection-level storage.
 5. Builders may apply stricter per-message indexing policy, but their
    capacity request is bounded by the immutable connection snapshot.
-6. Parse both peer SETTINGS `0x01` and `0x07`.  Post their scalar values to
+6. Parse both peer SETTINGS `0x01` and `0x07`. Post their scalar values to
    the Tx shard without allocating on Rx.
 7. Remove direct public mutation of `maxCapacityBytes_` from tests and replace
    it with the normalized initialization API.
@@ -230,7 +230,7 @@ with peer settings.
 
 Audit configuration names against the repository's 28-byte naming limit,
 verify overloaded getter/setter style, remove compatibility shims, and verify
-that cross-shard SETTINGS handoff captures only fixed-size values.  Repair all
+that cross-shard SETTINGS handoff captures only fixed-size values. Repair all
 findings before Slice 3.
 
 ### Slice 3 — Pre-size and initialize the Rx table
@@ -244,7 +244,7 @@ Give `QPackRxTable` explicit Rx-shard lifecycle functions:
 - release storage only after Rx work is disabled and drained.
 
 Initialization occurs during H3 connection setup before local SETTINGS permit
-the peer to send dynamic instructions.  Do not lazily allocate on the encoder
+the peer to send dynamic instructions. Do not lazily allocate on the encoder
 instruction receive path.
 
 #### Acceptance criteria
@@ -262,12 +262,12 @@ instruction receive path.
 #### `docs/guidelines.md` alignment audit and repair
 
 Audit Rx ownership, initialization-before-advertisement ordering, in-place
-array use, overflow handling, and teardown.  Repair all findings before
+array use, overflow handling, and teardown. Repair all findings before
 Slice 4.
 
 ### Slice 4 — Pre-size the Tx order and exact-field hash
 
-Refactor `QPackTxTable` so construction is allocation-free.  Add explicit
+Refactor `QPackTxTable` so construction is allocation-free. Add explicit
 Tx-shard initialization from the trusted local Tx limits:
 
 1. Compute `maxTxEntries` safely.
@@ -286,7 +286,7 @@ Tx-shard initialization from the trusted local Tx limits:
 10. Assert in debug builds that `resized() == 0` and that live counts never
     exceed configured slots.
 
-Do not change `ZmLHash` globally.  Correct its use locally by constructing it
+Do not change `ZmLHash` globally. Correct its use locally by constructing it
 at terminal capacity.
 
 #### Acceptance criteria
@@ -323,7 +323,7 @@ default and explicit Tx initialization:
 5. Keep ack/cancellation deletion allocation-free.
 6. Define and test the legal policy for multiple outstanding field sections
    on one stream; do not silently overwrite or reject after emission.
-7. Keep `peerBlocked` separate.  Do not use it as the section-map allocation
+7. Keep `peerBlocked` separate. Do not use it as the section-map allocation
    bound.
 
 #### Acceptance criteria
@@ -342,7 +342,7 @@ default and explicit Tx initialization:
 
 Audit the planner/commit split, ensure there is no compensating error path for
 bad admission, verify no active-path allocation, and check that the Tx shard
-owns all section state.  Repair every issue before Slice 6.
+owns all section state. Repair every issue before Slice 6.
 
 ### Slice 6 — Integrate asynchronous connection lifecycle
 
@@ -391,7 +391,7 @@ from Rx/destructors.
 #### `docs/guidelines.md` alignment audit and repair
 
 Perform a shard-by-shard ownership audit and trace setup and teardown
-continuations linearly.  Repair any cross-shard direct access, blocking call,
+continuations linearly. Repair any cross-shard direct access, blocking call,
 owner-retaining callback, or destructor-driven cleanup before Slice 7.
 
 ### Slice 7 — Regression, allocation, and interoperability closure
@@ -422,7 +422,7 @@ The evidence must show stable container capacity and zero `ZmLHash` resizes.
 Do not use throughput as a proxy for absence of latency spikes.
 
 Use the repository regression-debugging order if a regression appears:
-inspect the code diff first, then gdb, then Valgrind.  Do not introduce a new
+inspect the code diff first, then gdb, then Valgrind. Do not introduce a new
 ASAN build unless the completed normal regression run exposes memory
 corruption that the earlier steps cannot diagnose.
 

@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 17 complete.
 
-`zquic` has diagnostics counters and debug log points but no qlog event stream.  This plan adds an optional structured event sink designed to compile and run with no hot-path allocation when disabled.
+`zquic` has diagnostics counters and debug log points but no qlog event stream. This plan adds an optional structured event sink designed to compile and run with no hot-path allocation when disabled.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -63,7 +63,7 @@ New or changed data stores: optional writer state belongs to the app; runtime st
 - Do not add heavy JSON formatting to packet hot paths.
 
 ## Options and Open Questions
-- Option: event structs plus external JSON writer, or direct JSON emission.  Prefer event structs with optional writer.
+- Option: event structs plus external JSON writer, or direct JSON emission. Prefer event structs with optional writer.
 - Open question: whether repository already has a preferred JSON streaming helper beyond `ZtJSON`.
 
 ## Acceptance Criteria

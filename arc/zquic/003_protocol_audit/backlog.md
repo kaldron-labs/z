@@ -1,22 +1,22 @@
 # zquic Audit Work Stack Rank
 
-This backlog is ordered by implementation priority.  Earlier items either fix correctness/interoperability risks, unlock multiple later areas, or prevent later feature work from being built on incomplete transport mechanics.
+This backlog is ordered by implementation priority. Earlier items either fix correctness/interoperability risks, unlock multiple later areas, or prevent later feature work from being built on incomplete transport mechanics.
 
 ## P0. Recovery and timer foundation
 
 ### 1. Replace PTO-only timing with explicit QUIC timers
 
 Scope:
-- Add one `ZmScheduler::Timer` instance per independent QUIC expiry.  Do not multiplex unrelated expiry reasons through one timer object.
+- Add one `ZmScheduler::Timer` instance per independent QUIC expiry. Do not multiplex unrelated expiry reasons through one timer object.
 - Timer inventory and ownership:
-  - ACK delay: `Cxn`-specific.  One per connection; armed from Rx ACK state and fires into ACK-only/control packet scheduling.
-  - Loss time: `Cxn`-specific.  One per connection; covers time-threshold loss across packet number spaces.
-  - PTO: `Cxn`-specific.  One per connection; covers probe timeout selection across Initial, Handshake, and 1-RTT packet spaces.
-  - Idle timeout: `Cxn`-specific.  One per connection; closes the connection after negotiated idle expiry.
-  - Draining/closing: `Cxn`-specific.  One per connection; retains closing/draining state for the required duration before teardown.
-  - Key discard: `Cxn`-specific.  One per connection; schedules Initial/Handshake and old 1-RTT key discard windows.
-  - PMTUD: `Link`-specific.  One per active path/link; schedules PMTUD probe cadence and black-hole recovery.
-  - Path validation: `Link`-specific.  One per validating path/link; expires PATH_CHALLENGE validation and fallback.
+  - ACK delay: `Cxn`-specific. One per connection; armed from Rx ACK state and fires into ACK-only/control packet scheduling.
+  - Loss time: `Cxn`-specific. One per connection; covers time-threshold loss across packet number spaces.
+  - PTO: `Cxn`-specific. One per connection; covers probe timeout selection across Initial, Handshake, and 1-RTT packet spaces.
+  - Idle timeout: `Cxn`-specific. One per connection; closes the connection after negotiated idle expiry.
+  - Draining/closing: `Cxn`-specific. One per connection; retains closing/draining state for the required duration before teardown.
+  - Key discard: `Cxn`-specific. One per connection; schedules Initial/Handshake and old 1-RTT key discard windows.
+  - PMTUD: `Link`-specific. One per active path/link; schedules PMTUD probe cadence and black-hole recovery.
+  - Path validation: `Link`-specific. One per validating path/link; expires PATH_CHALLENGE validation and fallback.
 - Keep Rx/Tx ownership explicit: Rx-owned receive state posts fixed snapshots to Tx; Tx owns send, loss, and path-probe timers.
 
 Acceptance:

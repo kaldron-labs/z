@@ -3,19 +3,19 @@
 ## Objective
 
 Implement every finding and required behavior in `zhttp18.md` as one
-coordinated, breaking server refactor.  Treat its example mechanisms as design
+coordinated, breaking server refactor. Treat its example mechanisms as design
 candidates, not requirements when a smaller implementation satisfies the same
-behavior.  The result is a public `Zhttp::Server` in one
+behavior. The result is a public `Zhttp::Server` in one
 authoritative `ZhttpServer.hh`, structured and application-directed request
 error handling, explicit `LiveReq` ownership, bounded and fair response
 admission, truthful response milestones, incremental streamed bodies, and one
 shared compile-time Tx implementation for client requests and server
 responses.
 
-Do not modify `zhttp18.md`.  Its findings and behavioral outcomes are the
+Do not modify `zhttp18.md`. Its findings and behavioral outcomes are the
 requirements for this plan.
 Do not add compatibility aliases, forwarding headers, deprecated overloads, or
-parallel old/new lifecycles.  Each stage must update all affected dependents
+parallel old/new lifecycles. Each stage must update all affected dependents
 and leave the configured tree buildable before the next stage begins.
 
 ## Non-Negotiable Outcomes
@@ -51,32 +51,32 @@ The work is complete only when all of the following are true:
 ## Engineering Constraints
 
 - `docs/guidelines.md` compliance is the overriding engineering constraint for this
-  entire plan.  Read and apply its relevant sections before each stage; where
+  entire plan. Read and apply its relevant sections before each stage; where
   this document's suggested type, API, queue, ownership, allocation, or file
   organization conflicts with `docs/guidelines.md`, change the implementation plan
   detail to comply with `docs/guidelines.md` while preserving the required outcomes
   from `zhttp18.md`.
-- Headers contain `ZtEnumStruct`/`ZtFlagsStruct` declarations only.  Every
+- Headers contain `ZtEnumStruct`/`ZtFlagsStruct` declarations only. Every
   corresponding `ZtEnumImpl*`/`ZtFlagsImpl*` definition must be in the owning
   `.cc` file and added to the library build; never place an implementation
   macro in a header or instantiate its name map per template specialization.
 - Prefer deleting, merging, or reusing code to adding types, state, callbacks,
-  configuration, queues, or validation.  Add a mechanism only when a named
+  configuration, queues, or validation. Add a mechanism only when a named
   requirement or demonstrated invariant cannot be met by simplifying an
   existing path; delete the superseded path in the same change.
 - Use `ZmEngine` for the public server lifecycle instead of maintaining local
   start/stop states, pending-operation flags, callback queues, blocking
   wrappers, or lifecycle locks.
-- Preserve Rx/Tx ownership.  Cross-shard public methods are thin dispatchers;
+- Preserve Rx/Tx ownership. Cross-shard public methods are thin dispatchers;
   owner-only implementations use trailing underscores and debug assertions.
 - Keep CRTP, templates, concrete stream types, and compile-time body-policy
-  dispatch.  Do not introduce virtual message objects or `std::function`.
+  dispatch. Do not introduce virtual message objects or `std::function`.
 - Queue homogeneous `LiveReq` nodes, not heterogeneous application response
   objects.
 - Use a named `ZmHeap` for every new long-lived or per-request allocation.
 - Move `ZiIOBuf` references across shards for body I/O; do not copy body data
   through temporary contiguous buffers.
-- Retain 64-bit body and byte accounting.  Use ordinary `unsigned` for bounded
+- Retain 64-bit body and byte accounting. Use ordinary `unsigned` for bounded
   local slots and indexes.
 - Preserve no-allocation/no-copy fast paths where they are real, but do not
   retain duplicated state merely to avoid a deliberate ownership transfer.
@@ -99,14 +99,14 @@ class Server : public ZmEngine<Server<Workload>> {
 class ServerConfig;
 ```
 
-`Server<Workload>` is the multi-protocol coordinator.  The current
+`Server<Workload>` is the multi-protocol coordinator. The current
 single-profile `Server<App, Profile>` becomes the internal
 `ProtocolServer<Workload, Profile>` in the same `ZhttpServer.hh`.
 
-Make `ZmEngine<Server<Workload>>` the sole public lifecycle controller.  Expose
+Make `ZmEngine<Server<Workload>>` the sole public lifecycle controller. Expose
 its `start()`, `stop()`, `state()`, `running()`, and `stopping()`; implement
 `start_()` and `stop_()` as the asynchronous server operations which eventually
-call `started(ok)` and `stopped(ok)`.  The default inline `spawn()`/`wake()` are
+call `started(ok)` and `stopped(ok)`. The default inline `spawn()`/`wake()` are
 sufficient unless the implementation audit proves lifecycle initiation must be
 moved to a particular control shard.
 
@@ -115,31 +115,31 @@ server: the public coordinator owns one asynchronous, restartable lifecycle
 covering listener admission, the physical hub set, request/response queues,
 streamed body producers, terminal callbacks, and shutdown drain barriers.
 Those are precisely the transitions and concurrent-caller semantics
-`ZmEngine` centralizes.  Do not retain a parallel `running`, `stopping`, failed,
+`ZmEngine` centralizes. Do not retain a parallel `running`, `stopping`, failed,
 pending-start, or pending-stop state in `Server`; server health remains the
 separate `ok()` concern described below.
 
-The engine belongs only at this public coordination boundary.  Do not derive
+The engine belongs only at this public coordination boundary. Do not derive
 the per-profile `ProtocolServer<Workload, Profile>` adapters from `ZmEngine` or
 give them independent lifecycle state: they are owned start/stop participants
 under `Server`, while `Hubs` separately owns the physical hub-set lifecycle.
 
-Guard `init()` with `ZmEngine::lock(Stopped, ...)`.  `final()` first performs a
+Guard `init()` with `ZmEngine::lock(Stopped, ...)`. `final()` first performs a
 blocking engine `stop()`, then finalizes hubs/runtime and clears configuration.
 Keep `wait()` as the runtime wait primitive and `ok()` as server health; neither
-is an alias for engine state.  `failServer_()` records the health failure and
+is an alias for engine state. `failServer_()` records the health failure and
 requests engine stop, but request/link failures do neither.
 
 Do not layer the server engine over the current independent `Hubs::State`
-machine.  Refactor the shared `Hubs` coordinator itself to
+machine. Refactor the shared `Hubs` coordinator itself to
 `ZmEngine<Hubs>`: its `start_()` starts entries in order and rolls back on
-failure; its `stop_()` stops admission and entries in reverse order.  Let
+failure; its `stop_()` stops admission and entries in reverse order. Let
 `ZmEngine` own repeated callers, stop-during-start, restart-during-stop,
-blocking wrappers, and callback retention.  Delete `Hubs::State`, `m_startFns`,
-`m_stopFns`, `m_stopPending`, and `m_restartPending`.  The nested engine is the
+blocking wrappers, and callback retention. Delete `Hubs::State`, `m_startFns`,
+`m_stopFns`, `m_stopPending`, and `m_restartPending`. The nested engine is the
 lifecycle of the physical hub set; the outer server engine additionally owns
 request admission, response queues, streamed producers, callbacks, and drain
-barriers.  Preserve the existing client-facing `Hubs` start/stop behavior and
+barriers. Preserve the existing client-facing `Hubs` start/stop behavior and
 tests while changing its implementation.
 
 ### Application request and response
@@ -164,25 +164,25 @@ struct Workload {
 };
 ```
 
-The application `Request` is the inbound parser/sink state.  Each emitted
+The application `Request` is the inbound parser/sink state. Each emitted
 application `Response` implements the outbound response contract.
 `respond(...)` runs synchronously on Tx as a template visitation so
-heterogeneous response types retain compile-time body policy.  It must emit
-exactly once and cannot retain `emit`.  Move only the parsed `LiveReq` from Rx
+heterogeneous response types retain compile-time body policy. It must emit
+exactly once and cannot retain `emit`. Move only the parsed `LiveReq` from Rx
 to Tx; do not add a separate preparation callback, handle, queue, or lifetime.
 
 `request()`, parser-side `Request` calls, `requestError(...)`, `committed(...)`,
 and `completed(...)` run on Rx; `respond(...)` and response production run on
-Tx.  These are explicit callback affinities, not permission for concurrent
-access to shared mutable workload state.  Partition such state by owner or
+Tx. These are explicit callback affinities, not permission for concurrent
+access to shared mutable workload state. Partition such state by owner or
 post fixed metadata to its owner; do not add locks to the request path.
 An emitted `Response` or body continuation must own the state it retains; it
 must not retain references to `RequestMeta`, `Request`, or the visitation
 callback after `respond(...)` returns.
 
-Remove the generic `Completion` object from the contract.  The application
+Remove the generic `Completion` object from the contract. The application
 `Request` survives in `LiveReq` through terminal completion and holds any
-application completion state.  This eliminates `ServiceResponseDone`, its
+application completion state. This eliminates `ServiceResponseDone`, its
 per-response allocation, and a second lifetime graph.
 
 Enforce response emission through the `LiveReq` phase transition: the first
@@ -191,7 +191,7 @@ Do not add a separate emitted counter or duplicate Boolean.
 
 ### Request errors
 
-Add compact Z enums and a value type.  Keep the declarations in the relevant
+Add compact Z enums and a value type. Keep the declarations in the relevant
 header and put every `ZtEnumImpl*` definition in the owning `.cc`:
 
 ```c++
@@ -213,14 +213,14 @@ struct RequestError {
 ```
 
 The parser/coordinator audit found concrete producers only for the listed
-`RequestErrorCode` values.  Do not add timeout, length-policy, expectation, or
+`RequestErrorCode` values. Do not add timeout, length-policy, expectation, or
 overload catalog entries until the server owns a concrete condition which can
 legally emit that response; application policy uses ordinary responses.
 
 Map `code` to its standard default status in one function; do not store a
-second status value which can disagree with the code.  Do not add a generic
+second status value which can disagree with the code. Do not add a generic
 offset or duplicate a protocol-native error/action merely in case a future
-consumer wants it.  Preserve only these distinctions:
+consumer wants it. Preserve only these distinctions:
 
 - classification and standard default status;
 - whether an HTTP response can still be encoded;
@@ -228,8 +228,8 @@ consumer wants it.  Preserve only these distinctions:
   or mandates a connection terminal.
 
 `requestError(...)` is invoked only when `scope == Request` and chooses the
-application disposition.  The server must not infer disconnection from a
-`4xx`/`5xx` status.  A condition which mandates an H2/H3 stream or connection
+application disposition. The server must not infer disconnection from a
+`4xx`/`5xx` status. A condition which mandates an H2/H3 stream or connection
 terminal is classified before application policy and follows its native
 protocol path; do not invoke a choice callback whose result cannot be honored.
 
@@ -248,20 +248,20 @@ struct ResponseResult {
 ```
 
 Do not duplicate `BodyCommit::headers` or `BodyCommit::final` in
-`ResponseResult`.  `committed(...)` receives `BodyCommit` directly; only the
-terminal `completed(...)` callback needs `ResponseResult`.  The callback name
+`ResponseResult`. `committed(...)` receives `BodyCommit` directly; only the
+terminal `completed(...)` callback needs `ResponseResult`. The callback name
 already identifies the milestone, so do not repeat `committed` or `completed`
 as result enum values.
 
 `committed(...)` means the complete response was constructed and accepted by
-the local transport queue.  `completed(...)` means the transport's strongest
+the local transport queue. `completed(...)` means the transport's strongest
 available terminal local completion event, not peer receipt unless a protocol
-actually proves peer receipt.  Document the exact H1/H2/H3 guarantee.
+actually proves peer receipt. Document the exact H1/H2/H3 guarantee.
 
 ### Protocol message vocabulary
 
 `MessageVersion` is a protocol-traits specialization keyed by the HTTP
-version, not a version value or message object.  Rename it to `HttpTraits` and
+version, not a version value or message object. Rename it to `HttpTraits` and
 retain `MessageTraits<Profile>` as the composition of `HttpTraits` with the
 profile's transport traits.
 
@@ -285,7 +285,7 @@ Perform these direct breaking renames:
 
 Rename the protocol start operation from `request(tx)`/`response(tx)` to one
 common phase name selected during implementation, preferably `begin(tx)` if
-it accurately covers both start-line and pseudo-header emission.  Retain
+it accurately covers both start-line and pseudo-header emission. Retain
 `body(tx)` and `finish(tx)`.
 
 ## Target Ownership Model
@@ -314,11 +314,11 @@ using LiveReq = typename LiveReqQ<Profile>::Node;
 ```
 
 Use one Tx-owned intrusive FIFO with a named heap for each concrete H1 TCP, H1
-TLS, H2 TLS, and H3 QUIC profile.  This preserves concrete link/reference types
+TLS, H2 TLS, and H3 QUIC profile. This preserves concrete link/reference types
 and compile-time dispatch; do not erase four link types into one global node.
 Add `requestID` only if existing diagnostics consume it; if retained, it is
 diagnostic identity only and remains stable from request admission through
-completion.  A response queue has no gaps, resend, or archive semantics, so do
+completion. A response queue has no gaps, resend, or archive semantics, so do
 not use `ZmPQueue`/`ZmPQTx` for it.
 
 ### Lifecycle and owner table
@@ -330,7 +330,7 @@ Receiving -> Queued -> Sending -> Committed -> Completing -> Done
 ```
 
 Failure, reset, and cancellation are response outcomes, not parallel lifecycle
-phases.  Record them in `ResponseResult` and transition through `Completing` to
+phases. Record them in `ResponseResult` and transition through `Completing` to
 `Done`; do not multiply states for every phase/outcome combination.
 
 At most one owner mutates the node in each phase:
@@ -345,8 +345,8 @@ At most one owner mutates the node in each phase:
 | queue removal/final release | Tx | remove the exact node and release queue ownership |
 
 Cross-shard posts capture the concrete `ZmRef<LiveReq<Profile>>` or pooled
-buffer references plus fixed metadata.  Raw pointers are allowed only where an
-enclosing intrusive owner is proven to outlive the post.  Add debug
+buffer references plus fixed metadata. Raw pointers are allowed only where an
+enclosing intrusive owner is proven to outlive the post. Add debug
 `assertRx_()`, `assertTx_()`, and application/file-shard assertions.
 
 ### Body accounting
@@ -363,26 +363,26 @@ struct RequestBody {
 };
 ```
 
-Update it directly in the parser adapter.  Use `BodyCommit` for response
+Update it directly in the parser adapter. Use `BodyCommit` for response
 produced/committed/reset/discarded values, extending it only if terminal Tx
-accounting needs a distinct field.  Every transition which discards unread or
+accounting needs a distinct field. Every transition which discards unread or
 unsent bytes updates the corresponding counter before callbacks run.
 
 ### Validation policy
 
-Do not add a second validation layer in `Server`.  Protocol parsers remain the
+Do not add a second validation layer in `Server`. Protocol parsers remain the
 single authority for message syntax, framing, field semantics, and configured
 wire limits; `Server` consumes their structured result without reparsing or
-rechecking it.  Application `Request` remains the authority for resource and
-policy validation.  Response Tx continues to use the existing body-allowed,
+rechecking it. Application `Request` remains the authority for resource and
+policy validation. Response Tx continues to use the existing body-allowed,
 content-length, header-patch, and body-policy checks; factor or move those
 checks rather than duplicating them in error-response or queue code.
 
 Add a new validation only when an existing input is genuinely unbounded or a
-protocol/configuration invariant is currently unenforced.  Reuse the existing
-H2/H3 header-list and stream limits.  Before adding an H1 limit or a new
+protocol/configuration invariant is currently unenforced. Reuse the existing
+H2/H3 header-list and stream limits. Before adding an H1 limit or a new
 `ServerConfig` field, identify the storage it bounds and delete any overlapping
-limit or check.  Standard HTTP status mapping classifies failures which already
+limit or check. Standard HTTP status mapping classifies failures which already
 exist; it does not itself justify inventing new validation paths.
 
 ### Deliberate reductions from the initial design
@@ -406,7 +406,7 @@ requirements:
   `ZmEngine` expresses start/stop concurrency, while queue emptiness and owner
   barriers express drain completion.
 
-These are implementation conclusions, not deferred optional features.  Reopen
+These are implementation conclusions, not deferred optional features. Reopen
 one only with a measured failure or a protocol invariant that the smaller
 model cannot satisfy.
 
@@ -422,7 +422,7 @@ Before changing APIs, characterize with existing tests wherever possible:
 2. Run the current targeted server tests and preserve their TAP output.
 3. Extend the nearest existing tests only where callback order, H1 pipelining,
    H2/H3 stream isolation, request-body accounting, idle expiry, or shutdown
-   lacks coverage.  Do not add tests whose only purpose is to preserve names or
+   lacks coverage. Do not add tests whose only purpose is to preserve names or
    structures this plan deletes.
 
 No production behavior changes in this stage.
@@ -432,14 +432,14 @@ implementation.
 
 ## Stage 1: Structured Parser Errors
 
-The current H1/H2/H3 parsers expose only a terminal `Error` state.  Add
+The current H1/H2/H3 parsers expose only a terminal `Error` state. Add
 structured request errors before changing server policy.
 
 1. Define `RequestErrorCode`, `RequestErrorScope`, and `RequestError` in
    `ZhttpTypes.hh`; put both `ZtEnumImpl*` definitions in `ZhttpTypes.cc`.
    Define the server-only `RequestDisposition` later in `ZhttpServer.hh` with
    its implementation in `ZhttpServer.cc`.
-2. Give each request parser a latched `error()` accessor.  The first error is
+2. Give each request parser a latched `error()` accessor. The first error is
    authoritative; later cleanup must not overwrite it.
 3. Classify existing parser failure sites without adding parallel checks:
    - malformed start line, pseudo-header set, header syntax, content length,
@@ -448,18 +448,18 @@ structured request errors before changing server policy.
    - unsupported version;
    - request-target, header-section, and body limits; and
    - H2/H3 stream errors versus connection errors mandated by the protocol.
-4. Inventory existing H1 line/header storage limits.  Add or expose a limit
+4. Inventory existing H1 line/header storage limits. Add or expose a limit
    only for storage which is otherwise unbounded; reuse H2/H3 configured
    header-list limits and preserve their native protocol error codes.
 5. Centralize the default status mapping in one
-   `requestErrorStatus(RequestErrorCode::T)` function.  Do not also store the
-   status in `RequestError`.  Reachable parser-detected errors map to `400`,
-   `413`, `414`, `431`, `501`, or `505`.  Leave `401`, `403`,
+   `requestErrorStatus(RequestErrorCode::T)` function. Do not also store the
+   status in `RequestError`. Reachable parser-detected errors map to `400`,
+   `413`, `414`, `431`, `501`, or `505`. Leave `401`, `403`,
    resource-specific `405`, `408`, `411`, `415`, `417`, `421`, and `503` to
    ordinary application responses unless the protocol/coordinator later owns
    a concrete decision and can supply required headers correctly.
 6. Preserve protocol-required behavior: an error which cannot legally produce
-   an HTTP response carries `responsePossible = false`.  Keep the native stream
+   an HTTP response carries `responsePossible = false`. Keep the native stream
    or connection error/action in the protocol's existing state; do not copy it
    into `RequestError`.
 7. Extend parser tests with one case per reachable classification and boundary
@@ -473,7 +473,7 @@ and the native H2/H3 terminal scope.
 
 ## Stage 2: Uniform Response Commit and Terminal Completion
 
-Audit the native link layers before changing workload callbacks.  Today
+Audit the native link layers before changing workload callbacks. Today
 `finish()` and terminal Tx notification are not uniform across H1 TCP, TLS/H1,
 H2, and H3.
 
@@ -485,10 +485,10 @@ H2, and H3.
      local Tx event supported by the profile.
 2. Reuse existing native sent/stream-completion callbacks to implement the
    terminal hook in `ZhttpLink.hh`, H2 logical links, TLS/H1 logical links, and
-   H3 request streams.  Add only the missing final-response fence; do not add a
+   H3 request streams. Add only the missing final-response fence; do not add a
    second Tx queue or per-buffer tracker.
 3. The terminal callback is exact-once on success, Tx error, stream reset,
-   disconnect, and shutdown.  Do not synthesize it immediately after
+   disconnect, and shutdown. Do not synthesize it immediately after
    `finish()` unless the native contract proves those events are equivalent.
 4. Add `ResponseOutcome` and the non-redundant `ResponseResult`; put the
    `ResponseOutcome` `ZtEnumImpl*` definition in `ZhttpServer.cc`, and update
@@ -497,7 +497,7 @@ H2, and H3.
    with the truthful local-queue result; do not reuse `complete` for the
    internal transport hook.
 6. Add `completed(...)` only after every enabled profile supplies an exact
-   terminal event.  If one profile cannot, extend that transport rather than
+   terminal event. If one profile cannot, extend that transport rather than
    weakening the meaning globally.
 7. A build failure calls only `completed(..., BuildFailed)`; it does not call
    `committed(...)` or synthesize a native transport-completion event.
@@ -514,25 +514,25 @@ event it represents.
    `ZhttpServer.cc`.
 2. Replace the overloaded server-wide `failed()` path with explicit
    `failServer_()`, connection-terminal handling, request-terminal handling,
-   and response Tx failure.  Factor only repeated transitions; do not create a
+   and response Tx failure. Factor only repeated transitions; do not create a
    parallel failure hierarchy.
 3. Call `failServer_()` only for listener startup, unrecoverable hub/runtime,
-   or explicit fatal application failure.  Make server-health diagnostic
+   or explicit fatal application failure. Make server-health diagnostic
    reads race-free under the chosen owner/atomic rule.
 4. Add `Workload::requestError(...) -> RequestDisposition::T` for request-scope
    errors whose disposition can be honored, and migrate `zhttpd` and test
    workloads immediately.
 5. Add one small internal standard error `Response` which goes through the
    existing response Tx path and therefore reuses header, body-suppression,
-   and framing validation.  Application-policy errors continue through
-   ordinary application response types.  Audit existing `zhttpd` policy-error
+   and framing validation. Application-policy errors continue through
+   ordinary application response types. Audit existing `zhttpd` policy-error
    sites and use `401` with its challenge, `403`, `405` with `Allow`, `415`, or
    `421` only where the application already has the information which proves
    that classification; do not add speculative policy checks to make the
    status catalog appear complete.
 6. For a request-scope error, obtain the application disposition and commit the
-   standard response when possible.  `Continue` rearms only parser state which
-   the protocol parser marked reusable.  `Disconnect` schedules logical
+   standard response when possible. `Continue` rearms only parser state which
+   the protocol parser marked reusable. `Disconnect` schedules logical
    stream disconnection after local commit; use the Stage 2 terminal/drain hook
    where immediate physical close could discard queued output.
 7. Define and test the logical disconnect mapping:
@@ -542,7 +542,7 @@ event it represents.
      in existing request/profile context rather than adding a duplicate flag.
 8. For `RequestErrorScope::Stream` or `Connection`, follow the native mandatory
    terminal action and do not invoke the application choice callback.
-9. Do not invent a post-admission overload error.  Pre-admission capacity
+9. Do not invent a post-admission overload error. Pre-admission capacity
    exhaustion uses the existing bounded/native refusal path without allocating
    a `LiveReq`; applications which own a temporary-capacity policy can emit an
    ordinary `503` response.
@@ -550,7 +550,7 @@ event it represents.
     than adding unrelated atomics: server faults, rejected requests, parse
     failures, response-build failures, and transport failures.
 11. Add the final regression at the fix point: after malformed peer traffic,
-    the server remains healthy and accepts a later valid request.  Do not first
+    the server remains healthy and accepts a later valid request. Do not first
     add a permanent test which expects the bug.
 
 Gate: request, connection, and server failure scopes are distinct; request
@@ -577,7 +577,7 @@ prerequisites are green.
 3. Resolve include ordering so standalone inclusion of `ZhttpServer.hh` and
    inclusion through `Zhttp.hh` both work without recursive incomplete types.
 4. Delete `ZhttpService.hh`; remove it from `pkginclude_HEADERS`; replace every
-   include with `ZhttpServer.hh`.  Do not leave a forwarding header.
+   include with `ZhttpServer.hh`. Do not leave a forwarding header.
 5. Rename application `Workload::RequestParser` to `Workload::Request` and
    `requestParser()` to `request()` in `zhttpd` and tests.
 6. Rename `MessageVersion` to `HttpTraits`, then perform the H1/H2/H3
@@ -613,22 +613,22 @@ Gate: clean full build with no `ZhttpService.hh`, `ServiceConfig`, public
 3. Change protocol request parsers to refer to the current node rather than
    inheriting the flat `RequestOps` containing duplicate storage; delete
    `RequestOps` in the same change.
-4. Allocate a node at request/stream admission.  For persistent H1, install a
+4. Allocate a node at request/stream admission. For persistent H1, install a
    fresh node before resetting the parser for the next request.
 5. Replace `RequestInfo`'s application-specific header members with core
-   `RequestMeta`.  Move host, authorization, range, conditional, referer, user
+   `RequestMeta`. Move host, authorization, range, conditional, referer, user
    agent, and other static-file policy storage into `zhttpd`'s `Request`.
 6. Replace formatted `EndpointString remote` request identity with the useful
    typed peer address/port subset; format only for logs.
-7. Audit target/path/query storage for actual duplication.  Consolidate it only
+7. Audit target/path/query storage for actual duplication. Consolidate it only
    if one representation deletes fields or copies without regressing the
    existing in-storage span fast path; otherwise leave the proven fast path
    alone.
-8. Delete `ServiceResponseDone`.  Store all completion data in the surviving
+8. Delete `ServiceResponseDone`. Store all completion data in the surviving
    application `Request`/`ResponseResult` and capture one concrete
    `ZmRef<LiveReq<Profile>>` across posts.
 9. Replace the stack-reference `emit` lifetime with synchronous documented
-   response visitation on Tx.  Enforce exactly one emission in the live-node
+   response visitation on Tx. Enforce exactly one emission in the live-node
    phase transition, not a local Boolean reference.
 10. Add transition assertions and exact-once terminal callback/release tests.
 
@@ -638,46 +638,46 @@ admission to final release; no per-response completion wrapper remains.
 ## Stage 6: Add Bounded Tx-Owned Response Admission
 
 1. Reuse existing `maxConnections`, `retainedBodyMax`, and
-   `retainedMessageMax`.  Add only the limits not already represented:
+   `retainedMessageMax`. Add only the limits not already represented:
    - `maxRequests` server-wide; and
    - `retainedBytesMax` aggregate.
    Do not add `maxResponseBuilds`: response selection/build is synchronous on
-   one Tx shard, so the request and byte limits already bound it.  Do not add a
+   one Tx shard, so the request and byte limits already bound it. Do not add a
    generic per-connection request limit over existing H2/H3 stream limits
    without a demonstrated H1 resource which the server-wide limit cannot
    bound.
 2. Expose only counters needed to operate those limits:
    `activeConnections()`, `activeRequests()`, `queuedResponses()`, and
-   `retainedBytes()`.  Keep them in one owner-affined stats group.
+   `retainedBytes()`. Keep them in one owner-affined stats group.
 3. Reserve a live-request credit when a request/stream begins, before
-   application-sized allocation.  Return it exactly once on every terminal
-   path.  Keep the server-wide request credit on the configured server Rx
+   application-sized allocation. Return it exactly once on every terminal
+   path. Keep the server-wide request credit on the configured server Rx
    owner; if any profile can admit from another shard, dispatch the admission
-   decision to that owner rather than adding a lock.  Keep retained-byte
+   decision to that owner rather than adding a lock. Keep retained-byte
    credits on the server Tx owner with the profile FIFOs.
-4. Use one Tx-owned `ZmList` FIFO per concrete profile.  Post a node after Rx
+4. Use one Tx-owned `ZmList` FIFO per concrete profile. Post a node after Rx
    parsing completes, schedule at most one drain turn per profile, pop one
    eligible node, invoke response selection/build synchronously, then
-   reschedule if work remains.  Directly release queue ownership at the
+   reschedule if work remains. Directly release queue ownership at the
    terminal transition; there are no keys, acknowledgements, gaps, retries,
    retrieval, or archive state.
 5. Preserve H1 wire order with the least state the link already provides.
    Only the head request for an H1 link is eligible for its profile FIFO; keep
    later pipelined requests in existing link/session ownership until the head
-   reaches the protocol-defined release point.  Add one per-link pending FIFO
-   only if no equivalent ownership already exists.  Do not assign a second
+   reaches the protocol-defined release point. Add one per-link pending FIFO
+   only if no equivalent ownership already exists. Do not assign a second
    sequence number merely to restate FIFO order.
-6. Enqueue H2/H3 request streams independently.  Per-profile scheduled turns
+6. Enqueue H2/H3 request streams independently. Per-profile scheduled turns
    prevent one H1 link from globally blocking other links or protocols; do not
    add a cross-profile queue or completion barrier.
 7. Charge retained bytes before buffer retention/allocation and release them
    on commit, failure, reset, cancellation, or final release as appropriate.
-8. Do not exceed `maxRequests` merely to construct an overload response.  If
+8. Do not exceed `maxRequests` merely to construct an overload response. If
    credit is unavailable before admission, use existing input pause or
-   protocol-native stream refusal and allocate no `LiveReq`.  If an already
+   protocol-native stream refusal and allocate no `LiveReq`. If an already
    admitted response exceeds its configured retained-byte budget, report a
    response build failure; that limit does not prove a retryable request
-   overload.  Any H2/H3 refusal/reset must preserve unrelated streams.
+   overload. Any H2/H3 refusal/reset must preserve unrelated streams.
 
 Gate: stress tests cannot exceed any configured node/byte limit, and one
 blocked H1 connection does not block unrelated H1/H2/H3 responses.
@@ -688,22 +688,22 @@ The current `zhttpd` file response performs its entire `pread` loop on Tx.
 Replace the synchronous whole-body contract for streamed responses.
 
 1. Extend the existing templated body callback with the smallest continuation
-   convention that can request another turn or finish/fail.  Reuse an existing
+   convention that can request another turn or finish/fail. Reuse an existing
    callback/result convention if one fits; do not introduce a public producer
-   hierarchy or enum solely to name three outcomes.  One producer turn emits
+   hierarchy or enum solely to name three outcomes. One producer turn emits
    at most one pooled buffer.
-2. Keep producer dispatch templated.  Schedule one concrete continuation at a
+2. Keep producer dispatch templated. Schedule one concrete continuation at a
    time; do not store virtual response objects or `std::function` in
    `LiveReqQ`.
-3. Keep the `LiveReq` active while a producer is outstanding.  Cancellation
+3. Keep the `LiveReq` active while a producer is outstanding. Cancellation
    invalidates/resolves the next continuation without accessing destroyed
    response or link state.
 4. Reuse the transport's existing capacity/window resume signal; do not add a
-   parallel threshold.  Do not read another chunk while the link cannot accept
+   parallel threshold. Do not read another chunk while the link cannot accept
    it.
 5. In `zhttpd`, first reuse an existing application/async-I/O shard if it can
    block without delaying network work; add one dedicated file-I/O shard only
-   if no such owner exists.  On each turn:
+   if no such owner exists. On each turn:
    - allocate a pooled `ZiIOBuf` with correct head/tail room;
    - perform one bounded `pread` into its writable storage;
    - post only the buffer reference, offset, and fixed metadata to Tx;
@@ -713,7 +713,7 @@ Replace the synchronous whole-body contract for streamed responses.
    `StreamResponse::body()`.
 7. Keep fixed-body generation synchronous only under `retainedBodyMax`,
    `retainedMessageMax`, and aggregate retained-byte limits.
-8. Test one large slow file plus many small responses.  Verify bounded Tx turn
+8. Test one large slow file plus many small responses. Verify bounded Tx turn
    time and memory under backpressure without adding permanent fairness
    telemetry unless operations already have a consumer for it.
 9. Cover file short read, I/O error, disconnect between read and Tx post,
@@ -747,9 +747,9 @@ duplicated Tx algorithms.
    content-length-forbidden rules, server budget credits, and response result
    callbacks.
 5. Centralize only operations whose ordering and semantics are genuinely the
-   same.  Keep client retry/redirect and server admission/completion in their
+   same. Keep client retry/redirect and server admission/completion in their
    respective owners; do not force them through a generic state machine.
-6. Replace client and server copies in the same change.  Delete the old helper
+6. Replace client and server copies in the same change. Delete the old helper
    paths rather than forwarding them to the new implementation.
 7. Re-run the complete client retry/redirect/body accounting suite as well as
    all server tests; this stage must not regress the cleaned-up client.
@@ -779,25 +779,25 @@ matching their roles.
 
 ## Stage 10: `ZmEngine` Lifecycle, Shutdown, and Final Cleanup
 
-1. Convert shared `Hubs` to `ZmEngine<Hubs>`.  Its `start_()` retains only the
+1. Convert shared `Hubs` to `ZmEngine<Hubs>`. Its `start_()` retains only the
    current entry/index needed to start in order and roll back a partial start;
    its `stop_()` stops admission and started entries in reverse order, then
-   calls `stopped(ok)`.  Delete its local lifecycle enum, pending flags,
-   callback arrays, blocking wrappers, and associated state-based tests.  Use
+   calls `stopped(ok)`. Delete its local lifecycle enum, pending flags,
+   callback arrays, blocking wrappers, and associated state-based tests. Use
    the inherited engine state in the remaining lifecycle tests and rerun the
-   client suite because `Client` shares this component.  Guard entry mutation
-   in `init()` with the engine's `Stopped` lock.  A start failure rolls back
+   client suite because `Client` shares this component. Guard entry mutation
+   in `init()` with the engine's `Stopped` lock. A start failure rolls back
    started entries but leaves initialized entries for `final()`; do not retain
    a separate permanent `Failed` state or finalize implicitly from `start_()`.
 2. Derive public `Server<Workload>` from `ZmEngine<Server<Workload>>`, add the
    required friendship and `Engine` alias, and expose the inherited lifecycle
-   API.  Delete the server's manual sync/async `start`/`stop` wrappers and do
+   API. Delete the server's manual sync/async `start`/`stop` wrappers and do
    not add `ServerState`.
-3. Guard `init()` with `Engine::lock(ZmEngineState::Stopped, ...)`.  Implement
+3. Guard `init()` with `Engine::lock(ZmEngineState::Stopped, ...)`. Implement
    `start_()` by enabling internal admission/Tx machinery before starting the
-   hub set and call `started(ok)` only when both are usable.  Roll back partial
+   hub set and call `started(ok)` only when both are usable. Roll back partial
    startup before reporting failure.
-4. Implement `stop_()` as one asynchronous drain.  Stop listener admission
+4. Implement `stop_()` as one asynchronous drain. Stop listener admission
    first, then prevent new request credits; do not call `stopped(ok)` merely
    because stop was requested.
 5. Resolve partially received Rx nodes with request/body reset accounting and
@@ -809,10 +809,10 @@ matching their roles.
 8. Remove all queue nodes and return connection, request, and byte credits,
    then stop the physical hub set.
 9. Retain the existing final Rx drain required by native hub teardown and add
-   only the Tx/file-shard barriers required by outstanding work.  Call
+   only the Tx/file-shard barriers required by outstanding work. Call
    `stopped(ok)` exactly once after all of those barriers complete.
 10. Make `final()` perform a blocking engine `stop()` before finalizing hubs and
-    runtime.  Keep `Runtime::wait()` and server-health `ok()` separate from
+    runtime. Keep `Runtime::wait()` and server-health `ok()` separate from
     engine state.
 11. Assert all counters, queues, timers, body producers, and live-node heaps are
     empty at `final()` in debug builds.
@@ -1008,7 +1008,7 @@ The final repository search must show no live code references to:
 - server-wide `failed()` for request/link failures; or
 - the synchronous whole-file `pread` loop on Tx.
 
-Historical planning documents are excluded from the name search.  No shim or
+Historical planning documents are excluded from the name search. No shim or
 forwarder may be added merely to make this audit pass incrementally.
 
 ## Completion Definition

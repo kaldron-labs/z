@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 11 complete.
 
-`zquic` already validates many stream frames and ordinary duplicate STREAM data is handled by the receive queue.  The missing behavior is classification and throttling of repeated invalid activity on closed streams or suspicious peer behavior.  This plan adds a bounded glitch/rate mechanism without penalizing valid duplicates.
+`zquic` already validates many stream frames and ordinary duplicate STREAM data is handled by the receive queue. The missing behavior is classification and throttling of repeated invalid activity on closed streams or suspicious peer behavior. This plan adds a bounded glitch/rate mechanism without penalizing valid duplicates.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -66,7 +66,7 @@ New or changed data stores: compact counters by error class; avoid per-offense h
 - Do not hide protocol errors behind compatibility shims.
 
 ## Options and Open Questions
-- Option: fixed threshold counters or time-decayed counters.  Prefer fixed deterministic thresholds first.
+- Option: fixed threshold counters or time-decayed counters. Prefer fixed deterministic thresholds first.
 - Open question: exact threshold values; choose small named constants with comments, not unexplained literals.
 
 ## Acceptance Criteria

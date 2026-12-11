@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 22 complete.
 
-After the implementation stack, public examples and internal architecture notes need to match the new runtime behavior.  This plan cleans up documentation and APIs after behavior is complete, with dependent compatibility explicitly not a goal.
+After the implementation stack, public examples and internal architecture notes need to match the new runtime behavior. This plan cleans up documentation and APIs after behavior is complete, with dependent compatibility explicitly not a goal.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -66,7 +66,7 @@ New or changed data stores: document runtime-owned recovery/path/CID/key state w
 - Do not document speculative features not implemented in plans 1-22.
 
 ## Options and Open Questions
-- Option: add an architecture markdown file under `zquic/` or keep comments near code.  Prefer both: concise architecture doc plus local ownership comments.
+- Option: add an architecture markdown file under `zquic/` or keep comments near code. Prefer both: concise architecture doc plus local ownership comments.
 - Open question: where project maintainers prefer API examples to live if no current examples directory exists.
 
 ## Acceptance Criteria

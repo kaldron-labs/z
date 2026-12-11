@@ -13,16 +13,16 @@ decoder -> application Parser           application Response -> Builder -> encod
                           Link::send(...)
 ```
 
-The server calls an application Parser synchronously on Rx.  The application
-submits an owning Response with `Link::send()`.  The server queues that
+The server calls an application Parser synchronously on Rx. The application
+submits an owning Response with `Link::send()`. The server queues that
 Response on the originating link and calls its Builder callbacks on Tx.
 
 The server does not copy or retain an application request, dispatch request
 work, choose a response, correlate requests and responses, or enforce H1
-response order.  An application must call `Link::send()` in request order for
-H1.  `zhttpd` satisfies that rule with its own FIFO and one worker.
+response order. An application must call `Link::send()` in request order for
+H1. `zhttpd` satisfies that rule with its own FIFO and one worker.
 
-Complete `plan_2.md` first.  This plan assumes the client API has already been
+Complete `plan_2.md` first. This plan assumes the client API has already been
 renamed to `Client::send(slot, request)` and `Pool::send(request)`.
 
 ## 1. Fix the Application Contract
@@ -43,7 +43,7 @@ public:
 ```
 
 Rename `Workload_`, `Workload`, and `m_workload` to `App_`, `App`, and `m_app`
-throughout the server.  Do not retain aliases under the old names.
+throughout the server. Do not retain aliases under the old names.
 
 Require the application to provide exactly these request/response facilities:
 
@@ -57,14 +57,14 @@ struct App {
 ```
 
 Existing connection/listener lifecycle callbacks may remain application hooks;
-they are transport lifecycle, not request dispatch.  Remove the request-specific
+they are transport lifecycle, not request dispatch. Remove the request-specific
 `request()`, `respond()`, `requestError()`, `committed()`, and `completed()`
 hooks.
 
-`App::parser()` is the sole request-construction hook.  Call it once per
+`App::parser()` is the sole request-construction hook. Call it once per
 request, synchronously on the configured Rx thread, before the first Parser
-callback.  Destroy or reset the returned Parser immediately after its
-`complete()` callback returns.  Do not require Parser to derive from a server
+callback. Destroy or reset the returned Parser immediately after its
+`complete()` callback returns. Do not require Parser to derive from a server
 type or place it in a server-owned intrusive queue.
 
 ## 2. Change and Propagate the Parser Contract
@@ -77,38 +77,38 @@ void complete(LinkRef &&link, bool ok);
 ```
 
 Apply the signature wherever `Zhttp.hh` Parser facades terminate a Parser,
-including H1, H2, H3, WebSocket, REST, utilities, and tests.  Delete the old
+including H1, H2, H3, WebSocket, REST, utilities, and tests. Delete the old
 `complete(bool)` form; do not add a compatibility overload.
 
 `LinkRef` is an rvalue handle backed by an owning `ZmRef` to the concrete
-server link/request stream.  Forward the existing owning handle into
+server link/request stream. Forward the existing owning handle into
 `complete()`; do not manufacture an intermediate copy at the call boundary.
 Synchronous application code can call `link->send()` without copying the
-handle.  Code which outlives the callback must move it:
+handle. Code which outlives the callback must move it:
 
 ```cpp
 auto link_ = ZuMv(link);
 ```
 
 The forwarding-reference object is valid only during the call and must not be
-captured by reference.  After `complete()` the adapter must not reuse that
-particular handle.  The transport retains its independent ownership.
+captured by reference. After `complete()` the adapter must not reuse that
+particular handle. The transport retains its independent ownership.
 
-Call `complete(..., true)` exactly once after successful request parsing.  If
+Call `complete(..., true)` exactly once after successful request parsing. If
 an application Parser was constructed and parsing/framing fails, call
 `complete(..., false)` exactly once as a terminal notification, then close H1
-or reset the affected H2/H3 stream.  A false completion is not a response-safe
-application dispatch point.  Remove the separate application request-error
+or reset the affected H2/H3 stream. A false completion is not a response-safe
+application dispatch point. Remove the separate application request-error
 callback.
 
 All Parser calls, including `complete()`, are synchronous and execute on the
-configured Rx thread.  Document Target, header, and body spans as
+configured Rx thread. Document Target, header, and body spans as
 borrowed for the duration of the individual callback only.
 
 ## 3. Replace `Server::Parser` with a Thin Adapter
 
 Keep `Server::Parser<Profile>` only as the CRTP adapter required by the H1/H2/H3
-decoders.  Give it one application Parser plus the minimum decoder bookkeeping
+decoders. Give it one application Parser plus the minimum decoder bookkeeping
 needed for the active request.
 
 Implement its callbacks as direct forwarding calls:
@@ -139,12 +139,12 @@ Delete every application-oriented copy currently made by the adapter:
 - accounting exposed only to the old workload callbacks.
 
 Retain only decoder framing, pending-body, and flow-control state required to
-continue parsing safely.  HPACK/QPACK or H1 parsing may materialize a value
+continue parsing safely. HPACK/QPACK or H1 parsing may materialize a value
 before invoking the adapter; the adapter must not make another byte copy of a
 span it presents to the application.
 
 For H1, reset the adapter for the next pipelined request without waiting for a
-Response.  Delete every Rx pause or admission condition which exists only to
+Response. Delete every Rx pause or admission condition which exists only to
 wait for application response production.
 
 ## 4. Define the Server Response Type Contract
@@ -162,8 +162,8 @@ using ResponseQ = ZmList<Response_,
 using Response = ResponseQ::Node;
 ```
 
-`ResponseQ::Node` publicly derives from `Response_`.  Do not use containment,
-`ZmPQueue`, or `ZmPQTx`.  A server Response leaves the pending list when
+`ResponseQ::Node` publicly derives from `Response_`. Do not use containment,
+`ZmPQueue`, or `ZmPQTx`. A server Response leaves the pending list when
 transmission starts and is then retained by the active transmitter; it is not
 held while awaiting a peer response, retry, acknowledgement, or archive.
 
@@ -175,11 +175,11 @@ Method::T method() const;
 ```
 
 `method()` returns the original request method so the encoder can apply
-HEAD/CONNECT body rules.  This scalar belongs to the submitted Response; the
+HEAD/CONNECT body rules. This scalar belongs to the submitted Response; the
 server must not retain a request object to recover it.
 
 Do not require a sequence number, priority, request pointer, response ID,
-completion callback, retry state, or acknowledgement state.  A Response owns
+completion callback, retry state, or acknowledgement state. A Response owns
 all bytes and body-producer state needed after `Link::send()` transfers it.
 
 ## 5. Add `Link::send()` and Link-Local Tx State
@@ -192,12 +192,12 @@ void send(ZmRef<Response> response);
 
 Add a private `Server::Responses<Link_>` CRTP mixin which owns the response
 queue and implements the common submission/drain logic without virtual
-dispatch.  Derive each H1 TCP link, H1 TLS link, H2 response stream, and H3
-response stream from that mixin.  Ensure the new overload does not hide
+dispatch. Derive each H1 TCP link, H1 TLS link, H2 response stream, and H3
+response stream from that mixin. Ensure the new overload does not hide
 transport-buffer `send()` overloads by bringing the applicable base overloads
 into scope.
 
-`Link::send()` is a thin, thread-safe dispatcher.  It must:
+`Link::send()` is a thin, thread-safe dispatcher. It must:
 
 1. consume the owning reference passed with `ZuMv(response)`;
 2. return immediately for null after releasing it normally;
@@ -206,7 +206,7 @@ into scope.
 5. perform no Builder callback on the calling thread; and
 6. release the Response on Tx if the link is stopped/disconnected.
 
-The return type is `void`.  Ownership is never returned to the caller, and the
+The return type is `void`. Ownership is never returned to the caller, and the
 call does not synchronously report eventual Tx acceptance.
 
 Add these logical members to each response-capable link/stream (names may be
@@ -226,15 +226,15 @@ void sent_();                // release active response, start next
 void cancelResponses_();     // drain pending and release active on teardown
 ```
 
-`send_()` appends at the tail.  `sendNext_()` shifts the head immediately and
-moves it into `m_response` before invoking Builder.  The queue therefore holds
-only submitted responses which have not started.  Fixed-body completion may
-call `sent_()` inline on Tx.  Streaming/asynchronous completion calls it later
-on Tx.  Only after `m_response` is released may the next node start.
+`send_()` appends at the tail. `sendNext_()` shifts the head immediately and
+moves it into `m_response` before invoking Builder. The queue therefore holds
+only submitted responses which have not started. Fixed-body completion may
+call `sent_()` inline on Tx. Streaming/asynchronous completion calls it later
+on Tx. Only after `m_response` is released may the next node start.
 
 If existing async body tasks outlive an encoder call, change them to retain
 `ZmRef<Response>` (or the active transmitter which owns it), not a moved/copy
-of application response data.  Existing body-task shutdown tracking may remain
+of application response data. Existing body-task shutdown tracking may remain
 where needed to cancel asynchronous body work; it must not become a response
 scheduler.
 
@@ -245,12 +245,12 @@ the stopped state and release their Response exactly once.
 ## 6. Remove the Old Response Scheduler
 
 Route the existing protocol-specific encoding in `sendResponse_` from
-`Link::sendNext_()` using `*m_response`.  Preserve protocol header encoding,
+`Link::sendNext_()` using `*m_response`. Preserve protocol header encoding,
 flow control, fixed/streaming body behavior, and transport statistics, but
 remove its dependency on `LiveReq`, `RequestMeta`, and workload callbacks.
 Refactor `ResponseTx`, `ServerTxOps`, and asynchronous body wrappers to refer to
 the active Response rather than moving/copying the Builder subobject into a
-temporary.  `m_response` is the sole lifetime anchor until `sent_()`.
+temporary. `m_response` is the sole lifetime anchor until `sent_()`.
 
 Delete the following server machinery after link-local transmission works:
 
@@ -276,12 +276,12 @@ async body transport state, configuration, or aggregate transport telemetry.
 ## 7. Make Ordering Policy Explicit
 
 The library appends Responses in the order in which the Tx linear ring receives
-`Link::send()` posts.  Rx and Tx are each single-threaded, so calls made on Rx
-without intervening producers preserve their order.  Calls from other threads
+`Link::send()` posts. Rx and Tx are each single-threaded, so calls made on Rx
+without intervening producers preserve their order. Calls from other threads
 are ordered only by ring ingress.
 
 For H1, the application must submit exactly one Response for each successfully
-handled request, in request order.  The server must not:
+handled request, in request order. The server must not:
 
 - associate a Response with a request;
 - assign, inspect, or validate sequence numbers;
@@ -290,24 +290,24 @@ handled request, in request order.  The server must not:
 - serialize application producers; or
 - pause pipelined Rx until a Response exists.
 
-An asynchronous application is responsible for arranging ordered calls.  It
+An asynchronous application is responsible for arranging ordered calls. It
 may use one FIFO/worker, link-affined worker selection, an application
-resequencer, or another strategy.  None of these strategies appears in
+resequencer, or another strategy. None of these strategies appears in
 `Zhttp::Server`.
 
 For H2/H3, attach `ResponseQ` to the existing per-request stream/link which
-owns response transmission.  Never queue a stream Response at a connection
+owns response transmission. Never queue a stream Response at a connection
 object which could send it on another stream.
 
 ## 8. Delete `RequestMeta`
 
 Delete `RequestMeta` from `ZhttpServer.hh` and remove every include, base class,
-parameter, accessor, heap ID, and callback which mentions it.  Do not replace
+parameter, accessor, heap ID, and callback which mentions it. Do not replace
 it with `RequestContext`, `Exchange`, `Reply`, or another server-owned
 application request representation.
 
 Protocol-required peer addresses, TLS state, stream IDs, and close/reset state
-remain accessible through the concrete Link.  An application Parser copies
+remain accessible through the concrete Link. An application Parser copies
 such values from the Link during `complete()` only if it needs them after that
 callback.
 
@@ -322,7 +322,7 @@ The server no longer owns:
 ## 9. Combine `Target.path` and `query`
 
 In `Zhttp.hh`, replace the separate borrowed `path`, `query`, and `hasQuery`
-members with one borrowed `pathQuery` span.  Update every constructor/parser
+members with one borrowed `pathQuery` span. Update every constructor/parser
 site as follows:
 
 - H1 origin-form: reference the received target directly;
@@ -331,21 +331,21 @@ site as follows:
 - authority-form CONNECT: use an empty path-query;
 - extended CONNECT: reference its `:path` directly.
 
-Do not synthesize a trailing `?`, allocate, or copy.  Applications which need
+Do not synthesize a trailing `?`, allocate, or copy. Applications which need
 components call the existing path/query split helper on `pathQuery`.
 
-Delete `ZhttpURL`'s `PathQuery` model.  The outbound request Builder operation
+Delete `ZhttpURL`'s `PathQuery` model. The outbound request Builder operation
 passes one emitter which writes the complete path plus any query directly to
 the protocol transmit sink.
 
-Update direct consumers in `zrest`, `zws`, utilities, and tests.  Any
+Update direct consumers in `zrest`, `zws`, utilities, and tests. Any
 filesystem consumer must split before decoding, normalization, lookup, stat,
 open, directory listing, or redirect construction.
 
 ## 10. Implement the `zhttpd` Application
 
 Rename its concrete `Workload` to `App` and make it provide `Parser parser()`
-and `ResponseQ`.  Preserve listener/connection lifecycle hooks used by the
+and `ResponseQ`. Preserve listener/connection lifecycle hooks used by the
 utility, but remove its old request/response workload callbacks.
 
 ### 10.1 Owned request data
@@ -360,12 +360,12 @@ struct RequestData : public RequestHeaders {
 
 Add explicit owned fields for the method, split path/query, authority/host,
 body data and counters, connection policy, and any peer/protocol values which
-the existing planner or logger actually reads.  Delete fields which have no
+the existing planner or logger actually reads. Delete fields which have no
 remaining reader.
 
-The `zhttpd` Parser copies borrowed values as their callbacks arrive.  It
+The `zhttpd` Parser copies borrowed values as their callbacks arrive. It
 splits `Target::pathQuery` immediately and stores path and query
-separately.  Query bytes must never enter path decoding or filesystem logic.
+separately. Query bytes must never enter path decoding or filesystem logic.
 
 ### 10.2 Request-work FIFO
 
@@ -386,26 +386,26 @@ and owned `RequestData` without introducing a common virtual Link type.
 
 In `Parser::complete(LinkRef &&link, true)`, move the LinkRef and owned request
 into `Work::run`, append the node to `App`'s `WorkQ` on Rx, and signal one
-dedicated worker.  The worker repeatedly shifts the FIFO head, invokes it,
+dedicated worker. The worker repeatedly shifts the FIFO head, invokes it,
 plans the response, constructs `Response`, and calls
 `link->send(ZuMv(response))` directly.
 
 Protect/schedule `WorkQ` with the existing application threading primitive
-appropriate to the chosen worker.  Maintain one scheduled/draining flag so an
+appropriate to the chosen worker. Maintain one scheduled/draining flag so an
 empty-to-nonempty transition schedules the worker once and the worker drains
-in FIFO order.  Do not put this queue, worker, flag, or type-erased function in
+in FIFO order. Do not put this queue, worker, flag, or type-erased function in
 `Zhttp::Server`.
 
 For `complete(..., false)`, do not enqueue partially parsed file work or submit
-a Response.  Log the parse failure using already owned safe fields and return;
+a Response. Log the parse failure using already owned safe fields and return;
 the protocol then closes/resets.
 
 ### 10.3 One concrete response node
 
 Replace `ResponseBase`, `FixedResponse`, `StreamResponse`, and `EmptyResponse`
-with one `Response_` in `zhttpd.cc`.  Give it a small mode enum and owned state
+with one `Response_` in `zhttpd.cc`. Give it a small mode enum and owned state
 for the modes actually emitted by the planner (empty, fixed, redirect/error,
-PUT/JSON, and file stream).  Implement Builder callbacks with a `switch` on
+PUT/JSON, and file stream). Implement Builder callbacks with a `switch` on
 that mode.
 
 Define exactly:
@@ -422,26 +422,26 @@ No Builder callback may refer to Parser or Work storage after
 `Link::send()`.
 
 The worker constructs `ZmRef<Response>`, fills it from `ResponsePlan`, and
-submits it.  It does not call a server emitter or completion callback.
+submits it. It does not call a server emitter or completion callback.
 
-`zhttpd` is intentionally a model server.  The single FIFO plus one worker is
+`zhttpd` is intentionally a model server. The single FIFO plus one worker is
 the prescribed implementation for it, not a reusable server feature or a
 recommendation for production static-file servers.
 
 ## 11. Error and Lifetime Rules
 
-The library never manufactures an application HTTP error Response.  A false
+The library never manufactures an application HTTP error Response. A false
 Parser completion is terminal: after notifying the Parser, H1 closes and H2/H3
-resets the affected stream according to existing protocol rules.  Transport
-control frames remain internal.  Application-level failures discovered after
+resets the affected stream according to existing protocol rules. Transport
+control frames remain internal. Application-level failures discovered after
 a successfully parsed request use a normal error Response and `Link::send()`.
 
 Returning from `complete(..., true)` does not imply that a Response already
-exists.  The server retains no request token and applies no application
-timeout.  The moved LinkRef keeps the asynchronous application's send endpoint
+exists. The server retains no request token and applies no application
+timeout. The moved LinkRef keeps the asynchronous application's send endpoint
 valid subject to normal disconnect/reset state.
 
-After `Link::send()`, only Tx invokes Builder.  Application code must not mutate
+After `Link::send()`, only Tx invokes Builder. Application code must not mutate
 the Response except through an explicitly thread-safe asynchronous body
 producer already supported by the Builder contract.
 
@@ -510,7 +510,7 @@ make test
 
 Also run the affected standalone `zhttp`, `zws`, and `zrest` test binaries from
 the build tree, plus `zhttpd` H1/H2/H3 integration/interoperability tests which
-exist in the configured build.  Use `libtool exec` for debugger/sanitizer runs.
+exist in the configured build. Use `libtool exec` for debugger/sanitizer runs.
 
 Before declaring completion, run searches for:
 
@@ -544,7 +544,7 @@ of generic words such as `completed` may remain.
   and one active Response reference; there is no response pool/global queue.
 - Builder callbacks run only on Tx, and queued/active Response ownership is
   correct across asynchronous bodies and teardown.
-- H1 Rx is never paused to await application response production.  The server
+- H1 Rx is never paused to await application response production. The server
   performs no request/response correlation or ordering work.
 - `zhttpd`, not the library, owns request copies, routing/planning, its WorkQ
   and worker, H1 ordering, unified Response implementation, and logging.

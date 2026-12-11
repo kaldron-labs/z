@@ -7,7 +7,7 @@
 ## Summary
 Preconditions: plans 1 through 16 complete.
 
-`zquic` recognizes 0-RTT packet type and has a reject helper/test, but runtime long-header receive does not process 0-RTT packets.  This plan adds real 0-RTT packet handling for stream data while keeping replay-sensitive policy under application control.
+`zquic` recognizes 0-RTT packet type and has a reject helper/test, but runtime long-header receive does not process 0-RTT packets. This plan adds real 0-RTT packet handling for stream data while keeping replay-sensitive policy under application control.
 
 ## Architecture Documentation
 New or changed components: add early-data crypto state, remembered transport parameter compatibility checks, and early stream admission policy.
@@ -61,7 +61,7 @@ New or changed data stores: retain early transport parameters and cleanup state 
 - Do not implement session ticket persistence beyond what is required for tests.
 
 ## Options and Open Questions
-- Option: server may drop 0-RTT until handshake confirms support or process immediately under strict limits.  Prefer strict immediate processing when keys and policy exist.
+- Option: server may drop 0-RTT until handshake confirms support or process immediately under strict limits. Prefer strict immediate processing when keys and policy exist.
 - Open question: how much session resumption state zpicotls integration already exposes.
 
 ## Acceptance Criteria

@@ -1,24 +1,24 @@
 ## Summary
 
 Add a new `ztcp` module that mirrors the `ztls` module shape and builds a
-separate `libZtcp` library/DLL.  `Ztcp` provides raw TCP/IP transport with the
+separate `libZtcp` library/DLL. `Ztcp` provides raw TCP/IP transport with the
 same application-facing stream model that `Ztls` exposes to HTTP/1.x code:
 `App`, `Engine`, `Client`, `Server`, `Link`, `CliLink`, `SrvLink`, `Cxn`,
 `RxStream`, `txStream()`, and `txStream_()`.
 
-`Ztcp` is not a TLS shim.  It has the same internal dependencies as the useful
+`Ztcp` is not a TLS shim. It has the same internal dependencies as the useful
 non-cryptographic parts of `Ztls` (`zu`, `zm`, `zt`, `ze`, `zi`) and no
 dependency on `zpicotls`, OpenSSL, `@PTLS_CFLAGS@`, or `@PTLS_LIBS@`.
 
 The primary application requirement is that `Zhttp` applications can consume
 `Ztcp::RxStream` and produce request/response bytes through `Ztcp` Tx streams
-without parser or builder changes.  `zhttpclient` will support `http:` by using
+without parser or builder changes. `zhttpclient` will support `http:` by using
 `Ztcp`, while preserving `https:` through `Ztls`.
 
-The most important correction to the original plan is receive framing.  `ZiRx`
+The most important correction to the original plan is receive framing. `ZiRx`
 is a framed-message helper; it waits until a header parser returns a full frame.
 Raw TCP is a byte stream and must deliver whatever bytes arrive to the HTTP
-parser.  `Ztcp::Link` should therefore use a custom `ZiConnection::recv_()`
+parser. `Ztcp::Link` should therefore use a custom `ZiConnection::recv_()`
 callback rather than copying `Ztls`'s TLS-record `ZiRx::recv<Hdr, Body>()`
 path.
 
@@ -60,7 +60,7 @@ application callback threads:
 - `Ztcp` Tx thread sends buffers produced by application threads or by
   `txStream_()`.
 
-No async TLS event loop exists in `Ztcp`.  `EngineParams::asyncThread`,
+No async TLS event loop exists in `Ztcp`. `EngineParams::asyncThread`,
 `ZiEventLoop`, TLS async job state, certificates, ALPN, tickets, and TLS context
 state are intentionally absent.
 
@@ -124,7 +124,7 @@ void disconnected();
 int process(Ztcp::RxStream &rx);
 ```
 
-The no-argument `connected()` callback is the resolved design.  Passing fake
+The no-argument `connected()` callback is the resolved design. Passing fake
 ALPN or TLS version values would couple raw TCP applications to meaningless TLS
 metadata.
 
@@ -137,7 +137,7 @@ Receive flow:
 2. `Ztcp::Link::connected_0()` posts `connected_1()` to the `Ztcp` Rx thread.
 3. `connected_0()` installs a raw receive callback with `ZiConnection::recv_()`
    or directly initializes the supplied `ZiIOContext`.
-4. Each socket read fills a `ZiIOBuf`.  The callback sets `buf->length` to the
+4. Each socket read fills a `ZiIOBuf`. The callback sets `buf->length` to the
    actual byte count, posts that buffer to the `Ztcp` Rx thread, allocates a
    fresh receive buffer, reinitializes the `ZiIOContext`, and returns false so
    the receive context remains active.
@@ -157,7 +157,7 @@ Transmit flow:
 ### Event-Driven and Timer Processing
 
 - Client reconnect uses the same optional `reconnFreq()` pattern as
-  `Ztls::Client`.  A transient connect failure schedules `connect_()` on the
+  `Ztls::Client`. A transient connect failure schedules `connect_()` on the
   `Ztcp` Rx thread using `ZmScheduler::Timer`.
 - Server rebind/listen retry uses the same optional `rebindFreq()` pattern as
   `Ztls::Server`.
@@ -167,8 +167,8 @@ Transmit flow:
 ### Network Programming
 
 `ZiMultiplex::connect()` and `ZiMultiplex::listen()` are the only socket entry
-points.  Hostnames are resolved through the existing `ZiIP ip = m_server`
-pattern used by `Ztls::CliLink::connect_()`.  `Ztcp` should preserve the same
+points. Hostnames are resolved through the existing `ZiIP ip = m_server`
+pattern used by `Ztls::CliLink::connect_()`. `Ztcp` should preserve the same
 failure behavior: hostname lookup failure calls `connectFailed(true)`.
 
 There are no new data stores.
@@ -244,7 +244,7 @@ Dependency scrutiny:
 ### Phase 2 - Engine and Parameter Validation
 
 Implement `Ztcp::EngineParams`, `ClientParams`, `ServerParams`, and
-`Engine<App>` before live links.  This allows early validation tests and keeps
+`Engine<App>` before live links. This allows early validation tests and keeps
 the first code slice small.
 
 `EngineParams` fields:
@@ -292,21 +292,21 @@ bool txInvoked();
 `final()` only clears callbacks/state; it does not stop TLS event loops because
 none exist.
 
-Add `ZtcpInitTest.cc` in this phase.  It should create a `ZiMultiplex`, start
-it when needed, and verify each validation branch.  This is the first vertical
+Add `ZtcpInitTest.cc` in this phase. It should create a `ZiMultiplex`, start
+it when needed, and verify each validation branch. This is the first vertical
 slice: build wiring, exported header, engine init, and a runnable test.
 
 ### Phase 3 - Raw Link Receive/Transmit Slice
 
 Implement `Ztcp::Cxn`, `RxStream`, buffer allocators, and `Link` with live raw
-receive and transmit.  This phase should include a tiny in-process loopback
+receive and transmit. This phase should include a tiny in-process loopback
 test before examples.
 
 Key implementation decisions:
 
 - Keep `Ztcp_::IOQueue`, `Ztcp_::RxStream = ZiRxStream<IOQueue>`, and
   `Ztcp_::BufAlloc` analogous to `Ztls_`.
-- Do not inherit from `ZiRx`.  `ZiRx` is correct for framed TLS records but
+- Do not inherit from `ZiRx`. `ZiRx` is correct for framed TLS records but
   wrong for raw TCP byte streams because its header function must identify a
   full message length before the body callback fires.
 - Inherit from `ZiTx<Impl>` for the existing queued send behavior.
@@ -337,7 +337,7 @@ void connected_0(Cxn *cxn, ZiIOContext &io) {
 ```
 
 `recvRaw_(ZiIOContext &io)` should install a `ZiIOFn` whose object is a
-`ZiIOBuf`.  On each invocation after `ZiConnection::executedRecv()`:
+`ZiIOBuf`. On each invocation after `ZiConnection::executedRecv()`:
 
 - add `io.length` to the buffer length
 - if `io.length < 0`, complete/disconnect
@@ -444,7 +444,7 @@ Test cases:
 - `process()` return negative closes the connection
 - empty buffers are not pushed into `RxStream`
 
-This phase specifically validates the corrected raw TCP receive design.  It
+This phase specifically validates the corrected raw TCP receive design. It
 should catch accidental regression back to framed-message behavior.
 
 ### Phase 6 - Raw TCP Examples
@@ -473,7 +473,7 @@ ZtcpServer SERVER PORT [REPEAT]
 ZtcpClient SERVER PORT [REPEAT]
 ```
 
-No CA, certificate, key, ALPN, or TLS version arguments.  `connected()` should
+No CA, certificate, key, ALPN, or TLS version arguments. `connected()` should
 log raw TCP establishment only.
 
 ### Phase 7 - Factor Shared HTTP Client Helper
@@ -487,7 +487,7 @@ the `zhttp` library rather than remaining local to the example.
 
 Put all helper types and functions in `namespace Zhttp::Client`.
 
-Use `Zhttp::Client::State` for the shared request/session state.  This is the
+Use `Zhttp::Client::State` for the shared request/session state. This is the
 replacement for the earlier `HttpSessionState` name; it keeps the state close
 to the new client helper namespace and avoids confusion with
 `Zhttp::ParserState`.
@@ -555,7 +555,7 @@ struct LinkState {
 - default target `/`
 - default ports 80 and 443
 
-Do not use `ZtURI` as a full URL parser.  The inspected `ZtURI` API is
+Do not use `ZtURI` as a full URL parser. The inspected `ZtURI` API is
 query/object serialization and parsing support, not scheme/authority parsing.
 It may be used later for query-specific work, but not for splitting the input
 URL.
@@ -641,7 +641,7 @@ Behavior:
 `Zhttp::Client::TLSLink::connected(const char *alpn, int tlsver)` should log
 TLS metadata then call shared request sending.
 `Zhttp::Client::Link::connected()` should log raw TCP connection then call the
-same request sending.  The shared code lives below the transport callback
+same request sending. The shared code lives below the transport callback
 layer, so the callback signature difference does not leak into `Zhttp` parser
 or builder code.
 
@@ -808,7 +808,7 @@ Manual smoke:
 
 ## Options and Open Questions
 
-No blocking open questions remain from the original plan.  The previous open
+No blocking open questions remain from the original plan. The previous open
 decisions are resolved as follows:
 
 - `Ztcp::connected()` is no-argument.
@@ -822,9 +822,9 @@ Implementation options that remain but do not block the design:
   `ZiListenInfo` exposes the bound port reliably; otherwise use a fixed or
   test-selected high port.
 - URL parser scope: start with `http`/`https`, host, optional port, path, and
-  query.  IPv6 literals can be added later if required.
+  query. IPv6 literals can be added later if required.
 - Shared HTTP client naming: use `Zhttp::Client::State`,
   `Zhttp::Client::App`, `Zhttp::Client::Link`,
-  `Zhttp::Client::TLSApp`, and `Zhttp::Client::TLSLink`.  Avoid the old
+  `Zhttp::Client::TLSApp`, and `Zhttp::Client::TLSLink`. Avoid the old
   `HttpSessionState`, `HttpApp`, `HttpLink`, `HttpsApp`, and `HttpsLink`
   names outside explanatory migration notes.

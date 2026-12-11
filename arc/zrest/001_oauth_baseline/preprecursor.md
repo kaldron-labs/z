@@ -3,7 +3,7 @@
 ## Status and outcome
 
 `zrestd`, `zrest`, and their Go interoperability fixtures now implement a
-compact OAuth 2 demonstration.  This is the working baseline for the
+compact OAuth 2 demonstration. This is the working baseline for the
 application-scoped issuer changes described in `precursor.md`.
 
 The example has three logical roles:
@@ -11,11 +11,11 @@ The example has three logical roles:
 - `zrestd` is the authorization server for the demonstration application.
 - `zrestd` also hosts the `ping` resource server, with authorization-server and
   resource-server protocol handling kept separate.
-- `zrest` is a public native client.  It never receives or handles the resource
+- `zrest` is a public native client. It never receives or handles the resource
   owner's password.
 
 The private username/password-to-JWT exchange and its refresh endpoint are
-gone.  Authorization uses the authorization-code grant with PKCE `S256`, an
+gone. Authorization uses the authorization-code grant with PKCE `S256`, an
 external user agent, issuer discovery, refresh-token rotation, and revocation.
 
 ## Standards profile
@@ -38,14 +38,14 @@ The implemented profile uses:
 - [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) for the OAuth 2.0
   security best current practice.
 
-This is OAuth 2, not OpenID Connect.  It has no ID token, `openid` scope,
+This is OAuth 2, not OpenID Connect. It has no ID token, `openid` scope,
 UserInfo endpoint, federation, dynamic client registration, PAR, DPoP, device
 grant, implicit grant, or password grant.
 
 ## Application and endpoint model
 
 The demonstration's primary protected service application has two
-independently registered public clients.  A second application/client pair is
+independently registered public clients. A second application/client pair is
 registered solely to exercise issuer and application isolation:
 
 ```text
@@ -57,9 +57,9 @@ other isolation fixture / issuer
   +-- isolation client          (client_id=zrest-other)
 ```
 
-`client_id` identifies a caller, not the protected service.  The application ID
+`client_id` identifies a caller, not the protected service. The application ID
 in the issuer path selects the authorization domain, whose configuration
-determines the access-token audience.  The profile does not use an OAuth
+determines the access-token audience. The profile does not use an OAuth
 `resource` parameter as the application selector.
 
 For a configured HTTPS authority, the URI shapes are:
@@ -76,15 +76,15 @@ keys:                https://localhost:PORT/oauth2/ping/v1/keys
 resource:            https://localhost:PORT/api/ping
 ```
 
-The client is configured with the exact issuer and resource URL.  It derives
+The client is configured with the exact issuer and resource URL. It derives
 the RFC 8414 metadata URL from the complete issuer, requires exact issuer
-equality, and consumes the advertised absolute endpoints.  It does not append
+equality, and consumes the advertised absolute endpoints. It does not append
 endpoint names itself.
 
 Application-prefixed paths are represented by `ZfStruct` fields mapped with
-`ZfURI::URI::PathIndex<N>`.  Parsing and generation use the same typed form;
+`ZfURI::URI::PathIndex<N>`. Parsing and generation use the same typed form;
 there is no parallel manual component splitting, percent decoding, escaping,
-or concatenation.  Comparisons put the existing `ZuSpan` on the left so the
+or concatenation. Comparisons put the existing `ZuSpan` on the left so the
 framework's equivalent `char`/`uint8_t` span comparison is used directly.
 
 ## `Zrest` dispatch design
@@ -101,7 +101,7 @@ catalogs, and out-of-line method/path and response-status matchers. `Skip_` is
 a compile-time count of complete leading path components ignored by that
 catalog matcher. It is fixed for every request in that `MReqParser` type.
 
-- `Skip_ == 0` is the unchanged, zero-overhead default.  The complete path is
+- `Skip_ == 0` is the unchanged, zero-overhead default. The complete path is
   matched against the fixed request paths exactly as before.
 - With `Skip_ != 0`, dispatch makes a local span, validates and skips exactly
   that many leading components, and matches the remaining suffix.
@@ -113,20 +113,20 @@ catalog matcher. It is fixed for every request in that `MReqParser` type.
   alternatives remain compile-time fixed.
 
 `zrestd` uses `MReqRouter` to hash the `oauth2`, `.well-known`, and `api`
-roots.  The `oauth2` child loads the application component once through a
+roots. The `oauth2` child loads the application component once through a
 typed `ZfURI` path field and passes the remaining `/v1/...` suffix to its exact
-request catalog.  The RFC 8414 child loads its fixed suffix and trailing
-application component directly; the resource child receives `/ping`.  It does
+request catalog. The RFC 8414 child loads its fixed suffix and trailing
+application component directly; the resource child receives `/ping`. It does
 not linearly probe parsers or rescan a complete application path.
 
-No `Zhttp::Parser` contract was changed.  `Zrest` also uses `ZfURI::scanBody`
+No `Zhttp::Parser` contract was changed. `Zrest` also uses `ZfURI::scanBody`
 for form bodies so body form decoding is distinct from URI-query decoding.
 
 HTTP/3 represents an absent request or response body as streamed framing with
-no DATA.  `Zrest` therefore accepts unknown-length framing for
+no DATA. `Zrest` therefore accepts unknown-length framing for
 `BodyPolicy::None` and `BodyPolicy::Zero`; their `body()` still rejects any
-actual DATA.  JSON, URI-form, and raw retained bodies remain fixed-length and
-bounded.  The example completes its terminal lifecycle when the terminal
+actual DATA. JSON, URI-form, and raw retained bodies remain fixed-length and
+bounded. The example completes its terminal lifecycle when the terminal
 response transmission completes; it does not wait for connection teardown or
 the HTTP/3 drain period.
 
@@ -142,7 +142,7 @@ The C++ example is deliberately limited to:
   state, signing and verification, endpoint operations, and lifecycle.
 
 There are no client-only or server-only implementation headers and no shared
-example JWT library.  OAuth access and refresh tokens are opaque to clients;
+example JWT library. OAuth access and refresh tokens are opaque to clients;
 ES256 issuance, JWKS publication, and resource-side verification are owned by
 the server implementation.
 
@@ -156,12 +156,12 @@ The example keeps authority handling within its existing parser wrapper:
   field and parses it once with `Zhttp::parseAuthority`.
 - Issuer and audience construction use normalized parsed authority data, not a
   comparison of raw authority strings.
-- The scheme comes from the actual link transport.  If an absolute-form target
+- The scheme comes from the actual link transport. If an absolute-form target
   also supplied a scheme, a scheme inconsistent with that transport is
-  rejected.  The server has no trusted-gateway mode and does not derive a
+  rejected. The server has no trusted-gateway mode and does not derive a
   secure public origin from forwarding headers.
 - Negative conformance that would reject an otherwise unambiguous, usable
-  message is not added merely to police protocol form.  Ambiguous or unusable
+  message is not added merely to police protocol form. Ambiguous or unusable
   authority input still fails admission.
 
 This follows the project's Postel-law posture while avoiding repeated parsing,
@@ -187,18 +187,18 @@ The authorization server provides:
   access tokens.
 
 Sessions, codes, refresh tokens, refresh families, and access-token state are
-bounded.  Each map has an ordered expiry index.  Request processing removes
+bounded. Each map has an ordered expiry index. Request processing removes
 expired entries from the minimum of those indexes before using or admitting
-state; terminal sessions and codes are removed immediately.  Expiry therefore
+state; terminal sessions and codes are removed immediately. Expiry therefore
 does not scan containers, run in the background, or depend on a garbage-
 collection timer.
 
 The `/api/ping` resource operation verifies signature, exact issuer, exact
-audience, validity, and `ping` scope.  Authentication failures return a bearer
+audience, validity, and `ping` scope. Authentication failures return a bearer
 401 response; an authenticated token without the required scope returns 403.
 
-The state and signing key are intentionally in memory.  Restart invalidates
-browser sessions, codes, refresh families, and keys.  This remains an
+The state and signing key are intentionally in memory. Restart invalidates
+browser sessions, codes, refresh families, and keys. This remains an
 educational authorization server, not a deployable identity service.
 
 ## Native-client workflow
@@ -241,7 +241,7 @@ The completed work is covered by:
   deterministic reclamation of sessions, codes, refresh tokens, families, and
   access-token state.
 
-The retained build is the existing clang debug configuration.  This work does
+The retained build is the existing clang debug configuration. This work does
 not require reconfiguration or changes to the `Zhttp` parser interface.
 
 ## Non-goals

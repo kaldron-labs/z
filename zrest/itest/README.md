@@ -59,8 +59,8 @@ demonstration user's password.
 Build the complete `zrest` module first so `zrest/example` and
 `zrest/interop/go` contain their peer executables. The matrix generates a
 temporary certificate, uses isolated loopback ports, and applies the same
-15-second failure deadline to every case.  It terminates child processes on
-failure and retains temporary files only for failure diagnosis.  It covers both
+15-second failure deadline to every case. It terminates child processes on
+failure and retains temporary files only for failure diagnosis. It covers both
 C++/Go client-server directions, token expiry and refresh rotation, concurrent
 and fractionally paced pings, revocation, and negative OAuth and bearer-token
 cases. Its twelve cases also force HTTP/2 and HTTP/3, exercise raw HTTP/1.1

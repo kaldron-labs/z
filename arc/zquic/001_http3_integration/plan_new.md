@@ -1,15 +1,15 @@
 # Zquic Heap and Copy Optimization Plan
 
 This is an implementation plan for the allocation and buffer-copy review in
-`quic_review.md`.  It is intentionally planning-only: it describes the target
+`quic_review.md`. It is intentionally planning-only: it describes the target
 changes, dependencies, tests, and acceptance gates, but does not implement them.
 
 ## Summary
 
 The high-value work is on hot-path per-buffer, per-packet, and per-message
-allocation/copy behavior in `Zquic` and the `Ztls` picotls boundary.  Session
+allocation/copy behavior in `Zquic` and the `Ztls` picotls boundary. Session
 setup allocations inside picotls or OpenSSL are not worth chasing unless they
-become per-buffer/per-packet.  OpenSSL is only a cipher backend here; the QUIC
+become per-buffer/per-packet. OpenSSL is only a cipher backend here; the QUIC
 packet path should not depend on OpenSSL allocation behavior.
 
 The target shape is:
@@ -42,7 +42,7 @@ Resolved design decisions:
 | `Endpoint::Cxn_` heap | Safe to give this a named heap. `ZiConnection` derives from `ZmPolymorph` and has a virtual destructor (`zi/src/ZiMultiplex.hh:452`, `:470`). |
 | Intrusive container feasibility | Feasible. `ZmPQueue`, `ZmHash`, and `ZmList` all allow custom node bases; `ZmCache`/`ZmPolyCache` demonstrate stacking list/hash node intrusions. |
 
-No blocking open questions remain for implementation.  Contingencies are listed
+No blocking open questions remain for implementation. Contingencies are listed
 near the end, but the plan below does not depend on unresolved research.
 
 ## Code Evidence
@@ -81,7 +81,7 @@ Relevant APIs already inspected:
 
 ### Buffer Roles
 
-Split generic packet/stream buffer aliases into role-specific aliases.  The
+Split generic packet/stream buffer aliases into role-specific aliases. The
 existing `ZquicBuf.hh` already introduces `PacketBufAlloc` and
 `StreamBufAlloc`; refine it so each steady-state role has a distinct heap ID and
 diagnostic counter:
@@ -100,15 +100,15 @@ using CryptoRxBufAlloc =
 ```
 
 The target should not default new Zquic buffers to `ZiIOBuf_HeapID` or a generic
-`"ZtArray"` heap.  Temporary local arrays such as `RxSpans` should remain
+`"ZtArray"` heap. Temporary local arrays such as `RxSpans` should remain
 `ZtScratch` where bounded by queue count; persistent arrays keep named
 `ZtArrayHeapID<"Zquic.*">`.
 
 ### Retained Slice Buffers
 
 To eliminate packet-to-stream payload copies while preserving the `ZiRxStream`
-contract, introduce a small retained slice object.  It is a `ZiIOBuf` whose data
-pointer references bytes inside a retained packet buffer.  The object is the
+contract, introduce a small retained slice object. It is a `ZiIOBuf` whose data
+pointer references bytes inside a retained packet buffer. The object is the
 queued/delivered stream buffer; the packet remains alive until the app consumes
 the slice.
 
@@ -128,16 +128,16 @@ private:
 ```
 
 The real type should be composed with the queue node, not allocated as an extra
-object beside the node.  Use this for packet-backed STREAM and CRYPTO receive
-ranges when the packet buffer can be retained.  Keep a named copy-buffer fallback
+object beside the node. Use this for packet-backed STREAM and CRYPTO receive
+ranges when the packet buffer can be retained. Keep a named copy-buffer fallback
 only for cases requiring ownership decoupling or mutation that cannot be
 expressed by `skip`/`length`.
 
 ### Intrusive Queue Buffers
 
 The current `StreamRxPQueue` and `TxDataPQueue` nodes contain `RxData`/`TxData`
-with a `ZmRef<ZiIOBuf>`.  That is the double-allocation pattern the review
-flags.  Replace with queue types whose `Queue::Node` derives from the buffer or
+with a `ZmRef<ZiIOBuf>`. That is the double-allocation pattern the review
+flags. Replace with queue types whose `Queue::Node` derives from the buffer or
 slice object and stores range metadata in the same allocation.
 
 For inline-copy fallback:
@@ -156,7 +156,7 @@ using StreamRxInlinePQueue =
 ```
 
 For packet-backed slices, add an equivalent heapless base that points at retained
-packet bytes instead of carrying inline bytes.  If direct use of
+packet bytes instead of carrying inline bytes. If direct use of
 `Zi::IOBufAlloc__` is too internal, expose a small public `Zi` alias for
 heapless inline `IOBuf` storage first; do not work around this by adding a
 second heap allocation.
@@ -164,7 +164,7 @@ second heap allocation.
 ### Packet Builder
 
 Introduce a builder that separates packet output memory from plaintext source
-spans.  It writes QUIC headers and small frame prefixes into packet/local scratch
+spans. It writes QUIC headers and small frame prefixes into packet/local scratch
 and records plaintext vectors for AEAD.
 
 Sketch:
@@ -193,14 +193,14 @@ struct PacketBuild {
 };
 ```
 
-Header bytes should be written directly to `packet->data_()`.  Small ACK,
+Header bytes should be written directly to `packet->data_()`. Small ACK,
 CRYPTO, and STREAM frame prefixes can live in local scratch if they are AEAD
-plaintext.  STREAM payload vectors point at retained Tx buffers.
+plaintext. STREAM payload vectors point at retained Tx buffers.
 
 ### Packet Protection State
 
 Move steady-state picotls context allocation behind a small `Ztls::Pico` wrapper
-that uses fixed-size `ZmHeap` bucket classes.  Do not call `ptls_aead_free` or
+that uses fixed-size `ZmHeap` bucket classes. Do not call `ptls_aead_free` or
 `ptls_cipher_free` on wrapper-owned storage; instead call the context dispose
 callback and return the wrapper block to its named heap.
 
@@ -239,7 +239,7 @@ smallest supported bucket:
 | Header-protection cipher | `Ztls.Pico.Cipher.HP.128`, `.256`, `.512` |
 
 If a selected algorithm exceeds the maximum bucket, initialization fails with a
-diagnostic.  It must not silently fall back to malloc or `ZmVHeap` in the packet
+diagnostic. It must not silently fall back to malloc or `ZmVHeap` in the packet
 path.
 
 `PacketProtectionState` then owns:
@@ -255,7 +255,7 @@ struct PacketProtectionState {
 ```
 
 `Crypto::updateTrafficKey_()` refreshes the relevant state when picotls installs
-new keys.  Discarding a secret disposes the contexts.
+new keys. Discarding a secret disposes the contexts.
 
 ### Vector Protection
 

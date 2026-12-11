@@ -14,16 +14,16 @@ The cleanup has three goals:
   separate state for orthogonal HTTP framing, redirect, failure, and event
   concerns.
 
-This is an internal representation change.  Preserve request scheduling,
+This is an internal representation change. Preserve request scheduling,
 retry and redirect behavior, callback ordering, result accounting, and
-Rx/Tx ownership.  Do not add compatibility members or parallel old/new state.
+Rx/Tx ownership. Do not add compatibility members or parallel old/new state.
 
 ## Problems in the Current Structure
 
 ### Duplicate request pointers
 
 `LiveReq::node` is the intrusive `RequestQ::Node` whose lifetime is retained
-by the Tx queue.  `LiveReq::request` is always initialized from its
+by the Tx queue. `LiveReq::request` is always initialized from its
 `Request_` payload and both pointers are cleared together.
 
 The second pointer:
@@ -42,13 +42,13 @@ Request *request = nullptr;
 ```
 
 The pointer is valid only while the live request is active and serves both
-queue identity/lifetime and direct builder-contract access.  Convert all
-users in `Client`, `ClientPool`, and `ClientMessage` in the same change.  Do
+queue identity/lifetime and direct builder-contract access. Convert all
+users in `Client`, `ClientPool`, and `ClientMessage` in the same change. Do
 not retain a forwarding accessor or compatibility data member.
 
 ### Flat accounting fields
 
-The 64-bit fields are not evidence of an FSM.  Most are byte counts and must
+The 64-bit fields are not evidence of an FSM. Most are byte counts and must
 remain 64-bit because a single HTTP body can exceed 4GiB and the values are
 reported through `Result`.
 
@@ -60,9 +60,9 @@ domains:
 - response body: received, consumed, pending, reset, and discarded.
 
 Store the request-side values in the existing `BodyCommit` type if its reset
-and copy semantics exactly match the current snapshots.  Otherwise introduce
+and copy semantics exactly match the current snapshots. Otherwise introduce
 an equivalent named aggregate rather than duplicating the fields at the top
-level.  Introduce a response-side aggregate such as:
+level. Introduce a response-side aggregate such as:
 
 ```c++
 struct ResponseBody {
@@ -75,7 +75,7 @@ struct ResponseBody {
 ```
 
 Retain distinct reset and discarded counters unless all producers and public
-result semantics prove that they are permanently identical.  Do not merge
+result semantics prove that they are permanently identical. Do not merge
 them merely because current terminal paths commonly increment both.
 
 Group the two IDs and document their different stability:
@@ -88,13 +88,13 @@ struct AttemptID {
 ```
 
 Keep `unsigned` for ordinary CPU-local indexes and counters unless their
-stored volume or an external representation justifies narrowing.  Narrow
+stored volume or an external representation justifies narrowing. Narrow
 `redirects` and `retries` only after checking configuration bounds and all
 result conversions; this cleanup must not introduce silent truncation.
 
 ### Unclassified Boolean state
 
-The existing flags do not all belong to one FSM.  They cover several
+The existing flags do not all belong to one FSM. They cover several
 independent dimensions:
 
 | Concern | Current members |
@@ -108,11 +108,11 @@ independent dimensions:
 | terminal disposition | sentinel-valued `terminal` |
 
 Forcing every combination into one enumeration would create a state-product
-FSM and make transitions harder to audit.  Introduce one lifecycle state and
+FSM and make transitions harder to audit. Introduce one lifecycle state and
 small orthogonal state types instead.
 
 Use the `ZtEnum*` macros already used by `ZhttpConfig.hh`, `ZhttpH1.hh`, and
-`ZhttpH3.hh`.  These states benefit from the same ordinal/name mapping used by
+`ZhttpH3.hh`. These states benefit from the same ordinal/name mapping used by
 the rest of the library for diagnostics and assertions:
 
 ```c++
@@ -131,12 +131,12 @@ ZtEnumStruct(ZhttpAPI, Persistence, int8_t,
 ```
 
 Define non-template state types outside the `Client` template to avoid
-per-specialization debug and symbol bloat.  Add the corresponding
+per-specialization debug and symbol bloat. Add the corresponding
 `ZtEnumImplStruct(...)` definitions to a new `ZhttpClient.cc`, and add that
 source to `libZhttp_la_SOURCES`; do not leave enum name maps instantiated or
 implemented in the template header.
 
-Use `int8_t` for these stored states, as required for compact Z enums.  Use
+Use `int8_t` for these stored states, as required for compact Z enums. Use
 `ZtFlagsStruct` only for genuinely independent, simultaneously true bits such
 as retained event-observation markers; lifecycle, failure kind, redirect
 validity, and persistence are mutually exclusive values and must remain
@@ -185,14 +185,14 @@ Keep `closeDelimited` independent because response framing and connection
 persistence are related but not interchangeable.
 
 Evaluate whether `selectionObserved` and `failureObserved` can be eliminated
-by emitting events in centralized transitions.  If event delivery can be
+by emitting events in centralized transitions. If event delivery can be
 re-entered or deferred independently of the lifecycle state, retain them in a
 small event-observation group rather than encoding them in `AttemptPhase`.
 
 ## Lifecycle FSM
 
 Introduce trailing-underscore transition helpers rather than allowing
-callers to set the lifecycle state and related fields independently.  The
+callers to set the lifecycle state and related fields independently. The
 helpers should express the existing flow, including retry and redirect loops:
 
 ```text
@@ -210,13 +210,13 @@ an error may close from any active phase, and responses without bodies may
 advance directly from headers to closing.
 
 Use the lifecycle state to replace progress flags only where the state fully
-answers the same question.  For example, `responseStarted` may also determine
-whether a request is safe to replay.  Replace it with a phase test only after
+answers the same question. For example, `responseStarted` may also determine
+whether a request is safe to replay. Replace it with a phase test only after
 confirming that every transition preserves that replay-safety boundary.
 
-Keep terminal reason separate from phase.  Cancellation or timeout can be
+Keep terminal reason separate from phase. Cancellation or timeout can be
 latched while transport teardown and callback completion are still in
-progress.  Replace the `-1` sentinel only if `ResultCode` has, or can cleanly
+progress. Replace the `-1` sentinel only if `ResultCode` has, or can cleanly
 gain, an explicit non-terminal value without distorting its public result
 semantics.
 
@@ -232,7 +232,7 @@ the ownership boundary:
   them.
 
 Do not use whole-structure assignment if it would unnecessarily destroy and
-reallocate URL, endpoint, discovery, or other reusable storage.  Each reset
+reallocate URL, endpoint, discovery, or other reusable storage. Each reset
 helper must make its preservation rules explicit.
 
 Add debug assertions for the resulting invariants:
@@ -260,7 +260,7 @@ Add debug assertions for the resulting invariants:
 4. Introduce identity, request-body, response-body, route, protocol, failure,
    and event-observation aggregates without changing behavior.
 5. Consolidate redirect, persistence, and failure Boolean clusters into their
-   small state types.  Preserve multiple simultaneous failure information
+   small state types. Preserve multiple simultaneous failure information
    only where current result or retry policy actually consumes it; otherwise
    define and document a deterministic failure precedence.
 6. Introduce `AttemptPhase` and transition helpers, then remove lifecycle
@@ -269,7 +269,7 @@ Add debug assertions for the resulting invariants:
    wire-attempt reset helpers which explicitly preserve reusable allocations
    and logical-request state.
 8. Reorder members largest-to-smallest within logical ownership groups and
-   compare `sizeof(LiveReq)` before and after.  Size reduction is desirable,
+   compare `sizeof(LiveReq)` before and after. Size reduction is desirable,
    but eliminating invalid state combinations and preserving hot-path locality
    take precedence over cosmetic packing.
 9. Extend focused client tests to cover cached and discovered endpoints,

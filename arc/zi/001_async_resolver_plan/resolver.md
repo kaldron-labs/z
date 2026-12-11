@@ -18,10 +18,10 @@ IPv4-only behavior without rebuilds.
 allocation-conscious, and idiomatic to the Z framework; do not add generic C++
 abstractions where a direct c-ares/Z wrapper is clearer and faster.
 
-Verification scope follows the current top-level `Makefile.am`.  Update source
+Verification scope follows the current top-level `Makefile.am`. Update source
 where APIs require it, including Windows-specific branches and work-in-progress
 modules outside active top-level `SUBDIRS`, but do not require tests, link
-checks, or library validation for those paths.  Examples include `zcmd`, `zrest`,
+checks, or library validation for those paths. Examples include `zcmd`, `zrest`,
 `zws`, `zproxy`, and similar WIP trees, which are not expected to build unless
 they are explicitly re-enabled and declared buildable.
 
@@ -56,7 +56,7 @@ Add `c-ares` as a required `zi` dependency through pkg-config:
   resolver implementation.
 - In `zi/src/Makefile.am`, add any new resolver support headers/sources to
   `pkginclude_HEADERS` and `libZi_la_SOURCES`.
-- Verify Linux pkg-config names and link flags.  Keep the Windows link path
+- Verify Linux pkg-config names and link flags. Keep the Windows link path
   source/configuration consistent with Winsock libraries already used by `zi`,
   and add c-ares link flags through `CARES_LIBS`, not hard-coded locally, but
   exclude msys2/mingw link validation from this gate while Windows-only
@@ -354,7 +354,7 @@ Verification gates:
 - `make -C zi/test -j8`;
 - targeted resolver/event-loop tests;
 - top-level `make -j8` before merging because `Z_IO_LIBS` affects shared
-  library linkage.  This covers active `SUBDIRS` only; WIP modules outside that
+  library linkage. This covers active `SUBDIRS` only; WIP modules outside that
   set and Windows-only libraries are excluded unless re-enabled and expected to
   build.
 
@@ -373,7 +373,7 @@ already introduced by earlier slices.
      - Configure fails clearly when libcares is absent.
      - `libZi` links with c-ares through the normal `Z_IO_LIBS` path.
      - Linux configure/build paths resolve c-ares without local hard-coded
-       libraries.  Windows source/configuration keeps Winsock and c-ares linkage
+       libraries. Windows source/configuration keeps Winsock and c-ares linkage
        in the normal variables, but msys2/mingw configure/build validation is
        excluded from this gate.
      - Gate: `./z.config -c /opt/z && make -C zi/src -j8`.
@@ -510,7 +510,7 @@ already introduced by earlier slices.
        no remaining direct blocking resolver calls except platform-specific
        tests or explicitly documented fallback code.
      - Gate: `make -C zi/src -j8`, `make -C zi/test -j8`, targeted resolver and
-       event-loop tests, then top-level `make -j8` before merging.  The
+       event-loop tests, then top-level `make -j8` before merging. The
        top-level gate covers active `SUBDIRS` only.
 
 ## Final Acceptance Criteria
@@ -526,7 +526,7 @@ already introduced by earlier slices.
 - Generic c-ares query APIs support more than address and reverse lookup, with
   tested `TXT` coverage and raw type/class escape hatch for future records.
 - Linux builds validate c-ares linkage, c-ares socket type conversion, and
-  resolver scheduler `sid` behavior.  Windows-specific source paths keep
+  resolver scheduler `sid` behavior. Windows-specific source paths keep
   Winsock startup/error handling and socket conversion correct, but
   msys2/mingw build/test validation is excluded while those libraries are not in
   the active top-level build.

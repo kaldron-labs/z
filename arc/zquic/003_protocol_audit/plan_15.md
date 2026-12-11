@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 14 complete.
 
-`zquic` already parses NEW_CONNECTION_ID/RETIRE_CONNECTION_ID, stores local/peer CIDs, and verifies stateless reset tokens.  The missing work is stronger lifecycle validation: uniqueness checks, path/DCID association, and timer-based cleanup of retired/tombstoned CIDs.
+`zquic` already parses NEW_CONNECTION_ID/RETIRE_CONNECTION_ID, stores local/peer CIDs, and verifies stateless reset tokens. The missing work is stronger lifecycle validation: uniqueness checks, path/DCID association, and timer-based cleanup of retired/tombstoned CIDs.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -64,8 +64,8 @@ New or changed data stores: CID entries store sequence, CID, reset token, state,
 - Do not add heap-heavy CID maps if existing arrays suffice.
 
 ## Options and Open Questions
-- Option: preserve current fixed/builtin CID storage or move to a small `ZmHash`.  Prefer existing storage until scaling requires a hash.
-- Open question: cleanup timer ownership could be a separate CID timer or folded into draining/lifecycle timer.  Avoid overloading key-discard semantics.
+- Option: preserve current fixed/builtin CID storage or move to a small `ZmHash`. Prefer existing storage until scaling requires a hash.
+- Open question: cleanup timer ownership could be a separate CID timer or folded into draining/lifecycle timer. Avoid overloading key-discard semantics.
 
 ## Acceptance Criteria
 - Implementation is audited and aligned with `docs/guidelines.md`

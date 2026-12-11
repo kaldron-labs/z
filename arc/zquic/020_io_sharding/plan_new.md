@@ -1,16 +1,16 @@
 ## Summary
 
 The goal is to harden `zquic` for the focused failing interop case first:
-`curl` > `zhttpd`, H3/QUIC, `-j10 -n1000`, 20s timeout.  The immediate
+`curl` > `zhttpd`, H3/QUIC, `-j10 -n1000`, 20s timeout. The immediate
 engineering target is not a local workaround for that case; it is to make the
 QUIC runtime obey the I/O sharding rules in `iosharding.md` so the focused case
 and then the full `zhttp` interop matrix can run without wrong-thread stream,
 packet, endpoint, recovery, or crypto state access.
 
 This revised plan replaces the earlier layer-by-layer plan with vertical slices
-that each produce one usable end-to-end path.  The first implementation slice
+that each produce one usable end-to-end path. The first implementation slice
 establishes a Tx-owned packet send path from stream publish through endpoint
-send.  The next slice routes ACK/loss/PTO into the same Tx path.  Later slices
+send. The next slice routes ACK/loss/PTO into the same Tx path. Later slices
 move remaining control, crypto/key-update, diagnostics, and tests into the same
 ownership model.
 
@@ -43,7 +43,7 @@ Every I/O data member must be in exactly one of these groups:
 
 - Shared immutable/config after open: stable values read by either shard after
   initialization, such as configured thread IDs and immutable peer/local
-  addresses.  If a value can change during runtime, it is not shared immutable.
+  addresses. If a value can change during runtime, it is not shared immutable.
 - Rx-owned: datagram receive, frame parsing, stream receive queues, received
   packet ACK tracking, pending ACK generation, peer-driven state transitions,
   link close/drain state, and callbacks that deliver received data to the app.
@@ -90,7 +90,7 @@ New or clarified internal interfaces:
   Rx-owned members.
 - `tx..._()` suffix: function asserts `app()->txInvoked()` and touches only
   Tx-owned members.
-- Public methods callable from either shard are dispatchers only.  They capture
+- Public methods callable from either shard are dispatchers only. They capture
   data needed by the destination shard and immediately call `rxInvoke`/`rxRun`
   or `txInvoke`/`txRun`.
 - Rx-to-Tx event structs are small, trivially movable data objects when bounded.
@@ -147,7 +147,7 @@ Network send:
 - Endpoint send queue and active send buffer are Tx-owned.
 - Endpoint receive callbacks and connection lifecycle callbacks remain Rx-owned.
 - Endpoint `m_cxn` lifetime must be explicit: either split Rx/Tx handles or
-  capture a `ZmRef<Cxn_>` from an owner-thread handoff.  A raw `m_cxn` read from
+  capture a `ZmRef<Cxn_>` from an owner-thread handoff. A raw `m_cxn` read from
   arbitrary caller context is not acceptable as a final design.
 
 No new data store is introduced.
@@ -158,7 +158,7 @@ No new data store is introduced.
 
 - Rebuild the current tree before implementing fixes:
   `make clean; ./z.config -c -d -D -L /usr; make -j8`.
-- Record whether the tree builds as-is.  The current tree has provisional
+- Record whether the tree builds as-is. The current tree has provisional
   endpoint and recovery changes that are not yet verified after the latest plan
   edits.
 - Run only the focused reproducer after a successful build:
@@ -182,12 +182,12 @@ Exit criteria:
   - Tx-owned: `m_txBytes`, `m_txBufferedBytes`, `m_txCredit`, `m_txQueue`,
     `m_fin`, `m_finDequeued`, reset/stop sent state, Tx app error state.
 - Regroup `Link` members into `Shared immutable/config`, `Rx-owned`,
-  `Tx-owned`, and `Diagnostics`.  The current declaration mixes these groups
+  `Tx-owned`, and `Diagnostics`. The current declaration mixes these groups
   around `zquic/src/Zquic.hh:3401-3454`; split it before moving logic.
-- Regroup `Endpoint` and `Endpoint::Cxn_` members.  The current comments are
+- Regroup `Endpoint` and `Endpoint::Cxn_` members. The current comments are
   only a first pass; `m_cxn` is still read by `Endpoint::send()` outside a
   guaranteed Rx context and must be called out as transitional.
-- Add assertions to internal shard-only functions.  Prefer `rx..._()` and
+- Add assertions to internal shard-only functions. Prefer `rx..._()` and
   `tx..._()` function names for functions that assume an owner thread.
 - Keep this phase comments/assertions only except for compile fixes required by
   declarations.
@@ -200,7 +200,7 @@ Exit criteria:
 
 ### Phase 2: Establish One Tx-Owned Stream-To-Endpoint Send Path
 
-This phase is the first vertical implementation slice.  It handles application
+This phase is the first vertical implementation slice. It handles application
 payload publication, stream scheduling, packetization, protection, sent-packet
 recording, and endpoint submission on Tx without requiring ACK/loss refactoring
 to be complete.
@@ -216,7 +216,7 @@ to be complete.
   Current `send_()` paths post back to Rx and then call
   `flushControlAndStreams_()`; that is the central wrong-thread path to remove.
 - Split stream scheduling so Tx never looks up scheduled IDs in the Rx-owned
-  `m_streams` hash.  Use one of these final shapes:
+  `m_streams` hash. Use one of these final shapes:
   - Preferred: Tx scheduler stores `StreamRef` nodes, not stream IDs, so Tx owns
     the scheduling queue and can packetize without `findStream()`.
   - Acceptable if cheaper locally: keep stream IDs for diagnostics but store a
@@ -225,7 +225,7 @@ to be complete.
   Stream creation must post or directly initialize the Tx side with a `StreamRef`
   before any Tx scheduling is possible.
 - Refactor `StreamPktizer::writeNext()` so it is documented and asserted as a
-  Tx-only utility.  It may call Tx-side stream methods such as `nextTxRange`,
+  Tx-only utility. It may call Tx-side stream methods such as `nextTxRange`,
   `commitTxRange`, `consumeTxCredit`, and `dequeueFin`.
 - Create Tx-only wrappers for packet protection and send:
   - `txSendInitialPkt_()`
@@ -234,11 +234,11 @@ to be complete.
   - `txFlushStreams_()`
 - In this phase, ACK/control appending can be temporarily absent from
   Tx-driven stream packets if needed to get the vertical stream send path
-  correct.  Do not read Rx-owned `m_rxPkts` or `m_pendingAck` from Tx.
+  correct. Do not read Rx-owned `m_rxPkts` or `m_pendingAck` from Tx.
 - Endpoint send:
   - `Endpoint::Cxn_::sendPkt()` remains Tx-only.
   - Replace arbitrary-thread `Endpoint::send()` raw `m_cxn` access with an
-    explicit Tx-facing handle.  The simplest final shape is a Tx-owned
+    explicit Tx-facing handle. The simplest final shape is a Tx-owned
     `ZmRef<Cxn_>` set/cleared by Rx lifecycle handoffs; Tx send captures that
     ref before touching `Cxn_` send buffers.
   - Endpoint receive callbacks stay Rx-owned.
@@ -260,7 +260,7 @@ Exit criteria:
   access to `ZmPQTx`, `m_streamScheduler`, Tx credit, packet numbers, or endpoint
   send queue.
 - `StreamPktizer` is only called from Tx.
-- Focused build passes.  Focused interop may still fail due to ACK/loss, but it
+- Focused build passes. Focused interop may still fail due to ACK/loss, but it
   must not fail because Tx stream data is flushed through Rx.
 
 ### Phase 3: Move ACK, Sent Packet, Loss, Retransmit, And PTO Fully To Tx
@@ -277,8 +277,8 @@ struct AckEvt {
 };
 ```
 
-`AckRanges` must be a bounded local array or a Tx-owned buffer handle.  Do not
-capture arbitrary variable-sized ACK frame memory into a lambda.  If ACK ranges
+`AckRanges` must be a bounded local array or a Tx-owned buffer handle. Do not
+capture arbitrary variable-sized ACK frame memory into a lambda. If ACK ranges
 can exceed the builtin capacity, write a Tx event node/buffer and capture only a
 `ZmRef` handle.
 
@@ -290,11 +290,11 @@ can exceed the builtin capacity, write a Tx event node/buffer and capture only a
 - PTO timers must be scheduled on `app()->txThread()`, because they inspect and
   mutate `m_txPkts`, `m_ptoBackoff`, and retransmit queues.
 - Preserve the intended `ZiTx` pattern: when Tx marks frames lost, immediately
-  enqueue retransmittable frame references.  The ref enqueue can happen in the
+  enqueue retransmittable frame references. The ref enqueue can happen in the
   ACK Tx handler; actual packet send also remains Tx.
 - Refactor `CliLink::pto_()`, `SrvLink::pto_()`, `queueRetransmit_()`, and
   `retransmit_()` from Rx-only to Tx-only.
-- Rebuild retransmit packets on Tx using retained `SentFrameRef` data.  Do not
+- Rebuild retransmit packets on Tx using retained `SentFrameRef` data. Do not
   look up Rx-owned stream state while retransmitting stream frames.
 - ACK frame inclusion during retransmit must use Tx-owned ACK snapshot/control
   events only; do not call `appendPendingAck_()` if it still reads Rx-owned
@@ -319,7 +319,7 @@ This phase replaces the remaining mixed `flushControlAndStreams_()` design.
   - Flow-control updates caused by Rx state are Rx-generated events posted to
     Tx.
   - Tx owns the queue that is actually consumed during packetization.
-- `appendPendingAck_()` must not read `m_rxPkts` from Tx.  Replace it with:
+- `appendPendingAck_()` must not read `m_rxPkts` from Tx. Replace it with:
   - Rx-owned `rxBuildAckEvt_()` or `rxSnapshotAck_()`.
   - Tx-owned `txAppendAckEvt_()` that appends already-snapshotted ACK data.
 - Preserve fixed-size control snapshots for `MaxData`, `MaxStreamData`,
@@ -350,7 +350,7 @@ Exit criteria:
   - Tx receives a small event or destination-owned secret object, derives the
     next Tx secret, updates Tx protection state, and flips `m_txKeyPhase`.
 - Review `advanceTLS_()` and `sendCryptoFlights_()` because they currently mix
-  TLS input handling with packet emission.  Final shape:
+  TLS input handling with packet emission. Final shape:
   - Rx handles TLS input and produces crypto flight bytes/events.
   - Tx owns packetization/protection/sent recording of those flights.
 - Initial and Handshake packet sends must follow the same Tx packetization
@@ -394,7 +394,7 @@ Exit criteria:
   - `rxDiagSnapshot_()`
   - `txDiagSnapshot_()`
   - public combined snapshot that invokes owners as needed.
-- Keep `ZiMultiplex` debug output usable with `ZiLog` level debug.  Debug
+- Keep `ZiMultiplex` debug output usable with `ZiLog` level debug. Debug
   options already added to `zhttpd` and mirrored in `zhttp` should be kept.
 - Add ownership-oriented debug messages only at state transition points:
   endpoint ready/down, Tx queue drain, ACK snapshot posted, ACK processed on Tx,

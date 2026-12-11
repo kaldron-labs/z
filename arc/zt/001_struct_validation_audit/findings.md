@@ -1,6 +1,6 @@
 # ZtStruct input-validation audit
 
-This is a static audit of the current working tree.  It distinguishes four
+This is a static audit of the current working tree. It distinguishes four
 layers which are otherwise easy to conflate:
 
 1. wire or text syntax validation;
@@ -11,9 +11,9 @@ layers which are otherwise easy to conflate:
 
 The intended general `ZtStruct` binding contract is: an absent field selects
 the field default, while a present explicit null or a field-level conversion
-parse failure selects the destination type's sentinel null.  A malformed
+parse failure selects the destination type's sentinel null. A malformed
 whole input document is different: the format scanner fails and no
-successfully bound object result should be inferred.  The audit below records
+successfully bound object result should be inferred. The audit below records
 where each adapter implements or departs from that contract.
 
 The result terms below are deliberately distinct:
@@ -26,17 +26,17 @@ The result terms below are deliberately distinct:
   a configured scalar default.
 
 A **syntax failure** happens before field binding and makes the format scanner
-fail.  A **conversion failure** is a syntactically valid, present field whose
-node type or contents cannot be converted to the `ZtStruct` field type.  Only
+fail. A **conversion failure** is a syntactically valid, present field whose
+node type or contents cannot be converted to the `ZtStruct` field type. Only
 JSON has a typed explicit-null scalar token; the other formats' closest cases
 are called out rather than being described loosely as “null/default”.
 
 All current `ZtFieldScanInt` dependents share the same integer-range contract.
 `ZtJSON`, `ZvNewCf`, `ZtCSV`, and `ZtURI` call the common scanner directly, while
-`ZtCLI` binds values through `ZtURI`.  After decimal, hexadecimal, enum, or
+`ZtCLI` binds values through `ZtURI`. After decimal, hexadecimal, enum, or
 flags scanning, an explicit inclusive `Range` is checked; an out-of-range
 value is a conversion failure and is coerced to the destination integer type's
-sentinel null.  `ZtJSON` applies the same bounds explicitly to native JSON
+sentinel null. `ZtJSON` applies the same bounds explicitly to native JSON
 number nodes, which do not pass through the textual scanner.
 
 ## Findings
@@ -57,54 +57,54 @@ number nodes, which do not pass through the textual scanner.
 ### `ZtJSON`, `ZvNewCf`, and current `ZvCf`
 
 `ZtJSON` validates the JSON representation, including whether a node is an
-object, array, string, number, Boolean, or null.  That validation ends at the
-representation boundary.  Its object handler (`zt/src/ZtJSON.hh`) supplies
-`Field::deflt()` only for an absent scalar field.  A present JSON `null`
+object, array, string, number, Boolean, or null. That validation ends at the
+representation boundary. Its object handler (`zt/src/ZtJSON.hh`) supplies
+`Field::deflt()` only for an absent scalar field. A present JSON `null`
 reaches `loadValue_()` and returns `ZuCmp<T>::null()` instead; it does not
-select the configured field default.  Missing and explicitly null vectors
-both produce an empty vector view.  A wrong-type scalar also returns its
-sentinel.  UDT loading checks the selected standard formatter's node shape:
+select the configured field default. Missing and explicitly null vectors
+both produce an empty vector view. A wrong-type scalar also returns its
+sentinel. UDT loading checks the selected standard formatter's node shape:
 object-, array-, and string-formatted UDTs reject other node types with
-`ZuCmp<T>::null()`.  A valid empty object is different: it is an object of the
-right shape, so its absent members receive their own field defaults.  The
-handler does not inspect `Required`.  Integer loading enforces an explicit
+`ZuCmp<T>::null()`. A valid empty object is different: it is an object of the
+right shape, so its absent members receive their own field defaults. The
+handler does not inspect `Required`. Integer loading enforces an explicit
 inclusive `Range`: string-formatted integers use `ZtFieldScanInt`, with an
 out-of-range result coerced to the integer sentinel, and JSON number nodes
-apply the same bounds after decimal scanning.  The latter path
+apply the same bounds after decimal scanning. The latter path
 still permits fractional/exponent JSON numbers and floors them as before.
 Float, fixed, and decimal values are likewise checked after conversion, for
 both string and native number nodes.
 
 `ZvNewCf` is based on the same node/parser architecture, but CF scalar input is
-represented as a string.  It therefore benefits from structural parsing, not
-from JSON's typed scalar-token validation.  `ZvNewCf::AsObject` follows the same
+represented as a string. It therefore benefits from structural parsing, not
+from JSON's typed scalar-token validation. `ZvNewCf::AsObject` follows the same
 field-default-on-absence rule as `ZtJSON::AsObject`, but CF has no typed null
-scalar: the text `null` is ordinary scalar text.  The selected standard UDT
+scalar: the text `null` is ordinary scalar text. The selected standard UDT
 formatter must match that node's shape; an object-formatted UDT therefore
 rejects both `42` and `null` as strings with `ZuCmp<T>::null()`, while an
-`AsString` UDT receives `null` as literal input.  A valid empty object still
-constructs the UDT from its member defaults.  Failed scalar conversion
+`AsString` UDT receives `null` as literal input. A valid empty object still
+constructs the UDT from its member defaults. Failed scalar conversion
 produces the integer/float/fixed/decimal/time sentinel or default-null value,
 not `Field::deflt()`; invalid Boolean text becomes `false`, while byte codecs
-can return decoded/partial output.  Missing and wrong-shaped vectors become
-empty vectors.  Integer fields use `ZtFieldScanInt`, so an explicit inclusive
-`Range` is checked after ordinary, hexadecimal, enum, or flags scanning.  The
-out-of-range result is the destination integer sentinel.  For an in-range
+can return decoded/partial output. Missing and wrong-shaped vectors become
+empty vectors. Integer fields use `ZtFieldScanInt`, so an explicit inclusive
+`Range` is checked after ordinary, hexadecimal, enum, or flags scanning. The
+out-of-range result is the destination integer sentinel. For an in-range
 scan, the returned byte count remains the consumed prefix length; trailing
-text is not itself a range or scan error.  Float, fixed, and decimal values
+text is not itself a range or scan error. Float, fixed, and decimal values
 are also checked after conversion.
 
 The stricter behaviour attributed to configuration loading currently comes
-from `ZvCf`'s generic getter implementation.  That layer explicitly checks
+from `ZvCf`'s generic getter implementation. That layer explicitly checks
 required fields, strict Booleans, numeric bounds, and enum/flags domains and
-adds the resolved configuration path to its exception.  Deleting those
+adds the resolved configuration path to its exception. Deleting those
 getters without moving the desired checks would delete that behaviour;
 deriving the new thin wrapper from `ZvNewCf` does not preserve it implicitly.
 For optional scalar fields, those getters select `Field::deflt()` when lookup
-finds no usable value.  Bad Boolean, enum, flags, and range values throw, but
+finds no usable value. Bad Boolean, enum, flags, and range values throw, but
 a failed integer scan yields the reserved integer sentinel and then fails the
-range check.  A failed floating scan yields NaN; both ordered range comparisons
-with NaN are false, so the NaN is returned.  Time/UDT constructors, vector
+range check. A failed floating scan yields NaN; both ordered range comparisons
+with NaN are false, so the NaN is returned. Time/UDT constructors, vector
 elements, and fixed/decimal null values have no common scan-success check.
 
 ### `ZtASN1`
@@ -124,17 +124,17 @@ and a vector receives an empty view.
 The primitive loader also assumes more than the TLV traversal establishes.
 DER requires Boolean and Integer content to contain at least one octet, but
 `loadTL()` accepts a length of zero because its checks only establish that the
-declared content fits inside the input span.  The subsequent behaviour depends
+declared content fits inside the input span. The subsequent behaviour depends
 on the call path:
 
 - For an ordinary object field, `LoadContext` stores a zero-length span and
-  `AsObject::Handler::loadField()` tests that span as false.  It does not call
-  the primitive decoder; it silently returns `Field::deflt()`.  Malformed input
+  `AsObject::Handler::loadField()` tests that span as false. It does not call
+  the primitive decoder; it silently returns `Field::deflt()`. Malformed input
   is therefore indistinguishable from an absent optional field.
 - For an element of `SEQUENCE OF`, `LoadVec` pushes the zero-length span into
-  its underlying array.  Its lazy `get()` later calls `loadValue()` with that
-  span.  Boolean and Integer decoding now check the length and return
-  `ZuCmp<T>::null()` for the malformed element.  A direct call to the public
+  its underlying array. Its lazy `get()` later calls `loadValue()` with that
+  span. Boolean and Integer decoding now check the length and return
+  `ZuCmp<T>::null()` for the malformed element. A direct call to the public
   `loadValue()` helper has the same sentinel result.
 
 Thus the normal scalar-object path does not itself dereference the empty span;
@@ -147,75 +147,75 @@ destination type without a range/width error.
 
 `Parser::scanArg()` (`zt/src/ZtCLI.hh:1125`) validates both bare long options
 and `--name=value` against the declared CLI fields using `longOptType_()`.
-Unknown names are rejected before they are added to the node tree.  The lookup
+Unknown names are rejected before they are added to the node tree. The lookup
 includes save/constructor fields so read-only constructor options emitted by
 CLI serialization remain valid input.
 
 The parser deliberately promotes repeated scalar nodes to arrays through
-`ZtURI::string()`.  This is useful for vector-valued options, but a scalar
+`ZtURI::string()`. This is useful for vector-valued options, but a scalar
 field presented repeatedly is not diagnosed as a duplicate: scalar loading
-receives the wrong node shape.  URI conversion then sees an empty span: a
+receives the wrong node shape. URI conversion then sees an empty span: a
 `CString` becomes null, `String` becomes empty, numeric/bytes/time types become
 their sentinel or `T{}` result, and a nested UDT is built from member defaults.
 
 The object handler (`zt/src/ZtCLI.hh:810`) gives an absent scalar its field
 default and an absent vector an empty view; it does not enforce `Required`.
-CLI has no null token.  A bare flag or Boolean option binds `true`.  An
+CLI has no null token. A bare flag or Boolean option binds `true`. An
 explicit Boolean string is processed with non-strict `ZtScanBool`, so bad text
 binds `false`; other values use the `ZtURI` rules described below, including
 inclusive numeric `Range` checking and sentinel-null coercion on failure.
 
 The parser does not infer a required positional arity from `CLI::Arg<N>` or
 `Required`: an absent mapped position defaults like any other absent field.
-This is normally enforced one layer up.  `ZtCLI::load()` returns `-1` for a
+This is normally enforced one layer up. `ZtCLI::load()` returns `-1` for a
 parse failure and otherwise returns the parsed positional `argc`; most
 dependent commands compare that count with the command's expected arity and
 emit usage on mismatch.
 
 ### `ZtCSV`
 
-`split()` (`zt/src/ZtCSV.cc`) is a structural streaming parser.  The typed
+`split()` (`zt/src/ZtCSV.cc`) is a structural streaming parser. The typed
 reader (`zt/src/ZtCSV.hh:816`) maps header positions to fields, ignores unknown
 columns, and gives a scalar with no mapped column `Field::deflt()` (or an empty
-vector for a vector field).  It does not validate `Required` or require the
-number of cells in every row to equal the header.  CSV has no typed null: an
+vector for a vector field). It does not validate `Required` or require the
+number of cells in every row to equal the header. CSV has no typed null: an
 empty cell is a present empty string, not a missing field.
 
 The primitive loader (`zt/src/ZtCSV.hh:392`) unquotes and converts in place.
 Its Boolean representation is numeric, and the numeric, enum, flags, date and
 byte-codec paths do not report conversion or domain failures to the reader.
 String fields preserve an empty cell as an empty string; bytes and most
-numeric/date fields return their sentinel for empty or unscannable text.  The
+numeric/date fields return their sentinel for empty or unscannable text. The
 Boolean path instead converts a `ZuBox<uint8_t>` result to field type `T`.
 Failed or empty input produces the `uint8_t` sentinel `255`, which becomes
 `true` for `bool` or `255` for a wider integral type.
 Successfully scanned text is converted from the scanned `uint8_t` value in the
-same way.  Cell arrays are also intentionally coerced: scalar loading uses one
-value and vector loading can wrap a scalar.  Integer conversion uses
+same way. Cell arrays are also intentionally coerced: scalar loading uses one
+value and vector loading can wrap a scalar. Integer conversion uses
 `ZtFieldScanInt`, including inclusive `Range` and symbolic enum/flags checks;
-float, fixed, and decimal values are range-checked after conversion.  Parse or
+float, fixed, and decimal values are range-checked after conversion. Parse or
 range failure becomes the destination sentinel and is not reported to the
 reader.
 
 ### `ZtURI`
 
 URI scanning validates percent escapes and incrementally builds a typed
-object/array/string tree.  Tree-shape conflicts fail during parsing.  Once the
+object/array/string tree. Tree-shape conflicts fail during parsing. Once the
 tree exists, however, `AsObject::Handler::loadField()`
 (`zt/src/ZtURI.hh:1574`) gives a missing scalar `Field::deflt()` and a missing
-vector an empty view.  URI has no null token.  A present empty string remains
+vector an empty view. URI has no null token. A present empty string remains
 empty for `CString`/`String` but produces a sentinel for bytes, Boolean,
-integer, float, and time fields (`T{}` for fixed/decimal).  A scalar node with
+integer, float, and time fields (`T{}` for fixed/decimal). A scalar node with
 an incompatible shape is fed a default empty span: `CString` becomes null,
-`String` remains empty, and the other scalar results are unchanged.  A
-wrong-shaped UDT is constructed from member defaults.  The handler does not
+`String` remains empty, and the other scalar results are unchanged. A
+wrong-shaped UDT is constructed from member defaults. The handler does not
 inspect `Required`; numeric conversion enforces an explicit inclusive `Range`,
-coercing parse and range failures to the destination sentinel.  Enum/flags
+coercing parse and range failures to the destination sentinel. Enum/flags
 formatting applies to integer conversion.
 
 The Boolean converter (`zt/src/ZtURI.hh:1395`) is stricter than the CF/CLI
-Boolean paths because it enumerates the exact accepted spellings.  Its failure
-result is still only the type's null sentinel.  Repeated keys are promoted to
+Boolean paths because it enumerates the exact accepted spellings. Its failure
+result is still only the type's null sentinel. Repeated keys are promoted to
 arrays by `string()` (`zt/src/ZtURI.hh:516`), supporting vectors but silently
 changing scalar binding to the wrong-shape results above.
 
@@ -224,40 +224,40 @@ changing scalar binding to the wrong-shape results above.
 `ZfbStruct::verify()` (`zfb/src/ZfbStruct.hh:304`) provides the strongest wire
 integrity check in this set, but it is a separate opt-in entry point.
 `ZfbStruct::root()` directly calls `GetRoot`, and `ctor()` immediately invokes
-generated field accessors.  Existing code therefore has to preserve the
+generated field accessors. Existing code therefore has to preserve the
 invariant that unverified buffers never reach those paths.
 
 `Handler_` (`zfb/src/ZfbStruct.hh:173`) maps generated FlatBuffers accessors
-straight into constructor/setter arguments.  It does not reconcile
+straight into constructor/setter arguments. It does not reconcile
 FlatBuffers scalar defaults with `Field::deflt()` and does not apply ZtStruct
-required, range, enum, or flags validation.  FlatBuffers `(required)` is a
+required, range, enum, or flags validation. FlatBuffers `(required)` is a
 separate schema property and cannot be inferred from `ZtFieldProp::Required`
-by this reader.  Generated scalar accessors return the FlatBuffers schema
-default when a field is absent.  Offset accessors return null for an absent
-offset.  String and byte-vector transformers turn it into a null span; other
-vector and nested transformers return their `T{}` result.  The wire format
+by this reader. Generated scalar accessors return the FlatBuffers schema
+default when a field is absent. Offset accessors return null for an absent
+offset. String and byte-vector transformers turn it into a null span; other
+vector and nested transformers return their `T{}` result. The wire format
 does not preserve a separate omitted versus explicit-null distinction for that
 offset.
 
 ## Cross-adapter conclusions
 
-- Structural validation is generally present and format-specific.  It should
+- Structural validation is generally present and format-specific. It should
   not be cited as evidence that `ZtStruct` metadata is enforced.
 - `Required` is not generically enforced by the audited `AsObject`/`Handler_`
-  adapters.  Every current `ZtFieldScanInt` dependent enforces an explicit
+  adapters. Every current `ZtFieldScanInt` dependent enforces an explicit
   inclusive integer `Range`: JSON, CF, CSV, and URI call it directly, and CLI
-  binds through URI.  Parse and range failures are coerced to the destination
-  integer sentinel.  JSON additionally checks native, unquoted number nodes
-  because that path bypasses `ZtFieldScanInt`.  JSON, CF, CSV, and URI also
+  binds through URI. Parse and range failures are coerced to the destination
+  integer sentinel. JSON additionally checks native, unquoted number nodes
+  because that path bypasses `ZtFieldScanInt`. JSON, CF, CSV, and URI also
   enforce inclusive `Range` for float, fixed, and decimal values after
-  conversion; CLI inherits that behavior from URI.  Current `ZvCf` adds
+  conversion; CLI inherits that behavior from URI. Current `ZvCf` adds
   broader application-layer checks through its legacy getters.
 - Missing scalar input selects `Field::deflt()` in the JSON, CF, CLI, CSV,
-  URI, and ASN.1 object handlers.  Present-but-invalid input follows the
-  per-type results in the table instead of selecting that field default.  The
+  URI, and ASN.1 object handlers. Present-but-invalid input follows the
+  per-type results in the table instead of selecting that field default. The
   important departures are ASN.1 structural/zero-length object fields (masked
   as missing and therefore defaulted), permissive Boolean paths, URI/CLI UDT
-  fallback, and FlatBuffers schema defaults.  None of these result
+  fallback, and FlatBuffers schema defaults. None of these result
   distinctions supplies a field-path diagnostic.
 - Duplicate/unknown-field policy is format-dependent: JSON/CF/URI retain
   unknown data, CLI rejects unknown options, CSV ignores unknown columns,
@@ -265,4 +265,4 @@ offset.
   unknown schema fields.
 - If the new thin `ZvCf` is intended to retain the current validation contract,
   the contract needs an explicit checked `ZvNewCf` binding layer or an equivalent
-  validation pass.  `ZtJSON` ancestry alone does not provide it.
+  validation pass. `ZtJSON` ancestry alone does not provide it.

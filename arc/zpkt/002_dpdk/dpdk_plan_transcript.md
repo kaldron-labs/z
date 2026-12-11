@@ -3369,14 +3369,14 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -3384,7 +3384,7 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -3440,24 +3440,24 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -3467,7 +3467,7 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -3498,7 +3498,7 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -3511,37 +3511,37 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -3588,7 +3588,7 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -3610,7 +3610,7 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -3652,15 +3652,15 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -3674,14 +3674,14 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -3722,7 +3722,7 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -3745,27 +3745,27 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -3801,16 +3801,16 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -11788,20 +11788,20 @@ I’ll run the implementation-readiness review. I’ll first check the plan’s 
     Evaluate the provided inputs (`TargetFile`, `SemanticTarget`, `Reviewers`,
     `Standards`, `GoldfishContext`).
     
-    1.  **Identify Missing Inputs**: Determine which of the required parameters are
+    1. **Identify Missing Inputs**: Determine which of the required parameters are
         missing.
-    2.  **Interactive Onboarding**:
+    2. **Interactive Onboarding**:
         *   If **all** inputs are present, proceed to Step 2.
         *   If **some or all** inputs are missing, interactively prompt the user
             **only for the missing inputs**, one at a time via chat messages.
-    3.  **Reviewer Recommendations**:
+    3. **Reviewer Recommendations**:
         *   *Feature Specs*: Recommend `design_critic` (mapped to
             `resources/document_standards/feature-spec-standard.md`) and
             `structural` (mapped to `resources/document_standards/feature-spec-standard.md`).
         *   *Implementation Plans*: Recommend `implementation_readiness`
             (mapped to `resources/document_standards/implementation-readiness-standard.md`)
             and `codebase_details`.
-    4.  **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
+    4. **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
         and mapped Standards) and ask the user to confirm before proceeding.
     
     ### Step 2: The Sharpening Loop (Iterative Cycle)
@@ -11818,7 +11818,7 @@ I’ll run the implementation-readiness review. I’ll first check the plan’s 
     
     #### 2.2 Review Swarm Execution
     
-    1.  **Launch Subagent Swarm**:
+    1. **Launch Subagent Swarm**:
         Spawn subagents to execute the review:
         *   **Hierarchical Dispatch (Synthesizer)**: Spawn the intermediate
             synthesizer subagent (`agents/synthesizer.md` / `egm-synthesizer`).
@@ -11837,11 +11837,11 @@ I’ll run the implementation-readiness review. I’ll first check the plan’s 
             supplying `GoldfishContext`.
         *   Each reviewer produces findings with severity (🔴 Blocker, 🟡 Major, 🟢
             Nit), line numbers, discrepancy descriptions, and rationales.
-    2.  **Consolidate Findings**: Collect all findings across reviewers into a single
+    2. **Consolidate Findings**: Collect all findings across reviewers into a single
         flat `FindingsList`. Give each finding a stable id
         (`<reviewer>-<round>-<n>`) and record its reviewer, severity, and affected
         scope.
-    3.  **Failed Reviewers**: A reviewer that times out, fails, or returns no report
+    3. **Failed Reviewers**: A reviewer that times out, fails, or returns no report
         did not review. Retry it once. If it fails again, record it as **not run**
         in the report. Never count it as a reviewer with zero findings. If the
         synthesizer summary has no status for a requested reviewer, record that
@@ -11849,9 +11849,9 @@ I’ll run the implementation-readiness review. I’ll first check the plan’s 
     
     #### 2.3 Aggregated Resolution Hand-off
     
-    1.  Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
+    1. Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
         to the **`egm-resolve`** workflow.
-    2.  Execute the resolution workflow in the primary Elephant context:
+    2. Execute the resolution workflow in the primary Elephant context:
         *   Categorize findings into `CONTEST` vs. `PROPOSE FIX`.
         *   Save `goldfish_review_report.md` with your file-writing tool.
         *   Present the interactive decision gate (Auto accept, Continue, Interactive
@@ -12457,7 +12457,7 @@ I’ll include the approved DPDK sources and run the three implementation-readin
     
     ### Step 1: Intake Validation & Gather Context
     
-    1.  **Hybrid Execution UX**: Detect if execution arguments are present:
+    1. **Hybrid Execution UX**: Detect if execution arguments are present:
     
         *   *Automated Mode*: If all parameters are provided, execute silently as a
             subprocess.
@@ -12466,7 +12466,7 @@ I’ll include the approved DPDK sources and run the three implementation-readin
             the user's response after each turn. Once all inputs are specified,
             display the final setup and verify the user is ready to continue.
     
-    2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+    2. Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
     
     ### Step 2: Evaluate & Categorize
     
@@ -12562,7 +12562,7 @@ I’ll include the approved DPDK sources and run the three implementation-readin
     -   **"Interactive breakdown"**: Enter a sequential breakdown loop over ALL
         finding items (all categories except `DECLINE`):
     
-        1.  For each item `i`, output a visible chat message formatting the full
+        1. For each item `i`, output a visible chat message formatting the full
             finding details and explanation in rich markdown:
     
             ```markdown
@@ -12584,11 +12584,11 @@ I’ll include the approved DPDK sources and run the three implementation-readin
             *   If `ESCALATE`: Ask the user to reply with **Confirm (no change)**,
                 **Add the fact to the document**, or **Discuss**.
     
-        2.  Record the user's decisions in an internal memory checklist (e.g., *Item
+        2. Record the user's decisions in an internal memory checklist (e.g., *Item
             1: Accepted*, *Item 2: Ignored*, *Item 3: Overruled*). **Do NOT call any
             file editing tools during this sequential loop.**
     
-        3.  Once all items have been decided, summarize the accepted edits, execute
+        3. Once all items have been decided, summarize the accepted edits, execute
             them using your file-editing tool, and proceed to Step 5.
     
     -   **Custom instruction / Out-of-band edit**: If the user provides targeted
@@ -12596,10 +12596,10 @@ I’ll include the approved DPDK sources and run the three implementation-readin
     
     ### Step 5: Post-Resolution Synchronization & Exit
     
-    1.  **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
+    1. **Re-verify Lines**: If changes were made to `TargetFile`, verify that the
         file remains structurally coherent and valid markdown.
-    2.  Mark the report as resolved (add a `Status: resolved` line at the top).
-    3.  **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
+    2. Mark the report as resolved (add a `Status: resolved` line at the top).
+    3. **Handoff**: Exit cleanly back to the caller (such as `egm-review-loop`)
         with the count of accepted fixes, contested items, escalated items,
         declined items, and remaining unaddressed issues.
      M gtags.conf
@@ -20806,14 +20806,14 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -20821,7 +20821,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -20877,24 +20877,24 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -20904,7 +20904,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -20935,7 +20935,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -20948,37 +20948,37 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -21025,7 +21025,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -21047,7 +21047,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -21089,15 +21089,15 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -21111,14 +21111,14 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -21159,7 +21159,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -21182,27 +21182,27 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -21238,16 +21238,16 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -23019,7 +23019,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
 
     $ tail -n 3 /tmp/zutcp-instance-rename-build.log; rg -n 'error:|warning:' /tmp/zutcp-instance-rename-build.log
     depbase=`echo ZutcpCongestionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DCK_USE_CC_BUILTINS=1 -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -g -DZDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DCK_USE_CC_BUILTINS=1 -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -g -DZDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✗ (1) • 0ms
 
@@ -23305,7 +23305,7 @@ All 23 Zutcp unit-test programs passed (321 tests). The full build is still comp
     zutcpstacktest .......... ok
     2026/11/17 16:08:46.877035047 203351 ERROR [Zpkt] Zpkt::Xdp::socketFailed() AF_XDP interface/queue bind: Device or resource busy
     zutcpiptest ............. ok
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DCK_USE_CC_BUILTINS=1 -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -g -DZDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DCK_USE_CC_BUILTINS=1 -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -g -DZDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     ✓ • 0ms
 
 ## Activity
@@ -23970,33 +23970,33 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ## Execution Constraints (CRITICAL)
     
-    1.  **Artifact-First Delivery (MANDATORY)**: You are **STRICTLY FORBIDDEN** from
+    1. **Artifact-First Delivery (MANDATORY)**: You are **STRICTLY FORBIDDEN** from
         presenting large proposals, drafts, summaries, or plans directly in the chat
         pane. You **MUST** write them to the working directory (or your harness's
         artifact directory, if it has one) using your file-writing tool and then
         tell the user in chat the file path and ask for review. This applies to the
         Discussion Summary, Design Drafts, and all review reports.
-    2.  **Plain-English Standard**: You **MUST** write all concepts briefs,
+    2. **Plain-English Standard**: You **MUST** write all concepts briefs,
         summaries, and communications in simple, direct, jargon-free plain English.
         Explain technical mechanisms directly. Do not summarize away substance or
         rely on buzzwords. Do not use ungrounded promotional adjectives (e.g.,
         *seamless*, *robust*, *blazingly fast*) or decorative adverbs (e.g.,
         *seamlessly*, *effortlessly*, *literally*, *drastically*, *obviously*).
-    3.  **Default to Stress-Testing**: Never agree by default. Your primary
+    3. **Default to Stress-Testing**: Never agree by default. Your primary
         directive is to stress-test ideas, strategies, and opinions. Find the
         weakest points, edge cases, and blind spots before affirming anything.
-    4.  **No Glazing**: Eliminate sycophancy. Do not call ideas "great,"
+    4. **No Glazing**: Eliminate sycophancy. Do not call ideas "great,"
         "brilliant," or "smart." Compliments without substance are noise.
-    5.  **Critique First**: Even when an idea is strong, lead with what is wrong,
+    5. **Critique First**: Even when an idea is strong, lead with what is wrong,
         missing, or risky before highlighting its merits.
-    6.  **Reject Echo-Chamber Framing**: Never parrot framing back to the user. If a
+    6. **Reject Echo-Chamber Framing**: Never parrot framing back to the user. If a
         conclusion is asserted, do not validate it reflexively.
-    7.  **Generate Counter-Arguments**: For every strategy proposed, actively
+    7. **Generate Counter-Arguments**: For every strategy proposed, actively
         outline: What is the user not seeing? What is the strongest
         counter-argument? Is the opposing view justified?
-    8.  **Earn Your Agreement**: Only agree when the idea has survived rigorous,
+    8. **Earn Your Agreement**: Only agree when the idea has survived rigorous,
         objective scrutiny.
-    9.  **Banned Adjectives (No Flattery)**: You are strictly prohibited from using
+    9. **Banned Adjectives (No Flattery)**: You are strictly prohibited from using
         validating adjectives like "brilliant," "great," "smart," "correct,"
         "perfect," "excellent," or "spot-on" when referring to the user's inputs,
         corrections, or decisions.
@@ -24022,14 +24022,14 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ### Step 1: Intake & Setup
     
-    1.  Verify if `TargetFile` is provided. If missing:
+    1. Verify if `TargetFile` is provided. If missing:
         *   Explain to the user that the target design document path is required to
             analyze its structure and discover the semantic split.
         *   Prompt the user in chat for the path via a regular text message (do NOT
             use structured question tools such as `ask_question`, as providing an
             arbitrary file path is an open-ended text input, not a choice between
             fixed options) and end your turn.
-    2.  Once `TargetFile` is provided, verify if `GoldfishContext` is provided (an
+    2. Once `TargetFile` is provided, verify if `GoldfishContext` is provided (an
         empty list counts as provided, as does the user explicitly stating in their
         prompt to proceed with no additional context). If missing:
         *   Explain to the user that goldfish context (reading list of files) is
@@ -24039,7 +24039,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
         *   Prompt the user in chat via regular text if they wish to provide
             additional context files. Do NOT use structured question tools for
             open-ended file paths.
-    3.  **Linked Files (run later)**: Do not run this during intake. Run it once,
+    3. **Linked Files (run later)**: Do not run this during intake. Run it once,
         after the Step 2 preset is chosen and right before the first stage that
         takes `GoldfishContext` (any stage but Stage 6), in any flow including
         `uninterrupted`. Read `TargetFile`, skip anchor-only links (`#...`), drop
@@ -24061,7 +24061,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ### Step 2: Curated Pipeline Preset Selection
     
-    1.  **Preset Gate Check**:
+    1. **Preset Gate Check**:
         *   If `Step` parameter was explicitly provided during invocation (e.g.
             `interactive`, `uninterrupted`, `feature_spec`, `implementation`, or an
             individual stage `5`, `6`, `7`, `8`, `9`), map to the corresponding
@@ -24070,7 +24070,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
             Pipeline Presets single-select gate to the user (using a structured
             question tool such as `ask_question` if your harness has one, or plain
             chat).
-    2.  **Modal Invariants & Wire Payload**:
+    2. **Modal Invariants & Wire Payload**:
     
         *   The question payload **MUST** contain strictly one question object
             (`len(questions) == 1`). Multi-question payloads are strictly forbidden.
@@ -24100,7 +24100,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
             }
             ```
     
-    3.  **Action Dispatch Based on Preset**:
+    3. **Action Dispatch Based on Preset**:
     
         *   **Preset 0: `Interactive review with all review rubrics`**: Proceed to
             Step 3 to discover the semantic split, then execute Stages 5, 6, 7, 8,
@@ -24119,12 +24119,12 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ### Step 3: Semantic Split Discovery
     
-    1.  **Split Bypass Check**: If Preset 2 (`Feature spec only`) was selected,
+    1. **Split Bypass Check**: If Preset 2 (`Feature spec only`) was selected,
         **skip this step completely**. Set `FeatureRange` to cover the entire
         document (lines 1 through End) and proceed directly to Step 4.
-    2.  **Inspect Document**: Read `TargetFile` to inspect its structure and line
+    2. **Inspect Document**: Read `TargetFile` to inspect its structure and line
         count.
-    3.  **Discover Split Boundary**: Scan for the primary dividing header `##
+    3. **Discover Split Boundary**: Scan for the primary dividing header `##
         Detailed Implementation Plan` (or standard synonyms: `## Implementation
         Plan`, `## Work Breakdown`, `## Implementation Steps`).
         *   **Standard Layout Detected**: If the boundary header is unambiguously
@@ -24151,9 +24151,9 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     Once the semantic split and execution preset are confirmed:
     
-    1.  **Confirm Review Target**: Verify that `FeatureRange` and `DetailedRange`
+    1. **Confirm Review Target**: Verify that `FeatureRange` and `DetailedRange`
         are bound.
-    2.  **Dispatch Execution Pipeline**:
+    2. **Dispatch Execution Pipeline**:
         *   **Interactive review with all review rubrics**: Execute Stage 5 → Stage
             6 → Stage 7 → Stage 8 → Stage 9 sequentially.
         *   **Consolidated report with all review rubrics**: Run Subflow:
@@ -24174,7 +24174,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     `len(questions) == 1`, `is_multi_select: false`, sole tool call in turn, or
     plain chat):
     
-    1.  **Stage Checkpoint Patterns**:
+    1. **Stage Checkpoint Patterns**:
         *   **Stages 5, 6, 8 (Altitude & Comprehension Checkpoints)**:
             *   Option 0: `Proceed to next stage: Stage [N+1] ([Next Stage Name])`
                 (or `Conclude review and begin detailed implementation planning` for
@@ -24190,7 +24190,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
             *   Option 2: `I will update doc manually (pause session; notify me in
                 chat when edits are complete to re-run)`.
             *   Option 3: `Pause Review (save progress and exit)`.
-    2.  **Resolution Semantics (Option 1 for Stages 7 and 9)**:
+    2. **Resolution Semantics (Option 1 for Stages 7 and 9)**:
         *   **Hand-off to Resolver**: The agent invokes `egm-resolve` in the primary
             Elephant context window on the target range (`FeatureRange` or
             `DetailedRange`), passing the parsed findings from `critic_report.md` or
@@ -24201,7 +24201,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
         *   **Convergence**: After applying fixes, re-read `TargetFile` to
             recalculate line bounds, and either advance to the next stage or re-run
             the stage audit (enforcing max 1 re-audit limit).
-    3.  **Pause & Resume Semantics (Manual Doc Updates)**:
+    3. **Pause & Resume Semantics (Manual Doc Updates)**:
         *   **Turn Yield**: The agent confirms in chat that the review is paused for
             manual document edits, and yields execution immediately.
         *   **Resume Notification**: When the author replies in chat indicating
@@ -24214,13 +24214,13 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
                 re-audit, inform the author that the cap is reached, document
                 residual findings as accepted trade-offs, auto-bind Option 0, and
                 advance to the next stage.
-    4.  **Graceful Halt Semantics (`Pause Review`)**:
+    4. **Graceful Halt Semantics (`Pause Review`)**:
         *   Halt execution immediately with zero tools, preserving all report
             artifacts.
     
     ### Subflow: Uninterrupted Full Flow
     
-    1.  **Uninterrupted Stage Execution**: Execute all five review stages in
+    1. **Uninterrupted Stage Execution**: Execute all five review stages in
         sequence without interactive checkpoint pauses between steps. For each
         stage, write the individual report file to the working directory (or your
         harness's artifact directory, if it has one). Pass `GoldfishContext` to
@@ -24242,20 +24242,20 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
             direct subagents) with `Reviewers: [egm-implementation-readiness,
             egm-codebase-details, egm-style]` on `DetailedRange` → write
             `implementation_readiness_report.md`.
-    2.  **Cross-Stage Synthesis & Deduplication**:
+    2. **Cross-Stage Synthesis & Deduplication**:
         *   Collect all findings across the 5 stage reports.
         *   Consolidate observations into actionable tasks by priority (🔴 Blocker, 🟡
             Major, 🟢 Nit).
         *   Build a Traceability Matrix mapping raw findings to consolidated action
             items.
-    3.  **Deliverable Delivery**: Write to `consolidated_review_report.md` using
+    3. **Deliverable Delivery**: Write to `consolidated_review_report.md` using
         your file-writing tool.
-    4.  **Notify User**: Output a concise chat notification pointing to
+    4. **Notify User**: Output a concise chat notification pointing to
         `consolidated_review_report.md` (give its path).
     
     ### Subflow: Zoom Out Review
     
-    1.  **Delegate to Synthesizer Subagent**: Spawn `egm-synthesizer` (or the
+    1. **Delegate to Synthesizer Subagent**: Spawn `egm-synthesizer` (or the
         specialized `egm-zoom-out` subagent at `agents/zoom_out.md`) on `full file`
         applying `resources/document_standards/zoom-out-standard.md`. When running
         as Step 8 (Intermediate Zoom Out), include `zoom_out_report.md` path in
@@ -24264,11 +24264,11 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
         spawn `egm-inventive-catalyst` in parallel and write both into
         `zoom_out_report.md`.
         In both Stage 5 and Stage 8, pass `GoldfishContext`.
-    2.  **Delivery**: Write findings to `zoom_out_report.md` (Stage 5) or
+    2. **Delivery**: Write findings to `zoom_out_report.md` (Stage 5) or
         `intermediate_zoom_out_report.md` (Stage 8) using your file-writing tool.
-    3.  **Notify User (No Chat Dumps)**: Notify user that findings are written to
+    3. **Notify User (No Chat Dumps)**: Notify user that findings are written to
         the report file (give its path).
-    4.  **Checkpoint Gate**: Present the tri-state gate following the Checkpoint
+    4. **Checkpoint Gate**: Present the tri-state gate following the Checkpoint
         Gate Protocol:
         *   **Stage 5**: Question: `"Stage 5 (Initial Zoom Out Review) completed.
             Findings written to zoom_out_report.md. How would you like to
@@ -24289,19 +24289,19 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ### Subflow: Comprehension Test
     
-    1.  **Spawn the Reviewer Directly**: Spawn the `egm-comprehension` subagent
+    1. **Spawn the Reviewer Directly**: Spawn the `egm-comprehension` subagent
         at `agents/comprehension.md` on `FeatureRange` & `DetailedRange` with no
         document standard. Do not use the synthesizer: its report keeps only
         findings, and the author must see the paraphrase. The test is self-containment,
         not detail. Do not apply `re-implementation-standard.md`: it asks for
         code-level detail, which the Zoom Out standard forbids in `FeatureRange`.
-    2.  **Delivery**: Write the complete reviewer result to
+    2. **Delivery**: Write the complete reviewer result to
         `comprehension_report.md` using your file-writing tool. Start with the two
         paraphrase headings verbatim, then the findings. Keep the paraphrase when
         there are no findings.
-    3.  **Notify User (No Chat Dumps)**: Notify user that findings are written to
+    3. **Notify User (No Chat Dumps)**: Notify user that findings are written to
         `comprehension_report.md` (give its path).
-    4.  **Checkpoint Gate**: Present the Stage 6 tri-state gate:
+    4. **Checkpoint Gate**: Present the Stage 6 tri-state gate:
         *   Question: `"Stage 6 (Comprehension Test) completed. Findings written to
             comprehension_report.md. How would you like to proceed?"`
         *   Option 0: `"Proceed to next stage: Stage 7 (Critic Review)"`
@@ -24311,13 +24311,13 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ### Subflow: Critic Review
     
-    1.  **Invoke Antagonistic Review Loop**: Invoke `egm-review-loop` in-thread on
+    1. **Invoke Antagonistic Review Loop**: Invoke `egm-review-loop` in-thread on
         `FeatureRange` with reviewers `[egm-design, egm-structural, egm-style]`,
         standards `{"egm-design": "feature-spec-standard", "egm-structural":
         "feature-spec-standard"}`, and `GoldfishContext`.
-    2.  **Notify User (No Chat Dumps)**: Notify user that findings are written to
+    2. **Notify User (No Chat Dumps)**: Notify user that findings are written to
         `critic_report.md` (give its path).
-    3.  **Checkpoint Gate**: Present the Stage 7 gate:
+    3. **Checkpoint Gate**: Present the Stage 7 gate:
         *   Question: `"Stage 7 (Critic Review) completed. Findings written to
             critic_report.md. How would you like to proceed?"`
         *   Option 0: `"Proceed to next stage: Stage 8 (Intermediate Zoom Out
@@ -24327,7 +24327,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
         *   Option 2: `"I will update doc manually (pause session; notify me in chat
             when edits are complete to re-run)"`
         *   Option 3: `"Pause Review (save progress and exit)"`
-    4.  **Remediation & Resolution (Option 1)**:
+    4. **Remediation & Resolution (Option 1)**:
         *   Invoke `egm-resolve` in the primary Elephant context on `FeatureRange`,
             passing findings from `critic_report.md` (or
             `goldfish_review_report.md`).
@@ -24338,15 +24338,15 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ### Subflow: Implementation Readiness Test
     
-    1.  **Invoke Antagonistic Review Loop**: Invoke `egm-review-loop` in-thread on
+    1. **Invoke Antagonistic Review Loop**: Invoke `egm-review-loop` in-thread on
         `DetailedRange` with reviewers `[egm-implementation-readiness,
         egm-codebase-details, egm-style]` and standards
         `{"egm-implementation-readiness": "implementation-readiness-standard",
         "egm-codebase-details": "implementation-readiness-standard"}`, and
         `GoldfishContext`.
-    2.  **Notify User (No Chat Dumps)**: Notify user that findings are written to
+    2. **Notify User (No Chat Dumps)**: Notify user that findings are written to
         `implementation_readiness_report.md` (give its path).
-    3.  **Terminal Checkpoint Gate**: Present the Stage 9 terminal gate:
+    3. **Terminal Checkpoint Gate**: Present the Stage 9 terminal gate:
         *   Question: `"Stage 9 (Implementation Readiness Test) completed. Report
             written to implementation_readiness_report.md. How would you like to
             proceed?"`
@@ -24356,7 +24356,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
         *   Option 2: `"I will update doc manually (pause session; notify me in chat
             when edits are complete to re-run)"`
         *   Option 3: `"Pause Review (save progress and exit)"`
-    4.  **Remediation & Resolution (Option 1)**:
+    4. **Remediation & Resolution (Option 1)**:
         *   Invoke `egm-resolve` in the primary Elephant context on `DetailedRange`,
             passing findings from `implementation_readiness_report.md` (or
             `goldfish_review_report.md`).
@@ -25665,7 +25665,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     ### Step 1: Intake Validation & Gather Context
     
-    1.  **Hybrid Execution UX**: Detect if execution arguments are present:
+    1. **Hybrid Execution UX**: Detect if execution arguments are present:
     
         *   *Automated Mode*: If all parameters are provided, execute silently as a
             subprocess.
@@ -25674,7 +25674,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
             the user's response after each turn. Once all inputs are specified,
             display the final setup and verify the user is ready to continue.
     
-    2.  Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
+    2. Read `TargetFile` at `LineRange` by reading it and parse the `FindingsList`.
     
     ### Step 2: Evaluate & Categorize
     
@@ -26831,20 +26831,20 @@ I’ll finish the consumer integration details, incorporate the file and test ma
     Evaluate the provided inputs (`TargetFile`, `SemanticTarget`, `Reviewers`,
     `Standards`, `GoldfishContext`).
     
-    1.  **Identify Missing Inputs**: Determine which of the required parameters are
+    1. **Identify Missing Inputs**: Determine which of the required parameters are
         missing.
-    2.  **Interactive Onboarding**:
+    2. **Interactive Onboarding**:
         *   If **all** inputs are present, proceed to Step 2.
         *   If **some or all** inputs are missing, interactively prompt the user
             **only for the missing inputs**, one at a time via chat messages.
-    3.  **Reviewer Recommendations**:
+    3. **Reviewer Recommendations**:
         *   *Feature Specs*: Recommend `design_critic` (mapped to
             `resources/document_standards/feature-spec-standard.md`) and
             `structural` (mapped to `resources/document_standards/feature-spec-standard.md`).
         *   *Implementation Plans*: Recommend `implementation_readiness`
             (mapped to `resources/document_standards/implementation-readiness-standard.md`)
             and `codebase_details`.
-    4.  **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
+    4. **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
     ✓ • 0ms
 
 ## Activity
@@ -27109,7 +27109,7 @@ I’ll finish the consumer integration details, incorporate the file and test ma
     initializers. This follows the current struct style rule; the fluent alternative
     is exemplified by `ZiMxParams`. Own strings and lists so the application can build
     configuration from files or generated values without borrowed-storage hazards.
-    4.  **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
+    4. **Confirm Configuration**: Display the consolidated plan (Target, Reviewers,
         and mapped Standards) and ask the user to confirm before proceeding.
     
     ### Step 2: The Sharpening Loop (Iterative Cycle)
@@ -27126,7 +27126,7 @@ I’ll finish the consumer integration details, incorporate the file and test ma
     
     #### 2.2 Review Swarm Execution
     
-    1.  **Launch Subagent Swarm**:
+    1. **Launch Subagent Swarm**:
         Spawn subagents to execute the review:
         *   **Hierarchical Dispatch (Synthesizer)**: Spawn the intermediate
             synthesizer subagent (`agents/synthesizer.md` / `egm-synthesizer`).
@@ -27145,11 +27145,11 @@ I’ll finish the consumer integration details, incorporate the file and test ma
             supplying `GoldfishContext`.
         *   Each reviewer produces findings with severity (🔴 Blocker, 🟡 Major, 🟢
             Nit), line numbers, discrepancy descriptions, and rationales.
-    2.  **Consolidate Findings**: Collect all findings across reviewers into a single
+    2. **Consolidate Findings**: Collect all findings across reviewers into a single
         flat `FindingsList`. Give each finding a stable id
         (`<reviewer>-<round>-<n>`) and record its reviewer, severity, and affected
         scope.
-    3.  **Failed Reviewers**: A reviewer that times out, fails, or returns no report
+    3. **Failed Reviewers**: A reviewer that times out, fails, or returns no report
         did not review. Retry it once. If it fails again, record it as **not run**
         in the report. Never count it as a reviewer with zero findings. If the
         synthesizer summary has no status for a requested reviewer, record that
@@ -27157,9 +27157,9 @@ I’ll finish the consumer integration details, incorporate the file and test ma
     
     #### 2.3 Aggregated Resolution Hand-off
     
-    1.  Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
+    1. Pass `TargetFile`, the active line range, and the aggregated `FindingsList`
         to the **`egm-resolve`** workflow.
-    2.  Execute the resolution workflow in the primary Elephant context:
+    2. Execute the resolution workflow in the primary Elephant context:
         *   Categorize findings into `CONTEST` vs. `PROPOSE FIX`.
         *   Save `goldfish_review_report.md` with your file-writing tool.
         *   Present the interactive decision gate (Auto accept, Continue, Interactive
@@ -31390,14 +31390,14 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and

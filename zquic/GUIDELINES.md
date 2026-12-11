@@ -1,13 +1,13 @@
 # zquic supplementary guidelines
 
-These guidelines are the audit checklist for code changes in `zquic`.  They
+These guidelines are the audit checklist for code changes in `zquic`. They
 supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
-or reviewing `zquic` code.  Implementation discovery and source navigation live
+or reviewing `zquic` code. Implementation discovery and source navigation live
 in `README.md`.
 
 # General zquic
 
-- Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+- Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
   make non-owner access convenient.
 - Keep protocol state changes close to the RFC mechanism they implement.
   Cross-thread entry points should snapshot only destination-owned metadata and
@@ -15,7 +15,7 @@ in `README.md`.
 - Use existing `Zquic` protocol enums, fixed-size protocol values, Z socket
   address types, and module-local helpers before adding ad hoc string or STL
   representations.
-- Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+- Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
   text and keep qlog instrumentation behind `ZquicLOG`.
 
 # Connection ownership
@@ -95,24 +95,24 @@ than posting the former per-packet scheduler continuation. Admission, congestion
 credit and bounded batching govern runtime output; `Pacer` is a helper without
 runtime integration. Measure bounded-drain latency when changing the capacity.
 
-`BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-limit.  The active path payload starts at the QUIC minimum and is raised only by
+`BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+limit. The active path payload starts at the QUIC minimum and is raised only by
 PMTUD/DPLPMTUD success.
 
-Transmit packet protection is source-to-destination.  Retained plaintext
+Transmit packet protection is source-to-destination. Retained plaintext
 stream/control byte ranges are gathered as read-only inputs and encrypted
-directly into the final Tx packet buffer.  Do not add an intermediate
+directly into the final Tx packet buffer. Do not add an intermediate
 ciphertext staging buffer.
 
-Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+Receive packet protection decrypts in place in the Rx packet buffer. STREAM
 receive data is represented by retained slices of that decrypted packet buffer:
 `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-span.  Frame-processing APIs that accept STREAM payload must require the packet
+span. Frame-processing APIs that accept STREAM payload must require the packet
 reference; do not add a frame-only STREAM copy fallback.
 
-CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
 CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-reassembly.  In-order CRYPTO delivery and TLS output should use direct
+reassembly. In-order CRYPTO delivery and TLS output should use direct
 spans/origin-backed buffers when possible.
 Callback delivery passes each ordered retained fragment directly to TLS; only
 synchronous callers requesting a contiguous result assemble a delivery buffer.
@@ -126,7 +126,7 @@ array before copying them into stream storage. TLS output already has a
 its ranges for retransmission until the existing epoch/reset teardown retires
 them. Packet protection reads those ranges directly into final UDP output.
 
-Hidden fallback copies below the public API boundary are forbidden.  Any new
+Hidden fallback copies below the public API boundary are forbidden. Any new
 copy path must be documented in this section and covered by a test that explains
 why the copy is required.
 
@@ -205,7 +205,7 @@ separate recovery publication.
 
 ## Contract
 
-`ZquicLOG` is the source marker for qlog-only runtime instrumentation.  It must
+`ZquicLOG` is the source marker for qlog-only runtime instrumentation. It must
 make qlog work obvious during review and erase qlog-only work from release
 builds.
 
@@ -218,37 +218,37 @@ Use the same split as `ZiLog` / `ZiLOG`:
 
 Do not add `Zquic_LOG*`, `Zquic_DEBUG_LOG*`, or additional `ZquicLOG*` macros.
 
-`Zquic_DEBUG` is the controlling conditional compile for qlog code.  Release
+`Zquic_DEBUG` is the controlling conditional compile for qlog code. Release
 build verification must use `zconfig`, then top-level `make clean`, then
 top-level `make -j8`; do not validate release behavior with partial
 subdirectory rebuilds.
 
 Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
 path already exists, age it through the configured archive depth before opening
-the new log file.  Automated tests must place qlogs in a fixture-owned
+the new log file. Automated tests must place qlogs in a fixture-owned
 directory family so successful runs remove them and failed runs retain them.
 
 ## Lifecycle and gating
 
-`ZquicLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+`ZquicLogger` is a `ZmSingleton` process-wide singleton. The owning app
 initializes it under main-thread control, early and once, from qlog parameters
 during application `init`; it finalizes the logger after protocol app machinery
 is drained and all activity has ceased during application `final`.
 
 After initialization, `ZquicLogger::enabled()` is the single runtime
-availability check for qlog.  Call sites and helpers should not separately
+availability check for qlog. Call sites and helpers should not separately
 consult the owning app's qlog params.
 
-No qlog-only expression may be evaluated in release builds.  No qlog-only
+No qlog-only expression may be evaluated in release builds. No qlog-only
 expression may be evaluated in debug builds when qlog is disabled by
-configuration.  `ZquicLOG` must check the runtime enabled flag before
+configuration. `ZquicLOG` must check the runtime enabled flag before
 evaluating its argument, just as `ZiLOG` filters severity before posting to the
 logger thread.
 
 ## Call-site shape
 
 All qlog-only work belongs inside the `ZquicLOG` argument, usually in lambda
-capture initializers or in the lambda body.  This includes:
+capture initializers or in the lambda body. This includes:
 
 - reading runtime counters only used for qlog;
 - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -295,7 +295,7 @@ The incorrect form leaves qlog-only reads and event construction in the hot
 path even when qlog compiles out.
 
 Do not add qlog-specific branches outside `ZquicLOG` unless they also affect
-normal protocol behavior.  If an event should be skipped because it is empty,
+normal protocol behavior. If an event should be skipped because it is empty,
 put the skip inside the macro when the skip is qlog-only:
 
 ```c++
@@ -317,7 +317,7 @@ ZquicLOG(([...](auto &o, ZuTime time) { ... }));
 
 ## Captures and threading
 
-Capture by value only.  The lambda is moved through the inter-thread ring and
+Capture by value only. The lambda is moved through the inter-thread ring and
 executes later on the qlog thread.
 
 Allowed captures:
@@ -359,15 +359,15 @@ containers on Rx/Tx I/O threads.
 
 ## Data modeling and JSON
 
-Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+Most qlog fields are not arbitrary strings. QUIC protocol data is normally
 fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-enumerations, or other closed vocabularies.  Short string literals used in the
+enumerations, or other closed vocabularies. Short string literals used in the
 code for qlog reasons, triggers, actions, states, packet labels, or frame
 labels should be modeled as enum values, aligning with system error-code style
-classification.  Do not capture those literals as strings.
+classification. Do not capture those literals as strings.
 
 If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-`ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+`ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
 the logger thread, during `ZfJSON` serialization:
 
 ```c++
@@ -381,14 +381,14 @@ Do not translate enums to strings in helper functions just to feed those
 strings back into `ZfJSON`.
 
 Use existing Z framework printing and JSON facilities for Z network value
-types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+types. `ZiIP` already knows how to print itself, and qlog endpoint/address
 JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-`ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+`ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
 formatters, byte shifting, `{data(), length()}` span reconstruction, or string
 parsing helpers for functionality the Z types already provide.
 
 Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-storage that will outlive the logger thread.  If the data is genuinely
+storage that will outlive the logger thread. If the data is genuinely
 arbitrary or detailed at run time, capture it as an owning `ZeString` and move
 it into the event on the qlog thread:
 
@@ -429,7 +429,7 @@ ZquicLOG(([
 ```
 
 Qlog event types should be plain data structs with fields that can be
-initialized directly from captured values.  Prefer aggregate/member
+initialized directly from captured values. Prefer aggregate/member
 initialization over default construction followed by assignment:
 
 ```c++
@@ -452,27 +452,27 @@ event.validated = validated;
 ```
 
 Default construction can needlessly zero-initialize or default-construct fields
-that are immediately overwritten.  Keep the data structs simple enough that
+that are immediately overwritten. Keep the data structs simple enough that
 call sites and writer helpers can initialize only the emitted fields.
 
-Prefer typed event fields over string fields.  If a value is derived at run
+Prefer typed event fields over string fields. If a value is derived at run
 time, first model it as a scalar, fixed-size value, error code, or enum with
-`ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+`ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
 `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
 event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-enum map.  Event string fields must own their data only when the string is
+enum map. Event string fields must own their data only when the string is
 genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
 into the event with `ZuMv`, and let the logger thread serialize from owned
-data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+data. Use borrowed `ZuCSpan` only for static non-event literals with process
 lifetime.
 
 Event names and field shapes must track the current qlog draft schema for
-`quic:*` events.  When an event or field extends beyond that schema, align it
+`quic:*` events. When an event or field extends beyond that schema, align it
 with mainstream reference implementation precedent where one exists, such as
 mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-payload shape.  Reference precedent covers both the event name and the data
+payload shape. Reference precedent covers both the event name and the data
 fields; do not add zquic-specific detail fields to a reference-backed `quic:*`
-extension event unless the reference implementation does the same.  If no
+extension event unless the reference implementation does the same. If no
 clear reference precedent exists, keep the event or field under the private
 zquic schema instead of presenting it as standard QUIC qlog output.
 
@@ -508,16 +508,16 @@ Bad helpers:
 - helpers that use `ZquicLogger::enabled()` to guard qlog work in normal code.
 
 `ZquicLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+is not the hot-path instrumentation pattern. Hot-path instrumentation should
 use `ZquicLOG`.
 
 Use `ZquicLogger::enabled()` only for qlog state that must be accumulated
 synchronously on the protocol thread before a later `ZquicLOG` writer-thread
-post.  The main case is packet receive frame summaries: frame metadata is only
+post. The main case is packet receive frame summaries: frame metadata is only
 available while parsing frames, but the final packet event is posted after the
-packet is accepted.  `ZquicLogger::enabled()` must be conditionally compiled:
+packet is accepted. `ZquicLogger::enabled()` must be conditionally compiled:
 in `Zquic_DEBUG` builds it performs the qlog runtime-enabled check, and in
-non-debug builds it is a `constexpr false` stub.  In this narrow case,
+non-debug builds it is a `constexpr false` stub. In this narrow case,
 construct the accumulator only inside the enabled branch, use
 `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
 the union manages destruction, and keep the accumulated data bounded and

@@ -8,15 +8,15 @@ are single inserts, updates, or deletes and which do not require cross-row or
 cross-table isolation.
 
 A saga is application code which coordinates a sequence of idempotent Zdb
-mutations.  It may perform arbitrary work between mutations, including
+mutations. It may perform arbitrary work between mutations, including
 `find*`, `select*`, `count`, external calls, branches, and asynchronous work.
 Recovery reloads the saved saga and re-executes its application code from step
 zero, so the application must make all such work replayable and idempotent.
 Zdb makes mutations invoked through the saga API replay-safe; it does not add
 isolation, rollback, compensation, or exactly-once external effects.
 
-A saga belongs to exactly one `Zdb_::DB`.  It may use any table and shard in
-that DB, but it cannot span DBs.  Applications needing different shard
+A saga belongs to exactly one `Zdb_::DB`. It may use any table and shard in
+that DB, but it cannot span DBs. Applications needing different shard
 topologies use separate DBs and coordinate across them outside this facility.
 
 The application is responsible for:
@@ -37,7 +37,7 @@ introspection, background retry, polling, and a separate saga manager.
 ## DB-owned architecture
 
 Saga management is an intrinsic part of `Zdb_::DB`; there is no `SagaMgr` or
-parallel lifecycle.  Each DB owns:
+parallel lifecycle. Each DB owns:
 
 - private front-end `Table<SagaData>` and `Table<SagaStep>` instances;
 - a startup-only direct back-end handle for `saga_type`;
@@ -51,27 +51,27 @@ Normal DB shutdown state already closes admission; do not add a parallel
 
 A saga-enabled application uses `SagaDB<Sagas> : DB` (exported as
 `ZdbSagaDB<Sagas>`) and calls `sagas(handler)` once before inherited
-`DB::start()`. The bundle is fixed by the DB's C++ type.  If it does not register sagas, the internal tables remain
+`DB::start()`. The bundle is fixed by the DB's C++ type. If it does not register sagas, the internal tables remain
 empty and the DB performs no saga data-path work.
 
-`DB::start()` retains its normal lifecycle signature.  It opens the store and
+`DB::start()` retains its normal lifecycle signature. It opens the store and
 tables, reconciles the registered compile-time saga definitions with
 `saga_type`, closes that direct catalog handle, and performs initial leader
-recovery before the DB becomes `up`.  No saga object is passed to `start()`.
+recovery before the DB becomes `up`. No saga object is passed to `start()`.
 Later leader activation performs the same pending-saga recovery before calling
 the application `upFn`.
 
 ## DB-wide sharding
 
 This design depends on the DB-wide topology implemented by
-[`sharding.md`](../000_idempotence/sharding.md).  Every front-end table in one DB uses the
-same `DB::nShards()` and numeric-shard-to-SID mapping.  Saga implementation code
+[`sharding.md`](../000_idempotence/sharding.md). Every front-end table in one DB uses the
+same `DB::nShards()` and numeric-shard-to-SID mapping. Saga implementation code
 dispatches with `DB::shardRun()`, `DB::shardInvoke()`, and
 `DB::shardInvoked()`; it does not use table forwarding methods or maintain a
 second shard map.
 
 `DB::saga(shard, ...)` stores the main `SagaData` row on the caller-supplied
-shard.  That shard is persisted solely so recovery can later delete the row.
+shard. That shard is persisted solely so recovery can later delete the row.
 The application may choose a shard convenient for its workload; the framework
 does not derive it from the first saga step or require it to match any target
 shard.
@@ -82,11 +82,11 @@ streams remain independent because a UN belongs to one `(table, shard)`
 stream.
 
 The same-SID property permits the step-intent commit and target mutation to run
-synchronously in one non-intervenable shard turn.  It does not imply that
+synchronously in one non-intervenable shard turn. It does not imply that
 distinct saga steps are adjacent: application work may yield, other work may
 intervene, and successive steps may target different shards.
 
-Changing `nShards` remains an offline migration boundary.  Pending saga rows
+Changing `nShards` remains an offline migration boundary. Pending saga rows
 must be recovered and drained under the old topology before such a migration.
 
 ## Commit and durability contract
@@ -98,7 +98,7 @@ The saga facility composes the existing Zdb commit behavior:
 - code after the commit may rely on that local/enqueued boundary.
 
 This is not an acknowledgement of physical PostgreSQL or other back-end
-durability.  The queue barrier demonstrated near
+durability. The queue barrier demonstrated near
 [`zdbreptest2.cc:180`](zdb/itest/zdbreptest2.cc#L180) is useful when a later
 operation must observe preceding writes, but saga completion performs no such
 read and requires no additional durability barrier.
@@ -116,17 +116,17 @@ commit SagaData(T, I, capture-pack)
   -> delete all SagaStep rows
 ```
 
-The main row is committed before application saga code first runs.  Its
+The main row is committed before application saga code first runs. Its
 deletion is committed only after the final effect, recorded no-op, or exact-UN
 skip completes. New inserts advance after local commit, including when the
 backend ignores a collision; already-applied inserts skip without a fresh UN.
-The main row has no progress or completion field.  If it survives a hard
+The main row has no progress or completion field. If it survives a hard
 crash, recovery reloads it and begins the application body at step zero.
 
 ## Persistent vocabulary
 
 The facility has three persistent row types and three FlatBuffers root
-schemas.  `SagaData` and `SagaStep` are private ordinary Zdb tables;
+schemas. `SagaData` and `SagaStep` are private ordinary Zdb tables;
 `SagaTypeStep` is accessed only through a temporary direct store handle during
 startup.
 
@@ -153,7 +153,7 @@ ZuDerive(SagaPayload,
 ```
 
 The 256-byte inline size is a compile-time tunable, not a template parameter
-on the public type.  Larger values spill through the named heap.  Changing the
+on the public type. Larger values spill through the named heap. Changing the
 inline size does not change the persistent schema.
 
 ### Main saga row
@@ -199,14 +199,14 @@ table SagaData {
 root_type SagaData;
 ```
 
-The primary key is `(type, id)`.  The string names the saga type; the 128-bit
-integer identifies a particular instance of that type.  Equal IDs under
-different type strings do not collide.  Completion deletes the row, after
+The primary key is `(type, id)`. The string names the saga type; the 128-bit
+integer identifies a particular instance of that type. Equal IDs under
+different type strings do not collide. Completion deletes the row, after
 which the same key may be reused.
 
-`data` is the opaque application FlatBuffer.  It is conceptually the capture
-pack of a replayable lambda.  Zdb saves it once at admission and does not
-automatically re-save later mutations to the in-memory saga object.  Payload
+`data` is the opaque application FlatBuffer. It is conceptually the capture
+pack of a replayable lambda. Zdb saves it once at admission and does not
+automatically re-save later mutations to the in-memory saga object. Payload
 compatibility and sufficiency are application concerns.
 
 ### Update-intent row
@@ -319,12 +319,12 @@ table SagaTypeStep {
 root_type SagaTypeStep;
 ```
 
-The primary key is `(type, step)` and the value is `(table, op)`.  `table` is
+The primary key is `(type, step)` and the value is `(table, op)`. `table` is
 the existing owning `IDString` used by Zdb; do not add another table-ID type.
 The catalog describes every ordered saga mutation; each has a `saga_step` row.
 
-The persisted numeric `SagaOp` values are stable.  `Invalid` is the rejected
-zero sentinel.  Registered catalog steps are zero-based and contiguous.
+The persisted numeric `SagaOp` values are stable. `Invalid` is the rejected
+zero sentinel. Registered catalog steps are zero-based and contiguous.
 
 ## Internal physical namespace
 
@@ -336,7 +336,7 @@ The PostgreSQL relations are:
 "zdb"."saga_step"
 ```
 
-Application tables retain their normal physical namespace.  Add a required
+Application tables retain their normal physical namespace. Add a required
 boolean `internal` parameter to `Store::open()` so a back end can distinguish
 the same logical ID in the Zdb namespace:
 
@@ -354,17 +354,17 @@ virtual void open(
 Propagate this intentional breaking change through every store and caller.
 Application tables pass `false`; all three internal relations pass `true`.
 For PostgreSQL, every generated table and index reference must qualify an
-internal name through schema `zdb`.  Do not encode `zdb.` into `IDString`.
+internal name through schema `zdb`. Do not encode `zdb.` into `IDString`.
 Stores without namespaces may ignore the placement distinction while keeping
 it in table identity where needed.
 
-The flag changes only physical identity.  It does not change row encoding,
-query behavior, sharding, or the returned `StoreTbl` API.  This is the only
+The flag changes only physical identity. It does not change row encoding,
+query behavior, sharding, or the returned `StoreTbl` API. This is the only
 back-end store surface change required for sagas.
 
 Reserve the logical IDs `saga_type`, `saga`, and `saga_step`; application table
-registration must reject them.  `saga` and `saga_step` use DB-private ordinary
-`TableCf` values with `CacheMode::Normal`.  `saga_type` has no `TableCf`, front-
+registration must reject them. `saga` and `saga_step` use DB-private ordinary
+`TableCf` values with `CacheMode::Normal`. `saga_type` has no `TableCf`, front-
 end `Table`, cache, sharding, or replication machinery.
 
 ## Compile-time taxonomy and type erasure
@@ -394,11 +394,11 @@ descriptors fail at compile time. The descriptor value is empty and ignored at
 run time; there is no separate step list, registry, or compatibility API.
 
 Changing a saga's step count, order, table, operation, or replay meaning under
-the same type string is unsafe.  An evolved saga must use a new `Type` name.
+the same type string is unsafe. An evolved saga must use a new `Type` name.
 The persisted table catches structural collisions; payload semantics and
 whether an application can load old bytes remain application concerns.
 
-Saga rows are type-erased by the string discriminator.  Follow the
+Saga rows are type-erased by the string discriminator. Follow the
 `ZrestClient.hh` `MReqBuilder` pattern:
 
 ```text
@@ -408,10 +408,10 @@ Saga
        Union u;
 ```
 
-`GetUnion<Sagas>` produces `ZuUnion<void, ...>`.  On load,
+`GetUnion<Sagas>` produces `ZuUnion<void, ...>`. On load,
 `ZuMatcher<Types>` matches the stored string, `ZuSwitch` narrows it to the
 concrete saga type, and `u.new_<S>()` constructs the correct alternative from
-that type's verified FlatBuffer.  Do not copy the matcher index into the union
+that type's verified FlatBuffer. Do not copy the matcher index into the union
 discriminator because the leading `void` changes the numeric alternatives.
 
 On save, `u.cdispatch()` obtains the concrete `S::Type` and `ZfbStruct`.
@@ -453,11 +453,11 @@ During `DB::start()`:
    rows nor its `StoreTbl *`.
 
 A conflicting type is a fatal startup error; the application must use a new
-name for an evolved saga.  A hard crash while first inserting a new type can
-leave a partial group.  The next startup rejects it rather than guessing,
+name for an evolved saga. A hard crash while first inserting a new type can
+leave a partial group. The next startup rejects it rather than guessing,
 repairing, or silently completing a possibly conflicting definition.
 
-Catalog reconciliation is startup-only.  Steady-state mutation code performs
+Catalog reconciliation is startup-only. Steady-state mutation code performs
 no catalog lookup or per-step validation. The taxonomy exists only in the
 compile-time `Sagas` definitions; no runtime descriptor is retained.
 
@@ -496,12 +496,12 @@ After step `NSteps - 1`, the framework dispatch observes `NSteps` and completes
 the saga automatically. Application code cannot call `done()`.
 
 The application may yield between steps and may cause arbitrary other work to
-intervene.  Recovery restarts at step zero and repeats every read, branch, and
-external action leading to the replayed mutations.  Making those actions safe
+intervene. Recovery restarts at step zero and repeats every read, branch, and
+external action leading to the replayed mutations. Making those actions safe
 is an application responsibility.
 
 Calling a mutating `Table` API directly from saga code bypasses saga replay
-protection and step accounting and is a contract error.  Non-saga application
+protection and step accounting and is a contract error. Non-saga application
 code continues to call `Table` mutations directly.
 
 ## Saga mutation API
@@ -517,12 +517,12 @@ table->del(object, fn)                    saga->del(table, object, fn)
 table->findDel<KeyID>(s, key, fn)         saga->findDel<KeyID>(table, s, key, fn)
 ```
 
-The table type is deduced.  Preserve every remaining parameter, explicit
-template argument, return type, and callback signature.  Passing a table owned
+The table type is deduced. Preserve every remaining parameter, explicit
+template argument, return type, and callback signature. Passing a table owned
 by another DB is a contract failure.
 
 The callback retains the ordinary `Table` responsibility: initialize or
-mutate the supplied object and commit synchronously before returning.  It must
+mutate the supplied object and commit synchronously before returning. It must
 not retain the mutable object, yield, abort, schedule another mutation from
 inside the callback, or throw. The saga wrapper never advances an executed
 step. The callback invokes its one-shot `complete(true)` only after commit;
@@ -531,8 +531,8 @@ that completion posts step advancement.
 The application shares its compile-time step declarations with its saga body.
 Choosing the wrong table or operation during live execution is therefore an
 application contract error; do not add steady-state catalog validation to the
-hot path.  During `Rebuilding` only, compare the invoked table, operation, and
-shard with the compile-time definition and any recovered step row.  A
+hot path. During `Rebuilding` only, compare the invoked table, operation, and
+shard with the compile-time definition and any recovered step row. A
 mismatch is a fatal recovery compatibility error.
 
 Saga mutation entry points require the target shard and run inline through the
@@ -657,7 +657,7 @@ using ZdbSagaHandler = Zdb_::SagaHandler;
 ```
 
 The void alternative means only that the main `SagaData` row committed to
-local memory and its replication/store work was enqueued.  It does not mean
+local memory and its replication/store work was enqueued. It does not mean
 step zero or the whole saga completed.
 
 The public shape is:
@@ -675,9 +675,9 @@ public:
 };
 ```
 
-`SagaDB<Sagas>::saga()` posts admission to the DB control thread.  `false` means that post
-was not queued and the callback will not run.  The passed saga and callback are
-consumed in either case.  If it returns `true`, the callback runs exactly once
+`SagaDB<Sagas>::saga()` posts admission to the DB control thread. `false` means that post
+was not queued and the callback will not run. The passed saga and callback are
+consumed in either case. If it returns `true`, the callback runs exactly once
 unless the process terminates.
 
 Admission:
@@ -692,7 +692,7 @@ Admission:
 7. Dispatches numbered application step zero with its one-shot completion.
 
 Failures before the main commit return a
-descriptive `ZeException`; they do not call `SagaHandler::errorFn`.  Once the
+descriptive `ZeException`; they do not call `SagaHandler::errorFn`. Once the
 main row commits, later failures belong to the persisted saga and retain it
 for recovery.
 
@@ -702,8 +702,8 @@ main-shard/first-step inline path.
 
 ## Activation and replay
 
-Incomplete sagas at activation are exceptional hard-crash residue.  Normal
-graceful shutdown drains all admitted work.  It is therefore acceptable to
+Incomplete sagas at activation are exceptional hard-crash residue. Normal
+graceful shutdown drains all admitted work. It is therefore acceptable to
 materialize the recovered pending set in memory; replay is not divided into
 batches or windows.
 
@@ -713,7 +713,7 @@ Leader activation enters `Rebuilding`, rejects live submissions, and:
    payload, and adding a recovery-only owner node to the hash and FIFO.
 2. Accepts the main scan as authoritative only after successful EOR. A failed
    scan drains its current page and does not begin the step scan.
-3. Scans every `SagaStep` row.  Resolve `(type, step)` from the compile-time
+3. Scans every `SagaStep` row. Resolve `(type, step)` from the compile-time
    definitions and require a valid step/shard; null UN is permitted only for
    a Delete no-op marker.
 4. Insert one recovered-step node in the logical index and, for non-null UN,
@@ -722,29 +722,29 @@ Leader activation enters `Rebuilding`, rejects live submissions, and:
 6. Delete orphan step rows whose `(type, id)` has no main row.
 7. After orphan cleanup, replay the pending FIFO from run-time step zero.
 
-The scanner reuses ordinary typed `selectRows<0>()` and `nextRows<0>()`.  It
+The scanner reuses ordinary typed `selectRows<0>()` and `nextRows<0>()`. It
 may page store reads to bound transient buffers, but paging does not batch
-replay.  The entire pending FIFO is driven as one activation workload.
+replay. The entire pending FIFO is driven as one activation workload.
 
 `Table::select_()` must not conflate a store error with normal end-of-results.
 Align its error branch with `retrieve_()`: report the error through the owning
-DB failure path before delivering the terminal empty callback.  This changes
+DB failure path before delivering the terminal empty callback. This changes
 no public query result type.
 
-Replay drives only the FIFO head.  Application code may yield for a read or an
+Replay drives only the FIFO head. Application code may yield for a read or an
 external continuation; while it does, the head remains active and no second
 saga starts. After an executed callback calls `complete(true)`, or a skipped
 operation enters the equivalent internal completion, continue the same saga.
 On completion, remove it and drive the next head.
 
 Only an exact-UN update returning `NotReady` rotates the current saga to the
-FIFO tail.  The next saga is driven immediately.  A full FIFO rotation
+FIFO tail. The next saga is driven immediately. A full FIFO rotation
 containing only `NotReady` is fatal; do not poll, sleep, back off, fill a gap,
 or wait for ordinary ingress. A successful completion, a newly committed
 intent/effect pair, or saga completion resets the no-progress marker.
 
 `Missing`, `Invalid`, malformed rows, unknown pending types, load failures, and
-full no-progress rotations prevent activation.  They are not delivered to
+full no-progress rotations prevent activation. They are not delivered to
 application saga code and do not invoke `SagaHandler::errorFn`.
 
 The DB enters `Active` and calls application `upFn` only after the scans,
@@ -764,12 +764,12 @@ After the final mutation's successful completion, typed dispatch observes
    reference.
 
 Do not wait for a back-end durability acknowledgement before deleting the main
-row.  The final mutation has already committed locally and enqueued its work;
+row. The final mutation has already committed locally and enqueued its work;
 the causally subsequent main-row deletion is sufficient.
 
-Main-first deletion is deliberate.  A crash after it may leave orphan step
-rows, which the next activation deletes after its authoritative main scan.  A
-crash before it leaves the main row and permits replay.  Step rows are never
+Main-first deletion is deliberate. A crash after it may leave orphan step
+rows, which the next activation deletes after its authoritative main scan. A
+crash before it leaves the main row and permits replay. Step rows are never
 deleted while the main row remains pending.
 
 Each attempt owns an exactly-sized `ZtArray<ZdbShard>` indexed by step number.
@@ -784,24 +784,24 @@ must not submit colliding live IDs; reuse after completion is permitted. There
 is no permanent completed-key table.
 
 `fail()` on an admitted saga invokes `errorFn` at most once for the current
-epoch, retains the main row, and enters the existing DB failure path.  A
+epoch, retains the main row, and enters the existing DB failure path. A
 back-end write failure also follows that path asynchronously; it is not a
 transient saga result.
 
 A fatal error during initial startup logs its context, drains outstanding
 catalog/scan callbacks, closes the temporary catalog handle, and completes
-startup with `started(false)`.  A later leader-activation failure does not call
-`upFn`; it uses `DB::fail()`/`deactivate(true)`.  Recovery failures do not call
+startup with `started(false)`. A later leader-activation failure does not call
+`upFn`; it uses `DB::fail()`/`deactivate(true)`. Recovery failures do not call
 the per-attempt application `errorFn`.
 
 Deactivation increments the epoch and stops admission and new application
-turns.  An update pair already past its epoch check and step-intent commit must
-finish the target invocation before quiescing.  Late callbacks cannot advance
-or complete a stale attempt.  Pending rows remain for the next activation.
+turns. An update pair already past its epoch check and step-intent commit must
+finish the target invocation before quiescing. Late callbacks cannot advance
+or complete a stale attempt. Pending rows remain for the next activation.
 
 Graceful stop rejects new submissions and drains all admitted sagas,
 completion cleanup, and application-held continuations before closing tables
-or destroying the registered context.  There is no background recovery
+or destroying the registered context. There is no background recovery
 thread, timer, retry loop, or periodic journal garbage collection.
 
 ## Allocation and ownership
@@ -816,10 +816,10 @@ Use the existing Z containers and named heaps:
 - `Zdb.Saga.Scan` for activation scanning; and
 - `Zdb.Saga.SubmitFn` for submission callbacks.
 
-The DB-control thread owns all saga containers and lifecycle mutation.  Target
-objects are touched only on their DB shard.  Cross-thread callbacks hold
+The DB-control thread owns all saga containers and lifecycle mutation. Target
+objects are touched only on their DB shard. Cross-thread callbacks hold
 `ZmRef<Saga>`; subordinate contexts use raw owner pointers under DB drain
-discipline.  Do not add locks or atomics to permit non-owner mutation.
+discipline. Do not add locks or atomics to permit non-owner mutation.
 
 The activation-only hash stores one `SagaNode` per recovered saga; that node
 owns `ZmRef<Saga>` and embeds both hash and FIFO intrusions. `Saga` itself has
@@ -829,12 +829,12 @@ already live before the crash; do not add spill files or a recovery-size
 configuration without measured need.
 
 Use a named-heap `ZmFn` for variable-sized prepared application state only when
-the typed call cannot be captured compactly.  Do not allocate, format, log, or
+the typed call cannot be captured compactly. Do not allocate, format, log, or
 perform type dispatch inside the update intent/target critical pair.
 
 ## Application example
 
-The following abbreviated application supports two saga types.  No lambda uses
+The following abbreviated application supports two saga types. No lambda uses
 a default capture.
 
 ```c++
@@ -895,7 +895,7 @@ void App::start()
 }
 ```
 
-The saga obtains current services through the opaque context.  The insert
+The saga obtains current services through the opaque context. The insert
 initializes and commits exactly as an ordinary table insert; the framework does
 not inspect its captured primary key.
 
@@ -959,14 +959,14 @@ void App::submitOrderNew(OrderRequest request)
 ```
 
 The callback's void alternative means the main intent was accepted at the
-local/enqueued boundary.  `doneFn` reports eventual process-local completion.
+local/enqueued boundary. `doneFn` reports eventual process-local completion.
 Both notifications may be lost across process termination and are not durable
 audit records.
 
 ## Required verification
 
 Use deterministic `ZdbMockStore` callback control and live PostgreSQL tests.
-Do not use sleeps or elapsed-time assertions.  Verify at least:
+Do not use sleeps or elapsed-time assertions. Verify at least:
 
 - all three schemas and `ZfbStruct` round trips, including payloads below, at,
   and above `ZdbSaga_BuiltinSize`;
@@ -1015,7 +1015,7 @@ Do not use sleeps or elapsed-time assertions.  Verify at least:
 3. A saga is keyed by `(string type, uint128 id)`, saves an opaque FlatBuffer
    capture pack, and receives an opaque live application context when run.
 4. Application saga code may perform arbitrary work and yield between
-   mutations.  Recovery reloads it and begins at step zero.
+   mutations. Recovery reloads it and begins at step zero.
 5. Saga mutation APIs mirror `Table` APIs with one leading deduced `Table *`.
    The application callback retains the ordinary commit contract.
 6. Every effective mutation journals its target UN, then performs ordinary CRUD
@@ -1024,12 +1024,12 @@ Do not use sleeps or elapsed-time assertions.  Verify at least:
    looking up a row or consuming a target UN.
 8. Recovered rows may be sparse. Activation indexes all logical steps and only
    non-null target reservations; there is no step-prefix validation.
-9. Recovery drives one FIFO.  Only `NotReady` rotates the head; missing,
+9. Recovery drives one FIFO. Only `NotReady` rotates the head; missing,
    invalid, and a full no-progress rotation are fatal activation errors.
 10. Submission succeeds after the main row commits, before application step
-    zero.  Completion deletes the main row without a durability barrier, then
+    zero. Completion deletes the main row without a durability barrier, then
     cleans all step rows.
-11. Completed IDs may be reused.  Graceful shutdown drains all work; crash
+11. Completed IDs may be reused. Graceful shutdown drains all work; crash
     residue is recovered before the next leader becomes active.
 
 ## Open questions

@@ -1260,14 +1260,14 @@ I’ll read the two performance notes and the relevant repository guidance, then
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -1275,7 +1275,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -1331,24 +1331,24 @@ I’ll read the two performance notes and the relevant repository guidance, then
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -1358,7 +1358,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -1389,7 +1389,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -1402,37 +1402,37 @@ I’ll read the two performance notes and the relevant repository guidance, then
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -1479,7 +1479,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -1501,7 +1501,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -1543,15 +1543,15 @@ I’ll read the two performance notes and the relevant repository guidance, then
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -1565,14 +1565,14 @@ I’ll read the two performance notes and the relevant repository guidance, then
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -1613,7 +1613,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -1636,27 +1636,27 @@ I’ll read the two performance notes and the relevant repository guidance, then
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -1692,16 +1692,16 @@ I’ll read the two performance notes and the relevant repository guidance, then
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -3607,14 +3607,14 @@ The worktree has four Phase 0 changes from the status handoff: wake handling, Tx
     # Historical Phase 1 execution boundary
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -3622,7 +3622,7 @@ The worktree has four Phase 0 changes from the status handoff: wake handling, Tx
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -3678,24 +3678,24 @@ The worktree has four Phase 0 changes from the status handoff: wake handling, Tx
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -3705,7 +3705,7 @@ The worktree has four Phase 0 changes from the status handoff: wake handling, Tx
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -4246,9 +4246,9 @@ Both focused tests pass under the current ASan build, including the delayed wake
         return total;
       }
     
-      // Detach one complete frame.  A frame wholly occupying the head buffer is
-      // returned unchanged.  At a coalesced boundary, copy the smaller of the
-      // frame or trailing remainder.  A fragmented frame is copied directly into
+      // Detach one complete frame. A frame wholly occupying the head buffer is
+      // returned unchanged. At a coalesced boundary, copy the smaller of the
+      // frame or trailing remainder. A fragmented frame is copied directly into
       // one final pooled buffer.
       template <typename Frame, typename Alloc>
       int64_t extract(Frame &&frame, Alloc &&alloc, ZmRef<ZiIOBuf> &out) {
@@ -9246,7 +9246,7 @@ The cause is clear: `Zutcp::DiagCounter` is deliberately a no-op in release buil
     =================================================================
     ==606367==ERROR: AddressSanitizer: SEGV on unknown address (pc 0x6020c1c8fad4 bp 0x7ffdd1470b70 sp 0x7ffdd1470b00 T0)
     ==606367==The signal is caused by a READ memory access.
-    ==606367==Hint: this fault was caused by a dereference of a high value address (see register values below).  Disassemble the provided pc to learn which register was used.
+    ==606367==Hint: this fault was caused by a dereference of a high value address (see register values below). Disassemble the provided pc to learn which register was used.
     ==606367==WARNING: invalid path to external symbolizer!
     ==606367==WARNING: Failed to use and restart external symbolizer!
         #0 0x6020c1c8fad4  (/home/ubuntu/src/z/zpkt/util/.libs/zpktpacket+0x16bad4) (BuildId: 41025f2745d56bddd82c291f503cb73449ff3ea1)
@@ -9290,7 +9290,7 @@ The three direct Zpkt integration tests pass. The loop fixture failed because it
     $ make -C zpkt/util clean > review_context/zutcp-stack-audit/clean-zpkt-util-clang-pg.log 2>&1 && make -C zpkt/util -j8 zpktpacket > review_context/zutcp-stack-audit/build-zpkt-util-clang-pg.log 2>&1; rc=$?; tail -n 7 review_context/zutcp-stack-audit/build-zpkt-util-clang-pg.log | cut -c1-190; exit $rc
     make: Entering directory '/home/ubuntu/src/z/zpkt/util'
     depbase=`echo zpktpacket.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_V
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_V
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecate
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprec
@@ -13302,7 +13302,7 @@ The architecture work has reached the source tree: the receive-credit path and s
     +public:
     +
        // Atomically consume one complete wire frame and append its decoded payload
-       // to dst.  head/tail bytes are framing.  srcAlloc/dstAlloc provision a
+       // to dst. head/tail bytes are framing. srcAlloc/dstAlloc provision a
        // boundary split for the queue which retains the copied side.
     ✓ • 0ms
 
@@ -14412,7 +14412,7 @@ The coalesced-frame patch now has independent view descriptors and focused Zi/Zf
     +public:
     +
        // Atomically consume one complete wire frame and append its decoded payload
-       // to dst.  head/tail bytes are framing.  srcAlloc/dstAlloc provision a
+       // to dst. head/tail bytes are framing. srcAlloc/dstAlloc provision a
        // boundary split for the queue which retains the copied side.
     diff --git a/zi/test/ZiRxStreamTest.cc b/zi/test/ZiRxStreamTest.cc
     index d688e4491..6f2568833 100644
@@ -15570,7 +15570,7 @@ The source edits are now frozen. I’ll review the combined receive path, then r
     +public:
     +
        // Atomically consume one complete wire frame and append its decoded payload
-       // to dst.  head/tail bytes are framing.  srcAlloc/dstAlloc provision a
+       // to dst. head/tail bytes are framing. srcAlloc/dstAlloc provision a
        // boundary split for the queue which retains the copied side.
     diff --git a/ztcp/src/Ztcp.hh b/ztcp/src/Ztcp.hh
     index 7daca5706..1472c9366 100644
@@ -16698,7 +16698,7 @@ The source edits are now frozen. I’ll review the combined receive path, then r
     $ make -C zi/src -j8 && make -C ztcp/src -j8 && make -C zfix/src -j8
     make: Entering directory '/home/ubuntu/src/z/zi/src'
     depbase=`echo ZiMultiplex.lo | sed 's|[^/]*$|.deps/&|;s|\.lo$||'`;\
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -DZI_EXPORTS -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT ZiMultiplex.lo -MD -MP -MF $depbase.Tpo -c -o ZiMultiplex.lo ZiMultiplex.cc &&\
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -DZI_EXPORTS -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT ZiMultiplex.lo -MD -MP -MF $depbase.Tpo -c -o ZiMultiplex.lo ZiMultiplex.cc &&\
     mv -f $depbase.Tpo $depbase.Plo
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -DZI_EXPORTS -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -MT ZiMultiplex.lo -MD -MP -MF .deps/ZiMultiplex.Tpo -c ZiMultiplex.cc  -fPIC -DPIC -o .libs/ZiMultiplex.o
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -release 10.0.0 -Wl,--compress-debug-sections=zstd -pg -o libZi.la -rpath /usr/local/lib ZiDir.lo ZiFile.lo ZiGlob.lo ZiIP.lo ZiLib.lo ZiModule.lo ZiMultiplex.lo ZiPlatform.lo ZiProgram.lo ZiRing.lo ZiLog.lo ZiEventLoop.lo ZiDaemon.lo ZiPIDFile.lo ZiResolver.lo ZtcHub.lo ZiIOBuf.lo ZtcLink.lo ZtcPool.lo ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
@@ -16719,7 +16719,7 @@ The source edits are now frozen. I’ll review the combined receive path, then r
     libtool: link: ( cd ".libs" && rm -f "libZtcp.la" && ln -s "../libZtcp.la" "libZtcp.la" )
     make: Leaving directory '/home/ubuntu/src/z/ztcp/src'
     make: Entering directory '/home/ubuntu/src/z/zfix/src'
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -DZFIX_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT libZfix_la-ZfixRaw.lo -MD -MP -MF .deps/libZfix_la-ZfixRaw.Tpo -c -o libZfix_la-ZfixRaw.lo `test -f 'ZfixRaw.cc' || echo './'`ZfixRaw.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -DZFIX_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT libZfix_la-ZfixRaw.lo -MD -MP -MF .deps/libZfix_la-ZfixRaw.Tpo -c -o libZfix_la-ZfixRaw.lo `test -f 'ZfixRaw.cc' || echo './'`ZfixRaw.cc
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE -I../../zi/src -I../../ztcp/src -I../../ztls/src -DZFIX_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -MT libZfix_la-ZfixRaw.lo -MD -MP -MF .deps/libZfix_la-ZfixRaw.Tpo -c ZfixRaw.cc  -fPIC -DPIC -o .libs/libZfix_la-ZfixRaw.o
     mv -f .deps/libZfix_la-ZfixRaw.Tpo .deps/libZfix_la-ZfixRaw.Plo
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -release 10.0.0 -Wl,--compress-debug-sections=zstd -pg -o libZfix.la -rpath /usr/local/lib libZfix_la-ZfixLib.lo libZfix_la-Zfix.lo libZfix_la-ZfixSession.lo libZfix_la-ZfixLinkState.lo libZfix_la-ZfixRx.lo libZfix_la-ZfixTxMsg.lo libZfix_la-ZfixTx.lo libZfix_la-ZfixLinkTx.lo libZfix_la-ZfixRaw.lo libZfix_la-ZfixIngress.lo libZfix_la-ZfixTrace.lo libZfix_la-ZfixWork.lo libZfixFmt.la ../../ztls/src/libZtls.la ../../ztcp/src/libZtcp.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -lzpicotls-openssl -lssl -lcrypto -lzpicotls-fusion -lzpicotls-core -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
@@ -17407,8 +17407,8 @@ The new Zi shared slice tests pass. Two template API mismatches surfaced while c
         ZuCheck(frame.next_(stream, alloc, first) == 0);
         auto buf = alloc();
     make: Entering directory '/home/ubuntu/src/z/zfix/test'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT ZfixRxFramerTest-ZfixRxFramerTest.o -MD -MP -MF .deps/ZfixRxFramerTest-ZfixRxFramerTest.Tpo -c -o ZfixRxFramerTest-ZfixRxFramerTest.o `test -f 'ZfixRxFramerTest.cc' || echo './'`ZfixRxFramerTest.cc
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT ZfixLinkTest-ZfixLinkTest.o -MD -MP -MF .deps/ZfixLinkTest-ZfixLinkTest.Tpo -c -o ZfixLinkTest-ZfixLinkTest.o `test -f 'ZfixLinkTest.cc' || echo './'`ZfixLinkTest.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT ZfixRxFramerTest-ZfixRxFramerTest.o -MD -MP -MF .deps/ZfixRxFramerTest-ZfixRxFramerTest.Tpo -c -o ZfixRxFramerTest-ZfixRxFramerTest.o `test -f 'ZfixRxFramerTest.cc' || echo './'`ZfixRxFramerTest.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT ZfixLinkTest-ZfixLinkTest.o -MD -MP -MF .deps/ZfixLinkTest-ZfixLinkTest.Tpo -c -o ZfixLinkTest-ZfixLinkTest.o `test -f 'ZfixLinkTest.cc' || echo './'`ZfixLinkTest.cc
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o ZfixManagedTest ZfixManagedTest-ZfixManagedTest.o ../../zfix/src/libZfix.la ../../zfix/src/libZfixFmt.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm ../../zi/src/libZi.la
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o .libs/ZfixManagedTest ZfixManagedTest-ZfixManagedTest.o  ../../zfix/src/.libs/libZfix.so ../../zfix/src/.libs/libZfixFmt.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm ../../zi/src/.libs/libZi.so
     ZfixRxFramerTest.cc:90:62: error: comparison of distinct pointer types ('T *' (aka 'const char *') and 'uint8_t *' (aka 'unsigned char *'))
@@ -17568,11 +17568,11 @@ The new Zi shared slice tests pass. Two template API mismatches surfaced while c
     exec "$@"
     review_context/zutcp-stack-audit/zpkt-itest-clang-pg.log:1:zpktpackettest .. ok
     review_context/zutcp-stack-audit/build-zpkt-packet-final5.log:2:depbase=`echo zpktpackettest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    review_context/zutcp-stack-audit/build-zpkt-packet-final5.log:3:clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -DZPKT_FIXTURE='"/home/ubuntu/src/z/zpkt/util/zpktfixture.sh"' -DZPKT_PACKET='"/home/ubuntu/src/z/zpkt/util/zpktpacket"' -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT zpktpackettest.o -MD -MP -MF $depbase.Tpo -c -o zpktpackettest.o zpktpackettest.cc &&\
+    review_context/zutcp-stack-audit/build-zpkt-packet-final5.log:3:clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -DZPKT_FIXTURE='"/home/ubuntu/src/z/zpkt/util/zpktfixture.sh"' -DZPKT_PACKET='"/home/ubuntu/src/z/zpkt/util/zpktpacket"' -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT zpktpackettest.o -MD -MP -MF $depbase.Tpo -c -o zpktpackettest.o zpktpackettest.cc &&\
     review_context/zutcp-stack-audit/build-zpkt-packet-final5.log:5:/bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o zpktpackettest zpktpackettest.o ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     review_context/zutcp-stack-audit/build-zpkt-packet-final5.log:6:libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o .libs/zpktpackettest zpktpackettest.o  ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     review_context/zutcp-stack-audit/build-zpkt-itests-clang-pg.log:2:depbase=`echo zpktpackettest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    review_context/zutcp-stack-audit/build-zpkt-itests-clang-pg.log:3:clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -DZPKT_FIXTURE='"/home/ubuntu/src/z/zpkt/util/zpktfixture.sh"' -DZPKT_PACKET='"/home/ubuntu/src/z/zpkt/util/zpktpacket"' -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT zpktpackettest.o -MD -MP -MF $depbase.Tpo -c -o zpktpackettest.o zpktpackettest.cc &&\
+    review_context/zutcp-stack-audit/build-zpkt-itests-clang-pg.log:3:clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -DZPKT_FIXTURE='"/home/ubuntu/src/z/zpkt/util/zpktfixture.sh"' -DZPKT_PACKET='"/home/ubuntu/src/z/zpkt/util/zpktpacket"' -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT zpktpackettest.o -MD -MP -MF $depbase.Tpo -c -o zpktpackettest.o zpktpackettest.cc &&\
     review_context/zutcp-stack-audit/build-zpkt-itests-clang-pg.log:16:/bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o zpktpackettest zpktpackettest.o ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     review_context/zutcp-stack-audit/build-zpkt-itests-clang-pg.log:18:libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o .libs/zpktpackettest zpktpackettest.o  ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     review_context/zutcp-stack-audit/rebuild-zpkt-packet-clang-pg.log:2:depbase=`echo zpktpackettest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
@@ -17872,8 +17872,8 @@ The focused checks now pass: Zi shared slices, Ztcp’s bounded receive and resu
     $ ps -eo pid,etime,comm,args | rg 'clang\+\+|make -C|cc1plus' | head -12
      638354       01:00 bash            /usr/bin/bash -c make -C ztcp/src -j8 > review_context/zutcp-stack-audit/build-ztcp-src-final.log 2>&1 && make -C zfix/src -j8 > review_context/zutcp-stack-audit/build-zfix-src-final.log 2>&1 && make -C zfix/itest -j8 ingress_tcp_test reset_tcp_test raw_tcp_test recovery_tcp_test tcp_test session_tcp_test > review_context/zutcp-stack-audit/build-zfix-itest-final.log 2>&1 && make -C zutcp/itest -j8 zutcpapptest zutcpmxtest > review_context/zutcp-stack-audit/build-zutcp-app-final.log 2>&1
      638941       00:55 make            make -C zfix/itest -j8 ingress_tcp_test reset_tcp_test raw_tcp_test recovery_tcp_test tcp_test session_tcp_test
-     638951       00:55 bash            /bin/bash -c depbase=`echo recovery_io_test.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../ztcp/src -I../../ztls/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT recovery_io_test.o -MD -MP -MF $depbase.Tpo -c -o recovery_io_test.o recovery_io_test.cc &&\ mv -f $depbase.Tpo $depbase.Po
-     638960       00:55 bash            /bin/bash -c depbase=`echo session_io_test.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../ztcp/src -I../../ztls/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT session_io_test.o -MD -MP -MF $depbase.Tpo -c -o session_io_test.o session_io_test.cc &&\ mv -f $depbase.Tpo $depbase.Po
+     638951       00:55 bash            /bin/bash -c depbase=`echo recovery_io_test.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../ztcp/src -I../../ztls/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT recovery_io_test.o -MD -MP -MF $depbase.Tpo -c -o recovery_io_test.o recovery_io_test.cc &&\ mv -f $depbase.Tpo $depbase.Po
+     638960       00:55 bash            /bin/bash -c depbase=`echo session_io_test.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../ztcp/src -I../../ztls/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT session_io_test.o -MD -MP -MF $depbase.Tpo -c -o session_io_test.o session_io_test.cc &&\ mv -f $depbase.Tpo $depbase.Po
      638969       00:55 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../ztcp/src -I../../ztls/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -MT recovery_io_test.o -MD -MP -MF .deps/recovery_io_test.Tpo -c -o recovery_io_test.o recovery_io_test.cc
      638971       00:55 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../ztcp/src -I../../ztls/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -MT session_io_test.o -MD -MP -MF .deps/session_io_test.Tpo -c -o session_io_test.o session_io_test.cc
      640384       00:00 bash            /usr/bin/bash -c ps -eo pid,etime,comm,args | rg 'clang\+\+|make -C|cc1plus' | head -12
@@ -17927,7 +17927,7 @@ The plain FIX integration build is still compiling two larger test sources. The 
     mv -f .deps/zutcpapptest-zutcpapptest.Tpo .deps/zutcpapptest-zutcpapptest.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-fiel
-          01:00 bash            /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../.
+          01:00 bash            /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../.
           01:00 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/
     ✓ • 0ms
 
@@ -20538,7 +20538,7 @@ Final correctness evidence is green for the changed path: the optimized Zi, Ztcp
 
     $ tail -n 6 /tmp/zfixbench-build.log; find /tmp/zfixbench-veth-native-* -maxdepth 2 -type f -name output -exec sh -c 'for f; do echo "$f"; tail -n 3 "$f"; done' sh {} + 2>/dev/null | head -15
     make: Entering directory '/home/ubuntu/src/z/zfix/bench'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     mv -f .deps/zfixbench-zfixbench.Tpo .deps/zfixbench-zfixbench.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o zfixbench zfixbench-zfixbench.o ../../zfix/src/libZfix.la ../../ztls/src/libZtls.la ../../ztcp/src/libZtcp.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zfix/src/libZfixFmt.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -lzpicotls-openssl -lssl -lcrypto -lzpicotls-fusion -lzpicotls-core -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -pg -rdynamic -Wl,--compress-debug-sections=zstd -pg -o .libs/zfixbench zfixbench-zfixbench.o  ../../zfix/src/.libs/libZfix.so ../../ztls/src/.libs/libZtls.so ../../ztcp/src/.libs/libZtcp.so ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zfix/src/.libs/libZfixFmt.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -lzpicotls-openssl -lssl -lcrypto -lzpicotls-fusion -lzpicotls-core -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
@@ -25632,7 +25632,7 @@ The deferred-post pilot shows a concrete reduction of roughly one futex call per
     # Event count (approx.): 20078282807
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  ....................  ..............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... .............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................. ....................
     #
         75.34%  libc.so.6             [.] __mcount_internal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           -      -
                 |
@@ -28252,7 +28252,7 @@ The loaded pilot has exposed the main gap: kernel is around 145–152k requests/
     # Event count (approx.): 47147506668
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  ....................  ..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... .......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
         13.46%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               -      -
          7.15%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::receiveQueue(unsigned int)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          -      -
@@ -28286,7 +28286,7 @@ The loaded pilot has exposed the main gap: kernel is around 145–152k requests/
     # Event count (approx.): 52627133930
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  ....................  ..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... .......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
         10.66%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               -      -
          6.09%  libZm-10.0.0.so       [.] ZmScheduler::work()                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     -      -
@@ -29922,7 +29922,7 @@ The release native suite is still running; it has not reported a failure. I’ve
 
     $ tail -4 review_context/zutcp-stack-audit/build-zfixbench-quantum-release.log
     make: Entering directory '/home/ubuntu/src/z/zfix/bench'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     ✓ • 0ms
 
 ## Activity
@@ -31872,7 +31872,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 13879265775
     #
     # Overhead  Shared Object
-    # ........  ....................
+    # ........ ....................
     #
         43.32%  [kernel.kallsyms]
         18.64%  zfixbench
@@ -31900,7 +31900,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 12143325937
     #
     # Overhead  Shared Object
-    # ........  ....................
+    # ........ ....................
     #
         49.06%  [kernel.kallsyms]
         17.49%  zfixbench
@@ -31926,7 +31926,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 18867542393
     #
     # Overhead  Shared Object
-    # ........  ....................
+    # ........ ....................
     #
         56.21%  [kernel.kallsyms]
         18.28%  zfixbench
@@ -31953,7 +31953,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 18456031510
     #
     # Overhead  Shared Object
-    # ........  ....................
+    # ........ ....................
     #
         51.28%  [kernel.kallsyms]
         18.80%  zfixbench
@@ -31980,7 +31980,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 34252581771
     #
     # Overhead  Shared Object
-    # ........  ....................
+    # ........ ....................
     #
         25.60%  libZpkt-10.0.0.so
         19.40%  [kernel.kallsyms]
@@ -32010,7 +32010,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 38311136579
     #
     # Overhead  Shared Object
-    # ........  ....................
+    # ........ ....................
     #
         23.64%  libZpkt-10.0.0.so
         20.69%  [kernel.kallsyms]
@@ -32040,7 +32040,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 18456031510
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                IPC   [IPC Coverage]
-    # ........  ....................  ....................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... .................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
          5.69%  libZm-10.0.0.so       [.] _ZN11ZmScheduler8tryPush_EPNS_6ThreadERNS_2FnE                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    -      -
          3.11%  [kernel.kallsyms]     [k] entry_SYSCALL_64                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  -      -
@@ -32076,7 +32076,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 34252581771
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    IPC   [IPC Coverage]
-    # ........  ....................  ........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... ........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................ ....................
     #
         11.01%  libZpkt-10.0.0.so     [.] _ZN4Zpkt12InstanceData9replenishERNS_5QueueEj                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         -      -
          6.76%  libZpkt-10.0.0.so     [.] _ZN4Zpkt12InstanceData12receiveQueueEj                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                -      -
@@ -32110,7 +32110,7 @@ The previous turn made progress: it established a clean optimized build, verifie
     # Event count (approx.): 38311136579
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  IPC   [IPC Coverage]
-    # ........  ....................  ......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... ...................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
         10.18%  libZpkt-10.0.0.so     [.] _ZN4Zpkt12InstanceData9replenishERNS_5QueueEj                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       -      -
          7.20%  libZm-10.0.0.so       [.] _ZN11ZmScheduler8tryPush_EPNS_6ThreadERNS_2FnE                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      -      -
@@ -34156,7 +34156,7 @@ The libraries and managed benchmark have rebuilt; the remaining time is in the n
     -------------------
     zpktpackettest (Wstat: 32512 (exited 127) Tests: 0 Failed: 0)
       Non-zero exit status: 127
-      Parse errors: Bad plan.  You planned 2 tests but ran 0.
+      Parse errors: Bad plan. You planned 2 tests but ran 0.
     Files=2, Tests=2,  1 wallclock secs ( 0.02 usr  0.01 sys +  0.04 cusr  0.06 csys =  0.13 CPU)
     Result: FAIL
     ✓ • 0ms
@@ -36687,7 +36687,7 @@ The queued Tx change passes the 108 native cases and all 36 Linux peer interop c
     # Event count (approx.): 47147506668
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  ....................  ..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... .......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
         13.46%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               -      -
          7.15%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::receiveQueue(unsigned int)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          -      -
@@ -45544,7 +45544,7 @@ The replay regression and the bounded overflow/reset case both pass. The loaded 
     $ tail -n 9 review_context/zutcp-stack-audit/test-zutcp-deferredackqueue-native.log 2>/dev/null || true; pgrep -af 'prove zutcppairtest|zutcpmxtest|zutcpkerneltest' | head -n 6
     936771 /usr/bin/bash -c make -C zutcp/itest -j8 zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest > review_context/zutcp-stack-audit/build-zutcp-deferredackqueue-itest.log 2>&1 && sudo -n unshare --net bash zutcp/util/zutcpfixture.sh bash zutcp/itest/zutcpmxfixture.sh bash zutcp/itest/zutcpipfixture.sh bash -c 'cd zutcp/itest && prove zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest' > review_context/zutcp-stack-audit/test-zutcp-deferredackqueue-native.log 2>&1 && make -C zutcp/interop -j8 zutcpkerneltest > review_context/zutcp-stack-audit/build-zutcp-deferredackqueue-interop.log 2>&1 && sudo -n unshare --net bash zutcp/util/zutcpfixture.sh env bash -c 'cd zutcp/interop && prove zutcpkerneltest' > review_context/zutcp-stack-audit/test-zutcp-deferredackqueue-interop.log 2>&1
     936772 make -C zutcp/itest -j8 zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest
-    936782 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    936782 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\ mv -f $depbase.Tpo $depbase.Po
     936792 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF .deps/zutcpmxtest.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc
     938174 /usr/bin/bash -c tail -n 9 review_context/zutcp-stack-audit/test-zutcp-deferredackqueue-native.log 2>/dev/null || true; pgrep -af 'prove zutcppairtest|zutcpmxtest|zutcpkerneltest' | head -n 6
     ✓ • 0ms
@@ -52222,11 +52222,11 @@ The capture shows a pure ACK leaving just before each response packet. Receive p
 
     $ make -C zutcp/src -j8
     make: Entering directory '/home/ubuntu/src/z/zutcp/src'
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c -o libZutcp_la-ZutcpTypes.lo `test -f 'ZutcpTypes.cc' || echo './'`ZutcpTypes.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c -o libZutcp_la-ZutcpConnection.lo `test -f 'ZutcpConnection.cc' || echo './'`ZutcpConnection.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpMx.lo -MD -MP -MF .deps/libZutcp_la-ZutcpMx.Tpo -c -o libZutcp_la-ZutcpMx.lo `test -f 'ZutcpMx.cc' || echo './'`ZutcpMx.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c -o libZutcp_la-ZutcpDiag.lo `test -f 'ZutcpDiag.cc' || echo './'`ZutcpDiag.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpLog.lo -MD -MP -MF .deps/libZutcp_la-ZutcpLog.Tpo -c -o libZutcp_la-ZutcpLog.lo `test -f 'ZutcpLog.cc' || echo './'`ZutcpLog.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c -o libZutcp_la-ZutcpTypes.lo `test -f 'ZutcpTypes.cc' || echo './'`ZutcpTypes.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c -o libZutcp_la-ZutcpConnection.lo `test -f 'ZutcpConnection.cc' || echo './'`ZutcpConnection.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpMx.lo -MD -MP -MF .deps/libZutcp_la-ZutcpMx.Tpo -c -o libZutcp_la-ZutcpMx.lo `test -f 'ZutcpMx.cc' || echo './'`ZutcpMx.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c -o libZutcp_la-ZutcpDiag.lo `test -f 'ZutcpDiag.cc' || echo './'`ZutcpDiag.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpLog.lo -MD -MP -MF .deps/libZutcp_la-ZutcpLog.Tpo -c -o libZutcp_la-ZutcpLog.lo `test -f 'ZutcpLog.cc' || echo './'`ZutcpLog.cc
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c ZutcpTypes.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpTypes.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c ZutcpConnection.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpConnection.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c ZutcpDiag.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpDiag.o
@@ -55405,7 +55405,7 @@ The source review rules out one likely cause: each ACK timer has an embedded tre
     # Event count (approx.): 24481119992
     #
     # Overhead  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  ....................  ..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .................... .......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
         31.10%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               -      -
                 |
@@ -55525,7 +55525,7 @@ The source review rules out one likely cause: each ACK timer has an embedded tre
     # Event count (approx.): 24481119992
     #
     # Overhead  Command    Shared Object         Symbol
-    # ........  .........  ....................  .......................................................................................................................................
+    # ........ ......... .................... .......................................................................................................................................
     #
         31.10%  :1         libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)
         13.13%  :1         libZpkt-10.0.0.so     [.] Zpkt::InstanceData::receiveQueue(unsigned int)
@@ -55972,7 +55972,7 @@ The counts are higher than I expected. The recent `perf stat` run included the p
     # Event count (approx.): 91360
     #
     # Children      Self  Command    Symbol
-    # ........  ........  .........  .........................................................................................................................................
+    # ........ ........ ......... .........................................................................................................................................
     #
        120.96%     0.00%  :2         [.] ZmScheduler::work()
        115.62%     0.00%  :2         [.] _ZZN15ZmThreadContextC1IZN11ZmScheduler7start__EvE3$_0TnN6ZuIfT_IXaanttlN14ZuLambdaTraits12IsStateless_IN8ZuStrip_IN8ZuDeref_IT_E1TEE
@@ -60589,11 +60589,11 @@ The code confirms one global timer tree under a scheduler lock, plus a timer thr
 
     $ make -C zutcp/src -j8
     make: Entering directory '/home/ubuntu/src/z/zutcp/src'
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c -o libZutcp_la-ZutcpTypes.lo `test -f 'ZutcpTypes.cc' || echo './'`ZutcpTypes.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c -o libZutcp_la-ZutcpConnection.lo `test -f 'ZutcpConnection.cc' || echo './'`ZutcpConnection.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpMx.lo -MD -MP -MF .deps/libZutcp_la-ZutcpMx.Tpo -c -o libZutcp_la-ZutcpMx.lo `test -f 'ZutcpMx.cc' || echo './'`ZutcpMx.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c -o libZutcp_la-ZutcpDiag.lo `test -f 'ZutcpDiag.cc' || echo './'`ZutcpDiag.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpLog.lo -MD -MP -MF .deps/libZutcp_la-ZutcpLog.Tpo -c -o libZutcp_la-ZutcpLog.lo `test -f 'ZutcpLog.cc' || echo './'`ZutcpLog.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c -o libZutcp_la-ZutcpTypes.lo `test -f 'ZutcpTypes.cc' || echo './'`ZutcpTypes.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c -o libZutcp_la-ZutcpConnection.lo `test -f 'ZutcpConnection.cc' || echo './'`ZutcpConnection.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpMx.lo -MD -MP -MF .deps/libZutcp_la-ZutcpMx.Tpo -c -o libZutcp_la-ZutcpMx.lo `test -f 'ZutcpMx.cc' || echo './'`ZutcpMx.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c -o libZutcp_la-ZutcpDiag.lo `test -f 'ZutcpDiag.cc' || echo './'`ZutcpDiag.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpLog.lo -MD -MP -MF .deps/libZutcp_la-ZutcpLog.Tpo -c -o libZutcp_la-ZutcpLog.lo `test -f 'ZutcpLog.cc' || echo './'`ZutcpLog.cc
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c ZutcpConnection.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpConnection.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpLog.lo -MD -MP -MF .deps/libZutcp_la-ZutcpLog.Tpo -c ZutcpLog.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpLog.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c ZutcpDiag.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpDiag.o
@@ -60626,7 +60626,7 @@ The code confirms one global timer tree under a scheduler lock, plus a timer thr
     $ tail -4 /tmp/zutcp-data-build.log
     make: Entering directory '/home/ubuntu/src/z/zutcp/test'
     depbase=`echo ZutcpDataTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -62408,7 +62408,7 @@ Matched captures answer the control-packet question for the measured ping-pong a
     # Event count (approx.): 50279296221
     #
     # Overhead  Command    Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  .........  ....................  ..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ ......... .................... .......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
          9.81%  :1         libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               -      -
          6.28%  :2         libZm-10.0.0.so       [.] ZmScheduler::tryPush_(ZmScheduler::Thread*, ZmScheduler::Fn&)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           -      -
@@ -62442,7 +62442,7 @@ Matched captures answer the control-packet question for the measured ping-pong a
     # Event count (approx.): 50279296221
     #
     # Overhead  Command    Shared Object         Symbol
-    # ........  .........  ....................  ............................................................................................................................................
+    # ........ ......... .................... ............................................................................................................................................
     #
          9.81%  :1         libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)
          6.28%  :2         libZm-10.0.0.so       [.] ZmScheduler::tryPush_(ZmScheduler::Thread*, ZmScheduler::Fn&)
@@ -69235,10 +69235,10 @@ Agreed. I’ll use `ZmAtomic<uint32_t>::Ops` for the mapped ring counters and fl
     zpkt/GUIDELINES.md:25:* `sendDeferred()` is only for a Tx owner that has prompt `pollTx()` service
     zpkt/INTERFACE.md:35:`send()` submits and requests immediate kernel Tx progress. `sendDeferred()`
     make: Entering directory '/home/ubuntu/src/z/zpkt/src'
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-Zpkt.lo -MD -MP -MF .deps/libZpkt_la-Zpkt.Tpo -c -o libZpkt_la-Zpkt.lo `test -f 'Zpkt.cc' || echo './'`Zpkt.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-ZpktAlloc.lo -MD -MP -MF .deps/libZpkt_la-ZpktAlloc.Tpo -c -o libZpkt_la-ZpktAlloc.lo `test -f 'ZpktAlloc.cc' || echo './'`ZpktAlloc.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-ZpktUMem.lo -MD -MP -MF .deps/libZpkt_la-ZpktUMem.Tpo -c -o libZpkt_la-ZpktUMem.lo `test -f 'ZpktUMem.cc' || echo './'`ZpktUMem.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-ZpktRetire.lo -MD -MP -MF .deps/libZpkt_la-ZpktRetire.Tpo -c -o libZpkt_la-ZpktRetire.lo `test -f 'ZpktRetire.cc' || echo './'`ZpktRetire.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-Zpkt.lo -MD -MP -MF .deps/libZpkt_la-Zpkt.Tpo -c -o libZpkt_la-Zpkt.lo `test -f 'Zpkt.cc' || echo './'`Zpkt.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-ZpktAlloc.lo -MD -MP -MF .deps/libZpkt_la-ZpktAlloc.Tpo -c -o libZpkt_la-ZpktAlloc.lo `test -f 'ZpktAlloc.cc' || echo './'`ZpktAlloc.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-ZpktUMem.lo -MD -MP -MF .deps/libZpkt_la-ZpktUMem.Tpo -c -o libZpkt_la-ZpktUMem.lo `test -f 'ZpktUMem.cc' || echo './'`ZpktUMem.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE  -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZpkt_la-ZpktRetire.lo -MD -MP -MF .deps/libZpkt_la-ZpktRetire.Tpo -c -o libZpkt_la-ZpktRetire.lo `test -f 'ZpktRetire.cc' || echo './'`ZpktRetire.cc
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZpkt_la-ZpktUMem.lo -MD -MP -MF .deps/libZpkt_la-ZpktUMem.Tpo -c ZpktUMem.cc  -fPIC -DPIC -o .libs/libZpkt_la-ZpktUMem.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZpkt_la-ZpktRetire.lo -MD -MP -MF .deps/libZpkt_la-ZpktRetire.Tpo -c ZpktRetire.cc  -fPIC -DPIC -o .libs/libZpkt_la-ZpktRetire.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -D_REENTRANT -D_GNU_SOURCE -DZPKT_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZpkt_la-Zpkt.lo -MD -MP -MF .deps/libZpkt_la-Zpkt.Tpo -c Zpkt.cc  -fPIC -DPIC -o .libs/libZpkt_la-Zpkt.o
@@ -71112,7 +71112,7 @@ The `zpkt` unit suite passes, and the standalone private-veth packet fixture com
     -rw-rw-r-- 1 ubuntu ubuntu 3424 Nov 14 23:45 /tmp/zpkt-itest-tx2-build.log
     1116625       01:17 /usr/bin/bash -c make -C zutcp/src -j8 >/tmp/zutcp-src-tx2-build.log 2>&1 && make -C zutcp/bench -j8 >/tmp/zutcp-bench-tx2-build.log 2>&1 && make -C zpkt/itest -j8 >/tmp/zpkt-itest-tx2-build.log 2>&1 && make -C zutcp/util -j8 >/tmp/zutcp-util-tx-build.log 2>&1; result=$?; rg -n 'error:|warning:|make: \*\*\*' /tmp/zutcp-src-tx2-build.log /tmp/zutcp-bench-tx2-build.log /tmp/zpkt-itest-tx2-build.log /tmp/zutcp-util-tx-build.log | head -50; exit "$result"
     1117543       00:02 make -C zutcp/util -j8
-    1117545       00:02 /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    1117545       00:02 /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\ mv -f $depbase.Tpo $depbase.Po
     1117550       00:02 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcppair.o -MD -MP -MF .deps/zutcppair.Tpo -c -o zutcppair.o zutcppair.cc
     1117787       00:00 /usr/bin/bash -c ls -l /tmp/{zutcp-src-tx2-build,zutcp-bench-tx2-build,zpkt-itest-tx2-build,zutcp-util-tx-build}.log 2>/dev/null; ps -eo pid,etime,args | rg 'make -C zutcp|clang\+\+' | head -12
     1117790       00:00 rg make -C zutcp|clang\+\+
@@ -71121,7 +71121,7 @@ The `zpkt` unit suite passes, and the standalone private-veth packet fixture com
 ## Activity
 
     $ tail -24 /tmp/zpkt-txthread-bench-run.log; ps -eo pid,etime,args | rg 'zutcpbench|run-compare|private-veth|zutcppair' | head -25
-    1117545       00:48 /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    1117545       00:48 /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\ mv -f $depbase.Tpo $depbase.Po
     1117550       00:48 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcppair.o -MD -MP -MF .deps/zutcppair.Tpo -c -o zutcppair.o zutcppair.cc
     1117794       00:40 /usr/bin/bash -c sudo -n env BENCH_FAMILIES=4 BENCH_MESSAGES=2000 BENCH_WARMUP=200 BENCH_PIPELINE=8 BENCH_CONNECTIONS=2 BENCH_WORKLOAD=order bash zutcp/bench/run-compare.sh /home/ubuntu/src/z/zutcp/bench/zutcpbench /tmp/zpkt-txthread-bench-20261114 release >/tmp/zpkt-txthread-bench-run.log 2>&1; result=$?; tail -55 /tmp/zpkt-txthread-bench-run.log; exit "$result"
     1117795       00:40 sudo -n env BENCH_FAMILIES=4 BENCH_MESSAGES=2000 BENCH_WARMUP=200 BENCH_PIPELINE=8 BENCH_CONNECTIONS=2 BENCH_WORKLOAD=order bash zutcp/bench/run-compare.sh /home/ubuntu/src/z/zutcp/bench/zutcpbench /tmp/zpkt-txthread-bench-20261114 release
@@ -72237,8 +72237,8 @@ You’re right to challenge the retry loop. I’ll reread the teardown contract 
     $ ps -eo pid,etime,args | rg 'make -C zutcp/test|clang\+\+' | head -15; ls -l /tmp/zutcp-test-tx-{build,run}.log 2>/dev/null
     1119650       01:29 /usr/bin/bash -c make -C zutcp/test -j8 >/tmp/zutcp-test-tx-build.log 2>&1 && make -C zutcp/test test >/tmp/zutcp-test-tx-run.log 2>&1; result=$?; rg -n 'error:|warning:|FAIL|not ok|make: \*\*\*' /tmp/zutcp-test-tx-build.log /tmp/zutcp-test-tx-run.log | head -65; tail -18 /tmp/zutcp-test-tx-run.log; exit "$result"
     1119651       01:29 make -C zutcp/test -j8
-    1119667       01:29 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    1119676       01:29 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    1119667       01:29 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    1119676       01:29 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
     1119689       01:29 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF .deps/ZutcpAPITest.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc
     1119691       01:29 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF .deps/ZutcpHandshakeTest.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc
     1126441       00:00 /usr/bin/bash -c ps -eo pid,etime,args | rg 'make -C zutcp/test|clang\+\+' | head -15; ls -l /tmp/zutcp-test-tx-{build,run}.log 2>/dev/null
@@ -72278,7 +72278,7 @@ I’ve also found that sender shutdown should use an exit completion handoff, as
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpOptionsTest ZutcpOptionsTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpOptionsTest ZutcpOptionsTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpConnectionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpConnectionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpConnectionTest.o ZutcpConnectionTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpConnectionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpConnectionTest.o ZutcpConnectionTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpConnectionTest ZutcpConnectionTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpConnectionTest ZutcpConnectionTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
@@ -72287,7 +72287,7 @@ I’ve also found that sender shutdown should use an exit completion handoff, as
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpAPITest ZutcpAPITest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpAPITest ZutcpAPITest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpSockTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpSockTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpSockTest.o ZutcpSockTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpSockTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpSockTest.o ZutcpSockTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpSockTest ZutcpSockTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     ✓ • 0ms
@@ -72501,22 +72501,22 @@ The new code compiles cleanly. I’m rerunning the direct packet test and the ke
       m_senderStopping = false;
       stopTx();
     depbase=`echo ZutcpDataTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpDataTest ZutcpDataTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpDataTest ZutcpDataTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpFlowTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpFlowTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpFlowTest.o ZutcpFlowTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpFlowTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpFlowTest.o ZutcpFlowTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpFlowTest ZutcpFlowTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpFlowTest ZutcpFlowTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpBufferTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpBufferTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpBufferTest.o ZutcpBufferTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpBufferTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpBufferTest.o ZutcpBufferTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpBufferTest ZutcpBufferTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpBufferTest ZutcpBufferTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpCongestionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     1119650 /usr/bin/bash -c make -C zutcp/test -j8 >/tmp/zutcp-test-tx-build.log 2>&1 && make -C zutcp/test test >/tmp/zutcp-test-tx-run.log 2>&1; result=$?; rg -n 'error:|warning:|FAIL|not ok|make: \*\*\*' /tmp/zutcp-test-tx-build.log /tmp/zutcp-test-tx-run.log | head -65; tail -18 /tmp/zutcp-test-tx-run.log; exit "$result"
     1127695 make -C zutcp/test test
@@ -74115,39 +74115,39 @@ I’m checking the current build, tests, benchmark results, and shutdown path. I
 
     $ tail -35 /tmp/zutcp-test-tx-run.log
     depbase=`echo ZutcpCongestionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpCongestionTest ZutcpCongestionTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpCongestionTest ZutcpCongestionTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpPQueueTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPQueueTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPQueueTest.o ZutcpPQueueTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPQueueTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPQueueTest.o ZutcpPQueueTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpPQueueTest ZutcpPQueueTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpPQueueTest ZutcpPQueueTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpLoopTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLoopTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLoopTest.o ZutcpLoopTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLoopTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLoopTest.o ZutcpLoopTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpLoopTest ZutcpLoopTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpLoopTest ZutcpLoopTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpRuntimeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRuntimeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRuntimeTest.o ZutcpRuntimeTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRuntimeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRuntimeTest.o ZutcpRuntimeTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpRuntimeTest ZutcpRuntimeTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpRuntimeTest ZutcpRuntimeTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpTimerTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpTimerTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpTimerTest.o ZutcpTimerTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpTimerTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpTimerTest.o ZutcpTimerTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpTimerTest ZutcpTimerTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpTimerTest ZutcpTimerTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpLogTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLogTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLogTest.o ZutcpLogTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLogTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLogTest.o ZutcpLogTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpLogTest ZutcpLogTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpLogTest ZutcpLogTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpRxAccountingTest ZutcpRxAccountingTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpRxAccountingTest ZutcpRxAccountingTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     depbase=`echo ZutcpRxAdmissionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRxAdmissionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRxAdmissionTest.o ZutcpRxAdmissionTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRxAdmissionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRxAdmissionTest.o ZutcpRxAdmissionTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -77032,7 +77032,7 @@ The plan requires all four backend combinations. The last benchmark covered only
         ps -eo pid,etime,comm | rg 'clang|make' | tail -8
         sed -n '1,100p' zfix/bench/README.md
     make: Entering directory '/home/ubuntu/src/z/zfix/bench'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     1138075       00:24 make
     1138076       00:24 clang++
     # Zfix measurements
@@ -78591,7 +78591,7 @@ I’ll check whether the sender is parking while the kernel is still draining de
     # Event count (approx.): 97703
     #
     # Overhead  Trace output
-    # ........  .....................................................................................................................................
+    # ........ .....................................................................................................................................
     #
         41.13%  op=FUTEX_WAKE|FUTEX_PRIVATE_FLAG uaddr=0x7dbc08001840 val=1
                 |
@@ -83529,7 +83529,7 @@ The excess calls are consistent with the retained level-triggered socket remaini
 
     $ ps -eo pid,etime,args | rg 'make -C|clang\+\+.* -c ' | tail -5
         rg -n 'error:|warning:|Result:' review_context/zutcp-stack-audit/epoll-sender/test-zutcp.log review_context/zutcp-stack-audit/epoll-sender/build-pair.log review_context/zutcp-stack-audit/epoll-sender/build-examples.log review_context/zutcp-stack-audit/epoll-sender/build-native.log | tail -12
-    1193421       00:11 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    1193421       00:11 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\ mv -f $depbase.Tpo $depbase.Po
     1193429       00:11 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcpstacktest.o -MD -MP -MF .deps/zutcpstacktest.Tpo -c -o zutcpstacktest.o zutcpstacktest.cc
     1193434       00:11 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF .deps/zutcpmxtest.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc
     1194386       00:00 /usr/bin/bash -c ps -eo pid,etime,args | rg 'make -C|clang\+\+.* -c ' | tail -5 rg -n 'error:|warning:|Result:' review_context/zutcp-stack-audit/epoll-sender/test-zutcp.log review_context/zutcp-stack-audit/epoll-sender/build-pair.log review_context/zutcp-stack-audit/epoll-sender/build-examples.log review_context/zutcp-stack-audit/epoll-sender/build-native.log | tail -12
@@ -92339,7 +92339,7 @@ The epoll changes reduced total syscalls, but native pipelined throughput is sti
     # Event count (approx.): 650489
     #
     # Overhead  Symbol                          IPC   [IPC Coverage]
-    # ........  ..............................  ....................
+    # ........ .............................. ....................
     #
         83.18%  [.] syscall                     -      -
          6.41%  [.] __internal_syscall_cancel   -      -
@@ -92544,7 +92544,7 @@ The source shows why spinning can still cause futex calls: with `ll(false)`, `Zm
     # Event count (approx.): 650489
     #
     # Children      Self  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  ........  .......................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ ........ ....................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................... ....................
     #
         97.67%     0.00%  [.] __GI___clone3                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        -      -
                 |
@@ -93861,7 +93861,7 @@ The CPU topology also matters: this VM exposes eight logical CPUs on four physic
     
     #endif /* ZfixLink_HH */
     ptrace: No such process.
-    No symbol table is loaded.  Use the "file" command.
+    No symbol table is loaded. Use the "file" command.
     Attempt to extract a component of a value that is not a structure pointer.
     Attempt to extract a component of a value that is not a structure pointer.
     Attempt to extract a component of a value that is not a structure pointer.
@@ -100326,14 +100326,14 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -100341,7 +100341,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -100397,24 +100397,24 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -100424,7 +100424,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -100455,7 +100455,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -100468,37 +100468,37 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -100545,7 +100545,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -100567,7 +100567,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -100609,15 +100609,15 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -100631,14 +100631,14 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -100679,7 +100679,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -100702,27 +100702,27 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -100758,16 +100758,16 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -101294,7 +101294,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     3903:    publishTCPEcho();
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -101302,7 +101302,7 @@ All 24 timing runs and four longer syscall-count runs completed exactly. Native 
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -103114,11 +103114,11 @@ I’m applying the next measured hypothesis: combine the receive-side peer-activ
     native syscalls:sys_enter_futex before=1808467 after=1884471 change_pct=4.20
     native syscalls:sys_enter_epoll_wait before=796372 after=802916 change_pct=0.82
     make: Entering directory '/home/ubuntu/src/z/zutcp/src'
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c -o libZutcp_la-ZutcpTypes.lo `test -f 'ZutcpTypes.cc' || echo './'`ZutcpTypes.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c -o libZutcp_la-ZutcpConnection.lo `test -f 'ZutcpConnection.cc' || echo './'`ZutcpConnection.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpMx.lo -MD -MP -MF .deps/libZutcp_la-ZutcpMx.Tpo -c -o libZutcp_la-ZutcpMx.lo `test -f 'ZutcpMx.cc' || echo './'`ZutcpMx.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c -o libZutcp_la-ZutcpDiag.lo `test -f 'ZutcpDiag.cc' || echo './'`ZutcpDiag.cc
-    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpLog.lo -MD -MP -MF .deps/libZutcp_la-ZutcpLog.Tpo -c -o libZutcp_la-ZutcpLog.lo `test -f 'ZutcpLog.cc' || echo './'`ZutcpLog.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c -o libZutcp_la-ZutcpTypes.lo `test -f 'ZutcpTypes.cc' || echo './'`ZutcpTypes.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c -o libZutcp_la-ZutcpConnection.lo `test -f 'ZutcpConnection.cc' || echo './'`ZutcpConnection.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpMx.lo -MD -MP -MF .deps/libZutcp_la-ZutcpMx.Tpo -c -o libZutcp_la-ZutcpMx.lo `test -f 'ZutcpMx.cc' || echo './'`ZutcpMx.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c -o libZutcp_la-ZutcpDiag.lo `test -f 'ZutcpDiag.cc' || echo './'`ZutcpDiag.cc
+    /bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE   -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT libZutcp_la-ZutcpLog.lo -MD -MP -MF .deps/libZutcp_la-ZutcpLog.Tpo -c -o libZutcp_la-ZutcpLog.lo `test -f 'ZutcpLog.cc' || echo './'`ZutcpLog.cc
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpTypes.lo -MD -MP -MF .deps/libZutcp_la-ZutcpTypes.Tpo -c ZutcpTypes.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpTypes.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpConnection.lo -MD -MP -MF .deps/libZutcp_la-ZutcpConnection.Tpo -c ZutcpConnection.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpConnection.o
     libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -DZUTCP_EXPORTS -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT libZutcp_la-ZutcpDiag.lo -MD -MP -MF .deps/libZutcp_la-ZutcpDiag.Tpo -c ZutcpDiag.cc  -fPIC -DPIC -o .libs/libZutcp_la-ZutcpDiag.o
@@ -103182,8 +103182,8 @@ The receive-side merge is in place. Its regression checks an actual ACK with que
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpRxAdmissionTest ZutcpRxAdmissionTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpDataTest ZutcpDataTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpDataTest ZutcpDataTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
-    1318333      63 00:00:00 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I.
-    1318339      63 00:00:00 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/s
+    1318333      63 00:00:00 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I.
+    1318339      63 00:00:00 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/s
     1318358      63 00:01:03 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../z
     1318364      63 00:01:03 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../z
     ✓ • 0ms
@@ -103733,7 +103733,7 @@ The new test omitted an earlier path-accounting callback. GDB confirmed the corr
     Files=23, Tests=246,  3 wallclock secs ( 0.14 usr  0.02 sys +  0.21 cusr  0.29 csys =  0.66 CPU)
     Result: PASS
     make[1]: Leaving directory '/home/ubuntu/src/z/zutcp/test'
-    1331081      36 00:00:00 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I..
+    1331081      36 00:00:00 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I..
     1331095      36 00:00:36 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../
     make -C zfix/bench zfixbench > review_context/zutcp-stack-audit/rx-handoff/build-zfixbench.log 2>&1
     make -C zutcp/bench > review_context/zutcp-stack-audit/rx-handoff/build-zutcpbench.log 2>&1
@@ -104819,7 +104819,7 @@ The option-matrix integration checks failed in both IP families. The captures sh
     5:zutcpstacktest.cc:969:8: error: redefinition of 'stopped'
     8:zutcpstacktest.cc:785:8: note: previous definition is here
     depbase=`echo zutcpstacktest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpstacktest.o -MD -MP -MF $depbase.Tpo -c -o zutcpstacktest.o zutcpstacktest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpstacktest.o -MD -MP -MF $depbase.Tpo -c -o zutcpstacktest.o zutcpstacktest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     zutcpstacktest.cc:969:8: error: redefinition of 'stopped'
       969 |   bool stopped = restarted && mx.stop();
@@ -105226,13 +105226,13 @@ The regression proves the race: the old library accepts the gated frame and repo
 ## Activity
 
     $ test ! -f review_context/zutcp-stack-audit/tx-drain/unit-fixed.log || tail -8 review_context/zutcp-stack-audit/tx-drain/unit-fixed.log; ps -eo pid,etimes,time,args | rg 'clang\+\+' | cut -c1-160 | head -7; rg -n 'warning:|error:' review_context/zutcp-stack-audit/tx-drain/build-consumers.log review_context/zutcp-stack-audit/tx-drain/build-test-fixed.log review_context/zutcp-stack-audit/tx-drain/build-util.log review_context/zutcp-stack-audit/tx-drain/build-example.log review_context/zutcp-stack-audit/tx-drain/build-itest.log review_context/zutcp-stack-audit/tx-drain/build-zfixbench.log review_context/zutcp-stack-audit/tx-drain/build-zutcpbench.log
-    1353219      71 00:00:00 /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../.
+    1353219      71 00:00:00 /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../.
     1353233      71 00:01:11 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../z
-    1354191      70 00:00:00 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I.
+    1354191      70 00:00:00 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I.
     1354195      70 00:01:10 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../z
-    1354205      58 00:00:00 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/s
+    1354205      58 00:00:00 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/s
     1354209      58 00:00:58 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../z
-    1354538      29 00:00:00 /bin/bash -c depbase=`echo ZutcpDataTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I
+    1354538      29 00:00:00 /bin/bash -c depbase=`echo ZutcpDataTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I
     rg: review_context/zutcp-stack-audit/tx-drain/build-itest.log: No such file or directory (os error 2)
     ✗ (2) • 0ms
 
@@ -106699,7 +106699,7 @@ Fresh IPv4 and IPv6 lost-window runs pass with the corrected checker. It also re
     # Event count (approx.): 10698491125
     #
     # Overhead  Symbol
-    # ........  ............................................................................................................................................................................................
+    # ........ ............................................................................................................................................................................................
     #
         25.08%  [.] ZmRing_::Blocker::wait(ZmAtomic<unsigned int>&, unsigned int, ZmRing_::ParamData const&)
                 |
@@ -109389,14 +109389,14 @@ I’m resuming the performance work: I’ll finish reviewing the CPU profile, th
     providers through the ZiMxPlugin allocator hook. Do not call
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -109404,7 +109404,7 @@ I’m resuming the performance work: I’ll finish reviewing the CPU profile, th
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -109460,24 +109460,24 @@ I’m resuming the performance work: I’ll finish reviewing the CPU profile, th
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -109487,7 +109487,7 @@ I’m resuming the performance work: I’ll finish reviewing the CPU profile, th
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -110953,7 +110953,7 @@ Both endpoint profiles recorded zero lost samples. Scheduler dispatch is a visib
     # Event count (approx.): 10698491125
     #
     # Children      Self  Symbol
-    # ........  ........  ........................................................................................................................................................................
+    # ........ ........ ........................................................................................................................................................................
     #
         93.38%     0.00%  [.] __GI___clone3
                 |
@@ -111043,7 +111043,7 @@ Both endpoint profiles recorded zero lost samples. Scheduler dispatch is a visib
     # Event count (approx.): 11005023750
     #
     # Overhead  Symbol
-    # ........  ..............................................................................................................................................................
+    # ........ ..............................................................................................................................................................
     #
         26.48%  [.] ZmRing_::Blocker::wait(ZmAtomic<unsigned int>&, unsigned int, ZmRing_::ParamData const&)
                 |
@@ -112194,15 +112194,15 @@ The focused tests are in place, and the optimized build is running with at most 
 ## Activity
 
     $ ps -eo pid,etimes,pcpu,comm,args | rg 'clang.*Zutcp|cc1.*Zutcp' | cut -c1-200
-    1395038      14  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../z
+    1395038      14  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../z
     1395042      14 99.2 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I.
-    1395049      14  0.0 bash            /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -
+    1395049      14  0.0 bash            /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -
     1395056      14 99.5 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I.
-    1395375      13  0.0 bash            /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt
+    1395375      13  0.0 bash            /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt
     1395379      13 98.9 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I.
-    1395505       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpRttLossTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/s
+    1395505       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpRttLossTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/s
     1395509       6  100 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I.
-    1395512       0  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionStateTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I..
+    1395512       0  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionStateTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I..
     1395516       0 98.8 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I.
     1395517       0  0.0 bash            /usr/bin/bash -c ps -eo pid,etimes,pcpu,comm,args | rg 'clang.*Zutcp|cc1.*Zutcp' | cut -c1-200
     1395519       0  0.0 rg              rg clang.*Zutcp|cc1.*Zutcp
@@ -112261,7 +112261,7 @@ The focused tests are in place, and the optimized build is running with at most 
     make -C zfix/bench zfixbench > review_context/zutcp-stack-audit/tx-handoff/build-zfixbench.log 2>&1
     make -C zutcp/bench > review_context/zutcp-stack-audit/tx-handoff/build-zutcpbench.log 2>&1
     build-test-fixed.log lines 51
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/te
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/te
     mv -f $depbase.Tpo $depbase.Po
     build-zfixbench.log lines 4
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-fiel
@@ -112295,13 +112295,13 @@ The transport library and FIX benchmark have rebuilt successfully. The remaining
 ## Activity
 
     $ test ! -f review_context/zutcp-stack-audit/tx-handoff/unit-fixed.log || tail -25 review_context/zutcp-stack-audit/tx-handoff/unit-fixed.log; ps -eo pid,etimes,pcpu,args | rg '^.*clang\+\+ .* -c ' | cut -c1-180
-    1395049     104  0.0 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/s
+    1395049     104  0.0 /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/s
     1395056     104 99.7 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src
-    1395375     103  0.0 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../.
+    1395375     103  0.0 /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../.
     1395379     103 99.6 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src
-    1401209      24  0.0 /bin/bash -c depbase=`echo zutcpstacktest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt
+    1401209      24  0.0 /bin/bash -c depbase=`echo zutcpstacktest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt
     1401217      24 99.9 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src
-    1402155      23  0.0 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/sr
+    1402155      23  0.0 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/sr
     1402159      23 99.9 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src
     ✓ • 0ms
 
@@ -112706,7 +112706,7 @@ The rejected change has been removed, and the previous source is rebuilding. The
          if f.exists():
           s=f.read_text().splitlines();print(name, '\n'.join(x[:140] for x in s[-3:]))
         PY
-    build-itest.log clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/te
+    build-itest.log clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/te
     mv -f $depbase.Tpo $depbase.Po
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-fiel
     ✓ • 0ms
@@ -120080,7 +120080,7 @@ Independent review found no ownership or protocol issue. The library build has c
 ## Activity
 
     $ tail -2 review_context/zutcp-stack-audit/rx-path-diag/build-test-fixed.log; tail -2 review_context/zutcp-stack-audit/rx-path-diag/build-zfixbench.log; tail -2 review_context/zutcp-stack-audit/rx-path-diag/build-itest.log
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPQueueTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPQueueTest.o ZutcpPQueueTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPQueueTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPQueueTest.o ZutcpPQueueTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/zfixbench zfixbench-zfixbench.o  ../../zfix/src/.libs/libZfix.so ../../ztls/src/.libs/libZtls.so ../../ztcp/src/.libs/libZtcp.so ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zfix/src/.libs/libZfixFmt.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -lzpicotls-openssl -lssl -lcrypto -lzpicotls-fusion -lzpicotls-core -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     make[1]: Leaving directory '/home/ubuntu/src/z/zfix/bench'
@@ -128396,14 +128396,14 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -128411,7 +128411,7 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -128467,24 +128467,24 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -128494,7 +128494,7 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -128525,7 +128525,7 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -128538,37 +128538,37 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -128615,7 +128615,7 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -128637,7 +128637,7 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -128679,15 +128679,15 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -128701,14 +128701,14 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -128749,7 +128749,7 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -128772,27 +128772,27 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -128828,16 +128828,16 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -132425,7 +132425,7 @@ I have a deterministic reproduction of the ordering issue. While one DATA packet
     $ tail -5 review_context/zutcp-stack-audit/deferred-ack-order/build-failing-test.log; test ! -f review_context/zutcp-stack-audit/deferred-ack-order/failing-test.log || tail -18 review_context/zutcp-stack-audit/deferred-ack-order/failing-test.log
     make: Entering directory '/home/ubuntu/src/z/zutcp/test'
     depbase=`echo ZutcpDataTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -135762,7 +135762,7 @@ The traced runs do not show excess CQ polling. Pipeline checks retired about 3.4
     # Event count (approx.): 52627133930
     #
     # Overhead  Shared Object         Symbol
-    # ........  ....................  ................................................................................................................................................................................
+    # ........ .................... ................................................................................................................................................................................
     #
         10.66%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)
          6.09%  libZm-10.0.0.so       [.] ZmScheduler::work()
@@ -135800,7 +135800,7 @@ The traced runs do not show excess CQ polling. Pipeline checks retired about 3.4
     # Event count (approx.): 47147506668
     #
     # Overhead  Shared Object         Symbol
-    # ........  ....................  ................................................................................................................................................................................
+    # ........ .................... ................................................................................................................................................................................
     #
         13.46%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::replenish(Zpkt::Queue&, unsigned int)
          7.15%  libZpkt-10.0.0.so     [.] Zpkt::InstanceData::receiveQueue(unsigned int)
@@ -143878,7 +143878,7 @@ The measurement code is frozen, and the optimized `zfixbench` rebuild is running
 
     $ rg -n -A 6 -B 2 'error:' review_context/zutcp-stack-audit/scheduled-offer/build.log
     1-make: Entering directory '/home/ubuntu/src/z/zfix/bench'
-    2-clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    2-clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     3:zfixbench.cc:946:3: error: reference to 'State' is ambiguous
     4-  946 |   State state{c};
     5-      |   ^
@@ -143936,7 +143936,7 @@ The measurement code is frozen, and the optimized `zfixbench` rebuild is running
 
     $ tail -n 3 review_context/zutcp-stack-audit/scheduled-offer/build-fixed.log
     make: Entering directory '/home/ubuntu/src/z/zfix/bench'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     ✓ • 0ms
 
 ## Activity
@@ -151604,14 +151604,14 @@ The new timestamps show why completion alone is insufficient: one native run del
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -151619,7 +151619,7 @@ The new timestamps show why completion alone is insufficient: one native run del
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -151675,24 +151675,24 @@ The new timestamps show why completion alone is insufficient: one native run del
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -151702,7 +151702,7 @@ The new timestamps show why completion alone is insufficient: one native run del
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -151733,7 +151733,7 @@ The new timestamps show why completion alone is insufficient: one native run del
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -151746,37 +151746,37 @@ The new timestamps show why completion alone is insufficient: one native run del
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -151823,7 +151823,7 @@ The new timestamps show why completion alone is insufficient: one native run del
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -151845,7 +151845,7 @@ The new timestamps show why completion alone is insufficient: one native run del
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -151887,15 +151887,15 @@ The new timestamps show why completion alone is insufficient: one native run del
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -151909,14 +151909,14 @@ The new timestamps show why completion alone is insufficient: one native run del
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -151957,7 +151957,7 @@ The new timestamps show why completion alone is insufficient: one native run del
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -151980,27 +151980,27 @@ The new timestamps show why completion alone is insufficient: one native run del
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -152036,16 +152036,16 @@ The new timestamps show why completion alone is insufficient: one native run del
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -153084,14 +153084,14 @@ The first timer diagnostic exposed a problem in the observer: it logged normal m
     Add external dependencies in `configure.ac`; use `PKG_CHECK_MODULES` when the dependency is available through pkg-config, falling back to dependency-specific `m4` logic when needed.
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -153099,7 +153099,7 @@ The first timer diagnostic exposed a problem in the observer: it logged normal m
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -154688,7 +154688,7 @@ The timer diagnostic is complete: all 200,000 measured replies and teardown chec
     # Event count (approx.): 11311556375
     #
     # Overhead  Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           IPC   [IPC Coverage]
-    # ........  ..............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+    # ........ .............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................. ....................
     #
         27.05%  [.] ZmRing_::Blocker::wait(ZmAtomic<unsigned int>&, unsigned int, ZmRing_::ParamData const&)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    -      -
          5.29%  [.] ZmScheduler::tryPush_(ZmScheduler::Thread*, ZmScheduler::Fn&)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               -      -
@@ -168876,7 +168876,7 @@ The repair must resume a waiting producer only when a buffer is truly reusable�
     86:    slice{root(source), heap} { }
     98:      if (view->slice.source) return view->slice.source;
     187:  unsigned copy(uint64_t offset, ZuSpan<uint8_t> out) const {
-    333:  // returned unchanged.  At a coalesced boundary, copy the smaller of the
+    333:  // returned unchanged. At a coalesced boundary, copy the smaller of the
     341:  // Explicit shared-view path. sliceAlloc(source, data, length) must authorize
     345:  int64_t extractShared(Frame &&frame, Alloc &&alloc, SliceAlloc &&sliceAlloc,
     348:      ZuFwd<SliceAlloc>(sliceAlloc), out);
@@ -171638,7 +171638,7 @@ The wire capture narrows this to response ordering: the kernel server sent later
 
     $ tail -3 review_context/zutcp-stack-audit/queue-order-repair/build-before.log; test ! -e review_context/zutcp-stack-audit/queue-order-repair/test-before.log || tail -6 review_context/zutcp-stack-audit/queue-order-repair/test-before.log
     make: Entering directory '/home/ubuntu/src/z/zfix/test'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZfixWireTest-ZfixWireTest.o -MD -MP -MF .deps/ZfixWireTest-ZfixWireTest.Tpo -c -o ZfixWireTest-ZfixWireTest.o `test -f 'ZfixWireTest.cc' || echo './'`ZfixWireTest.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZfixWireTest-ZfixWireTest.o -MD -MP -MF .deps/ZfixWireTest-ZfixWireTest.Tpo -c -o ZfixWireTest-ZfixWireTest.o `test -f 'ZfixWireTest.cc' || echo './'`ZfixWireTest.cc
     ✓ • 0ms
 
 ## Activity
@@ -171850,7 +171850,7 @@ The regression fails on the original code at the expected point: a newer submiss
     96:                assert str(Path(frozen['closure']) / name) in (endpoint / 'ldd.txt').read_text()
     mv -f $depbase.Tpo $depbase.Po
     depbase=`echo ZfixUnionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZfixUnionTest.o -MD -MP -MF $depbase.Tpo -c -o ZfixUnionTest.o ZfixUnionTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZfixUnionTest.o -MD -MP -MF $depbase.Tpo -c -o ZfixUnionTest.o ZfixUnionTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -172290,7 +172290,7 @@ The regression fails on the original code at the expected point: a newer submiss
         if (!task) return false;
         bool previous = rx; rx = selectedRx;
         task->data().fn(); rx = previous;
-    34:clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../
+    34:clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../
     ✓ • 0ms
 
 ## Activity
@@ -176528,14 +176528,14 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -176543,7 +176543,7 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -176599,24 +176599,24 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -176626,7 +176626,7 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -176657,7 +176657,7 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -176670,37 +176670,37 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -176747,7 +176747,7 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -176769,7 +176769,7 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -176811,15 +176811,15 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -176833,14 +176833,14 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -176881,7 +176881,7 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -176904,27 +176904,27 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -176960,16 +176960,16 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -192395,7 +192395,7 @@ All six profiles now validate, with no lost samples and the expected CPU assignm
     $ tail -5 review_context/zutcp-stack-audit/ring-capacity-diagnostic/build.log
         ls review_context/zutcp-stack-audit/ring-capacity-diagnostic
     make: Entering directory '/home/ubuntu/src/z/zfix/bench'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     build.log
     proposal.patch
     source-identity.json
@@ -194098,7 +194098,7 @@ Review found existing counters for the scheduler’s fallback queue. I’m addin
     $ tail -2 review_context/zutcp-stack-audit/ring-capacity-diagnostic/build.log
         ls review_context/zutcp-stack-audit/ring-capacity-diagnostic
     make: Entering directory '/home/ubuntu/src/z/zfix/bench'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     build.log
     check-config.py
     closure.py
@@ -201879,14 +201879,14 @@ I’m checking the current build and experiment records, then continuing the inv
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -201894,7 +201894,7 @@ I’m checking the current build and experiment records, then continuing the inv
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -201950,24 +201950,24 @@ I’m checking the current build and experiment records, then continuing the inv
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -201977,7 +201977,7 @@ I’m checking the current build and experiment records, then continuing the inv
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -202008,7 +202008,7 @@ I’m checking the current build and experiment records, then continuing the inv
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -202021,37 +202021,37 @@ I’m checking the current build and experiment records, then continuing the inv
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -202098,7 +202098,7 @@ I’m checking the current build and experiment records, then continuing the inv
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -202120,7 +202120,7 @@ I’m checking the current build and experiment records, then continuing the inv
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -202162,15 +202162,15 @@ I’m checking the current build and experiment records, then continuing the inv
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -202184,14 +202184,14 @@ I’m checking the current build and experiment records, then continuing the inv
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -202232,7 +202232,7 @@ I’m checking the current build and experiment records, then continuing the inv
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -202255,27 +202255,27 @@ I’m checking the current build and experiment records, then continuing the inv
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -202311,16 +202311,16 @@ I’m checking the current build and experiment records, then continuing the inv
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -208749,7 +208749,7 @@ The count review also shows why a small merge is unlikely to be enough: combinin
 
     $ ls review_context/zutcp-stack-audit/rx-publication-design.md; tail -5 review_context/zutcp-stack-audit/owner-post-census/restore/bench-build.log
     ls: cannot access 'review_context/zutcp-stack-audit/rx-publication-design.md': No such file or directory
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -I../../ztcp/src -I../../ztls/src -I../../zutcp/src -I../../zpkt/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zfixbench-zfixbench.o -MD -MP -MF .deps/zfixbench-zfixbench.Tpo -c -o zfixbench-zfixbench.o `test -f 'zfixbench.cc' || echo './'`zfixbench.cc
     mv -f .deps/zfixbench-zfixbench.Tpo .deps/zfixbench-zfixbench.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o zfixbench zfixbench-zfixbench.o ../../zfix/src/libZfix.la ../../ztls/src/libZtls.la ../../ztcp/src/libZtcp.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zfix/src/libZfixFmt.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -lzpicotls-openssl -lssl -lcrypto -lzpicotls-fusion -lzpicotls-core -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/zfixbench zfixbench-zfixbench.o  ../../zfix/src/.libs/libZfix.so ../../ztls/src/.libs/libZtls.so ../../ztcp/src/.libs/libZtcp.so ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zfix/src/.libs/libZfixFmt.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -lzpicotls-openssl -lssl -lcrypto -lzpicotls-fusion -lzpicotls-core -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
@@ -208953,7 +208953,7 @@ The uninstrumented build is restored: all fourteen binaries match the baseline, 
     33:- Current libraries: `tx-allocation-pressure/candidate`; current benchmark
     89:  rejected and restored. The completed owner-post census selects a combined
     92:## Owner-post census closed (2026-11-15)
-    2028066 bash            /usr/bin/bash -c python3 - <<'PY' from pathlib import Path p=Path('zutcp_perf_status.md');s=p.read_text() old='''In progress: `owner-post-census` temporarily instruments three Zutcp inputs with owner-local counters and after-stop reporting. Its library build and all 249 unit tests pass; native checks and the fixed eight-case census remain pending. Source snapshots and the independent review are retained in that directory. This diagnostic will be restored to the baseline below after capture.  ''' new='''Latest diagnostic: `owner-post-census` is complete and closed. All eight 128-connection cases passed: 2,048,000 verified measured replies, sixteen endpoint drains, 48 empty scheduler ring/fallback pairs and 352 valid native counter records. The mixed-native receive-publication/ACK classes account for 53.8404–54.2646% of Tx entries, meeting the predeclared design-review gate. Deferred ACK validation occurred only three times total. Native Rx has about twelve entries per exchange versus four for kernel; about eight remain unclassified by this plugin census. The existing Rx wake path can add packet-service entries, but the whole residual is not attributed to it. No performance improvement is claimed from instrumentation. The original three sources and all fourteen baseline ELFs are restored exactly; 249 restored unit tests and benchmark selftest pass, and native drivers rebuilt.  ''' assert old in s;s=s.replace(old,new,1) s=s.replace('Latest experiment: `mx-credit-notify` was rejected', 'Previous candidate: `mx-credit-notify` was rejected',1) s=s.replace('  The producer-credit experiment is now\n  rejected and restored. Next is a bounded plugin-originated owner-post census\n  to measure the coupled receive-publication and ACK-feedback path.', '  The producer-credit experiment is now\n  rejected and restored. The completed owner-post census selects a combined\n  receive-publication/ACK design review; no new optimization is retained.') # Handle exact preceding sentence shape independently. s=s.replace('The producer-credit experiment is now\n  rejected and restored. Next is a bounded plugin-originated owner-post census\n  to measure the coupled receive-publication and ACK-feedback path.', 'The producer-credit experiment is now\n  rejected and restored. The completed owner-post census selects a combined\n  receive-publication/ACK design review; no new optimization is retained.') needle='## Credit-notification experiment closed (2026-11-15)\n' insert='''## Owner-post census closed (2026-11-15)  `owner-post-census/evidence.sha256` covers 387 retained files; manifest SHA256 `3b9c652d49f7d27e80582949ea524ecdca8d352fb542da4cbdb26601fa871150`. Preparation SHA256 is `c2d6e2a4dbd911232fbe7ffab665d2ce514af83170dab061ee89429baf7465a7`; results SHA256 is `ada37e678ecef42b4d957d1601133ddb7d5ee2789ae8175caedc4d9c8297d32e`. The diagnostic used owner-local counters with cold stopped reporting; no new callbacks, captures, atomics, environment reads, scheduler operations or packet observers. Optimized Clang builds, 249 units, 74 native cases and selftest passed. The native test log retains one existing startup EBUSY retry; all benchmark stderr files are empty. Restored baseline identity and checks are in `restore/`.  Raw counts establish about six normal receive-publication/ACK Tx entries per exchange, plus roughly four reverse protocol callbacks. Three echo origins each occur about once per exchange. ACK completion/reissue is recurring; established deferred validation is not (three total pairs, no deferred-queue attempts). CQ polling varies strongly by endpoint, so no uniform CQ-cost conclusion follows. The gate applies to the four mixed-native endpoints; the IPv4 all-native server's publication share is 49.2722%, retained explicitly rather than generalized away.  The first three-to-one pre-app publication design would save at most about 18% of mixed Tx entries and 8.7% of combined Rx+Tx entries, leaving the Rx excess intact. `review_context/zutcp-stack-audit/rx-publication-design.md` develops the next, larger candidate: couple ordinary accepted receive progress with Tx-owned pending ACK state, retain post-app finalization for DATA priority, and remove the native ACK completion/reissue round trip. Its optimistic direct saving is approximately three Tx plus one Rx entry per exchange; an additional receive-service saving is source-inferred, not independently counted. It remains a design, not an accepted change or parity proof. Next work is implementation review and focused ordering, ACK/urgent/window/teardown tests before fresh uninstrumented comparisons. No scheduler/foundation rewrite, pool growth or change to the kernel reference follows.  ''' assert needle in s;s=s.replace(needle,insert+needle,1);p.write_text(s) PY rg -n 'Latest diagnostic|Next is a bounded|owner-post census|Owner-post census|Current libraries' zutcp_perf_status.md | head -12 ps -eo pid,comm,args | rg 'zutcp/itest/.libs|zfixbench.bin|build-test.py|restore.py|perf record'
+    2028066 bash            /usr/bin/bash -c python3 - <<'PY' from pathlib import Path p=Path('zutcp_perf_status.md');s=p.read_text() old='''In progress: `owner-post-census` temporarily instruments three Zutcp inputs with owner-local counters and after-stop reporting. Its library build and all 249 unit tests pass; native checks and the fixed eight-case census remain pending. Source snapshots and the independent review are retained in that directory. This diagnostic will be restored to the baseline below after capture. ''' new='''Latest diagnostic: `owner-post-census` is complete and closed. All eight 128-connection cases passed: 2,048,000 verified measured replies, sixteen endpoint drains, 48 empty scheduler ring/fallback pairs and 352 valid native counter records. The mixed-native receive-publication/ACK classes account for 53.8404–54.2646% of Tx entries, meeting the predeclared design-review gate. Deferred ACK validation occurred only three times total. Native Rx has about twelve entries per exchange versus four for kernel; about eight remain unclassified by this plugin census. The existing Rx wake path can add packet-service entries, but the whole residual is not attributed to it. No performance improvement is claimed from instrumentation. The original three sources and all fourteen baseline ELFs are restored exactly; 249 restored unit tests and benchmark selftest pass, and native drivers rebuilt. ''' assert old in s;s=s.replace(old,new,1) s=s.replace('Latest experiment: `mx-credit-notify` was rejected', 'Previous candidate: `mx-credit-notify` was rejected',1) s=s.replace('  The producer-credit experiment is now\n  rejected and restored. Next is a bounded plugin-originated owner-post census\n  to measure the coupled receive-publication and ACK-feedback path.', '  The producer-credit experiment is now\n  rejected and restored. The completed owner-post census selects a combined\n  receive-publication/ACK design review; no new optimization is retained.') # Handle exact preceding sentence shape independently. s=s.replace('The producer-credit experiment is now\n  rejected and restored. Next is a bounded plugin-originated owner-post census\n  to measure the coupled receive-publication and ACK-feedback path.', 'The producer-credit experiment is now\n  rejected and restored. The completed owner-post census selects a combined\n  receive-publication/ACK design review; no new optimization is retained.') needle='## Credit-notification experiment closed (2026-11-15)\n' insert='''## Owner-post census closed (2026-11-15)  `owner-post-census/evidence.sha256` covers 387 retained files; manifest SHA256 `3b9c652d49f7d27e80582949ea524ecdca8d352fb542da4cbdb26601fa871150`. Preparation SHA256 is `c2d6e2a4dbd911232fbe7ffab665d2ce514af83170dab061ee89429baf7465a7`; results SHA256 is `ada37e678ecef42b4d957d1601133ddb7d5ee2789ae8175caedc4d9c8297d32e`. The diagnostic used owner-local counters with cold stopped reporting; no new callbacks, captures, atomics, environment reads, scheduler operations or packet observers. Optimized Clang builds, 249 units, 74 native cases and selftest passed. The native test log retains one existing startup EBUSY retry; all benchmark stderr files are empty. Restored baseline identity and checks are in `restore/`. Raw counts establish about six normal receive-publication/ACK Tx entries per exchange, plus roughly four reverse protocol callbacks. Three echo origins each occur about once per exchange. ACK completion/reissue is recurring; established deferred validation is not (three total pairs, no deferred-queue attempts). CQ polling varies strongly by endpoint, so no uniform CQ-cost conclusion follows. The gate applies to the four mixed-native endpoints; the IPv4 all-native server's publication share is 49.2722%, retained explicitly rather than generalized away. The first three-to-one pre-app publication design would save at most about 18% of mixed Tx entries and 8.7% of combined Rx+Tx entries, leaving the Rx excess intact. `review_context/zutcp-stack-audit/rx-publication-design.md` develops the next, larger candidate: couple ordinary accepted receive progress with Tx-owned pending ACK state, retain post-app finalization for DATA priority, and remove the native ACK completion/reissue round trip. Its optimistic direct saving is approximately three Tx plus one Rx entry per exchange; an additional receive-service saving is source-inferred, not independently counted. It remains a design, not an accepted change or parity proof. Next work is implementation review and focused ordering, ACK/urgent/window/teardown tests before fresh uninstrumented comparisons. No scheduler/foundation rewrite, pool growth or change to the kernel reference follows. ''' assert needle in s;s=s.replace(needle,insert+needle,1);p.write_text(s) PY rg -n 'Latest diagnostic|Next is a bounded|owner-post census|Owner-post census|Current libraries' zutcp_perf_status.md | head -12 ps -eo pid,comm,args | rg 'zutcp/itest/.libs|zfixbench.bin|build-test.py|restore.py|perf record'
     2028071 rg              rg zutcp/itest/.libs|zfixbench.bin|build-test.py|restore.py|perf record
     ✓ • 0ms
 
@@ -218718,9 +218718,9 @@ The overlap failure was in the test: TCP had correctly accepted all six bytes an
         return total;
       }
     
-      // Detach one complete frame.  A frame wholly occupying the head buffer is
-      // returned unchanged.  At a coalesced boundary, copy the smaller of the
-      // frame or trailing remainder.  A fragmented frame is copied directly into
+      // Detach one complete frame. A frame wholly occupying the head buffer is
+      // returned unchanged. At a coalesced boundary, copy the smaller of the
+      // frame or trailing remainder. A fragmented frame is copied directly into
       // one final pooled buffer.
       template <typename Frame, typename Alloc>
       int64_t extract(Frame &&frame, Alloc &&alloc, ZmRef<ZiIOBuf> &out) {
@@ -218862,18 +218862,18 @@ The fix is in place and the source review is complete. The optimized Clang rebui
 
     $ ps -eo pid,etimes,pcpu,comm,args | rg '[c]lang.*Zutcp|[b]uild-test-2'
     2040026      72  0.0 python3         python3 review_context/zutcp-stack-audit/rx-publication/build-test-2.py
-    2040597       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpConnectionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpConnectionTest.o ZutcpConnectionTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2040605       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2040606       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpSockTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpSockTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpSockTest.o ZutcpSockTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2040611       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2040597       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpConnectionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpConnectionTest.o ZutcpConnectionTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2040605       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2040606       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpSockTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpSockTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpSockTest.o ZutcpSockTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2040611       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
     2040613       6 99.7 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpConnectionTest.o -MD -MP -MF .deps/ZutcpConnectionTest.Tpo -c -o ZutcpConnectionTest.o ZutcpConnectionTest.cc
     2040624       6 99.8 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpSockTest.o -MD -MP -MF .deps/ZutcpSockTest.Tpo -c -o ZutcpSockTest.o ZutcpSockTest.cc
     2040626       6 99.2 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF .deps/ZutcpAPITest.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc
     2040634       6 99.7 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF .deps/ZutcpHandshakeTest.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc
-    2041874       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpRecoveryTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRecoveryTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRecoveryTest.o ZutcpRecoveryTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2041875       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpRttLossTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRttLossTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRttLossTest.o ZutcpRttLossTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2041879       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionStateTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpConnectionStateTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpConnectionStateTest.o ZutcpConnectionStateTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2041881       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpPMTUDTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPMTUDTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPMTUDTest.o ZutcpPMTUDTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2041874       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpRecoveryTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRecoveryTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRecoveryTest.o ZutcpRecoveryTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2041875       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpRttLossTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRttLossTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRttLossTest.o ZutcpRttLossTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2041879       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpConnectionStateTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpConnectionStateTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpConnectionStateTest.o ZutcpConnectionStateTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2041881       6  0.0 bash            /bin/bash -c depbase=`echo ZutcpPMTUDTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPMTUDTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPMTUDTest.o ZutcpPMTUDTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
     2041890       6 99.5 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpRttLossTest.o -MD -MP -MF .deps/ZutcpRttLossTest.Tpo -c -o ZutcpRttLossTest.o ZutcpRttLossTest.cc
     2041891       6 99.8 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpPMTUDTest.o -MD -MP -MF .deps/ZutcpPMTUDTest.Tpo -c -o ZutcpPMTUDTest.o ZutcpPMTUDTest.cc
     2041892       6 99.8 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpRecoveryTest.o -MD -MP -MF .deps/ZutcpRecoveryTest.Tpo -c -o ZutcpRecoveryTest.o ZutcpRecoveryTest.cc
@@ -229629,7 +229629,7 @@ The instrumented baseline passed all Zutcp unit tests. The focused native tests 
     zfix/bench/zfixbench.cc:33:#include <zlib/ZutcpMx.hh>
     zfix/bench/zfixbench.cc:1133:    auto stack = new Zutcp::Stack{&mx,
     zfix/bench/zfixbench.cc:1137:    Zutcp::StackConfig settings;
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o zutcppooltest zutcppooltest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/zutcppooltest zutcppooltest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
@@ -232670,14 +232670,14 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -232685,7 +232685,7 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -232741,24 +232741,24 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -232768,7 +232768,7 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -232799,7 +232799,7 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -232812,37 +232812,37 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -232889,7 +232889,7 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -232911,7 +232911,7 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -232953,15 +232953,15 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -232975,14 +232975,14 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -233023,7 +233023,7 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -233046,27 +233046,27 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -233102,16 +233102,16 @@ I’ll implement the bounded timing probes next, using the three preserved proto
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -233580,14 +233580,14 @@ The timing harness will use its own fixture copy, leaving the closed census unch
     The live transport now uses Stack/Zpkt with TCP-aligned IP carriage. The native
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -233595,7 +233595,7 @@ The timing harness will use its own fixture copy, leaving the closed census unch
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -235175,7 +235175,7 @@ The source and helper reviews are clear. I’m starting the optimized baseline b
 
     $ sed -n '1,65p' review_context/zutcp-stack-audit/service-timing/build/base/trace-unit-build.log; ps -C clang++ -o pid,stat,comm
     make: Entering directory '/home/ubuntu/src/z/zutcp/test'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -c -o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -c -o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.cc
     /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.cc:10:3: error: use of undeclared identifier 'ZuTest_scope'
        10 |   ZuCheck(!Config::read().enabled);
           |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -235254,7 +235254,7 @@ The private helper test failed to compile because its six cases were missing the
 
     $ tail -n 7 review_context/zutcp-stack-audit/service-timing/build/base/trace-unit-build.log; ls review_context/zutcp-stack-audit/service-timing/*check*
     make: Entering directory '/home/ubuntu/src/z/zutcp/test'
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -c -o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -c -o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.cc
     /bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/.libs/TraceTest /home/ubuntu/src/z/review_context/zutcp-stack-audit/service-timing/TraceTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     make: Leaving directory '/home/ubuntu/src/z/zutcp/test'
@@ -243323,14 +243323,14 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -243338,7 +243338,7 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -243394,24 +243394,24 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -243421,7 +243421,7 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -243452,7 +243452,7 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -243465,37 +243465,37 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -243542,7 +243542,7 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -243564,7 +243564,7 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -243606,15 +243606,15 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -243628,14 +243628,14 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -243676,7 +243676,7 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -243699,27 +243699,27 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -243755,16 +243755,16 @@ I’ll use the retained profiles to check which Zutcp callbacks account for the 
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -256178,7 +256178,7 @@ The library built successfully, but the test build found stale ASan objects from
      };
     
     depbase=`echo ZmRingFnTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmRingFnTest.o -MD -MP -MF $depbase.Tpo -c -o ZmRingFnTest.o ZmRingFnTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmRingFnTest.o -MD -MP -MF $depbase.Tpo -c -o ZmRingFnTest.o ZmRingFnTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -256248,10 +256248,10 @@ The library built successfully, but the test build found stale ASan objects from
          if 'error:' in l: print('\n'.join(x[:500] for x in ls[max(0,i-12):i+65]))
         PY
     mv -f ../src/.deps/ZmHeapTest-ZtcHeap.Tpo ../src/.deps/ZmHeapTest-ZtcHeap.Po
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
     mv -f ../src/.deps/ZmSchedProgressTest-ZmGlobal.Tpo ../src/.deps/ZmSchedProgressTest-ZmGlobal.Po
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
     In file included from ZmSchedProgressTest.cc:9:
     In file included from ../../zu/src/zlib/ZuTestUtil.hh:24:
     In file included from ../../zu/src/zlib/ZuTest.hh:40:
@@ -256278,9 +256278,9 @@ The library built successfully, but the test build found stale ASan objects from
        74 | template <unsigned, typename ...> struct ZuType__;
           |                                          ^
     mv -f ../src/.deps/ZmSchedProgressTest-ZmObjectDebug.Tpo ../src/.deps/ZmSchedProgressTest-ZmObjectDebug.Po
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
     mv -f ../src/.deps/ZmSchedProgressTest-ZmLock.Tpo ../src/.deps/ZmSchedProgressTest-ZmLock.Po
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -I. -DZM_EXPORTS -DZmSchedProgress_TEST -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-er
     1 error generated.
     make: *** [Makefile:1631: ZmSchedProgressTest-ZmSchedProgressTest.o] Error 1
     make: *** Waiting for unfinished jobs....
@@ -264648,14 +264648,14 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -264663,7 +264663,7 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -264719,24 +264719,24 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -264746,7 +264746,7 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -264777,7 +264777,7 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -264790,37 +264790,37 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -264867,7 +264867,7 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -264889,7 +264889,7 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -264931,15 +264931,15 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -264953,14 +264953,14 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -265001,7 +265001,7 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -265024,27 +265024,27 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -265080,16 +265080,16 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -270035,8 +270035,8 @@ I’ll proceed with all five, including scheduler-integrated completion service.
     $ ps -eo pid,ppid,pgid,stat,args | rg 'rx-contiguous/build-test.py|make -C zutcp|clang\+\+'
     2563865 2265003 2563865 Ss   python3 review_context/zutcp-stack-audit/rx-contiguous/build-test.py
     2573167 2563865 2563865 S    make -C zutcp/example -j8
-    2573168 2573167 2563865 S    /bin/bash -c depbase=`echo zutcpclient.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpclient.o -MD -MP -MF $depbase.Tpo -c -o zutcpclient.o zutcpclient.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2573169 2573167 2563865 S    /bin/bash -c depbase=`echo zutcpserver.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpserver.o -MD -MP -MF $depbase.Tpo -c -o zutcpserver.o zutcpserver.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2573168 2573167 2563865 S    /bin/bash -c depbase=`echo zutcpclient.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpclient.o -MD -MP -MF $depbase.Tpo -c -o zutcpclient.o zutcpclient.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2573169 2573167 2563865 S    /bin/bash -c depbase=`echo zutcpserver.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpserver.o -MD -MP -MF $depbase.Tpo -c -o zutcpserver.o zutcpserver.cc &&\ mv -f $depbase.Tpo $depbase.Po
     2573176 2573168 2563865 R    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcpclient.o -MD -MP -MF .deps/zutcpclient.Tpo -c -o zutcpclient.o zutcpclient.cc
     2573177 2573169 2563865 R    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcpserver.o -MD -MP -MF .deps/zutcpserver.Tpo -c -o zutcpserver.o zutcpserver.cc
     2573186 2265003 2573186 Ss   /usr/bin/bash -c ps -eo pid,ppid,pgid,stat,args | rg 'rx-contiguous/build-test.py|make -C zutcp|clang\+\+'
@@ -277334,9 +277334,9 @@ The isolated veth check confirms the budget change affects actual draining: with
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZmSchedTest ZmSchedTest.o  ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZmSchedServiceTest ZmSchedServiceTest.o  ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     make: Leaving directory '/home/ubuntu/src/z/zm/test'
-    review_context/zutcp-stack-audit/fast-paths/build-test/zm-test-build.log:80:clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmSchedServiceTest.o -MD -MP -MF $depbase.Tpo -c -o ZmSchedServiceTest.o ZmSchedServiceTest.cc &&\
-    review_context/zutcp-stack-audit/fast-paths/build-test/zm-src-build.log:3:/bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -DZM_EXPORTS -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmLib.lo -MD -MP -MF $depbase.Tpo -c -o ZmLib.lo ZmLib.cc &&\
-    review_context/zutcp-stack-audit/fast-paths/build-test/zm-src-build.log:6:/bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -DZM_EXPORTS -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmScheduler.lo -MD -MP -MF $depbase.Tpo -c -o ZmScheduler.lo ZmScheduler.cc &&\
+    review_context/zutcp-stack-audit/fast-paths/build-test/zm-test-build.log:80:clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmSchedServiceTest.o -MD -MP -MF $depbase.Tpo -c -o ZmSchedServiceTest.o ZmSchedServiceTest.cc &&\
+    review_context/zutcp-stack-audit/fast-paths/build-test/zm-src-build.log:3:/bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -DZM_EXPORTS -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmLib.lo -MD -MP -MF $depbase.Tpo -c -o ZmLib.lo ZmLib.cc &&\
+    review_context/zutcp-stack-audit/fast-paths/build-test/zm-src-build.log:6:/bin/bash ../../libtool  --tag=CXX   --mode=compile clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -DZM_EXPORTS -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZmScheduler.lo -MD -MP -MF $depbase.Tpo -c -o ZmScheduler.lo ZmScheduler.cc &&\
     review_context/zutcp-stack-audit/fast-paths/build-test/zm-src-build.log:8:libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -DZM_EXPORTS -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZmLib.lo -MD -MP -MF .deps/ZmLib.Tpo -c ZmLib.cc  -fPIC -DPIC -o .libs/ZmLib.o
     review_context/zutcp-stack-audit/fast-paths/build-test/zm-src-build.log:9:libtool: compile:  clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -DZM_EXPORTS -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZmScheduler.lo -MD -MP -MF .deps/ZmScheduler.Tpo -c ZmScheduler.cc  -fPIC -DPIC -o .libs/ZmScheduler.o
     review_context/zutcp-stack-audit/fast-paths/build-test/zm-service-valgrind.log:2:==2581401== Copyright (C) 2002-2024, and GNU GPL'd, by Julian Seward et al.
@@ -286101,14 +286101,14 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -286116,7 +286116,7 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -286172,24 +286172,24 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -286199,7 +286199,7 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -286230,7 +286230,7 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -286243,37 +286243,37 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -286320,7 +286320,7 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -286342,7 +286342,7 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -286384,15 +286384,15 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -286406,14 +286406,14 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -286454,7 +286454,7 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -286477,27 +286477,27 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -286533,16 +286533,16 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -291057,7 +291057,7 @@ The source changes are frozen and the optimized Clang rebuild is running. Layout
     164:  class Listener;
     165:  class Srv;
     166:  struct CliLinks {
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRxAdmissionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRxAdmissionTest.o ZutcpRxAdmissionTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpRxAdmissionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpRxAdmissionTest.o ZutcpRxAdmissionTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -291402,7 +291402,7 @@ The rebuilt libraries and Zi, Ztcp, and Zpkt unit suites pass. The XDP pool test
     -------------------
     ZutcpDataTest           (Wstat: 134 (Signal: ABRT, dumped core) Tests: 66 Failed: 0)
       Non-zero wait status: 134
-      Parse errors: Bad plan.  You planned 119 tests but ran 66.
+      Parse errors: Bad plan. You planned 119 tests but ran 66.
     Files=23, Tests=223,  3 wallclock secs ( 0.17 usr  0.03 sys +  0.26 cusr  0.45 csys =  0.91 CPU)
     Result: FAIL
     make: *** [Makefile:1177: test] Error 1
@@ -292400,7 +292400,7 @@ All 276 Zutcp tests now pass, including the CC-disabled recovery tests and the r
       ]
     }
     mv -f .deps/ZfixSelectTest-ZfixSelectTest.Tpo .deps/ZfixSelectTest-ZfixSelectTest.Po
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZfixManagedTest-ZfixManagedTest.o -MD -MP -MF .deps/ZfixManagedTest-ZfixManagedTest.Tpo -c -o ZfixManagedTest-ZfixManagedTest.o `test -f 'ZfixManagedTest.cc' || echo './'`ZfixManagedTest.cc
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zfix/src -D_REENTRANT -D_GNU_SOURCE  -I../../zi/src -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZfixManagedTest-ZfixManagedTest.o -MD -MP -MF .deps/ZfixManagedTest-ZfixManagedTest.Tpo -c -o ZfixManagedTest-ZfixManagedTest.o `test -f 'ZfixManagedTest.cc' || echo './'`ZfixManagedTest.cc
     ✓ • 0ms
 
 ## Activity
@@ -303600,10 +303600,10 @@ Another allocation source was `Zfix::TxBody` encoding. Those are sampled CPU cos
     
     #endif /* Zutcp_HH */
     depbase=`echo ZutcpPQueueTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPQueueTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPQueueTest.o ZutcpPQueueTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpPQueueTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpPQueueTest.o ZutcpPQueueTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     depbase=`echo ZutcpLoopTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLoopTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLoopTest.o ZutcpLoopTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLoopTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLoopTest.o ZutcpLoopTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     4 errors generated.
     make: *** [Makefile:892: ZutcpDataTest.o] Error 1
@@ -304410,7 +304410,7 @@ I’ll add queue telemetry for `zutcp` and `zpkt`, register it with the multiple
     2673474 2265003 sudo            sudo -n python3 review_context/zutcp-stack-audit/owner-publication-build.py --execute --output build-owner-publication-v2 --start-at zutcp-test-build --zutcp-tests 284
     2673476 2673474 python3         python3 review_context/zutcp-stack-audit/owner-publication-build.py --execute --output build-owner-publication-v2 --start-at zutcp-test-build --zutcp-tests 284
     2681417 2673476 make            make -C zutcp/util -j8 all
-    2681418 2681417 bash            /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2681418 2681417 bash            /bin/bash -c depbase=`echo zutcppair.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\ mv -f $depbase.Tpo $depbase.Po
     2681422 2681418 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcppair.o -MD -MP -MF .deps/zutcppair.Tpo -c -o zutcppair.o zutcppair.cc
     2681534 2265003 bash            /usr/bin/bash -c ps -eo pid,ppid,comm,args | rg 'owner-publication-build.py|make -C|clang\+\+' | head -12; rg -n 'class (Ring|TxRing)|struct .*Ring|using .*Ring|Ring<' zpkt/src/ZpktRing.hh zpkt/src/Zpkt.cc | head -45
     2681537 2681534 rg              rg owner-publication-build.py|make -C|clang\+\+
@@ -310571,7 +310571,7 @@ The rebuild is limited to `zutcp` and its affected consumers; the unchanged `zpk
 
     $ tail -3 review_context/zutcp-stack-audit/fast-paths/build-owner-queues-v3/zutcp-test-build.log
     depbase=`echo ZutcpLoopTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLoopTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLoopTest.o ZutcpLoopTest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLoopTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLoopTest.o ZutcpLoopTest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -310831,7 +310831,7 @@ The corrected `zutcp` library has rebuilt without warnings; unit tests are compi
     723:  p->waits.queueOwner(mx()->id());
     1627:      new (refs.push()) ZmRef<ZiConnection>{cxn->mxCxn};
     1641:      new (owners.push()) ZmRef<Zutcp_::EndpointLink>{cxn};
-    35:clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
+    35:clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpDataTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpDataTest.o ZutcpDataTest.cc &&\
     74:/bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpConnectionStateTest ZutcpConnectionStateTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     75:libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/ZutcpConnectionStateTest ZutcpConnectionStateTest.o  ../../zi/test/.libs/libZiTest.a ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     94:/bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o ZutcpDataTest ZutcpDataTest.o ../../zi/test/libZiTest.la ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
@@ -311138,7 +311138,7 @@ The native smoke test still fails: both endpoints connect, but the server’s AC
       /usr/include/features.h /usr/include/features-time64.h \
       /usr/include/x86_64-linux-gnu/bits/wordsize.h \
       /usr/include/x86_64-linux-gnu/bits/timesize.h \
-    3:clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\
+    3:clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcppair.o -MD -MP -MF $depbase.Tpo -c -o zutcppair.o zutcppair.cc &&\
     5:/bin/bash ../../libtool  --tag=CXX   --mode=link clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd  -o zutcppair zutcppair.o ../../zutcp/src/libZutcp.la ../../zpkt/src/libZpkt.la ../../zi/src/libZi.la ../../zf/src/libZf.la ../../ze/src/libZe.la ../../zt/src/libZt.la ../../zm/src/libZm.la ../../zu/src/libZu.la -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     6:libtool: link: clang++ -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -rdynamic -Wl,--compress-debug-sections=zstd -o .libs/zutcppair zutcppair.o  ../../zutcp/src/.libs/libZutcp.so ../../zpkt/src/.libs/libZpkt.so ../../zi/src/.libs/libZi.so ../../zf/src/.libs/libZf.so ../../ze/src/.libs/libZe.so ../../zt/src/.libs/libZt.so ../../zm/src/.libs/libZm.so ../../zu/src/.libs/libZu.so -ldl -lcares -lpcre -lck -lhwloc -lpthread -lrt -latomic -lbfd -liberty -lm
     ✓ • 0ms
@@ -312084,7 +312084,7 @@ The broader native suite is running with the corrected binaries. The final queue
     -------------------
     zutcpmxtest (Wstat: 14 (Signal: ALRM) Tests: 0 Failed: 0)
       Non-zero wait status: 14
-      Parse errors: Bad plan.  You planned 72 tests but ran 0.
+      Parse errors: Bad plan. You planned 72 tests but ran 0.
     Files=1, Tests=0, 35 wallclock secs ( 0.01 usr  0.01 sys +  0.52 cusr  1.41 csys =  1.95 CPU)
     Result: FAIL
     3402:  ZuTestCall(testMappedLoss, false, true, false, true);
@@ -313423,7 +313423,7 @@ The updated multiplexer test is rebuilding. It checks all queue roles and unique
 ## Activity
 
     $ tail -2 review_context/zutcp-stack-audit/fast-paths/build-owner-queues-v5/zutcp-itest-build.log
-    clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\
+    clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\
     mv -f $depbase.Tpo $depbase.Po
     ✓ • 0ms
 
@@ -319649,14 +319649,14 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -319664,7 +319664,7 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -319720,24 +319720,24 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -319747,7 +319747,7 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -319778,7 +319778,7 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -319791,37 +319791,37 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -319868,7 +319868,7 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -319890,7 +319890,7 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -319932,15 +319932,15 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -319954,14 +319954,14 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -320002,7 +320002,7 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -320025,27 +320025,27 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -320081,16 +320081,16 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and
@@ -322920,8 +322920,8 @@ I’ll stop the in-flight build. The patch I just described leaves that race ope
     $ ps -eo pid,ppid,pgid,comm,args | rg 'fresh-view-build.py|build-frontier-accept-v1|clang\+\+'; sed -n '240,325p' review_context/zutcp-stack-audit/fast-paths/build-test.py
     2843796 2265003 2843796 sudo            sudo -n python3 review_context/zutcp-stack-audit/fresh-view-build.py --execute --output build-frontier-accept-v1 --zutcp-tests 291
     2843798 2843796 2843796 python3         python3 review_context/zutcp-stack-audit/fresh-view-build.py --execute --output build-frontier-accept-v1 --zutcp-tests 291
-    2844362 2844350 2844350 bash            /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc &&\ mv -f $depbase.Tpo $depbase.Po
-    2844369 2844350 2844350 bash            /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2844362 2844350 2844350 bash            /bin/bash -c depbase=`echo ZutcpAPITest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2844369 2844350 2844350 bash            /bin/bash -c depbase=`echo ZutcpHandshakeTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc &&\ mv -f $depbase.Tpo $depbase.Po
     2844385 2844362 2844350 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpAPITest.o -MD -MP -MF .deps/ZutcpAPITest.Tpo -c -o ZutcpAPITest.o ZutcpAPITest.cc
     2844403 2844369 2844350 clang++         clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT ZutcpHandshakeTest.o -MD -MP -MF .deps/ZutcpHandshakeTest.Tpo -c -o ZutcpHandshakeTest.o ZutcpHandshakeTest.cc
     2845717 2265003 2845717 bash            /usr/bin/bash -c ps -eo pid,ppid,pgid,comm,args | rg 'fresh-view-build.py|build-frontier-accept-v1|clang\+\+'; sed -n '240,325p' review_context/zutcp-stack-audit/fast-paths/build-test.py
@@ -327836,7 +327836,7 @@ The layout check passed: shared-state isolation is preserved, and removing the p
     zi/src/ZiRxStream.hh:290:    if (ZuUnlikely(dataCount == 1 && consumed <= Padding))
     zi/src/ZiRxStream.hh:324:    if (consumed < head->length)
     zi/src/ZiRxStream.hh:325:      head->advance(consumed);
-    zi/src/ZiRxStream.hh:333:  // returned unchanged.  At a coalesced boundary, copy the smaller of the
+    zi/src/ZiRxStream.hh:333:  // returned unchanged. At a coalesced boundary, copy the smaller of the
     zi/src/ZiRxStream.hh:361:    unsigned consumed = pos.length;
     zi/src/ZiRxStream.hh:366:      if (ZuUnlikely(consumed < node->length)) {
     zi/src/ZiRxStream.hh:367:    unsigned right = node->length - consumed;
@@ -333330,7 +333330,7 @@ Review found no new steady-state posting or allocation in the readiness change. 
 
     $ rg -n -C 5 'error:' review_context/zutcp-stack-audit/fast-paths/build-precommit-v3/zutcp-test-build.log
     43-depbase=`echo ZutcpCongestionTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    44-clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
+    44-clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpCongestionTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpCongestionTest.o ZutcpCongestionTest.cc &&\
     45-mv -f $depbase.Tpo $depbase.Po
     46-In file included from ZutcpConnectionTest.cc:8:
     47-In file included from ../../zutcp/src/zlib/Zutcp.hh:1205:
@@ -338037,7 +338037,7 @@ The timer library has compiled, and the unit binaries are still building. The pa
     $ rg -n -C 4 'error:|warning:' review_context/zutcp-stack-audit/fast-paths/build-timer-reservation-v1/zutcp-test-build.log
     57-mv -f $depbase.Tpo $depbase.Po
     58-depbase=`echo ZutcpLogTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    59-clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLogTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLogTest.o ZutcpLogTest.cc &&\
+    59-clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLogTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLogTest.o ZutcpLogTest.cc &&\
     60-mv -f $depbase.Tpo $depbase.Po
     61:ZutcpTimerTest.cc:149:10: warning: 'TimerApp::TimerMx::watch' hides overloaded virtual function [-Woverloaded-virtual]
     62-  149 |     void watch(ZmScheduler::Timer *timer) { watched = timer; watchedAdds = 0; }
@@ -338187,7 +338187,7 @@ The build stopped on two test-fixture compile issues: the scratch-buffer size ne
     50:ZutcpTimerTest          (Wstat: 139 (Signal: SEGV, dumped core) Tests: 11 Failed: 4)
     51:  Failed tests:  1, 3, 8-9
     52-  Non-zero wait status: 139
-    53-  Parse errors: Bad plan.  You planned 12 tests but ran 11.
+    53-  Parse errors: Bad plan. You planned 12 tests but ran 11.
     54-Files=23, Tests=299, 13 wallclock secs ( 0.15 usr  0.01 sys +  0.29 cusr  0.52 csys =  0.97 CPU)
     55-Result: FAIL
     56-make: *** [Makefile:1177: test] Error 1
@@ -338211,7 +338211,7 @@ The build stopped on two test-fixture compile issues: the scratch-buffer size ne
     ZutcpTimerTest          (Wstat: 139 (Signal: SEGV, dumped core) Tests: 11 Failed: 4)
       Failed tests:  1, 3, 8-9
       Non-zero wait status: 139
-      Parse errors: Bad plan.  You planned 12 tests but ran 11.
+      Parse errors: Bad plan. You planned 12 tests but ran 11.
     Files=23, Tests=299, 13 wallclock secs ( 0.15 usr  0.01 sys +  0.29 cusr  0.52 csys =  0.97 CPU)
     Result: FAIL
     make: *** [Makefile:1177: test] Error 1
@@ -338743,10 +338743,10 @@ The corrected timer build is running. The follow-up review also found a plausibl
 ## Activity
 
     $ rg -n -C 5 'error:|warning:' review_context/zutcp-stack-audit/fast-paths/build-timer-reservation-v3/zutcp-test-build.log
-    56-clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpTimerTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpTimerTest.o ZutcpTimerTest.cc &&\
+    56-clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpTimerTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpTimerTest.o ZutcpTimerTest.cc &&\
     57-mv -f $depbase.Tpo $depbase.Po
     58-depbase=`echo ZutcpLogTest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
-    59-clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLogTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLogTest.o ZutcpLogTest.cc &&\
+    59-clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT ZutcpLogTest.o -MD -MP -MF $depbase.Tpo -c -o ZutcpLogTest.o ZutcpLogTest.cc &&\
     60-mv -f $depbase.Tpo $depbase.Po
     61:ZutcpTimerTest.cc:141:7: error: use of undeclared identifier 'ZuTest_scope'
     62-  141 |       ZuCHECK(bool(callback), "timer fixture requires a stored scheduler callback");
@@ -341002,7 +341002,7 @@ All ACK coalescing regressions pass, including the SACK/DSACK and large-retireme
     $ ps -eo pid,ppid,stat,etime,args | rg 'precommit-build|build-ack-coalesce|clang|make -j|Zutcp.*Test'
     2947645 2265003 Ss         02:37 sudo -n python3 review_context/zutcp-stack-audit/precommit-build.py --execute --output build-ack-coalesce-v2 --zutcp-tests 311
     2947647 2947645 S          02:37 python3 review_context/zutcp-stack-audit/precommit-build.py --execute --output build-ack-coalesce-v2 --zutcp-tests 311
-    2950720 2950710 S          00:43 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../..  -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\ mv -f $depbase.Tpo $depbase.Po
+    2950720 2950710 S          00:43 /bin/bash -c depbase=`echo zutcpmxtest.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\ clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE  -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g  -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF $depbase.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc &&\ mv -f $depbase.Tpo $depbase.Po
     2950735 2950720 R          00:43 clang++ -DHAVE_CONFIG_H -I. -I../.. -I../../zu/src -I../../zm/src -I../../zt/src -I../../ze/src -I../../zf/src -I../../zi/src -I../../zi/test -I../../zutcp/src -I../../zpkt/src -D_REENTRANT -D_GNU_SOURCE -D__x86_64__ -DZ_VMAJOR=10 -DZ_VMINOR=0 -DZ_VPATCH=0 -std=gnu++2b -fno-aligned-allocation -ftemplate-backtrace-limit=0 -fconstexpr-steps=10000000 -Wno-unused-private-field -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted -Wno-unused-function -fvisibility=hidden -fno-math-errno -fno-trapping-math -fno-rounding-math -fno-signaling-nans -Wall -Wno-parentheses -Wno-invalid-offsetof -Wno-misleading-indentation -Wno-sign-compare -Wno-empty-body -Wno-unknown-warning-option -Wno-ignored-optimization-argument -Wno-int-in-bool-context -Wno-varargs -Wno-unneeded-internal-declaration -Wno-unused-function -march=x86-64-v2 -O3 -g -DNDEBUG -MT zutcpmxtest.o -MD -MP -MF .deps/zutcpmxtest.Tpo -c -o zutcpmxtest.o zutcpmxtest.cc
     2951997 2265003 Ss         00:00 /usr/bin/bash -c ps -eo pid,ppid,stat,etime,args | rg 'precommit-build|build-ack-coalesce|clang|make -j|Zutcp.*Test'
     2951999 2951997 S          00:00 rg precommit-build|build-ack-coalesce|clang|make -j|Zutcp.*Test
@@ -346578,14 +346578,14 @@ I’ll record this as a performance milestone, review the pending changes for co
     
     # zutcp supplementary guidelines
     
-    These guidelines are the audit checklist for code changes in `zutcp`.  They
+    These guidelines are the audit checklist for code changes in `zutcp`. They
     supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
-    or reviewing `zutcp` code.  Implementation discovery and source navigation live
+    or reviewing `zutcp` code. Implementation discovery and source navigation live
     in `README.md`.
     
     # General zutcp
     
-    - Keep QUIC runtime work on the owning Rx or Tx thread.  Do not add locks to
+    - Keep QUIC runtime work on the owning Rx or Tx thread. Do not add locks to
       make non-owner access convenient.
     - Keep protocol state changes close to the RFC mechanism they implement.
       Cross-thread entry points should snapshot only destination-owned metadata and
@@ -346593,7 +346593,7 @@ I’ll record this as a performance milestone, review the pending changes for co
     - Use existing `Zutcp` protocol enums, fixed-size protocol values, Z socket
       address types, and module-local helpers before adding ad hoc string or STL
       representations.
-    - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
+    - Debug text logging is unrelated to qlog. Use `ZiLOG(Debug, ...)` for debug
       text and keep qlog instrumentation behind `ZutcpLOG`.
     
     # Buffers
@@ -346649,24 +346649,24 @@ I’ll record this as a performance milestone, review the pending changes for co
     than posting the former per-packet scheduler continuation; pacing remains above
     this queue. Measure bounded-drain latency when changing the capacity.
     
-    `BufSize` is `1472`.  It is packet-buffer capacity, not the active UDP payload
-    limit.  The active path payload starts at the QUIC minimum and is raised only by
+    `BufSize` is `1472`. It is packet-buffer capacity, not the active UDP payload
+    limit. The active path payload starts at the QUIC minimum and is raised only by
     PMTUD/DPLPMTUD success.
     
-    Transmit packet protection is source-to-destination.  Retained plaintext
+    Transmit packet protection is source-to-destination. Retained plaintext
     stream/control byte ranges are gathered as read-only inputs and encrypted
-    directly into the final Tx packet buffer.  Do not add an intermediate
+    directly into the final Tx packet buffer. Do not add an intermediate
     ciphertext staging buffer.
     
-    Receive packet protection decrypts in place in the Rx packet buffer.  STREAM
+    Receive packet protection decrypts in place in the Rx packet buffer. STREAM
     receive data is represented by retained slices of that decrypted packet buffer:
     `StreamRxData` carries both a `ZmRef<ZiIOBuf>` to the packet and the payload
-    span.  Frame-processing APIs that accept STREAM payload must require the packet
+    span. Frame-processing APIs that accept STREAM payload must require the packet
     reference; do not add a frame-only STREAM copy fallback.
     
-    CRYPTO receive is different from STREAM receive.  Fragmented or out-of-order
+    CRYPTO receive is different from STREAM receive. Fragmented or out-of-order
     CRYPTO data may be copied into retained `CryptoRxBufAlloc` buffers for
-    reassembly.  In-order CRYPTO delivery and TLS output should use direct
+    reassembly. In-order CRYPTO delivery and TLS output should use direct
     spans/origin-backed buffers when possible.
     
     Cross-shard STREAM sends transfer an owned range or construct directly in the
@@ -346676,7 +346676,7 @@ I’ll record this as a performance milestone, review the pending changes for co
     its ranges for retransmission until the existing epoch/reset teardown retires
     them. Packet protection reads those ranges directly into final UDP output.
     
-    Hidden fallback copies below the public API boundary are forbidden.  Any new
+    Hidden fallback copies below the public API boundary are forbidden. Any new
     copy path must be documented in this section and covered by a test that explains
     why the copy is required.
     
@@ -346707,7 +346707,7 @@ I’ll record this as a performance milestone, review the pending changes for co
     
     ## Contract
     
-    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation.  It must
+    `ZutcpLOG` is the source marker for qlog-only runtime instrumentation. It must
     make qlog work obvious during review and erase qlog-only work from release
     builds.
     
@@ -346720,37 +346720,37 @@ I’ll record this as a performance milestone, review the pending changes for co
     
     Do not add `Zutcp_LOG*`, `Zutcp_DEBUG_LOG*`, or additional `ZutcpLOG*` macros.
     
-    `Zutcp_DEBUG` is the controlling conditional compile for qlog code.  Release
+    `Zutcp_DEBUG` is the controlling conditional compile for qlog code. Release
     build verification must use `z.config`, then top-level `make clean`, then
     top-level `make -j8`; do not validate release behavior with partial
     subdirectory rebuilds.
     
     Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
     path already exists, age it through the configured archive depth before opening
-    the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+    the new log file. Automated tests must place qlogs in a `ZiTestResidue`-owned
     directory family so successful runs remove them and failed runs retain them.
     
     ## Lifecycle and gating
     
-    `ZutcpLogger` is a `ZmSingleton` process-wide singleton.  The owning app
+    `ZutcpLogger` is a `ZmSingleton` process-wide singleton. The owning app
     initializes it under main-thread control, early and once, from qlog parameters
     during application `init`; it finalizes the logger after protocol app machinery
     is drained and all activity has ceased during application `final`.
     
     After initialization, `ZutcpLogger::enabled()` is the single runtime
-    availability check for qlog.  Call sites and helpers should not separately
+    availability check for qlog. Call sites and helpers should not separately
     consult the owning app's qlog params.
     
-    No qlog-only expression may be evaluated in release builds.  No qlog-only
+    No qlog-only expression may be evaluated in release builds. No qlog-only
     expression may be evaluated in debug builds when qlog is disabled by
-    configuration.  `ZutcpLOG` must check the runtime enabled flag before
+    configuration. `ZutcpLOG` must check the runtime enabled flag before
     evaluating its argument, just as `ZiLOG` filters severity before posting to the
     logger thread.
     
     ## Call-site shape
     
     All qlog-only work belongs inside the `ZutcpLOG` argument, usually in lambda
-    capture initializers or in the lambda body.  This includes:
+    capture initializers or in the lambda body. This includes:
     
     - reading runtime counters only used for qlog;
     - reading congestion, recovery, path, CID, stream, TLS, or packet metadata only
@@ -346797,7 +346797,7 @@ I’ll record this as a performance milestone, review the pending changes for co
     path even when qlog compiles out.
     
     Do not add qlog-specific branches outside `ZutcpLOG` unless they also affect
-    normal protocol behavior.  If an event should be skipped because it is empty,
+    normal protocol behavior. If an event should be skipped because it is empty,
     put the skip inside the macro when the skip is qlog-only:
     
     ```c++
@@ -346819,7 +346819,7 @@ I’ll record this as a performance milestone, review the pending changes for co
     
     ## Captures and threading
     
-    Capture by value only.  The lambda is moved through the inter-thread ring and
+    Capture by value only. The lambda is moved through the inter-thread ring and
     executes later on the qlog thread.
     
     Allowed captures:
@@ -346861,15 +346861,15 @@ I’ll record this as a performance milestone, review the pending changes for co
     
     ## Data modeling and JSON
     
-    Most qlog fields are not arbitrary strings.  QUIC protocol data is normally
+    Most qlog fields are not arbitrary strings. QUIC protocol data is normally
     fixed-size scalar data, IP address/port data, protocol IDs, error codes,
-    enumerations, or other closed vocabularies.  Short string literals used in the
+    enumerations, or other closed vocabularies. Short string literals used in the
     code for qlog reasons, triggers, actions, states, packet labels, or frame
     labels should be modeled as enum values, aligning with system error-code style
-    classification.  Do not capture those literals as strings.
+    classification. Do not capture those literals as strings.
     
     If a value is an enumeration or closed vocabulary, keep it as an enum and use a
-    `ZtEnumMap` with `ZfStruct` / `ZfJSON`.  The JSON string conversion belongs on
+    `ZtEnumMap` with `ZfStruct` / `ZfJSON`. The JSON string conversion belongs on
     the logger thread, during `ZfJSON` serialization:
     
     ```c++
@@ -346883,14 +346883,14 @@ I’ll record this as a performance milestone, review the pending changes for co
     strings back into `ZfJSON`.
     
     Use existing Z framework printing and JSON facilities for Z network value
-    types.  `ZiIP` already knows how to print itself, and qlog endpoint/address
+    types. `ZiIP` already knows how to print itself, and qlog endpoint/address
     JSON should be expressed as `ZfJSON` / `ZfStruct` mappings over `ZiIP`,
-    `ZiSockAddr`, ports, and enum/scalar fields.  Do not add qlog-local IP address
+    `ZiSockAddr`, ports, and enum/scalar fields. Do not add qlog-local IP address
     formatters, byte shifting, `{data(), length()}` span reconstruction, or string
     parsing helpers for functionality the Z types already provide.
     
     Do not capture `ZuCSpan` for arbitrary string data unless it points at static
-    storage that will outlive the logger thread.  If the data is genuinely
+    storage that will outlive the logger thread. If the data is genuinely
     arbitrary or detailed at run time, capture it as an owning `ZeString` and move
     it into the event on the qlog thread:
     
@@ -346931,7 +346931,7 @@ I’ll record this as a performance milestone, review the pending changes for co
     ```
     
     Qlog event types should be plain data structs with fields that can be
-    initialized directly from captured values.  Prefer aggregate/member
+    initialized directly from captured values. Prefer aggregate/member
     initialization over default construction followed by assignment:
     
     ```c++
@@ -346954,27 +346954,27 @@ I’ll record this as a performance milestone, review the pending changes for co
     ```
     
     Default construction can needlessly zero-initialize or default-construct fields
-    that are immediately overwritten.  Keep the data structs simple enough that
+    that are immediately overwritten. Keep the data structs simple enough that
     call sites and writer helpers can initialize only the emitted fields.
     
-    Prefer typed event fields over string fields.  If a value is derived at run
+    Prefer typed event fields over string fields. If a value is derived at run
     time, first model it as a scalar, fixed-size value, error code, or enum with
-    `ZtEnumMap`.  Qlog event names are closed vocabulary values: model them as a
+    `ZtEnumMap`. Qlog event names are closed vocabulary values: model them as a
     `ZtEnumMap`-backed enum and serialize them through `ZfJSON`; do not pass qlog
     event names around as `ZuCSpan`, `ZeString`, or string literals outside the
-    enum map.  Event string fields must own their data only when the string is
+    enum map. Event string fields must own their data only when the string is
     genuinely arbitrary free-form text; in that rare case use `ZeString`, move it
     into the event with `ZuMv`, and let the logger thread serialize from owned
-    data.  Use borrowed `ZuCSpan` only for static non-event literals with process
+    data. Use borrowed `ZuCSpan` only for static non-event literals with process
     lifetime.
     
     Event names and field shapes must track the current qlog draft schema for
-    `quic:*` events.  When an event or field extends beyond that schema, align it
+    `quic:*` events. When an event or field extends beyond that schema, align it
     with mainstream reference implementation precedent where one exists, such as
     mvfst's `quic:path_validated` extension event and its `success` / `vantage`
-    payload shape.  Reference precedent covers both the event name and the data
+    payload shape. Reference precedent covers both the event name and the data
     fields; do not add zutcp-specific detail fields to a reference-backed `quic:*`
-    extension event unless the reference implementation does the same.  If no
+    extension event unless the reference implementation does the same. If no
     clear reference precedent exists, keep the event or field under the private
     zutcp schema instead of presenting it as standard QUIC qlog output.
     
@@ -347010,16 +347010,16 @@ I’ll record this as a performance milestone, review the pending changes for co
     - helpers that use `ZutcpLogger::enabled()` to guard qlog work in normal code.
     
     `ZutcpLogger::enabled()` is acceptable for lifecycle checks and tests, but it
-    is not the hot-path instrumentation pattern.  Hot-path instrumentation should
+    is not the hot-path instrumentation pattern. Hot-path instrumentation should
     use `ZutcpLOG`.
     
     Use `ZutcpLogger::enabled()` only for qlog state that must be accumulated
     synchronously on the protocol thread before a later `ZutcpLOG` writer-thread
-    post.  The main case is packet receive frame summaries: frame metadata is only
+    post. The main case is packet receive frame summaries: frame metadata is only
     available while parsing frames, but the final packet event is posted after the
-    packet is accepted.  `ZutcpLogger::enabled()` must be conditionally compiled:
+    packet is accepted. `ZutcpLogger::enabled()` must be conditionally compiled:
     in `Zutcp_DEBUG` builds it performs the qlog runtime-enabled check, and in
-    non-debug builds it is a `constexpr false` stub.  In this narrow case,
+    non-debug builds it is a `constexpr false` stub. In this narrow case,
     construct the accumulator only inside the enabled branch, use
     `ZuUnion<void, T>` so disabled qlog does not default-construct qlog state and
     the union manages destruction, and keep the accumulated data bounded and

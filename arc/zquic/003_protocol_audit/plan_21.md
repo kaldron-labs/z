@@ -6,7 +6,7 @@
 ## Summary
 Preconditions: plans 1 through 20 complete.
 
-`zquic` retransmission uses compact `SentFrameRef` records, including stream ranges and small payload copies for path response.  This is efficient, but the audit flagged shallow references and unbounded retransmit queue risk.  This plan validates lifetime assumptions after recovery/scheduler work and hardens stale retransmission filtering.
+`zquic` retransmission uses compact `SentFrameRef` records, including stream ranges and small payload copies for path response. This is efficient, but the audit flagged shallow references and unbounded retransmit queue risk. This plan validates lifetime assumptions after recovery/scheduler work and hardens stale retransmission filtering.
 
 ## Mandatory implementation guidelines
 IMPORTANT: Read `docs/guidelines.md` fully and align with it.
@@ -65,8 +65,8 @@ New or changed data stores: bounded retransmit queue with counters for dropped s
 - Do not add locks around Tx-owned queues.
 
 ## Options and Open Questions
-- Option: frame-chain ownership like ngtcp2 or compact validated refs.  Prefer compact refs if lifetime tests prove them safe.
-- Open question: correct bound should be packet-count, frame-count, or byte-estimate based.  Start with named frame-count bound and diagnostics.
+- Option: frame-chain ownership like ngtcp2 or compact validated refs. Prefer compact refs if lifetime tests prove them safe.
+- Open question: correct bound should be packet-count, frame-count, or byte-estimate based. Start with named frame-count bound and diagnostics.
 
 ## Acceptance Criteria
 - Implementation is audited and aligned with `docs/guidelines.md`

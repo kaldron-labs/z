@@ -1,11 +1,11 @@
 # Repair plan for `zhttp` / `zws` span findings
 
-Work strictly in the order below.  A finding is complete only when all of its
+Work strictly in the order below. A finding is complete only when all of its
 acceptance criteria pass; do not begin the next finding while its gate is
-open.  Propagate each breaking type change through immediate consumers instead
+open. Propagate each breaking type change through immediate consumers instead
 of adding overloads, compatibility aliases, forwarding shims, or casts.
 
-Use source-level acceptance gates between findings.  Compile and execute tests
+Use source-level acceptance gates between findings. Compile and execute tests
 only at the explicit checkpoints after Findings 3, 5, 7, and 9 so that template
 and dependent breakage is caught without repeatedly rebuilding the tree.
 
@@ -14,21 +14,21 @@ For every stage:
 - Preserve `ZuCSpan` only for genuinely character-oriented inputs such as
   configuration, paths, diagnostics, URI parsing, and character-only scanners.
 - Use `ZuBSpan`, `ZuSpan<uint8_t>`, `ZuBArray`, and `ZtBArray` for protocol and
-  wire data.  Prefer direct span conversion when a dependency requires
+  wire data. Prefer direct span conversion when a dependency requires
   `ZuCSpan`; do not explicitly wrap or cast between equivalent span types.
 - Update declarations, definitions, CRTP/detector signatures, dependent
   callbacks, tests, utilities, and interop programs together when an API
   changes.
 - Add or adjust focused regression coverage before running the stage gate.
-- Keep the existing clang+debug build configuration unchanged.  Do not run
+- Keep the existing clang+debug build configuration unchanged. Do not run
   `z.config`, `configure`, `autoreconf`, or otherwise change build type or
   configuration flags.
 - At a rebuild checkpoint, use `make -j8`; do not use bare `make`, `make -j`,
   or another parallelism value.
 - At intermediate checkpoints, run only the focused tests named by that
-  checkpoint.  Do not run `make test` or comprehensively retest other modules
+  checkpoint. Do not run `make test` or comprehensively retest other modules
   until the final Finding 9 gate.
-- Run source-tree test binaries normally.  If a debugger or instrumentation is
+- Run source-tree test binaries normally. If a debugger or instrumentation is
   needed, use `libtool exec` rather than a binary under `.libs`.
 
 ## 1. Repair the shared HTTP field and compression layer
@@ -70,7 +70,7 @@ For every stage:
    in `ZhttpHPack.hh` / `ZhttpHPack.cc` to `ZuBSpan`.
 2. Replace character-backed HPACK-owned protocol storage (`HPackString`, entry
    name/value storage, and the never-index name set) with byte-backed Z
-   containers.  Preserve heap IDs and allocation behavior.
+   containers. Preserve heap IDs and allocation behavior.
 3. Update comparison, hashing, static-table matching, printing, and Huffman
    paths to operate on byte views without temporary contiguous conversions.
 4. Propagate the breaking API through H2 and its tests, removing explicit
@@ -135,7 +135,7 @@ For every stage:
 3. Remove explicit `ZuCSpan` construction from `FrameHeaderParser` and the H2
    hub frame-header call sites.
 4. Change H2 field/header builder arguments, cached header views, status views,
-   and runtime header names to byte spans.  Use byte backing for generated
+   and runtime header names to byte spans. Use byte backing for generated
    protocol fields where it avoids a char-to-byte boundary.
 5. Update H2 app/test fixtures to use the repaired dependent-facing signatures
    and retain coverage for all frame types, malformed headers, preface
@@ -185,7 +185,7 @@ For every stage:
 - After that succeeds, run only `ZhttpH2FrameTest`, `ZhttpH2MessageTest`,
   `ZhttpH2HubTest`, `ZhttpH2StreamTest`, `ZhttpH3HubTest`, `ZhttpH3PushTest`,
   `ZhttpQPackTest`, and `ZhttpQPackDynamicTest`; all must pass before Finding 6
-  begins.  Do not run the complete test suite.
+  begins. Do not run the complete test suite.
 
 ## 6. Repair WebSocket handshake and dependent-facing header APIs
 
@@ -194,7 +194,7 @@ For every stage:
 1. Change the exported handshake key, accept, token, and subprotocol helpers in
    `ZwsHandshake.hh` / `ZwsHandshake.cc` to `ZuBSpan`.
 2. Change H1 and Extended request/response/parser state views for key, host,
-   target, offered protocols, and selected protocol to byte spans.  Convert
+   target, offered protocols, and selected protocol to byte spans. Convert
    owned handshake protocol data to byte-backed storage where it is retained.
 3. Change the `App::accept` detector, fallback, dispatch, and implementations
    to expose `ZuBSpan` for `host`, `target`, and `offered`; update selected
@@ -228,7 +228,7 @@ For every stage:
    element-type conversion; retain the cross-shard value capture and maximum
    control-frame limit.
 3. Treat close-reason bytes as application-defined and assemble the close
-   payload without validation or char intermediates.  The codec does not
+   payload without validation or char intermediates. The codec does not
    validate UTF-8 for text messages or close reasons; applications may
    disconnect when their own text policy rejects a message.
 4. Update all dependent callers and tests; do not retain a `ZuCSpan` overload.
@@ -245,7 +245,7 @@ For every stage:
 - **Rebuild checkpoint:** run `make -j8` in the unchanged clang+debug build.
 - After that succeeds, run only `ZwsProtocolTest`, `ZwsH1HubTest`, and the
   WebSocket source-boundary test, including the new close cases; all must pass
-  before Finding 8 begins.  Do not run the complete test suite.
+  before Finding 8 begins. Do not run the complete test suite.
 
 ## 8. Remove unnecessary explicit char/byte conversions
 
@@ -268,7 +268,7 @@ For every stage:
 
 - Repository-wide searches for char/byte `reinterpret_cast` and explicit
   equivalent-span wrappers under `zhttp` and `zws` produce only a reviewed
-  allowlist of real representation boundaries.  The allowlist contains no
+  allowlist of real representation boundaries. The allowlist contains no
   protocol-buffer conversion and records file, line, and rationale.
 - No temporary buffer or element-by-element copy exists solely to cross
   `ZuCSpan` / `ZuBSpan`.

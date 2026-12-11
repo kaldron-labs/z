@@ -3,7 +3,7 @@
 ## Goal
 
 Add a new `ztcp` module that mirrors the `ztls` directory structure and
-exports a separate `libZtcp` library/DLL.  `Ztcp` provides raw TCP/IP transport
+exports a separate `libZtcp` library/DLL. `Ztcp` provides raw TCP/IP transport
 with the same application-facing shape as `Ztls`:
 
 - `App`/`Engine`
@@ -16,7 +16,7 @@ with the same application-facing shape as `Ztls`:
 
 The main compatibility target is `Zhttp`: HTTP/1.x applications should be able
 to parse `Ztcp::RxStream` and write via `Ztcp` Tx streams the same way they
-currently do with `Ztls`.  `zhttpclient` will support both `https:` via
+currently do with `Ztls`. `zhttpclient` will support both `https:` via
 `Ztls` and `http:` via `Ztcp`.
 
 ## Scope
@@ -149,7 +149,7 @@ have TLS metadata:
   - `int process(Ztcp::RxStream &rx)`
 
 Do not require `connected(const char *alpn, int tlsver)` for `Ztcp`; that would
-force raw TCP callers to invent meaningless TLS values.  `Zhttp` code should
+force raw TCP callers to invent meaningless TLS values. `Zhttp` code should
 remain stream-oriented and not depend on the connected callback signature.
 
 ## Link and Stream Implementation
@@ -295,7 +295,7 @@ Add a `test` target in `ztcp/test/Makefile.am` using `prove`, following
 
 ## Zhttp Integration
 
-`Zhttp` itself should not need parser or builder changes.  The parser already
+`Zhttp` itself should not need parser or builder changes. The parser already
 operates on a generic stream-like input; the concrete example/client code is
 where transport selection belongs.
 
@@ -342,7 +342,7 @@ where transport selection belongs.
 ## Compatibility Notes
 
 - The `connected()` callback signature intentionally differs from `Ztls`
-  because raw TCP has no ALPN or TLS version.  Shared HTTP code should be
+  because raw TCP has no ALPN or TLS version. Shared HTTP code should be
   factored below the transport callback layer.
 - `Ztcp::RxStream` should be a distinct type from `Ztls::RxStream` but expose
   the same operations through `ZiRxStream`.
@@ -380,7 +380,7 @@ where transport selection belongs.
   `Ztls` application flow.
   - ANSWER: minimal no-argument callback
 - Whether `zhttpclient` should keep the legacy `SERVER PORT [CA]` CLI in
-  addition to URL syntax.  Keeping it for `https:` reduces compatibility risk.
+  addition to URL syntax. Keeping it for `https:` reduces compatibility risk.
   - ANSWER: `CA` should be a command line option; adopt `ZtCLI` for command-line
     argument processing; `zhttpclient` should take a standard URL as it's primary
     positional argument, and interpret the protocl `http:` vs `https:`
