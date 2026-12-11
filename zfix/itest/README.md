@@ -131,8 +131,9 @@ Native persistent-link cases retain A's disconnect continuation, establish B,
 feed B a partial FIX frame, then release A and require B's reply and balanced
 physical shutdown accounting. A second ordering lets A enter close processing
 before B associates. TLS additionally refuses B before handshake with A's close
-pending, and pauses an already protected A record while B associates: A's
-ciphertext must stay bound to A and B must authenticate and exchange traffic.
+pending and checks that the drained B binding reports `Failed`. A separate case
+pauses an already protected A record while B associates. A's ciphertext must
+stay bound to A and B must authenticate and exchange traffic.
 
 Stop-before-bind also retains the real B client while the server closes its
 socket before binding. If B published its Logon, that exact attempt must complete
@@ -140,6 +141,8 @@ once. A failed completion before logical close reports Output; one after close
 only settles the attempt. The fixture correlates publication, false completion
 and optional Output fault/event, rejects other faults, and preserves the server's
 physical accounting, stopped, no-Ready and no-business checks.
+The TLS client must release B's binding in either close order. A peer close
+before authentication can report `Failed`, while local teardown can report `Down`.
 
 The Linux TCP partial-replacement case uses a raw A peer that does not read.
 After real EAGAIN and completion of producer submission, B replaces A and must
@@ -243,11 +246,12 @@ blocked network-owner queue cover normal completion/failure during shutdown.
 TLS also accepts TCP with a silent handshake peer, then closes it from either
 end. No DNS/connect cancellation or setup deadline is used. Failed attempts
 preserve restored Rx cursor 19 and Tx cursor 27/epoch 1 and publish no Logon.
-Failure observers may override native defaults without skipping protocol drain.
+Canceled setup drains without a connect-failure callback. Each live DNS timeout
+and socket refusal reports one failure, and the observer may override the native
+default retry policy while allowing FIX owner drain.
 A later automatic retry reaches a restarted server and exchanges FIX normally.
 The AF_XDP fixture leaves its unopened port silent so the actual Zutcp connect
-timer supplies the retryable failure. In the colocated admission test it waits
-for both TCP owners to connect before starting the first FIX Logon.
+timer supplies the retryable failure.
 
 Raw `setupCleanup` repeats stop during setup three times before readiness, both with
 immediate and deferred manager stop. Its deferred case acknowledges Rx while Tx
@@ -357,8 +361,10 @@ closes the connection. It requires both original transport-failure observers
 and both disconnected events even though Tx admission refuses the terminal
 snapshot; physical teardown still drains without recursive faults.
 
-The zero-limit check also uses application owners equal to the native network
-owners. Overload is reported before requesting physical close, and failed
+The zero-limit checks wait for both transport owners to become ready before
+starting the first Logon so they can verify both FIX stop notifications.
+The colocated case uses application owners equal to the native network owners.
+Overload is reported before requesting physical close, and failed
 administrative close bypasses graceful TLS output so a held Tx owner cannot
 prevent shutdown progress.
 

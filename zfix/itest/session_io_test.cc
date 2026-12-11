@@ -163,10 +163,8 @@ struct TestState {
   ZmAtomic<unsigned>	traceRx{0}, traceTx{0}, traceLogons{0};
   ZmAtomic<unsigned>	busy{0}, downEvents{0};
   bool			setup = false, socketGate = false;
-#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   bool			gateLogon = false;
   ZmSemaphore		clientTransportUp, serverTransportUp;
-#endif
 
   void markFailed() {
     ++errors; done.post();
@@ -709,12 +707,12 @@ friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmHeapID(Link *);
 
 #if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   WireGeometry fixGeometryTx() { return ZfixTest::packetGeometry(this); }
+#endif
 
   void connected(Net::Connected event) {
     if (test->gateLogon) test->clientTransportUp.post();
     else Base::connected(event);
   }
-#endif
 
   bool connectSocket_(bool replacing) {
     bool accepted = Base::connectSocket_(replacing);
@@ -822,12 +820,12 @@ friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmHeapID(ServerLink *);
 
 #if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   WireGeometry fixGeometryTx() { return ZfixTest::packetGeometry(this); }
+#endif
 
   void connected(Net::Connected event) {
     Base::connected(event);
     if (test->gateLogon) test->serverTransportUp.post();
   }
-#endif
 
   using Peer<ServerLink>::SignMsg;
   using Peer<ServerLink>::signMsg;
@@ -1419,6 +1417,7 @@ static void setupCleanup(unsigned mode) {
   // Stop during numeric/DNS/socket setup. Submitted operations must finish
   // normally before the endpoint reports stopped; no application deadline cancels them.
   for (unsigned i = 0; i < 6; ++i) {
+    auto failures = state.setupFailures.load_();
     ZmSemaphore blocked, release, cancelled;
     if (i == 5) {
       // The network Rx fence after release.post() drains this gate before scope exit.
@@ -1443,6 +1442,8 @@ static void setupCleanup(unsigned mode) {
       ZmBlock<>{}([&mx](auto wake) { mx.rxRun(ZuMv(wake)); });
     }
     ZuCheck(state.stoppedOne.timedwait(Zm::now(3)) == 0);
+    // Only the uncanceled DNS and socket failures notify the application.
+    ZuCheck(state.setupFailures.load_() == failures + unsigned(i == 3 || i == 4));
     ZuCheck(snapshot());
     ZuCheck(progress.epoch == 1 && progress.rx.received == 19 && progress.rx.processed == 19);
     ZuCheck(progress.tx.loaded == 27 && progress.tx.sent == 27 && progress.tx.acknowledged == 27);
@@ -1490,7 +1491,7 @@ static void setupCleanup(unsigned mode) {
     ZmBlock<>{}([&mx](auto wake) { mx.rxRun(ZuMv(wake)); });
   }
 #endif
-  ZuCheck(state.setupFailures.load_() == 4);
+  ZuCheck(state.setupFailures.load_() == 2);
   // A later prepared owner completes normal Session::Logon/business/logout.
   progress.rx.received = progress.rx.processed = 1;
   progress.tx.loaded = progress.tx.sent = progress.tx.acknowledged = 1;
@@ -1513,7 +1514,7 @@ static void setupCleanup(unsigned mode) {
   ZuCheck(state.stoppedOne.timedwait(Zm::now(5)) == 0);
   // The second failure is an automatic native attempt on the same owner.
   ZuCheck(state.stoppedOne.timedwait(Zm::now(5)) == 0);
-  ZuCheck(state.setupFailures.load_() == 6);
+  ZuCheck(state.setupFailures.load_() == 4);
   ZuCheck(!state.ready.load_() && !link->lastLoad);
   bool stopped = server.stop(); ZuCheck(stopped);
 #ifndef Zfix_TEST_AFXDP
@@ -1681,9 +1682,7 @@ static void adminBudget(unsigned kind) {
   ZuTestScope(adminBudget);
   TestState state; state.scenario = Scenario::PostedOverflow;
   state.heartbeat = 0; state.adminTest = true; state.cutReplay = kind == 4;
-#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
-  state.gateLogon = kind == 8;
-#endif
+  state.gateLogon = kind < 2 || kind == 8;
   HubLimits cliLimits;
   if (kind == 0) cliLimits.link.postedAdminBytes = 0;
   if (kind == 1 || kind == 8) cliLimits.admin.bytes = 0;
@@ -1706,17 +1705,15 @@ static void adminBudget(unsigned kind) {
   server.listen(); ZuCheck(state.listening.timedwait(Zm::now(5)) == 0 && state.port);
   ZmRef<CliHub::Link> link = new CliHub::Link{&client}, rival;
   ZfixTest::connect(link.ptr(), state.port);
-#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   if (state.gateLogon) {
-    // Let the passive TCP owner process the final ACK before the colocated
-    // initiator rejects its own first Logon and tears the connection down.
+    // Both transport owners must be ready before local Logon refusal can
+    // close the connection. This case checks both FIX stop notifications.
     bool connected = !state.clientTransportUp.timedwait(Zm::now(5)) &&
       !state.serverTransportUp.timedwait(Zm::now(5));
     ZuCheck(connected);
     if (connected) client.rxRun([link] { link->Base::connected(Net::Connected{}); });
     else link->disconnect();
   }
-#endif
   if (kind < 2 || kind == 8) {
     ZuCheck(state.drained.timedwait(Zm::now(5)) == 0);
     PostedState local, hub; TxProgress p;
@@ -2270,13 +2267,15 @@ static void ownSubmitted(Impl *link, TxBody::Ref body, unsigned result)
   }
 }
 
-template <typename Impl> static void ownStopped(Impl *link)
+template <typename Impl> static void ownStopped(
+  Impl *link, Ztc::LinkState::T expected, bool mayBeDown = false)
 {
   Ztc::LinkTelemetry data;
   link->telemetry(data);
-  if (data.state != Ztc::LinkState::Down) {
+  if (link->cxn() ||
+      (data.state != expected && !(mayBeDown && data.state == Ztc::LinkState::Down))) {
     ZfixTest_FAIL(*link->test, "stopped native state=", int(data.state), " id=", data.id,
-      " connection=", bool(link->cxn()));
+      " expected=", int(expected), " connection=", bool(link->cxn()));
   }
 }
 
@@ -2483,7 +2482,10 @@ friend inline ZuStringT<"Zfix.Own.Server"> ZmHeapID(OwnSrvLink *);
   }
 
   void fixStoppedRx(bool) {
-    ownStopped(this);
+    // In the preauthentication fixture, only B closes before its TLS handshake completes.
+    auto expected = test->preauth && session_().connection_() == 2 ?
+      Ztc::LinkState::Failed : Ztc::LinkState::Down;
+    ownStopped(this, expected);
     ++test->serverStops; test->stoppedServer.post();
   }
 };
@@ -2668,8 +2670,11 @@ friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
       " epoch=", c.epoch, " conn=", c.connection, " seq=", c.seqNo);
   }
 
-  void fixStoppedRx(bool) {
-    ownStopped(this);
+  void fixStoppedRx(bool peer) {
+    // The late TLS dial can see the server close before authentication, or retire
+    // through local output teardown first.
+    bool latePeer = Network::Encrypted && test->terminal && !primary && !started && peer;
+    ownStopped(this, latePeer ? Ztc::LinkState::Failed : Ztc::LinkState::Down, latePeer);
     (primary ? test->stoppedA : middle ? test->stoppedMiddle : test->stoppedB).post();
   }
 };

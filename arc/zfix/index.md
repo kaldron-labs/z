@@ -12,3 +12,4 @@
 - [009 · FIX load mapping compiler warning](009_load_mapping_warning/index.md) · 2026-12-07
 - [010 · ZfixSBE and FIXP sessions](010_sbe/index.md) · 2026-12-09
 - [011 · failure diagnostics](011_failure_diagnostics/index.md) · 2026-12-10
+- [012 · session lifecycle checks](012_session_lifecycle_checks/index.md) · 2026-12-11
