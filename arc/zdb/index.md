@@ -4,3 +4,5 @@
 - [001 · saga](001_saga/index.md) · 2026-10-16
 - [002 · enrich readme with sagas](002_enrich_readme_with_sagas/index.md) · 2026-11-04
 - [003 · table buffer allocation](003_table_buffer_allocation/index.md) · 2026-11-18
+- [004 · cached wire fields](004_cached_wire_fields/index.md) · 2026-12-12
+- [006 · field alignment](006_field_alignment/index.md) · 2026-12-12

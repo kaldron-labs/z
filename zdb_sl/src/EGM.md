@@ -20,7 +20,7 @@ SQLite backing-store plugin for Zdb, canonical ordered scalar codecs, and an opt
 - Values fit SQLite and Zdb buffer limits. SQLITE_STATIC bindings retain backing until statement reset; every parameter is rebound. Integer encodings are big-endian with signed sign-bit transformation; floating encodings canonicalize NaNs and both zero signs. [ZdbSL.cc:planInput] [ZdbSL.cc:bindInput] [ZdbSL.cc:Reset] [ZdbSLCodec.hh:saveSigned] [ZdbSLCodec.cc:saveFloat]
 - Writes reject invalid shards and acknowledge already-applied UN values without mutation. VN zero inserts, positive VN updates with insertion fallback, and negative VN deletes exactly one row. [ZdbSL.cc:StoreTbl::write_]
 - Selection respects key grouping and mixed sort directions. Reconstruction checks storage types, codec widths, vector bounds, and trailing data. Inspection functions accept only correctly encoded BLOB values. [ZdbSL.cc:selectSQL] [ZdbSL.cc:saveVarVec] [ZdbSL.cc:StoreTbl::row_] [ZdbSLInspect.cc:inspect]
-- `final` releases configuration/table state but does not close SQLite; stop must handle connection shutdown first. Closed table objects can outlive schema owners, so reopening refreshes reflected field views. [ZdbSL.cc:Store::final] [ZdbSL.cc:Store::stop_1] [ZdbSL.hh:StoreTbl::schema]
+- `final` releases configuration/table state but does not close SQLite; stop must handle connection shutdown first. Closed table objects can outlive schema owners, so reopening refreshes cached wire metadata and alignment. [ZdbSL.cc:Store::final] [ZdbSL.cc:Store::stop_1] [ZdbSL.hh:StoreTbl::schema]
 
 ## Side Effects
 

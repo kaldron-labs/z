@@ -681,7 +681,7 @@ int main(int argc, char **argv)
   auto seqField = R::field(R::object(reflected, ZuCSpan{"test.Child"}), 0U);
   auto childField = R::field(R::rootObject(reflected), ZuCSpan{"child"});
   auto childTable = Zfb::TableView{R::object(reflected, Zfb::root(output), childField)};
-  ZuCheck(R::scalar<int>(childTable, seqField) == 17);
+  ZuCheck(R::load<int>(childTable, seqField) == 17);
   auto table = flatbuffers::GetAnyRoot(output.data());
   auto name = canonicalSchema->root_table()->fields()->LookupByKey("name");
   ZuCheck(flatbuffers::GetFieldS(*table, *name)->string_view() == "native");

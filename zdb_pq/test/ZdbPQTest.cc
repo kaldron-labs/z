@@ -5,6 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <alloca.h>
+#include <string.h>
 
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmStackAvail.hh>
@@ -59,14 +60,18 @@ static void paramPlanning()
   auto schema = Zdb_::Schema::from<BoundRow>(schemaBytes);
   auto native = ZfVFields<BoundRow>();
   auto fields = ZtScratch(ZdbPQ::XFields, 4);
-  fields.push(ZdbPQ::XField{"text", native[0], schema.field("text"),
-    ZdbPQ::Value::Index<ZdbPQ::String>{}});
-  fields.push(ZdbPQ::XField{"bytes", native[1], schema.field("bytes"),
-    ZdbPQ::Value::Index<ZdbPQ::Bytes>{}});
-  fields.push(ZdbPQ::XField{"a", native[2], schema.field("a"),
-    ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
-  fields.push(ZdbPQ::XField{"b", native[3], schema.field("b"),
-    ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
+  fields.push(ZdbPQ::XField{
+    R::FieldInfo{schema.view, schema.field("text")},
+    "text", native[0], ZdbPQ::Value::Index<ZdbPQ::String>{}});
+  fields.push(ZdbPQ::XField{
+    R::FieldInfo{schema.view, schema.field("bytes")},
+    "bytes", native[1], ZdbPQ::Value::Index<ZdbPQ::Bytes>{}});
+  fields.push(ZdbPQ::XField{
+    R::FieldInfo{schema.view, schema.field("a")},
+    "a", native[2], ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
+  fields.push(ZdbPQ::XField{
+    R::FieldInfo{schema.view, schema.field("b")},
+    "b", native[3], ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
   const uint8_t byte[] = {1};
   BoundRow row{"x", byte, {1}, {1}};
   Zfb::IOBuilder<> input{localBufAllocator()->allocBuf()};
@@ -81,7 +86,7 @@ static void paramPlanning()
   ZuCheck(plan() == 2 * ZdbPQ::vecSize(1, 1));
   // Synthetic wire length words exercise planning only, never verification or encoding.
   auto length = [&fields, table](unsigned i, unsigned n) {
-    auto p = const_cast<uint8_t *>(Zfb::follow(R::address(table, fields[i].field)));
+    auto p = const_cast<uint8_t *>(Zfb::follow(R::address(table, fields[i])));
     Zfb::write<uint32_t>(p, n);
   };
   enum { Limit = Zdb_::MaxBufSize };
@@ -105,17 +110,23 @@ static void paramPlanning()
 static void floatWire()
 {
   ZuTestScopeRT(floatWire);
+  namespace R = Zfb::Reflect;
   auto schemaBytes = ZtScratch(Zfb::Buffer, 0);
   Zfb::saveSchema<FloatRow>(schemaBytes);
   auto schema = Zdb_::Schema::from<FloatRow>(schemaBytes);
   auto native = ZfVFields<FloatRow>();
   auto fields = ZtScratch(ZdbPQ::XFields, 3);
-  fields.push(ZdbPQ::XField{"real", native[0], schema.field("real"),
-    ZdbPQ::Value::Index<ZdbPQ::Float>{}, 4});
-  fields.push(ZdbPQ::XField{"values", native[1], schema.field("values"),
-    ZdbPQ::Value::Index<ZdbPQ::FloatVec>{}, 4});
-  fields.push(ZdbPQ::XField{"names", native[2], schema.field("names"),
-    ZdbPQ::Value::Index<ZdbPQ::StringVec>{}, 4});
+  fields.push(ZdbPQ::XField{
+    R::FieldInfo{schema.view, schema.field("real")},
+    "real", native[0], ZdbPQ::Value::Index<ZdbPQ::Float>{}});
+  fields.push(ZdbPQ::XField{
+    R::FieldInfo{schema.view, schema.field("values")},
+    "values", native[1], ZdbPQ::Value::Index<ZdbPQ::FloatVec>{}});
+  fields.push(ZdbPQ::XField{
+    R::FieldInfo{schema.view, schema.field("names")},
+    "names", native[2], ZdbPQ::Value::Index<ZdbPQ::StringVec>{}});
+  ZuCheckRT(fields[0].float32 && fields[1].float32 && !fields[2].float32);
+  memset(schemaBytes.data(), 0, schemaBytes.length());
   ZdbPQ::OIDs oids;
   oids.init(ZdbPQ::Value::Index<ZdbPQ::Float>{}, 701);
   oids.init(ZdbPQ::Value::Index<ZdbPQ::String>{}, 25);
@@ -171,12 +182,11 @@ static void fieldAlignment()
   auto bytes = ZtScratch(Zfb::Buffer, 0);
   Zfb::saveSchema<AlignedRow>(bytes);
   auto schema = Zdb_::Schema::from<AlignedRow>(bytes);
-  auto field = schema.field("data");
-  unsigned align = R::alignment(field);
-  ZuCHECK(align == 32, "resolve forced alignment");
+  R::FieldInfo field{schema.view, schema.field("data")};
+  ZuCHECK(field.align == 32 && field.bufAlign == 32, "resolve forced alignment");
   auto fields = ZtScratch(ZdbPQ::XFields, 1);
   fields.push(ZdbPQ::XField{
-    "data", nullptr, field, ZdbPQ::Value::Index<ZdbPQ::Bytes>{}, align});
+    field, "data", nullptr, ZdbPQ::Value::Index<ZdbPQ::Bytes>{}});
   auto values = ZtScratch(ZdbPQ::Tuple, 1);
   ZuBSpan data{"alignment"};
   values.push(ZdbPQ::Value{data});
@@ -187,7 +197,7 @@ static void fieldAlignment()
   if (!buf) return;
   auto result = Zfb::view<AlignedRow>(buf->cspan()).get<ZfField(AlignedRow, data)>();
   ZuCHECK(result == data, "preserve bytes");
-  ZuCHECK(!(uintptr_t(result.data()) & (align - 1)), "cached alignment reaches writer");
+  ZuCHECK(!(uintptr_t(result.data()) & (field.align - 1)), "cached alignment reaches writer");
 }
 
 static void vectorLayout()
@@ -286,10 +296,18 @@ static void codecTuple()
   auto schema = Zdb_::Schema::from<CodecRow>(schemaBytes);
   auto native = ZfVFields<CodecRow>();
   auto fields = ZtScratch(XFields, 4);
-  fields.push(XField{"fixed", native[0], schema.field("fixed"), Value::Index<Fixed>{}});
-  fields.push(XField{"date", native[1], schema.field("date"), Value::Index<DateTime>{}});
-  fields.push(XField{"times", native[2], schema.field("times"), Value::Index<TimeVec>{}});
-  fields.push(XField{"bitmap", native[3], schema.field("bitmap"), Value::Index<Bitmap>{}});
+  fields.push(XField{
+    R::FieldInfo{schema.view, schema.field("fixed")},
+    "fixed", native[0], Value::Index<Fixed>{}});
+  fields.push(XField{
+    R::FieldInfo{schema.view, schema.field("date")},
+    "date", native[1], Value::Index<DateTime>{}});
+  fields.push(XField{
+    R::FieldInfo{schema.view, schema.field("times")},
+    "times", native[2], Value::Index<TimeVec>{}});
+  fields.push(XField{
+    R::FieldInfo{schema.view, schema.field("bitmap")},
+    "bitmap", native[3], Value::Index<Bitmap>{}});
   OIDs oids;
   oids.init(Value::Index<Time>{}, 17);
   Value prior;
@@ -532,7 +550,7 @@ static ZdbPQ::XFields testFields(unsigned n)
   for (unsigned i = 0; i < n; i++) {
     ZdbPQ::IDString id;
     id << char('a' + i);
-    fields.push(ZdbPQ::XField{ZuMv(id), nullptr, {}, 0});
+    fields.push(ZdbPQ::XField{{}, ZuMv(id), nullptr, 0});
   }
   return fields;
 }
@@ -734,7 +752,7 @@ static void ipOffset()
     ZdbPQ::Builder fbb{localBufAllocator()->allocBuf()};
     ZdbPQ::SavedOffset saved;
     ZdbPQ::Offsets offsets{&saved};
-    ZdbPQ::saveOffset<I>(fbb, offsets, {}, 1, value);
+    ZdbPQ::saveOffset<I>(fbb, offsets, {}, value);
     auto value_ = offsets.shift();
     ZuCheckRT(value_.offset != 0,
       log_("saved IP offset"));

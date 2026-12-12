@@ -97,13 +97,10 @@ ZuDerive(SQLString, ZtString<ZtStringHeapID<"ZdbPQ.SQLString">>);
 
 // --- extended field information
 
-struct XField {
+struct XField : public R::FieldInfo {
   IDString			id_;		// snake case field ID
   const ZfVField		*vfield;	// Z field
-  R::FieldView		field;		// flatbuffers reflection field
   unsigned			type;		// Value union discriminator
-  unsigned			align = 1;	// resolved BFBS force_align
-  unsigned			bufAlign = Zfb::Wire::Align;
 };
 ZuDerive(XFields, (ZtArray<XField, ZtArrayHeapID<"ZdbPQ.XField">>));
 
@@ -800,13 +797,13 @@ using VarBufPart = ZuTuple<unsigned, unsigned>;	// offset, length
 ZuDerive(VarBufParts, (ZtArray<VarBufPart, ZtArrayHeapID<"ZdbPQ.VarBufPart">>));
 
 template <typename T, unsigned Code>
-auto vector(Zfb::TableView fbo, R::FieldView field) {
+auto vector(Zfb::TableView fbo, const R::FieldInfo &field) {
   using W = Zfb::Value<ZuSpan<const T>, Code>;
-  return Zfb::VectorValue<typename W::Elem>{fbo.object(field.get<R::ZfField(Field, id)>())};
+  return Zfb::VectorValue<typename W::Elem>{fbo.object(field.fbID)};
 }
 
 template <typename T, unsigned Code>
-auto loadInline(Zfb::TableView fbo, R::FieldView field,
+auto loadInline(Zfb::TableView fbo, const R::FieldInfo &field,
   const ZfVField *native) {
   auto p = R::address(fbo, field);
   if (!p) return T(native->constant.template get<Code>(
@@ -814,16 +811,16 @@ auto loadInline(Zfb::TableView fbo, R::FieldView field,
   return Zfb::valueAt<Zfb::Value<T, Code>>(p);
 }
 
-inline auto bitmapData(Zfb::TableView fbo, R::FieldView field) {
+inline auto bitmapData(Zfb::TableView fbo, const R::FieldInfo &field) {
   return Zfb::View<Zfb::Values::Bitmap>{
-    fbo.object(field.get<R::ZfField(Field, id)>())}.
+    fbo.object(field.fbID)}.
     get<Zfb::Values::ZfField(Bitmap, data)>();
 }
 
 // varBufSize() calculates the size of a variable-sized type
 template <unsigned Type, ZuIfT<(Type < Value::N), int> = 0>
 inline unsigned varBufSize(
-  R::FieldView field, Zfb::TableView fbo)
+  const R::FieldInfo &field, Zfb::TableView fbo)
 {
   if constexpr (!isVar(Type)) { return 0; } else if constexpr (Type == Value::Index<Bitmap>{}) {
     unsigned n = bitmapData(fbo, field).length();
@@ -909,7 +906,7 @@ private:
 
 template <unsigned Type>
 inline void loadValue(
-  void *ptr, R::FieldView field, Zfb::TableView fbo,
+  void *ptr, const R::FieldInfo &field, Zfb::TableView fbo,
   const ZfVField *native)
 {
   if constexpr (isVar(Type) || Type == Value::Index<void>{}) {
@@ -918,15 +915,15 @@ inline void loadValue(
   } else if constexpr (Type == Value::Index<Bytes>{}) {
     new (ptr) Bytes{R::vector(fbo, field).bytes()};
   } else if constexpr (Type == Value::Index<Bool>{}) {
-    new (ptr) Bool{R::scalar<uint8_t>(fbo, field)};
+    new (ptr) Bool{R::load<uint8_t>(fbo, field)};
   }
 
 #define ZdbPQ_LoadInt(width) \
   else if constexpr (Type == Value::Index<Int##width>{}) {  \
-    new (ptr) Int##width{R::scalar<int##width##_t>(fbo, field)};  \
+    new (ptr) Int##width{R::load<int##width##_t>(fbo, field)};  \
   } \
   else if constexpr (Type == Value::Index<UInt##width>{}) {  \
-    new (ptr) UInt##width{R::scalar<uint##width##_t>(fbo, field)};  \
+    new (ptr) UInt##width{R::load<uint##width##_t>(fbo, field)};  \
   }
 
   ZdbPQ_LoadInt(8)
@@ -935,10 +932,10 @@ inline void loadValue(
   ZdbPQ_LoadInt(64)
 
   else if constexpr (Type == Value::Index<Float>{}) {
-    if (R::type(field).get<R::ZfField(Type, baseType)>() == R::BaseType::Float)
-      new (ptr) Float{R::scalar<float>(fbo, field)};
+    if (field.float32)
+      new (ptr) Float{R::load<float>(fbo, field)};
     else
-      new (ptr) Float{R::scalar<double>(fbo, field)};
+      new (ptr) Float{R::load<double>(fbo, field)};
   } else if constexpr (Type == Value::Index<Fixed>{}) {
     ZuDecimal v = loadInline<ZuFixed, ZfFieldTC::Fixed>(fbo, field, native).decimal();
     new (ptr) Fixed{v.value};
@@ -959,7 +956,7 @@ inline void loadValue(
   } else if constexpr (Type == Value::Index<IP>{}) {
     IP ip;
     ip.ziIP(Zfb::IPMap::load(Zfb::UnionView<ZiIP>{R::tag(fbo, field),
-      fbo.object(field.get<R::ZfField(Field, id)>())}));
+      fbo.object(field.fbID)}));
     new (ptr) IP{ip};
   }
 }
@@ -967,7 +964,7 @@ inline void loadValue(
 template <unsigned Type, ZuIfT<(Type < Value::N), int> = 0>
 inline void loadValue(
   void *ptr, ZuSpan<uint8_t> varBuf_, const VarBufPart &varBufPart, const OIDs &oids,
-    R::FieldView field, Zfb::TableView fbo)
+    const R::FieldInfo &field, Zfb::TableView fbo)
 {
   if constexpr (!isVar(Type)) { } else if constexpr (Type == Value::Index<Bitmap>{}) {
     auto size = varBufPart.p<1>();
@@ -1065,7 +1062,7 @@ inline void loadValue(
   } else if constexpr (Type == Value::Index<FloatVec>{}) {
     ZuSpan<uint8_t> varBuf(&varBuf_[varBufPart.p<0>()], varBufPart.p<1>());
     new (ptr) FloatVec{ZuBSpan(varBuf)};
-    auto encode = [&varBuf, &oids, field, fbo]<typename T>() {
+    auto encode = [&varBuf, &oids, &field, fbo]<typename T>() {
       auto v = vector<T, ZfFieldTC::FloatVec>(fbo, field);
       unsigned n = v.length();
       vecInit(varBuf, oids.oid(Value::Index<Float>{}), n);
@@ -1076,7 +1073,7 @@ inline void loadValue(
 	});
       }
     };
-    if (R::type(field).get<R::ZfField(Type, element)>() == R::BaseType::Float)
+    if (field.float32)
       encode.template operator ()<float>();
     else
       encode.template operator ()<double>();
@@ -1253,7 +1250,8 @@ Offset saveArray(Builder &fbb, unsigned align, ZuBSpan bytes) {
 
 template <unsigned Type>
 void saveOffset(Builder &fbb, Offsets &offsets,
-  R::FieldView field, unsigned align, const Value &value) {
+  const R::FieldInfo &field, const Value &value) {
+  auto align = field.align;
   if constexpr (Type == Value::Index<String>{})
     offsets.push(fbb.string(value.p<Type>()));
   else if constexpr (Type == Value::Index<Bytes>{})
@@ -1313,7 +1311,7 @@ void saveOffset(Builder &fbb, Offsets &offsets,
   else if constexpr (Type == Value::Index<UInt128Vec>{})
     offsets.push(saveArray<UInt128>(fbb, align, value.p<Type>().v));
   else if constexpr (Type == Value::Index<FloatVec>{}) {
-    if (R::type(field).get<R::ZfField(Type, element)>() == R::BaseType::Float)
+    if (field.float32)
       offsets.push(saveArray<Float, float>(fbb, align, value.p<Type>().v));
     else
       offsets.push(saveArray<Float>(fbb, align, value.p<Type>().v));
@@ -1330,7 +1328,7 @@ void saveOffset(Builder &fbb, Offsets &offsets,
 
 template <unsigned Type>
 void saveValue(Builder &fbb, Zfb::TableState &table, const Offsets &offsets,
-    R::FieldView field, unsigned align, const Value &value) {
+    const R::FieldInfo &field, const Value &value) {
   if constexpr (!Type) { }
   else if constexpr (Type == Value::Index<String>{} || Type == Value::Index<Bytes>{} ||
       isVar(Type))
@@ -1340,19 +1338,18 @@ void saveValue(Builder &fbb, Zfb::TableState &table, const Offsets &offsets,
     R::saveUnion(fbb, table, field, saved.ipType, saved.offset);
   } else if constexpr (Type == Value::Index<Float>{}) {
     double native = Native<Float>::load(value.p<Type>());
-    if (R::type(field).get<R::ZfField(Type, baseType)>() == R::BaseType::Float)
-      R::saveScalar<float>(fbb, table, field, float(native));
+    if (field.float32)
+      R::save<float>(fbb, table, field, float(native));
     else
-      R::saveScalar<double>(fbb, table, field, native);
+      R::save<double>(fbb, table, field, native);
   } else {
     using N = Native<typename Value::template Type<Type>>;
     using W = Zfb::Value<typename N::T, N::Code>;
     auto native = N::load(value.p<Type>());
     if constexpr (W::Kind == Zfb::ValueKind::Scalar)
-      R::saveScalar<typename W::WireType>(fbb, table, field, native);
+      R::save<typename W::WireType>(fbb, table, field, native);
     else {
-      fbb.fieldInline(table, field.get<R::ZfField(Field, id)>(), W::Size,
-	(align > W::Align ? align : W::Align),
+      fbb.fieldInline(table, field.fbID, W::Size, field.valueAlign(W::Align),
 	[&native](uint8_t *out) { Zfb::save(out, W::toWire(native)); });
     }
   }
@@ -1420,18 +1417,18 @@ unsigned planTuple(
     const auto &field = xFieldAt(xFields, fields, i);
     switch (field.type) {
       case Value::Index<String>{}:
-	if (R::string(fbo, field.field).length() > Zdb_::MaxBufSize) return UINT_MAX;
+	if (R::string(fbo, field).length() > Zdb_::MaxBufSize) return UINT_MAX;
 	continue;
       case Value::Index<Bytes>{}:
-	if (R::vector(fbo, field.field).bytes().length() > Zdb_::MaxBufSize)
+	if (R::vector(fbo, field).bytes().length() > Zdb_::MaxBufSize)
 	  return UINT_MAX;
 	continue;
       default: break;
     }
     if (!isVar(field.type)) continue;
     unsigned size = ZuSwitch::dispatch<Value::N>(field.type,
-      [fbField = field.field, fbo](auto Type) {
-	return varBufSize<Type>(fbField, fbo);
+      [&field, fbo](auto Type) {
+	return varBufSize<Type>(field, fbo);
       });
     unsigned end = sizeAdd(total, size);
     if (end == UINT_MAX) return UINT_MAX;
@@ -1460,14 +1457,14 @@ void loadTuple(
     auto type = xField.type;
     if (!isVar(type))
       ZuSwitch::dispatch<Value_::N>(type, [
-	value, field = xField.field, native = xField.vfield, fbo
+	value, &field = xField, native = xField.vfield, fbo
       ](auto I) {
 	loadValue<I>(value->new_<I, true>(), field, fbo, native);
       });
     else {
       auto &varBufPart = varBufParts[j++];
       ZuSwitch::dispatch<Value_::N>(type, [
-	value, &varBuf, &varBufPart, &oids, field = xField.field, fbo
+	value, &varBuf, &varBufPart, &oids, &field = xField, fbo
       ](auto I) {
 	loadValue<I>(
 	  value->new_<I, true>(), varBuf, varBufPart, oids, field, fbo);
@@ -1494,7 +1491,7 @@ Offset saveTuple(
     const auto &value = tuple[i];
     ZuSwitch::dispatch<Value::N>(type,
       [&fbb, &offsets, &xField, &value](auto I) {
-	saveOffset<I>(fbb, offsets, xField.field, xField.align, value);
+	saveOffset<I>(fbb, offsets, xField, value);
       });
   }
   auto table = fbb.startTable();
@@ -1504,7 +1501,7 @@ Offset saveTuple(
     const auto &value = tuple[i];
     ZuSwitch::dispatch<Value::N>(type,
       [&fbb, &table, &offsets, &xField, &value](auto I) {
-	saveValue<I>(fbb, table, offsets, xField.field, xField.align, value);
+	saveValue<I>(fbb, table, offsets, xField, value);
       });
   }
   return fbb.endTable(table);
@@ -1730,9 +1727,7 @@ public:
   void schema(Schema schema) {
     m_rowAlign = Zfb::Wire::Align;
     for (auto &field: m_xFields) {
-      field.field = schema.field(field.vfield->id);
-      field.align = R::alignment(field.field);
-      field.bufAlign = R::bufferAlign(schema.view, field.field);
+      field.bind(schema.view, schema.field(field.vfield->id));
       if (m_rowAlign < field.bufAlign) m_rowAlign = field.bufAlign;
     }
     for (auto &key: m_xKeys) {

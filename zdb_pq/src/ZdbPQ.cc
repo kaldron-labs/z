@@ -1105,13 +1105,9 @@ void Store::enqueue(Work::Task task)
 }
 
 // resolve Value union discriminator from flatbuffers reflection data
-static XField xField(
-  R::FieldView fbField,
-  const ZfVField *field,
-  const IDString &id)
+static unsigned resolveType(R::FieldView fbField, const ZfVField *field)
 {
-  // resolve flatbuffers reflection data for field
-  if (!fbField) return {{}, nullptr, {}, 0};
+  if (!fbField) return 0;
   unsigned type = 0;
   auto ftype = field->type;
   switch (R::type(fbField).get<R::ZfField(Type, baseType)>()) {
@@ -1266,8 +1262,7 @@ static XField xField(
     default:
       break;
   }
-  return {id, field, fbField, type, R::alignment(fbField),
-    Zfb::Wire::Align};
+  return type;
 }
 
 StoreTbl::StoreTbl(
@@ -1295,8 +1290,8 @@ StoreTbl::StoreTbl(
   for (unsigned i = 0; i < n; i++)
     ZtCase::camelSnake(fields[i]->id,
       [this, fields, schema, i](ZuCSpan id) {
-	m_xFields.push(xField(schema.field(fields[i]->id), fields[i], id));
-	auto type = m_xFields[i].type;
+	auto type = resolveType(schema.field(fields[i]->id), fields[i]);
+	m_xFields.push(XField{{}, IDString{id}, fields[i], type});
 	if (type == Value::Index<String>{} ||
 	    type == Value::Index<Bytes>{} ||
 	    type == Value::Index<IP>{} || isVar(type))

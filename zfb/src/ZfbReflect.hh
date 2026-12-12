@@ -246,55 +246,91 @@ inline ObjectView rootObject(SchemaView s) { return s.get<ZfField(Schema, rootTa
 inline ObjectView object(SchemaView s, TypeView t) {
   return s.get<ZfField(Schema, objects)>()[t.get<ZfField(Type, index)>()];
 }
-inline const uint8_t *address(TableView table, FieldView f) {
-  return table.field(f.get<ZfField(Field, id)>());
+
+// Snapshot the wire metadata used by dynamic stores. No BFBS storage is borrowed.
+struct FieldInfo {
+  union {
+    int64_t	  integer = 0;
+    double	  real;
+  }		deflt;
+  uint16_t	fbID = 0;
+  bool		required = false;
+  bool		float32 = false;
+  unsigned	align = 1;	// BFBS force_align
+  unsigned	bufAlign = Wire::Align;
+
+  FieldInfo() = default;
+  FieldInfo(SchemaView s, FieldView f) { bind(s, f); }
+
+  ZfbAPI void bind(SchemaView, FieldView);
+  unsigned valueAlign(unsigned natural) const {
+    return align > natural ? align : natural;
+  }
+};
+
+inline uint16_t fieldID(FieldView f) { return f.get<ZfField(Field, id)>(); }
+inline uint16_t fieldID(const FieldInfo &f) { return f.fbID; }
+inline bool isRequired(FieldView f) { return f.get<ZfField(Field, required)>(); }
+inline bool isRequired(const FieldInfo &f) { return f.required; }
+
+template <typename F>
+const uint8_t *address(TableView table, const F &f) {
+  return table.field(fieldID(f));
+}
+template <typename T>
+T deflt(const FieldInfo &f) {
+  if constexpr (ZuTraits<T>::IsFloatingPoint) return f.deflt.real;
+  else return f.deflt.integer;
 }
 template <typename T>
 T deflt(FieldView f) {
   if constexpr (ZuTraits<T>::IsFloatingPoint) return f.get<ZfField(Field, defaultReal)>();
   else return f.get<ZfField(Field, defaultInteger)>();
 }
-template <typename T>
-T scalar(TableView table, FieldView f) {
+template <typename T, typename F>
+T load(TableView table, const F &f) {
   auto p = address(table, f);
   return p ? read<T>(p) : deflt<T>(f);
 }
-inline VectorView vector(TableView table, FieldView f) {
-  return table.vector(f.get<ZfField(Field, id)>());
+template <typename F>
+VectorView vector(TableView table, const F &f) {
+  return table.vector(fieldID(f));
 }
-inline ZuCSpan string(TableView table, FieldView f) { return vector(table, f).string(); }
+template <typename F>
+ZuCSpan string(TableView table, const F &f) { return vector(table, f).string(); }
 inline const uint8_t *object(SchemaView s, TableView table, FieldView f) {
   auto p = address(table, f);
   if (!p) return nullptr;
   return object(s, type(f)).get<ZfField(Object, isStruct)>() ? p : follow(p);
 }
-inline uint8_t tag(TableView table, FieldView f) {
-  return table.scalar<uint8_t>(f.get<ZfField(Field, id)>() - 1, 0);
+template <typename F>
+uint8_t tag(TableView table, const F &f) {
+  return table.scalar<uint8_t>(fieldID(f) - 1, 0);
 }
 
 // Dynamic stores choose native conversions using their existing XField
 // association. These writers supply schema defaults, IDs and wire layout;
 // they do not construct native rows or an auxiliary descriptor graph.
-template <typename T, typename B>
-void saveScalar(B &b, TableState &table, FieldView f, T value, bool force = false) {
-  b.template field<T>(table, f.get<ZfField(Field, id)>(), value, deflt<T>(f), force);
+template <typename T, typename B, typename F>
+void save(B &b, TableState &table, const F &f, T value, bool force = false) {
+  b.template field<T>(table, fieldID(f), value, deflt<T>(f), force);
 }
-template <typename B>
-void saveOffset(B &b, TableState &table, FieldView f, Offset value) {
-  if (!value && f.get<ZfField(Field, required)>()) b.fail(Error::Required);
-  else b.fieldOffset(table, f.get<ZfField(Field, id)>(), value);
+template <typename B, typename F>
+void saveOffset(B &b, TableState &table, const F &f, Offset value) {
+  if (!value && isRequired(f)) b.fail(Error::Required);
+  else b.fieldOffset(table, fieldID(f), value);
 }
 template <typename B, typename Fill>
 void saveInline(B &b, TableState &table, SchemaView s, FieldView f, Fill &&fill) {
   auto o = object(s, type(f));
-  b.fieldInline(table, f.get<ZfField(Field, id)>(),
+  b.fieldInline(table, fieldID(f),
     o.get<ZfField(Object, bytesize)>(), o.get<ZfField(Object, minalign)>(), ZuFwd<Fill>(fill));
 }
-template <typename B>
-void saveUnion(B &b, TableState &table, FieldView f, uint8_t tag, Offset value) {
+template <typename B, typename F>
+void saveUnion(B &b, TableState &table, const F &f, uint8_t tag, Offset value) {
   if (bool(tag) != bool(value)) { b.fail(Error::Union); return; }
-  if (!tag && f.get<ZfField(Field, required)>()) { b.fail(Error::Required); return; }
-  auto id = f.get<ZfField(Field, id)>();
+  if (!tag && isRequired(f)) { b.fail(Error::Required); return; }
+  auto id = fieldID(f);
   b.template field<uint8_t>(table, id - 1, tag, 0);
   b.fieldOffset(table, id, value);
 }
@@ -324,7 +360,7 @@ namespace Zfb::SchemaOut {
 template <typename T, typename S>
 void scalar(S &stream, T value) {
   ZuLittleEndian<T> bytes{value};
-  stream << ZuCSpan{reinterpret_cast<const char *>(&bytes), sizeof(bytes)};
+  stream << ZuBSpan{reinterpret_cast<const uint8_t *>(&bytes), sizeof(bytes)};
 }
 
 template <typename S>
@@ -333,7 +369,7 @@ void zero(S &stream, unsigned n) {
   // Runtime branches here implement byte streaming, not schema decisions.
   while (n) {
     unsigned count = n < sizeof(bytes) ? n : sizeof(bytes);
-    stream << ZuCSpan{reinterpret_cast<const char *>(&bytes), count};
+    stream << ZuBSpan{reinterpret_cast<const uint8_t *>(&bytes), count};
     n -= count;
   }
 }

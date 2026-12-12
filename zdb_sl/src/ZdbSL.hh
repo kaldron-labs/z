@@ -41,19 +41,12 @@ namespace OpenState {
   enum { Closed, Opened, Reopen };
 }
 
-struct FieldInfo {
-  R::FieldView		field;
-  uint8_t			type = 0;
-  uint8_t			storage = 0;
-  uint8_t			fixedSize = 0;
-  unsigned			align = 1;	// resolved BFBS force_align
-};
-
-struct XField {
+struct XField : public R::FieldInfo {
   IDString		id;
   const ZfVField	*vfield = nullptr;
-  FieldInfo		field;
-  unsigned		bufAlign = Zfb::Wire::Align;
+  uint8_t		type = 0;
+  uint8_t		storage = 0;
+  uint8_t		fixedSize = 0;
 };
 struct XFields : public ZtArray<XField, ZtArrayHeapID<"ZdbSL.XField">> {
   ZuDerive_(XFields, (ZtArray<XField, ZtArrayHeapID<"ZdbSL.XField">>))
@@ -112,9 +105,7 @@ public:
   void schema(Schema schema) {
     m_xFields.bufAlign = Zfb::Wire::Align;
     for (auto &field: m_xFields) {
-      field.field.field = schema.field(field.vfield->id);
-      field.field.align = R::alignment(field.field.field);
-      field.bufAlign = R::bufferAlign(schema.view, field.field.field);
+      field.bind(schema.view, schema.field(field.vfield->id));
       if (m_xFields.bufAlign < field.bufAlign) m_xFields.bufAlign = field.bufAlign;
     }
     for (auto &key: m_xKeyFields) {

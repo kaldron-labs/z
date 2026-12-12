@@ -477,35 +477,34 @@ ZuDerive(VarBufScratch,
     ZtArraySharded<true>>>));
 
 template <typename T, unsigned Code>
-static auto vector(Zfb::TableView fbo, R::FieldView field) {
+static auto vector(Zfb::TableView fbo, const R::FieldInfo &field) {
   using W = Zfb::Value<ZuSpan<const T>, Code>;
-  return Zfb::VectorValue<typename W::Elem>{fbo.object(field.get<R::ZfField(Field, id)>())};
+  return Zfb::VectorValue<typename W::Elem>{fbo.object(field.fbID)};
 }
 
 template <typename T, unsigned Code>
 static auto loadInline(Zfb::TableView fbo, const XField &field) {
-  auto p = R::address(fbo, field.field.field);
+  auto p = R::address(fbo, field);
   if (!p) return T(field.vfield->constant.template get<Code>(
     ZfVField::cget(ZfVFieldConstant::Deflt)));
   return Zfb::valueAt<Zfb::Value<T, Code>>(p);
 }
 
-static auto bitmapData(Zfb::TableView fbo, R::FieldView field) {
+static auto bitmapData(Zfb::TableView fbo, const R::FieldInfo &field) {
   using namespace Zfb::Values;
-  return Zfb::View<Bitmap>{fbo.object(field.get<R::ZfField(Field, id)>())}.
+  return Zfb::View<Bitmap>{fbo.object(field.fbID)}.
     get<ZfField(Bitmap, data)>();
 }
 
-static ZiIP loadIP(Zfb::TableView fbo, R::FieldView field) {
+static ZiIP loadIP(Zfb::TableView fbo, const R::FieldInfo &field) {
   return Zfb::IPMap::load(Zfb::UnionView<ZiIP>{R::tag(fbo, field),
-    fbo.object(field.get<R::ZfField(Field, id)>())});
+    fbo.object(field.fbID)});
 }
 
 static uint64_t encodedSize(
-  const XField &xfield, Zfb::TableView fbo, unsigned limit)
+  const XField &field, Zfb::TableView fbo, unsigned limit)
 {
-  auto field = xfield.field.field;
-  switch (xfield.field.type) {
+  switch (field.type) {
     case Type::String:
     case Type::Bytes:
     case Type::Bool:
@@ -558,9 +557,9 @@ static uint64_t encodedSize(
     case Type::DecimalVec:
     case Type::TimeVec:
     case Type::DateTimeVec:
-      return vecSize(R::vector(fbo, field).length(), xfield.field.fixedSize, limit);
+      return vecSize(R::vector(fbo, field).length(), field.fixedSize, limit);
     default:
-      return xfield.field.fixedSize;
+      return field.fixedSize;
   }
 }
 
@@ -581,12 +580,12 @@ static unsigned planInput(
     const auto &field = fieldAt(fields, i);
     uint64_t size = encodedSize(field, fbo, limit);
     unsigned borrowed = 0;
-    switch (field.field.type) {
+    switch (field.type) {
       case Type::String:
-	borrowed = R::string(fbo, field.field.field).length();
+	borrowed = R::string(fbo, field).length();
 	break;
       case Type::Bytes:
-	borrowed = R::vector(fbo, field.field.field).bytes().length();
+	borrowed = R::vector(fbo, field).bytes().length();
 	break;
       default: break;
     }
@@ -613,36 +612,35 @@ static void savePVec(uint8_t *ptr, const V &values, L &&save)
 }
 
 static void encodeField(
-  uint8_t *ptr, const XField &xfield, Zfb::TableView fbo)
+  uint8_t *ptr, const XField &field, Zfb::TableView fbo)
 {
-  auto field = xfield.field.field;
-  switch (xfield.field.type) {
+  switch (field.type) {
     case Type::UInt64:
-      saveU64(ptr, R::scalar<uint64_t>(fbo, field));
+      saveU64(ptr, R::load<uint64_t>(fbo, field));
       break;
     case Type::Int128:
-      saveS128(ptr, loadInline<int128_t, ZfFieldTC::Int128>(fbo, xfield));
+      saveS128(ptr, loadInline<int128_t, ZfFieldTC::Int128>(fbo, field));
       break;
     case Type::UInt128:
-      saveU128(ptr, loadInline<uint128_t, ZfFieldTC::UInt128>(fbo, xfield));
+      saveU128(ptr, loadInline<uint128_t, ZfFieldTC::UInt128>(fbo, field));
       break;
     case Type::Float:
-      if (R::type(field).get<R::ZfField(Type, baseType)>() == R::BaseType::Float)
-	saveFloat(ptr, R::scalar<float>(fbo, field));
+      if (field.float32)
+	saveFloat(ptr, R::load<float>(fbo, field));
       else
-	saveFloat(ptr, R::scalar<double>(fbo, field));
+	saveFloat(ptr, R::load<double>(fbo, field));
       break;
     case Type::Fixed:
-      saveFixed(ptr, loadInline<ZuFixed, ZfFieldTC::Fixed>(fbo, xfield));
+      saveFixed(ptr, loadInline<ZuFixed, ZfFieldTC::Fixed>(fbo, field));
       break;
     case Type::Decimal:
-      saveDecimal(ptr, loadInline<ZuDecimal, ZfFieldTC::Decimal>(fbo, xfield));
+      saveDecimal(ptr, loadInline<ZuDecimal, ZfFieldTC::Decimal>(fbo, field));
       break;
     case Type::Time:
-      saveTime(ptr, loadInline<ZuTime, ZfFieldTC::Time>(fbo, xfield));
+      saveTime(ptr, loadInline<ZuTime, ZfFieldTC::Time>(fbo, field));
       break;
     case Type::DateTime:
-      saveDateTime(ptr, loadInline<ZuDateTime, ZfFieldTC::DateTime>(fbo, xfield));
+      saveDateTime(ptr, loadInline<ZuDateTime, ZfFieldTC::DateTime>(fbo, field));
       break;
     case Type::Bitmap: {
       auto data = bitmapData(fbo, field);
@@ -735,14 +733,14 @@ static void encodeField(
     ZdbSL_SaveObjVec(DateTimeVec, ZuDateTime, DateTimeData, saveDateTime);
 #undef ZdbSL_SaveObjVec
     case Type::FloatVec: {
-      auto encode = [ptr, field, fbo]<typename T>() {
+      auto encode = [ptr, &field, fbo]<typename T>() {
 	auto values = vector<T, ZfFieldTC::FloatVec>(fbo, field);
 	savePVec(ptr, values, [](uint8_t *&out, T value) {
 	  saveFloat(out, double(value));
 	  out += sizeof(double);
 	});
       };
-      if (R::type(field).get<R::ZfField(Type, element)>() == R::BaseType::Float)
+      if (field.float32)
 	encode.template operator ()<float>();
       else
 	encode.template operator ()<double>();
@@ -761,10 +759,9 @@ static void bindInput(
   static const char emptyText = 0;
   static const uint8_t emptyBlob = 0;
   for (unsigned i = 0; i < n; ++i) {
-    const XField &xfield = fieldAt(fields, i);
-    auto field = xfield.field.field;
+    const XField &field = fieldAt(fields, i);
     int rc;
-    switch (xfield.field.type) {
+    switch (field.type) {
       case Type::String: {
 	ZuCSpan value = R::string(fbo, field);
         rc = sqlite3_bind_text64(stmt, first + i,
@@ -780,12 +777,12 @@ static void bindInput(
       } break;
       case Type::Bool:
         rc = sqlite3_bind_int64(
-	  stmt, first + i, R::scalar<uint8_t>(fbo, field));
+	  stmt, first + i, R::load<uint8_t>(fbo, field));
         break;
 #define ZdbSL_BindInt(Type_, CType_) \
       case Type::Type_: \
         rc = sqlite3_bind_int64( \
-	  stmt, first + i, R::scalar<CType_>(fbo, field)); \
+	  stmt, first + i, R::load<CType_>(fbo, field)); \
         break
       ZdbSL_BindInt(Int8, int8_t);
       ZdbSL_BindInt(UInt8, uint8_t);
@@ -798,7 +795,7 @@ static void bindInput(
       default: {
         const VarPart &part = parts[i];
         uint8_t *ptr = part.length ? data.data() + part.offset : nullptr;
-        encodeField(ptr, xfield, fbo);
+        encodeField(ptr, field, fbo);
         rc = sqlite3_bind_blob64(stmt, first + i,
           part.length ? ptr : &emptyBlob, part.length, SQLITE_STATIC);
       } break;
@@ -1124,23 +1121,18 @@ StoreTbl::StoreTbl(
     ZtCase::camelSnake(fields[i]->id, [this, &fields, &fieldMap, schema, i](ZuCSpan id_) {
       auto fbField = schema.field(fields[i]->id);
       unsigned type = resolveType(fields[i], fbField);
-      XField *xfield = m_xFields.push();
-      new (xfield) XField{
-        .id = IDString{id_}, .vfield = fields[i],
-        .field = {
-          .field = fbField,
-          .type = uint8_t(type),
-          .storage = uint8_t(storageID(type)),
-	  .fixedSize = uint8_t(fixedSize(type)),
-	  .align = R::alignment(fbField)
-        }};
-      if (!xfield->field.field || !xfield->field.type)
+      XField *field = m_xFields.push();
+      new (field) XField{
+	{}, IDString{id_}, fields[i], uint8_t(type),
+	uint8_t(storageID(type)), uint8_t(fixedSize(type))
+      };
+      if (!fbField || !field->type)
         throw ZeEXCEPT(Fatal, "ZdbSL", ([id = ZeString{id_}](auto &s, const auto &) {
           s << "unsupported or inconsistent field " << id;
         }));
-      fieldMap.add(xfield->id, i);
+      fieldMap.add(field->id, i);
       if (fields[i]->props & ZfVFieldProp::Mutable())
-        m_xUpdFields.push(XFieldRef{.field = xfield});
+        m_xUpdFields.push(XFieldRef{.field = field});
     });
   }
   n = keyFields.length();
@@ -1209,7 +1201,7 @@ void StoreTbl::schema_()
     for (unsigned i = 0; i < m_xFields.length(); ++i) {
       const auto &field = m_xFields[i];
       ddl << ", " << quoteID(field.id) << ' '
-        << storageName(field.field.storage)
+        << storageName(field.storage)
         << " NOT NULL";
     }
     ddl << ") STRICT";
@@ -1266,7 +1258,7 @@ void StoreTbl::schema_()
               SQLITE_STATIC, SQLITE_UTF8) != SQLITE_OK ||
             sqlite3_bind_int64(insert, 5,
               field.vfield->type->code) != SQLITE_OK ||
-            sqlite3_bind_text(insert, 6, storageName(field.field.storage), -1,
+            sqlite3_bind_text(insert, 6, storageName(field.storage), -1,
               SQLITE_STATIC) != SQLITE_OK ||
             sqlite3_bind_int64(insert, 7,
               int64_t(field.vfield->props)) != SQLITE_OK ||
@@ -1306,7 +1298,7 @@ void StoreTbl::schema_()
       if (sqlite3_column_int64(check, 0) != ordinal || id != field.id ||
           sqlite3_column_int64(check, 2) != field.vfield->type->code ||
           sqlite3_column_int64(check, 3) != 1 ||
-          storage_ != storageName(field.field.storage) ||
+          storage_ != storageName(field.storage) ||
           uint64_t(sqlite3_column_int64(check, 5)) != field.vfield->props ||
           uint64_t(sqlite3_column_int64(check, 6)) != field.vfield->keys ||
           uint64_t(sqlite3_column_int64(check, 7)) != field.vfield->group ||
@@ -1346,7 +1338,7 @@ void StoreTbl::schema_()
           if (columns - 4 >= m_xFields.length())
             throw ZeEXCEPT(Fatal, "ZdbSL", "physical table has extra columns");
           expectedName = m_xFields[columns - 4].id;
-          expectedType = storageName(m_xFields[columns - 4].field.storage);
+          expectedType = storageName(m_xFields[columns - 4].storage);
           break;
       }
       if (name != expectedName || type != expectedType ||
@@ -1803,7 +1795,7 @@ static SavedOffset saveVarVec(Builder &fbb, ZuBSpan data, unsigned align) {
 }
 
 static SavedOffset saveOffset(
-  Builder &fbb, sqlite3_stmt *stmt, unsigned col, const FieldInfo &field)
+  Builder &fbb, sqlite3_stmt *stmt, unsigned col, const XField &field)
 {
   unsigned type = field.type;
   unsigned align = field.align;
@@ -1885,7 +1877,7 @@ static SavedOffset saveOffset(
       return saveStructVec<uint128_t, ZfFieldTC::UInt128>(
 	fbb, data, sizeof(uint128_t), align, loadU128_);
     case Type::FloatVec:
-      if (R::type(field.field).get<R::ZfField(Type, element)>() == R::BaseType::Float)
+      if (field.float32)
 	return savePVec<float, sizeof(double)>(fbb, data, align, loadFloat_);
       return savePVec<double>(fbb, data, align, loadFloat_);
     case Type::FixedVec:
@@ -1913,21 +1905,18 @@ static bool hasOffset(unsigned type)
 
 template <unsigned Code, typename T>
 static void saveInline(
-  Builder &fbb, Zfb::TableState &table, const FieldInfo &field, const T &value)
+  Builder &fbb, Zfb::TableState &table, const XField &field, const T &value)
 {
   using W = Zfb::Value<T, Code>;
-  auto align = field.align;
-  fbb.fieldInline(table, field.field.get<R::ZfField(Field, id)>(), W::Size,
-    (align > W::Align ? align : W::Align),
+  fbb.fieldInline(table, field.fbID, W::Size, field.valueAlign(W::Align),
     [&value](uint8_t *out) { Zfb::save(out, W::toWire(value)); });
 }
 
 static bool saveValue(
   Builder &fbb, Zfb::TableState &table, sqlite3_stmt *stmt, unsigned col,
-  const XField &xfield, const SavedOffset &saved)
+  const XField &field, const SavedOffset &saved)
 {
-  auto field = xfield.field.field;
-  unsigned type = xfield.field.type;
+  unsigned type = field.type;
   if (hasOffset(type)) {
     if (!saved.valid) return false;
     if (type == Type::IP)
@@ -1936,16 +1925,16 @@ static bool saveValue(
       R::saveOffset(fbb, table, field, saved.offset);
     return true;
   }
-  if (xfield.field.storage == Storage::Integer) {
+  if (field.storage == Storage::Integer) {
     if (sqlite3_column_type(stmt, col) != SQLITE_INTEGER) return false;
     sqlite3_int64 value = sqlite3_column_int64(stmt, col);
     switch (type) {
       case Type::Bool:
-	R::saveScalar<uint8_t>(fbb, table, field, bool(value));
+	R::save<uint8_t>(fbb, table, field, bool(value));
         return true;
 #define ZdbSL_SaveInt(Type_, CType_) \
       case Type::Type_: \
-	R::saveScalar<CType_>(fbb, table, field, value); \
+	R::save<CType_>(fbb, table, field, value); \
         return true
       ZdbSL_SaveInt(Int8, int8_t);
       ZdbSL_SaveInt(UInt8, uint8_t);
@@ -1964,45 +1953,45 @@ static bool saveValue(
     case Type::UInt64: {
       uint64_t value;
       if (!loadU64(data, value)) return false;
-      R::saveScalar<uint64_t>(fbb, table, field, value);
+      R::save<uint64_t>(fbb, table, field, value);
     } return true;
     case Type::Float: {
       double value;
       if (!loadFloat(data, value)) return false;
-      if (R::type(field).get<R::ZfField(Type, baseType)>() == R::BaseType::Float)
-	R::saveScalar<float>(fbb, table, field, float(value));
+      if (field.float32)
+	R::save<float>(fbb, table, field, float(value));
       else
-	R::saveScalar<double>(fbb, table, field, value);
+	R::save<double>(fbb, table, field, value);
     } return true;
     case Type::Int128: {
       int128_t value;
       if (!loadS128(data, value)) return false;
-      saveInline<ZfFieldTC::Int128>(fbb, table, xfield.field, value);
+      saveInline<ZfFieldTC::Int128>(fbb, table, field, value);
     } return true;
     case Type::UInt128: {
       uint128_t value;
       if (!loadU128(data, value)) return false;
-      saveInline<ZfFieldTC::UInt128>(fbb, table, xfield.field, value);
+      saveInline<ZfFieldTC::UInt128>(fbb, table, field, value);
     } return true;
     case Type::Fixed: {
       ZuFixed value;
       if (!loadFixed(data, value)) return false;
-      saveInline<ZfFieldTC::Fixed>(fbb, table, xfield.field, value);
+      saveInline<ZfFieldTC::Fixed>(fbb, table, field, value);
     } return true;
     case Type::Decimal: {
       ZuDecimal value;
       if (!loadDecimal(data, value)) return false;
-      saveInline<ZfFieldTC::Decimal>(fbb, table, xfield.field, value);
+      saveInline<ZfFieldTC::Decimal>(fbb, table, field, value);
     } return true;
     case Type::Time: {
       ZuTime value;
       if (!loadTime(data, value)) return false;
-      saveInline<ZfFieldTC::Time>(fbb, table, xfield.field, value);
+      saveInline<ZfFieldTC::Time>(fbb, table, field, value);
     } return true;
     case Type::DateTime: {
       ZuDateTime value;
       if (!loadDateTime(data, value)) return false;
-      saveInline<ZfFieldTC::DateTime>(fbb, table, xfield.field, value);
+      saveInline<ZfFieldTC::DateTime>(fbb, table, field, value);
     } return true;
     default:
       return false;
@@ -2016,10 +2005,11 @@ static Offset saveTuple(
 {
   unsigned n = fields.length();
   auto offsets = ZtScratch(SavedOffsetsScratch, n, n);
-  for (unsigned i = 0; i < n; ++i)
-    offsets[i] = hasOffset(fieldAt(fields, i).field.type) ?
-      saveOffset(fbb, stmt, base + i, fieldAt(fields, i).field) :
-      SavedOffset{};
+  for (unsigned i = 0; i < n; ++i) {
+    const auto &field = fieldAt(fields, i);
+    offsets[i] = hasOffset(field.type) ?
+      saveOffset(fbb, stmt, base + i, field) : SavedOffset{};
+  }
   auto table = fbb.startTable();
   for (unsigned i = 0; i < n; ++i)
     if (!saveValue(fbb, table, stmt, base + i, fieldAt(fields, i), offsets[i]))

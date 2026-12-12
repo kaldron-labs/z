@@ -320,7 +320,7 @@ void write(typename Codec::Builder &b, const O &row, const Schemas<O> &schema)
     if constexpr (W::Kind == Zfb::ValueKind::Scalar) {
       using T = W::WireType;
       auto value = W::toWire(F::get(row));
-      if constexpr (Native) R::saveScalar<T>(b, table, schema.fields[I].native, value);
+      if constexpr (Native) R::save<T>(b, table, schema.fields[I].native, value);
       else {
 	auto f = schema.fields[I].canonical;
 	auto deflt = [f]() -> T {
@@ -356,7 +356,7 @@ uint64_t operation(ZuBSpan bytes, const Schemas<O> &schema, Text &text)
     return row.seq + row.data.length();
   } else if constexpr (Op == Op::Reflect) {
     if constexpr (Native)
-      return Zfb::Reflect::scalar<uint64_t>(Zfb::root(bytes), schema.field);
+      return Zfb::Reflect::load<uint64_t>(Zfb::root(bytes), schema.field);
     else return flatbuffers::GetAnyFieldI(
       *flatbuffers::GetRoot<flatbuffers::Table>(bytes.data()), *schema.seq);
   } else if constexpr (Op == Op::VerifyReflected) {

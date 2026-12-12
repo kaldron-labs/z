@@ -221,13 +221,10 @@ struct Value : public Value_ {
 
 // --- extended field information
 
-struct XField {
-  R::FieldView		field;
-  unsigned			type;	// Value union discriminator
-  unsigned			align = 1;	// resolved BFBS force_align
-  unsigned			bufAlign = Zfb::Wire::Align;
-  unsigned			index = UINT_MAX;	// key component's row Tuple index
-  const ZfVField		*native = nullptr;
+struct XField : public R::FieldInfo {
+  unsigned		type;			// Value union discriminator
+  unsigned		index = UINT_MAX;	// key component's row Tuple index
+  const ZfVField	*native = nullptr;
 };
 struct XFields : public ZtArray<XField, ZtArrayHeapID<"ZdbMem.XField">> {
   unsigned bufAlign = Zfb::Wire::Align;
@@ -242,7 +239,7 @@ inline XField xField(
   R::SchemaView schema)
 {
   // resolve flatbuffers reflection data for field
-  if (!fbField) return {{}, 0, 1, Zfb::Wire::Align, UINT_MAX, field};
+  if (!fbField) return {{}, 0, UINT_MAX, field};
   unsigned type = 0;
   auto ftype = field->type;
   unsigned code = ftype->code;
@@ -400,8 +397,7 @@ inline XField xField(
     default:
       break;
   }
-  return {fbField, type, R::alignment(fbField), R::bufferAlign(schema, fbField),
-    UINT_MAX, field};
+  return {R::FieldInfo{schema, fbField}, type, UINT_MAX, field};
 }
 
 // Supported column values share the codec's native value representations.
@@ -453,19 +449,19 @@ using WireValue = Zfb::Value<typename Value::template Type<I>, valueCode<I>()>;
 
 template <unsigned I>
 void loadAt(
-  void *ptr, const ZfVField *native, R::FieldView field,
+  void *ptr, const ZfVField *native, const R::FieldInfo &field,
   const uint8_t *p, unsigned tag = 0)
 {
   if constexpr (I) {
     using T = Value::template Type<I>;
     using W = WireValue<I>;
     if constexpr (I == Value::Index<double>{}) {
-      if (R::type(field).get<R::ZfField(Type, baseType)>() == R::BaseType::Float) {
+      if (field.float32) {
 	new (ptr) T((p ? Zfb::read<float>(p) : R::deflt<float>(field)));
 	return;
       }
     } else if constexpr (I == Value::Index<FloatVec>{}) {
-      if (R::type(field).get<R::ZfField(Type, element)>() == R::BaseType::Float) {
+      if (field.float32) {
 	auto vector = Zfb::VectorValue<Zfb::Scalar<float>>{p ? Zfb::follow(p) : nullptr};
 	auto array = new (ptr) T(vector.length());
 	for (auto v: vector) array->push(v);
@@ -504,12 +500,11 @@ template <unsigned I, typename B, typename A>
 Offset saveOffset(B &fbb, const XField &field, const A &value) {
   if constexpr (I) {
     using W = WireValue<I>;
-    auto align = field.align;
     if constexpr (I == Value::Index<FloatVec>{}) {
-      if (R::type(field.field).get<R::ZfField(Type, element)>() == R::BaseType::Float)
+      if (field.float32)
 	return Zfb::saveValue<Zfb::Vector<Zfb::Scalar<float>>,
 	  ZuFacet::FB, ZfFieldFilter::All>(fbb, value.template p<I>(),
-	    align > sizeof(float) ? align : sizeof(float));
+	    field.valueAlign(sizeof(float)));
     }
     if constexpr (W::Kind == Zfb::ValueKind::Union)
       return Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(
@@ -517,7 +512,7 @@ Offset saveOffset(B &fbb, const XField &field, const A &value) {
     else if constexpr (Zfb::IsOffset<W>) {
       constexpr auto valueAlign = Zfb::valueAlign<W>();
       return Zfb::saveValue<W, ZuFacet::FB, ZfFieldFilter::All>(
-	fbb, value.template p<I>(), align > valueAlign ? align : valueAlign);
+	fbb, value.template p<I>(), field.valueAlign(valueAlign));
     }
   }
   return 0;
@@ -525,20 +520,20 @@ Offset saveOffset(B &fbb, const XField &field, const A &value) {
 
 template <unsigned I, typename B, typename A>
 void saveValue(B &fbb, Zfb::TableState &table, Offset offset,
-    R::FieldView field, unsigned align, const A &value) {
+    const R::FieldInfo &field, const A &value) {
   if constexpr (I) {
     using W = WireValue<I>;
     if constexpr (I == Value::Index<double>{}) {
-      if (R::type(field).get<R::ZfField(Type, baseType)>() == R::BaseType::Float) {
-	R::saveScalar<float>(fbb, table, field, float(value.template p<I>()));
+      if (field.float32) {
+	R::save<float>(fbb, table, field, float(value.template p<I>()));
 	return;
       }
     }
     if constexpr (W::Kind == Zfb::ValueKind::Scalar)
-      R::saveScalar<typename W::WireType>(fbb, table, field, W::toWire(value.template p<I>()));
+      R::save<typename W::WireType>(fbb, table, field, W::toWire(value.template p<I>()));
     else if constexpr (W::Kind == Zfb::ValueKind::Inline) {
-      fbb.fieldInline(table, field.get<R::ZfField(Field, id)>(),
-	W::Size, (align > W::Align ? align : W::Align), [&value](uint8_t *p) {
+      fbb.fieldInline(table, field.fbID, W::Size, field.valueAlign(W::Align),
+	[&value](uint8_t *p) {
 	  Zfb::save(p, W::toWire(value.template p<I>()));
 	});
     } else if constexpr (W::Kind == Zfb::ValueKind::Union)
@@ -550,12 +545,12 @@ void saveValue(B &fbb, Zfb::TableState &table, Offset offset,
 }
 
 inline void loadValue(Value &value, const XField &field, Zfb::TableView table) {
-  auto p = R::address(table, field.field);
+  auto p = R::address(table, field);
   ZuSwitch::dispatch<Value::N>(field.type, [&value, &field, table, p](auto I) {
     unsigned tag = 0;
     if constexpr (unsigned(I) == unsigned(Value::Index<ZiIP>{}))
-      tag = R::tag(table, field.field);
-    loadAt<I>(value.new_<I, true>(), field.native, field.field, p, tag);
+      tag = R::tag(table, field);
+    loadAt<I>(value.new_<I, true>(), field.native, field, p, tag);
   });
 }
 
@@ -633,7 +628,7 @@ Offset saveTuple(B &fbb, const XFields &xFields, ZuSpan<const Value> tuple) {
     const auto &value = tuple[Key ? xFields[i].index : i];
     ZuSwitch::dispatch<Value::N>(value.type(),
       [&fbb, &table, offset = offsets[i], &field = xFields[i], &value](auto I) {
-	saveValue<I>(fbb, table, offset, field.field, field.align, value);
+	saveValue<I>(fbb, table, offset, field, value);
       });
   }
   return fbb.endTable(table);
@@ -852,7 +847,7 @@ public:
 	// Resolve row components once; key order may differ from declaration
 	// order when group fields follow member fields.
 	for (unsigned k = 0, n = fields.length(); k < n; ++k)
-	  if (fields[k].field.data() == field.field.data()) { field.index = k; break; }
+	  if (fields[k].fbID == field.fbID) { field.index = k; break; }
 	ZmAssert(field.index != UINT_MAX);
 	if (key->bufAlign < field.bufAlign) key->bufAlign = field.bufAlign;
 	key->push(ZuMv(field));

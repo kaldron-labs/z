@@ -122,6 +122,11 @@ is `Normal`. Cache policy does not replace backing storage or change ownership.
 Define a row with ordinary `ZfStruct` metadata and a `Zfb::AsTable` / `ZfbFmt` ADL declaration.
 Each table generates and owns its BFBS reflection buffer during construction;
 stores consume that span without schema files or external codegen.
+The memory, PostgreSQL and SQLite stores
+cache wire field IDs, scalar defaults, required flags, float widths and
+both field and buffer alignment in each `XField` through `Zfb::Reflect::FieldInfo`.
+Record reads and writes use this metadata directly. Field addresses still
+come from each record's vtable.
 
 Declare primary key fields with `Keys<0>`, secondary indices with other key IDs,
 and updateable fields with `Mutable`. Use `Group<KeyID>` for grouped queries.
