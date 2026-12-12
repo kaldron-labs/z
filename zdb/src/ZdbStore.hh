@@ -288,8 +288,8 @@ public:
   virtual void open(			// open table - idempotent, async
       bool internal,			// Zdb-internal physical namespace
       IDString id,			// name of table
-      ZfVFieldArray fields,		// fields
-      ZfVKeyFieldArray keyFields,	// keys and their fields
+      ZfVFieldSpan fields,		// fields
+      ZfVKeyFieldSpan keyFields,	// keys and their fields
       Schema schema,			// borrows BFBS until OpenFn is invoked
       IOBufAllocFn,			// buffer allocator
       OpenFn) = 0;			// open result callback

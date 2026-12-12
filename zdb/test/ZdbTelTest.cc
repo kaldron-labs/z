@@ -121,8 +121,8 @@ struct Watch {
 class TelStore : public zdbtest::Store {
 public:
   void open(
-    bool internal, Zdb_::IDString id, ZfVFieldArray fields,
-    ZfVKeyFieldArray keyFields, Zdb_::Schema schema,
+    bool internal, Zdb_::IDString id, ZfVFieldSpan fields,
+    ZfVKeyFieldSpan keyFields, Zdb_::Schema schema,
     Zdb_::IOBufAllocFn bufAllocFn, Zdb_::OpenFn fn) override
   {
     bool payment = id == "p";

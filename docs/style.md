@@ -71,7 +71,7 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
   ```
   StoreTbl(
     Store *store, IDString id, unsigned nShards,
-    ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
+    ZfVFieldSpan fields, ZfVKeyFieldSpan keyFields,
     const reflection::Schema *schema, IOBufAllocFn bufAllocFn)
   :
     m_store{store}, m_id{ZuMv(id)},

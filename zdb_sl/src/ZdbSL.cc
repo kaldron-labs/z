@@ -1064,7 +1064,7 @@ void Store::stop_1(StopFn fn)
 
 void Store::open(
   bool internal, IDString id,
-  ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
+  ZfVFieldSpan fields, ZfVKeyFieldSpan keyFields,
   Schema schema, IOBufAllocFn bufAllocFn, OpenFn openFn)
 {
   run([
@@ -1105,7 +1105,7 @@ void Store::open(
 
 StoreTbl::StoreTbl(
   Store *store, bool internal, IDString id, unsigned nShards,
-  ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
+  ZfVFieldSpan fields, ZfVKeyFieldSpan keyFields,
   Schema schema, IOBufAllocFn bufAllocFn)
 :
   m_store{store}, m_id{ZuMv(id)},

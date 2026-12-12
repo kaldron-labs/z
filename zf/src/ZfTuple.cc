@@ -16,7 +16,7 @@
 
 void ZfTupleSchema::UDT::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
 {
-  auto o = static_cast<const ZfTuple *>(o_);
+  auto o = static_cast<const ZfAnyTuple *>(o_);
   o->schema->print(out, o, fmt);
 }
 
@@ -62,7 +62,7 @@ ZfVField *ZfTupleSchema::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::
     if (!udt || udt->print != UDT::print) return nullptr;
     // The child size includes padding for its own aligned payload.
     width = static_cast<UDT *>(udt)->schema->size;
-    alignment = alignof(ZfTuple);
+    alignment = alignof(ZfAnyTuple);
   }
   // Hash nodes keep the ID storage stable across bucket resizes.
   auto entry = ids.add(ID{id}, unsigned(fields_.length()));
@@ -70,7 +70,7 @@ ZfVField *ZfTupleSchema::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::
   props &= ~ZfVFieldProp::Synthetic();
   auto field = new (fields_.push()) ZfVField{type, entry->key(), props};
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [field, &width, &alignment](auto I) {
-    using Access = ZfTuple_::TupleAccess<I, ZfTuple_::Layout>;
+    using Access = ZfTupleAccess<I, ZfAnyTuple>;
     field->get = Access::getFn();
     field->set = Access::setFn();
     field->constant = Access::constantFn();
@@ -92,13 +92,13 @@ void ZfTupleSchema::finish()
   if (allocFn) return;
   finishFields();
   // The heap already provides header alignment.
-  size = sizeof(ZfTuple) + offset;
-  if (align > alignof(ZfTuple)) size += align - alignof(ZfTuple);
-  matcher = [](const ZfSchema *schema, ZuCSpan id) -> int {
+  size = sizeof(ZfAnyTuple) + offset;
+  if (align > alignof(ZfAnyTuple)) size += align - alignof(ZfAnyTuple);
+  matcher = [](const ZfAnySchema *schema, ZuCSpan id) -> int {
     auto entry = static_cast<const ZfTupleSchema *>(schema)->ids.find(id);
     return entry ? int(entry->val()) : -1;
   };
-  allocFn = [](ZfSchema *schema) -> void * {
+  allocFn = [](ZfAnySchema *schema) -> void * {
     auto s = static_cast<ZfTupleSchema *>(schema);
     auto p = s->allocFn_(s->size);
     try {
@@ -109,7 +109,7 @@ void ZfTupleSchema::finish()
     }
   };
   freeFn = [](void *obj) {
-    auto o = static_cast<ZfTuple *>(obj);
+    auto o = static_cast<ZfAnyTuple *>(obj);
     auto s = static_cast<ZfTupleSchema *>(o->schema);
     s->destroy(o, s->fields.length());
     s->freeFn_(o, s->size);
@@ -150,14 +150,14 @@ void ZfTupleSchema::finishFields()
     auto start = ptrs.length();
     for (auto field : fields)
       if (field->keys & (uint64_t(1)<<i)) ptrs.push(field);
-    keyFields_.push(ZfVFieldArray{ptrs.data() + start, ptrs.length() - start});
+    keyFields_.push(ZfVFieldSpan{ptrs.data() + start, ptrs.length() - start});
   }
   keyFields = keyFields_;
 }
 
-ZfTuple *ZfTupleSchema::construct(void *p)
+ZfAnyTuple *ZfTupleSchema::construct(void *p)
 {
-  auto o = new (p) ZfTuple{this};
+  auto o = new (p) ZfAnyTuple{this};
   unsigned i = 0;
   try {
     for (; i < fields.length(); ++i) init(ptr(o, i), fields[i]->type);
@@ -183,7 +183,7 @@ void ZfTupleSchema::final(void *p, const ZfVFieldType *type)
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
       auto child = static_cast<UDT *>(type->info.udt())->schema;
-      child->destroy(static_cast<ZfTuple *>(p), child->fields.length());
+      child->destroy(static_cast<ZfAnyTuple *>(p), child->fields.length());
     } else {
       using V = ZfFieldTC::VType<I>;
       static_cast<V *>(p)->~V();
@@ -191,25 +191,25 @@ void ZfTupleSchema::final(void *p, const ZfVFieldType *type)
   });
 }
 
-void ZfTupleSchema::destroy(ZfTuple *o, unsigned n) const
+void ZfTupleSchema::destroy(ZfAnyTuple *o, unsigned n) const
 {
   while (n) {
     --n;
     final(ptr(o, n), fields[n]->type);
   }
-  o->~ZfTuple();
+  o->~ZfAnyTuple();
 }
 
-void ZfTuple_::Layout::assign(void *p, const void *v)
+void ZfAnyTuple::assign(void *l_, const void *r_)
 {
-  auto dst = static_cast<ZfTuple *>(p);
-  auto src = static_cast<const ZfTuple *>(v);
-  if (dst->schema != src->schema) return;
-  auto fields = dst->schema->fields;
+  auto l = static_cast<ZfAnyTuple *>(l_);
+  auto r = static_cast<const ZfAnyTuple *>(r_);
+  if (l->schema != r->schema) return;
+  auto fields = l->schema->fields;
   for (unsigned i = 0; i < fields.length(); ++i) {
     auto field = fields[i];
-    ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, dst, src, i](auto I) {
-      field->set.set<I>(dst, i, field->get.get<I>(src, i));
+    ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, l, r, i](auto I) {
+      field->set.set<I>(l, i, field->get.get<I>(r, i));
     });
   }
 }

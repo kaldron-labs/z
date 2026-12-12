@@ -37,9 +37,9 @@ ZfStructRender(, Row, Summary, name, id);
 static void typed()
 {
   ZuTestScope(typed);
-  using Tuple = ZfTupleT<Row, ZuFacet::Summary>;
-  auto core = ZfSchemaT<Row>::instance();
-  auto summary = ZfSchemaT<Row, ZuFacet::Summary>::instance();
+  using Tuple = ZfTuple<Row, ZuFacet::Summary>;
+  auto core = ZfSchema<Row>::instance();
+  auto summary = ZfSchema<Row, ZuFacet::Summary>::instance();
   ZuCheck(core->fields.length() == 3 && core->lookup("name") == 2);
   ZuCheck(summary->fields.length() == 2 && summary->lookup("count") == -1);
   ZuCheck(summary->lookup("name") == 0 && summary->lookup("id") == 1);
@@ -51,7 +51,7 @@ static void typed()
   ZuCheck(row.id == 17);
   Tuple tuple{fields[0]->get.get<String>(&row, 0), fields[1]->get.get<Int32>(&row, 1)};
   row.name = "changed";
-  auto schema = ZfSchemaT<Tuple>::instance();
+  auto schema = ZfSchema<Tuple>::instance();
   ZuCheck(tuple.schema == schema);
   ZuCheck(schema->fields.length() == 2 && schema->lookup("id") == 1);
   ZuCheck(schema->fields[0]->get.get<String>(&tuple, 0) == "source");
@@ -85,7 +85,7 @@ static void scalars()
     schema.addField(schema.addType(i), ZfFieldTC::name(i));
   schema.finish();
   ZuCheckRT(schema.fields.length() == UDT);
-  auto row = static_cast<ZfTuple *>(schema.alloc());
+  auto row = static_cast<ZfAnyTuple *>(schema.alloc());
   auto check = [&schema, row]<unsigned Code>(Type<Code> value) {
     auto field = schema.fields[Code];
     ZuCheckRT(field->type->code == Code, log_(field->id));
@@ -168,7 +168,7 @@ static void builder()
   empty.finish();
   ZuCheck(!empty.fields.length() && !empty.keyFields.length());
   ZuCheck(empty.lookup("missing") == -1);
-  auto obj = static_cast<ZfTuple *>(empty.alloc());
+  auto obj = static_cast<ZfAnyTuple *>(empty.alloc());
   ZuCheck(obj->schema == &empty);
   ZtString<> text;
   empty.print(text, obj, ZtVFmt{});
@@ -183,7 +183,7 @@ static void builder()
   ZuCheck(!schema.addType(Int32, ZfVFieldProp::Enum()));
   ZuCheck(!schema.addType(UInt32, ZfVFieldProp::Flags()));
   ZuCheck(!schema.addField(nullptr, "null"));
-  auto type = ZfSchemaT<Row>::instance()->fields[0]->type;
+  auto type = ZfSchema<Row>::instance()->fields[0]->type;
   ZuCheck(schema.addField(type, "id") != nullptr);
   ZuCheck(!schema.addField(type, "id"));
   schema.finish();
@@ -243,11 +243,11 @@ static void nested()
   root.finish();
 
   auto before = liveBuffers();
-  auto src = static_cast<ZfTuple *>(root.alloc());
-  auto dst = static_cast<ZfTuple *>(root.alloc());
+  auto src = static_cast<ZfAnyTuple *>(root.alloc());
+  auto dst = static_cast<ZfAnyTuple *>(root.alloc());
   ZuCheck(Heap::allocs == 2 && Heap::allocated == 2 * root.size);
-  auto b = static_cast<ZfTuple *>(root.ptr(src, 0));
-  auto l = static_cast<ZfTuple *>(branch.ptr(b, 1));
+  auto b = static_cast<ZfAnyTuple *>(root.ptr(src, 0));
+  auto l = static_cast<ZfAnyTuple *>(branch.ptr(b, 1));
   ZuCheck(b->schema == &branch && l->schema == &leaf);
   branch.fields[0]->set.set<Bool>(b, 0, true);
   leaf.fields[0]->set.set<String>(l, 0, "nested buffer owned by the leaf");
@@ -259,8 +259,8 @@ static void nested()
   ZuCheck(Heap::frees == 1 && Heap::freed == root.size);
   ZuCheck(liveBuffers() > before);
 
-  auto copy = static_cast<const ZfTuple *>(child->get.get<UDT>(dst, 0));
-  auto nested = static_cast<const ZfTuple *>(branch.fields[1]->get.get<UDT>(copy, 1));
+  auto copy = static_cast<const ZfAnyTuple *>(child->get.get<UDT>(dst, 0));
+  auto nested = static_cast<const ZfAnyTuple *>(branch.fields[1]->get.get<UDT>(copy, 1));
   ZuCheck(copy == root.ptr(dst, 0) && nested == branch.ptr(copy, 1));
   ZuCheck(leaf.fields[0]->get.get<String>(nested, 0) == "nested buffer owned by the leaf");
   ZuCheck(leaf.fields[1]->get.get<UInt128>(nested, 1) == 42);

@@ -16,3 +16,5 @@
 - [013 · Indexed tree paths](013_indexed_tree_paths/index.md) · 2026-12-12
 - [014 · Separate tuple reflection from structure metadata](014_tuple_header/index.md) · 2026-12-12
 - [015 · Tuple namespace](015_tuple_namespace/index.md) · 2026-12-12
+- [016 · Schema and tuple type names](016_schema_tuple_names/index.md) · 2026-12-12
+- [017 · Field descriptor spans](017_field_descriptor_spans/index.md) · 2026-12-12

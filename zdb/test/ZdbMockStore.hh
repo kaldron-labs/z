@@ -24,7 +24,7 @@ class StoreTbl : public ZdbMem::StoreTbl {
 public:
   StoreTbl(
     Store *store, bool internal, IDString id, unsigned nShards,
-    ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
+    ZfVFieldSpan fields, ZfVKeyFieldSpan keyFields,
     Schema schema, IOBufAllocFn bufAllocFn
   ) : ZdbMem::StoreTbl{
     store, internal, ZuMv(id), nShards,

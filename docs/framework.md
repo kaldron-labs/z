@@ -203,7 +203,7 @@ metadata, such as listing fields or looking up a field's type.
 - **Native reflection** operates on C++ objects and tuples.
   [`ZuStruct`](../zu/src/ZuStruct.hh) provides compile-time reflection through
   typed field lists and accessors. [`ZfStruct`](../zf/src/ZfStruct.hh) extends
-  that metadata and provides runtime reflection through `ZfVField` and `ZfSchema`.
+  that metadata and provides runtime reflection through `ZfVField` and `ZfAnySchema`.
 - **Wire reflection** uses a format's schema to interpret or construct encoded
   data. [`Zfb::Reflect`](../zfb/src/ZfbReflect.hh) uses FlatBuffers binary
   schemas (BFBS). [`Zpb::Reflect`](../zpb/src/ZpbReflect.hh) uses Protobuf
@@ -219,8 +219,8 @@ metadata, such as listing fields or looking up a field's type.
 | View | Borrowed access to existing storage. The backing storage must remain valid while the view is used. |
 | Storage | The concrete memory and representation used to hold a value. |
 
-Native runtime reflection uses the same `ZfSchema` interface for two sources
-of metadata. For a declared C++ type, `ZfSchemaT<O, Facet>::instance()` exposes
+Native runtime reflection uses the same `ZfAnySchema` interface for two sources
+of metadata. For a declared C++ type, `ZfSchema<O, Facet>::instance()` exposes
 its compile-time metadata. For a tuple whose fields are chosen at runtime,
 build a [`ZfTupleSchema`](../zf/src/ZfTuple.hh) and call `finish()`.
 

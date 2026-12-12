@@ -716,9 +716,9 @@ protected:
   virtual void rowRecover(Msg::RecordView) = 0;
 
   // rowFields() - run-time field array
-  virtual ZfVFieldArray rowFields() const = 0;
+  virtual ZfVFieldSpan rowFields() const = 0;
   // rowKeyFields() - run-time key field arrays
-  virtual ZfVKeyFieldArray rowKeyFields() const = 0;
+  virtual ZfVKeyFieldSpan rowKeyFields() const = 0;
   // Generate the schema in storage owned by this open attempt.
   virtual Schema rowSchema(SchemaBuf &) const = 0;
 
@@ -1002,7 +1002,7 @@ struct SplitKey {
   // presenting the store's prefix order, including inverse secondary indexes.
   friend inline ZuTypeConcat<GroupFields, MemberFields>
     ZuFields_(SplitKey *, ZuFacet::Core *);
-  static ZfVFieldArray storeFields() {
+  static ZfVFieldSpan storeFields() {
     return ZfVFields<SplitKey>();
   }
 };
@@ -1133,10 +1133,10 @@ private:
   }
 
   // rowFields() - run-time field array
-  ZfVFieldArray rowFields() const override { return ZfVFields<T>(); }
+  ZfVFieldSpan rowFields() const override { return ZfVFields<T>(); }
   // rowKeyFields() - run-time key field arrays
   struct KeyFieldStorage {
-    ZuArray<ZfVFieldArray, KeyIDs::N>	data;
+    ZuArray<ZfVFieldSpan, KeyIDs::N>	data;
     KeyFieldStorage() : data(KeyIDs::N, false) {
       init(ZuMkSeq<KeyIDs::N>{});
     }
@@ -1145,7 +1145,7 @@ private:
       ((data[I] = SplitKey<T, I>::storeFields()), ...);
     }
   };
-  ZfVKeyFieldArray rowKeyFields() const override {
+  ZfVKeyFieldSpan rowKeyFields() const override {
     static const KeyFieldStorage fields;
     return fields.data;
   }

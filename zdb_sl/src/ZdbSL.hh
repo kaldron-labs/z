@@ -97,7 +97,7 @@ class ZdbSLAPI StoreTbl : public Zdb_::StoreTbl {
 public:
   StoreTbl(
     Store *, bool, IDString, unsigned,
-    ZfVFieldArray, ZfVKeyFieldArray,
+    ZfVFieldSpan, ZfVKeyFieldSpan,
     Schema, IOBufAllocFn);
   virtual ~StoreTbl();
 
@@ -203,7 +203,7 @@ public:
   void start(StartFn) override;
   void stop(StopFn) override;
   void open(
-    bool, IDString, ZfVFieldArray, ZfVKeyFieldArray,
+    bool, IDString, ZfVFieldSpan, ZfVKeyFieldSpan,
     Schema, IOBufAllocFn, OpenFn) override;
 
   bool stopping() const { return m_stopping; }

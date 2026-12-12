@@ -11,8 +11,8 @@
 // - ZfField and ZfFieldType describe a field and its type at compile time
 // - ZfVField and ZfVFieldType provide type-erased descriptors for runtime reflection
 //
-// ZfSchema describes an object's fields, keys, lookup and lifetime operations.
-// - ZfSchemaT<O, Facet>::instance() derives the schema from compile-time metadata.
+// ZfAnySchema describes an object's fields, keys, lookup and lifetime operations.
+// - ZfSchema<O, Facet>::instance() derives the schema from compile-time metadata.
 //   Its alloc() default-constructs O and its setters respect read-only accessors.
 //
 // usage: ZfStruct(API, (Type[, Facets...]), Fields...)
@@ -108,8 +108,8 @@
 //   set<Code>(void *o, unsigned i, auto &&v)
 //   scan<Code>(void *o, unsigned i, ZuCSpan s, const ZfVField *, const ZtVFmt &)
 //
-// ZfVFields<O>() returns the ZfVFieldArray for O
-// ZfVKeyFields<O>() returns the ZfVKeyFieldArray for O
+// ZfVFields<O>() returns the ZfVFieldSpan for O
+// ZfVKeyFields<O>() returns the ZfVKeyFieldSpan for O
 // ZfVKeyFields<O>()[KeyID] == ZfVFields<ZuStructKeyT<O, KeyID>>()
 
 #ifndef ZfStruct_HH
@@ -693,24 +693,24 @@ ZuDerive(DateTimeVec, ZuVArray<ZuDateTime>);
   Fn(Time, ZuTime, time) \
   Fn(DateTime, ZuDateTime, dateTime) \
   Fn(UDT, const void *, udt) \
-  Fn(CStringVec, CStringVec, cstringVec) \
-  Fn(StringVec, StringVec, stringVec) \
-  Fn(BytesVec, BytesVec, bytesVec) \
-  Fn(Int8Vec, Int8Vec, int8Vec) \
-  Fn(UInt8Vec, UInt8Vec, uint8Vec) \
-  Fn(Int16Vec, Int16Vec, int16Vec) \
-  Fn(UInt16Vec, UInt16Vec, uint16Vec) \
-  Fn(Int32Vec, Int32Vec, int32Vec) \
-  Fn(UInt32Vec, UInt32Vec, uint32Vec) \
-  Fn(Int64Vec, Int64Vec, int64Vec) \
-  Fn(UInt64Vec, UInt64Vec, uint64Vec) \
-  Fn(Int128Vec, Int128Vec, int128Vec) \
-  Fn(UInt128Vec, UInt128Vec, uint128Vec) \
-  Fn(FloatVec, FloatVec, floatVec) \
-  Fn(FixedVec, FixedVec, fixedVec) \
-  Fn(DecimalVec, DecimalVec, decimalVec) \
-  Fn(TimeVec, TimeVec, timeVec) \
-  Fn(DateTimeVec, DateTimeVec, dateTimeVec)
+  Fn(CStringVec, ZfStruct_::CStringVec, cstringVec) \
+  Fn(StringVec, ZfStruct_::StringVec, stringVec) \
+  Fn(BytesVec, ZfStruct_::BytesVec, bytesVec) \
+  Fn(Int8Vec, ZfStruct_::Int8Vec, int8Vec) \
+  Fn(UInt8Vec, ZfStruct_::UInt8Vec, uint8Vec) \
+  Fn(Int16Vec, ZfStruct_::Int16Vec, int16Vec) \
+  Fn(UInt16Vec, ZfStruct_::UInt16Vec, uint16Vec) \
+  Fn(Int32Vec, ZfStruct_::Int32Vec, int32Vec) \
+  Fn(UInt32Vec, ZfStruct_::UInt32Vec, uint32Vec) \
+  Fn(Int64Vec, ZfStruct_::Int64Vec, int64Vec) \
+  Fn(UInt64Vec, ZfStruct_::UInt64Vec, uint64Vec) \
+  Fn(Int128Vec, ZfStruct_::Int128Vec, int128Vec) \
+  Fn(UInt128Vec, ZfStruct_::UInt128Vec, uint128Vec) \
+  Fn(FloatVec, ZfStruct_::FloatVec, floatVec) \
+  Fn(FixedVec, ZfStruct_::FixedVec, fixedVec) \
+  Fn(DecimalVec, ZfStruct_::DecimalVec, decimalVec) \
+  Fn(TimeVec, ZfStruct_::TimeVec, timeVec) \
+  Fn(DateTimeVec, ZfStruct_::DateTimeVec, dateTimeVec)
 
 // type-erased field get/print
 struct VGet {
@@ -3532,7 +3532,7 @@ struct ZfStructPrint : public ZuPrintDelegate {
 
 // runtime field descriptors
 
-using ZfVFieldArray = ZuSpan<const ZfVField *>;
+using ZfVFieldSpan = ZuSpan<const ZfVField *>;
 
 template <typename O, typename VField, typename Facet = ZuFacet::Core>
 class ZfVFieldFactory {
@@ -3551,14 +3551,14 @@ public:
 
   ZfVFieldFactory() : ZfVFieldFactory{ZuMkSeq<N>{}} { }
 
-  ZfVFieldArray fields() { return {m_ptrs, N}; }
+  ZfVFieldSpan fields() { return {m_ptrs, N}; }
 
 private:
   const VField		m_fields[N];
   const ZfVField	*m_ptrs[N];
 };
 template <typename O, typename VField = ZfVField, typename Facet = ZuFacet::Core>
-inline ZfVFieldArray ZfVFields() {
+inline ZfVFieldSpan ZfVFields() {
   if constexpr (ZuActiveFields<O, Facet>::N)
     return ZfVFieldFactory<O, VField, Facet>::instance()->fields();
   else
@@ -3582,11 +3582,11 @@ inline ZfVFieldMatchFn ZfVFieldMatcher() {
 // - each key tuple has its own field array, which is extracted and
 //   transformed from the underlying object field array
 
-using ZfVKeyFieldArray = ZuSpan<const ZfVFieldArray>;
+using ZfVKeyFieldSpan = ZuSpan<const ZfVFieldSpan>;
 
 template <typename O, typename VField, typename Facet = ZuFacet::Core>
 struct ZfVKeyFields_ {
-  ZfVKeyFieldArray	keys;
+  ZfVKeyFieldSpan	keys;
 
   static ZfVKeyFields_ *instance() {
     return ZmSingleton<ZfVKeyFields_>::instance();
@@ -3594,7 +3594,7 @@ struct ZfVKeyFields_ {
 
   ZfVKeyFields_() {
     using KeyIDs = ZuStructKeyIDs_<ZuActiveFields<O, Facet>>::T;
-    static ZfVFieldArray data_[KeyIDs::N];
+    static ZfVFieldSpan data_[KeyIDs::N];
     ZuUnroll::all<KeyIDs>([](auto i) {
       using Fields = ZuTypeGrep<ZuStructKeyFilter<i>::template Filter, ZuActiveFields<O, Facet>>;
       if constexpr (Fields::N) data_[i] = ZfVFields<ZuStructKeyT<O, i>, VField, Facet>();
@@ -3603,7 +3603,7 @@ struct ZfVKeyFields_ {
   }
 };
 template <typename O, typename VField = ZfVField, typename Facet = ZuFacet::Core>
-inline ZfVKeyFieldArray ZfVKeyFields() {
+inline ZfVKeyFieldSpan ZfVKeyFields() {
   using Keys = ZuTypeGrep<ZuStructKeyFilter<ZuStructKeyID::Union>::Filter,
     ZuActiveFields<O, Facet>>;
   if constexpr (Keys::N)
@@ -3663,16 +3663,16 @@ namespace ZfFieldFilter {
 }
 
 // Compiled schemas borrow all metadata from the field factories.
-struct ZfSchema {
-  using AllocFn = void *(*)(ZfSchema *);
+struct ZfAnySchema {
+  using AllocFn = void *(*)(ZfAnySchema *);
   using FreeFn = void (*)(void *);
-  using MatchFn = int (*)(const ZfSchema *, ZuCSpan);
+  using MatchFn = int (*)(const ZfAnySchema *, ZuCSpan);
 
   AllocFn		allocFn = nullptr;
   FreeFn		freeFn = nullptr;
   MatchFn		matcher = nullptr;
-  ZfVFieldArray		fields;
-  ZfVKeyFieldArray	keyFields;
+  ZfVFieldSpan		fields;
+  ZfVKeyFieldSpan	keyFields;
   size_t		size = 0;
 
   void *alloc() { return allocFn(this); }
@@ -3700,18 +3700,18 @@ struct ZfSchema {
 };
 
 template <typename O, typename Facet = ZuFacet::Core>
-struct ZfSchemaT : public ZfSchema {
-  ZfSchemaT() : ZfSchema{
-    [](ZfSchema *) -> void * { return new O(); },
+struct ZfSchema : public ZfAnySchema {
+  ZfSchema() : ZfAnySchema{
+    [](ZfAnySchema *) -> void * { return new O(); },
     [](void *o) { delete static_cast<O *>(o); },
-    [](const ZfSchema *, ZuCSpan id) -> int {
+    [](const ZfAnySchema *, ZuCSpan id) -> int {
       return ZuMatcher<ZfFieldMatcher<O, Facet>>().exact(id);
     },
     ZfVFields<O, ZfVField, Facet>(),
     ZfVKeyFields<O, ZfVField, Facet>(),
     sizeof(O)} { }
 
-  static ZfSchemaT *instance() { return ZmSingleton<ZfSchemaT>::instance(); }
+  static ZfSchema *instance() { return ZmSingleton<ZfSchema>::instance(); }
 };
 
 #endif /* ZfStruct_HH */

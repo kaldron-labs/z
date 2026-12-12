@@ -68,7 +68,7 @@ inline void repairBindings(Zdb_::Store *store,
   auto prototype = allocator();
   ZuCheckRT(policyBuf<T>(prototype.ptr(), prototype->allocator()));
   using KeyIDs = ZuStructKeyIDs<T>;
-  ZuArray<ZfVFieldArray, KeyIDs::N> keys(KeyIDs::N, false);
+  ZuArray<ZfVFieldSpan, KeyIDs::N> keys(KeyIDs::N, false);
   ZuUnroll::all<KeyIDs>([&keys](auto I) { keys[I] = SplitKey<T, I>::storeFields(); });
   auto open = [store, &keys](IOBufAllocFn alloc) {
     SchemaBuf buf;
@@ -265,7 +265,7 @@ inline void repairSize(Zdb_::Store *store, Zi::IOBufAllocator *allocator)
   SchemaBuf schema(Zfb::SchemaOut::Schema<T>::Size);
   Zfb::saveSchema<T>(schema);
   using KeyIDs = ZuStructKeyIDs<T>;
-  ZuArray<ZfVFieldArray, KeyIDs::N> keys(KeyIDs::N, false);
+  ZuArray<ZfVFieldSpan, KeyIDs::N> keys(KeyIDs::N, false);
   ZuUnroll::all<KeyIDs>([&keys](auto I) { keys[I] = SplitKey<T, I>::storeFields(); });
   auto opened = ZmBlock<OpenResult>{}([store, &schema, &keys, allocator](auto done) {
     store->open(false, "repair_limit", ZfVFields<T>(), keys,

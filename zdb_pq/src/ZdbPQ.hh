@@ -1719,7 +1719,7 @@ friend Store;
 public:
   StoreTbl(
     Store *store, bool internal, IDString id, unsigned nShards,
-    ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
+    ZfVFieldSpan fields, ZfVKeyFieldSpan keyFields,
     Schema schema, IOBufAllocFn bufAllocFn);
 
   // Closed store tables may outlive the previous BFBS owner.
@@ -1951,8 +1951,8 @@ public:
   void open(
     bool internal,
     IDString id,
-    ZfVFieldArray fields,
-    ZfVKeyFieldArray keyFields,
+    ZfVFieldSpan fields,
+    ZfVKeyFieldSpan keyFields,
     Schema schema,
     IOBufAllocFn bufAllocFn,
     OpenFn openFn) override;

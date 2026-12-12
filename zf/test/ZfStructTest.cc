@@ -488,7 +488,7 @@ static void schemas()
 {
   ZuTestScope(schemas);
   using namespace ZfFieldTC;
-  auto native = ZfSchemaT<Attrs>::instance();
+  auto native = ZfSchema<Attrs>::instance();
   auto obj = static_cast<Attrs *>(native->alloc());
   constexpr unsigned i = ZfFieldIndex(Attrs, read);
   ZuCheck(native->lookup("read") == int(i));
@@ -496,8 +496,8 @@ static void schemas()
   ZuCheck(obj->read() == 3);
   native->free(obj);
 
-  ZfTupleT<Attrs> tuple;
-  ZuCheck(tuple.schema == ZfSchemaT<ZfTupleT<Attrs>>::instance());
+  ZfTuple<Attrs> tuple;
+  ZuCheck(tuple.schema == ZfSchema<ZfTuple<Attrs>>::instance());
   auto read = tuple.schema->fields[i];
   ZuCheck(read->props & ZfVFieldProp::Mutable());
   read->set.set<Int32>(&tuple, i, 7);
@@ -522,7 +522,7 @@ static void schemas()
   ZuCheck(parent.keyFields[0].length() == 2 && !parent.keyFields[1].length());
   ZuCheck(parent.keyFields[63][0] == parent.fields[1]);
 
-  auto row = static_cast<ZfTuple *>(parent.alloc());
+  auto row = static_cast<ZfAnyTuple *>(parent.alloc());
   ZuCheck(row->schema == &parent);
   auto fields = parent.fields;
   fields[0]->set.set<Int32>(row, 0, 12);
@@ -534,7 +534,7 @@ static void schemas()
   child.fields[1]->set.set<UInt128>(source, 1, 56);
   fields[2]->set.set<UDT>(row, 2, source);
   child.free(source);
-  auto nested = static_cast<const ZfTuple *>(fields[2]->get.get<UDT>(row, 2));
+  auto nested = static_cast<const ZfAnyTuple *>(fields[2]->get.get<UDT>(row, 2));
   ZuCheck(nested == parent.ptr(row, 2) && nested->schema == &child);
   ZuCheck(!(reinterpret_cast<uintptr_t>(child.ptr(nested, 1)) % alignof(uint128_t)));
   ZuCheck(child.fields[0]->get.get<String>(nested, 0) == "test");
@@ -638,7 +638,7 @@ int main(int argc, char **argv)
   ZuCheck(Fields::N > 0);
 
   ZtVFmt fmt;
-  ZfVFieldArray fields{ZfVFields<Foo>()};
+  ZfVFieldSpan fields{ZfVFields<Foo>()};
   ZuCheck(fields.length() > 0);
   ZuCheck(ZfVFieldMatcher<Foo>()("int_") == ZfFieldIndex(Foo, int_));
   ZuCheck(ZfVFieldMatcher<Foo>()("int_ranged.x") ==

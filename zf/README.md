@@ -70,17 +70,20 @@ custom facets with `ZuStructFacet(Name)` and pass `ZuFacet::Name` to the codec.
 `ZfVFieldMatcher`.
 
 Compile-time reflection uses `ZfField(Type, field)` and `ZuFields<Type, Facet>`.
-For runtime reflection, `ZfVFields<Type>()` and `ZfVKeyFields<Type>()` expose
-type-erased field and key descriptors. Field access uses type codes and
-function pointers.
+For runtime reflection, `ZfVFields<Type>()` returns a `ZfVFieldSpan` of
+field descriptor pointers. `ZfVKeyFields<Type>()` returns a `ZfVKeyFieldSpan`
+with one field span per key. Both views borrow their storage. Field access
+uses type codes and function pointers.
 
-`ZfSchemaT<Config>::instance()` exposes the schema of `Config` at runtime.
+`ZfSchema<Config>::instance()` exposes the schema of `Config` at runtime.
 Its `alloc()` default-constructs a `Config`.
 
-Include [ZfTuple.hh](src/ZfTuple.hh) and use `ZfTupleT<Config>` to store a
+Include [ZfTuple.hh](src/ZfTuple.hh) and use `ZfTuple<Config>` to store a
 writable value for every active field, including read-only and computed fields.
 If the field list itself is determined at runtime, use
 `ZfTupleSchema` to add types and fields, then call `finish()` before `alloc()`.
+Both schema forms expose the `ZfAnySchema` interface. A `ZfAnyTuple` borrows
+its schema through its `schema` pointer.
 Keep the schema alive for the lifetime of its tuples and use `free()` for
 objects returned by `alloc()`.
 

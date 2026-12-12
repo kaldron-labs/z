@@ -542,7 +542,7 @@ ZuDerive(Tuple, (ZtArray<Value, ZtArrayHeapID<"ZdbMem.Tuple">>));
 template <typename Filter>
 inline Tuple loadTuple_(
   unsigned nParams,
-  const ZfVFieldArray &fields,
+  const ZfVFieldSpan &fields,
   const XFields &xFields,
   Zfb::TableView fbo,
   Filter filter)
@@ -558,7 +558,7 @@ inline Tuple loadTuple_(
 }
 Tuple loadTuple_(
   unsigned nParams,
-  const ZfVFieldArray &fields,
+  const ZfVFieldSpan &fields,
   const XFields &xFields,
   Zfb::TableView fbo)
 {
@@ -566,12 +566,12 @@ Tuple loadTuple_(
     [](const ZfVField *) { return true; });
 }
 inline Tuple loadTuple(
-  const ZfVFieldArray &fields, const XFields &xFields, Zfb::TableView fbo)
+  const ZfVFieldSpan &fields, const XFields &xFields, Zfb::TableView fbo)
 {
   return loadTuple_(fields.length(), fields, xFields, fbo);
 }
 inline Tuple loadUpdTuple(
-  const ZfVFieldArray &fields, const XFields &xFields, Zfb::TableView fbo)
+  const ZfVFieldSpan &fields, const XFields &xFields, Zfb::TableView fbo)
 {
   return loadTuple_(fields.length(), fields, xFields, fbo,
     [](const ZfVField *field) -> bool {
@@ -579,7 +579,7 @@ inline Tuple loadUpdTuple(
     });
 }
 inline Tuple loadDelTuple(
-  const ZfVFieldArray &fields, const XFields &xFields, Zfb::TableView fbo)
+  const ZfVFieldSpan &fields, const XFields &xFields, Zfb::TableView fbo)
 {
   return loadTuple_(fields.length(), fields, xFields, fbo,
     [](const ZfVField *field) -> bool { return (field->keys & 1); });
@@ -722,7 +722,7 @@ public:
 
   StoreTbl(
     Store *store, bool internal, IDString id, unsigned nShards,
-    ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
+    ZfVFieldSpan fields, ZfVKeyFieldSpan keyFields,
     Schema schema, IOBufAllocFn bufAllocFn)
   :
     m_store{store}, m_id{ZuMv(id)}, m_internal{internal},
@@ -869,8 +869,8 @@ private:
   Store			*m_store;
   IDString		m_id;
   bool			m_internal;
-  ZfVFieldArray		m_fields;
-  ZfVKeyFieldArray	m_keyFields;
+  ZfVFieldSpan		m_fields;
+  ZfVKeyFieldSpan	m_keyFields;
   XFields		m_xFields;
   XKeyFields		m_xKeyFields;
   KeyGroup		m_keyGroup;	// length of group key, 0 if none
@@ -967,7 +967,7 @@ public:
   void open(
     bool internal,
     IDString id,
-    ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
+    ZfVFieldSpan fields, ZfVKeyFieldSpan keyFields,
     Schema schema,
     IOBufAllocFn bufAllocFn, OpenFn openFn) override
   {
