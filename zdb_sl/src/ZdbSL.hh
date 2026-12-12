@@ -181,15 +181,15 @@ ZmHashDerive(StoreTbls, StoreTbl,
 	ZmHashHeapID<"ZdbSL.StoreTbl">>>>));
 
 struct StoreCf {
-	Zdb_::String	thread;
-	Zdb_::String	connect;
-  Synchronous::T synchronous = Synchronous::NORMAL;
+  Zdb_::String		thread;
+  Zdb_::String		connect;
+  Synchronous::T	synchronous = Synchronous::NORMAL;
 };
 
 ZfStruct(ZdbSLAPI, (StoreCf, Cf),
-  (thread, (Mutable, Required),					String),
-  (connect, (Mutable, Required),				String),
-	(synchronous, (Mutable, Enum<Synchronous::Map>),	Int8));
+  (thread, (Mutable, Required),				String),
+  (connect, (Mutable, Required),			String),
+  (synchronous, (Mutable, Enum<Synchronous::Map>),	Int8));
 
 class ZdbSLAPI Store : public Zdb_::Store {
   friend class StoreTbl;
