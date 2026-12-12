@@ -15,3 +15,4 @@
 - [012 · Signed byte node tags](012_node_tags/index.md) · 2026-12-12
 - [013 · Indexed tree paths](013_indexed_tree_paths/index.md) · 2026-12-12
 - [014 · Separate tuple reflection from structure metadata](014_tuple_header/index.md) · 2026-12-12
+- [015 · Tuple namespace](015_tuple_namespace/index.md) · 2026-12-12

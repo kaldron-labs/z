@@ -70,7 +70,7 @@ ZfVField *ZfTupleSchema::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::
   props &= ~ZfVFieldProp::Synthetic();
   auto field = new (fields_.push()) ZfVField{type, entry->key(), props};
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [field, &width, &alignment](auto I) {
-    using Access = ZfStruct_::TupleAccess<I, ZfStruct_::Layout>;
+    using Access = ZfTuple_::TupleAccess<I, ZfTuple_::Layout>;
     field->get = Access::getFn();
     field->set = Access::setFn();
     field->constant = Access::constantFn();
@@ -200,7 +200,7 @@ void ZfTupleSchema::destroy(ZfTuple *o, unsigned n) const
   o->~ZfTuple();
 }
 
-void ZfStruct_::Layout::assign(void *p, const void *v)
+void ZfTuple_::Layout::assign(void *p, const void *v)
 {
   auto dst = static_cast<ZfTuple *>(p);
   auto src = static_cast<const ZfTuple *>(v);

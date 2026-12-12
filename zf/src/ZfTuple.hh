@@ -40,7 +40,7 @@ struct ZfTuple {
   ZfSchema	*schema;
 };
 
-namespace ZfStruct_ {
+namespace ZfTuple_ {
 
 struct ZfAPI Layout {
   static const void *ptr(const ZfTuple *, unsigned);
@@ -91,6 +91,9 @@ struct TupleField {
   }
 };
 
+// ZfVField_Codes uses unqualified vector view names.
+using namespace ZfStruct_;
+
 template <unsigned Code, typename Layout_> struct TupleAccess;
 #define ZfTuple_Access(code, view, fn) \
 template <typename Layout_> \
@@ -108,7 +111,7 @@ struct TupleAccess<ZfFieldTC::code, Layout_> { \
 ZfVField_Codes(ZfTuple_Access)
 #undef ZfTuple_Access
 
-} // ZfStruct_
+} // ZfTuple_
 
 // The typed tuple stores values in facet order. ZuTuple may reorder the
 // physical storage, so address members through p<I>().
@@ -151,7 +154,7 @@ friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTupleT *);
       static void set(O &o, V &&v) { o.template p<I>(ZuFwd<V>(v)); }
     };
     struct T : public Field::template Adapt<Adapter> {
-      using Access = ZfStruct_::TupleAccess<Field::Code, T>;
+      using Access = ZfTuple_::TupleAccess<Field::Code, T>;
       static const void *ptr(const ZfTuple *o, unsigned) {
 	return &T::get(*static_cast<const ZfTupleT *>(o));
       }
@@ -238,14 +241,16 @@ struct ZfAPI ZfTupleSchema : public ZfSchema {
 
 private:
   ZfVFieldType *pushType(ZfVFieldType type);
+
   void finishFields();
+
   ZfTuple *construct(void *p);
   static void init(void *p, const ZfVFieldType *type);
   static void final(void *p, const ZfVFieldType *type);
   void destroy(ZfTuple *o, unsigned n) const;
 };
 
-inline const void *ZfStruct_::Layout::ptr(const ZfTuple *o, unsigned i) {
+inline const void *ZfTuple_::Layout::ptr(const ZfTuple *o, unsigned i) {
   return static_cast<const ZfTupleSchema *>(o->schema)->ptr(o, i);
 }
 

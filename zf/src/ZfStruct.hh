@@ -3680,22 +3680,22 @@ struct ZfSchema {
   int lookup(ZuCSpan id) const { return matcher(this, id); }
 
   template <typename S>
-  void print(S &out, const void *o, const ZtVFmt &fmt) const {
-    out << '{';
+  void print(S &s, const void *o, const ZtVFmt &fmt) const {
+    s << '{';
     bool first = true;
     for (unsigned i = 0; i < fields.length(); ++i) {
       auto field = fields[i];
       if (field->props & ZfVFieldProp::Hidden()) continue;
       if (!first)
-	out << ',';
+	s << ',';
       else
 	first = false;
-      out << field->id << ':';
-      ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, o, i, &out, &fmt](auto I) {
-	field->get.print<I>(out, o, i, field, fmt);
+      s << field->id << ':';
+      ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, o, i, &s, &fmt](auto I) {
+	field->get.print<I>(s, o, i, field, fmt);
       });
     }
-    out << '}';
+    s << '}';
   }
 };
 
