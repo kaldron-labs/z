@@ -547,6 +547,39 @@ test('singleton lookup distinguishes the owning specialization from a different 
   assert.deepEqual(report.errors, [], report.stderr);
 });
 
+test('header singleton accessors may own the current open specialization', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaSchema.hh', [
+    '#ifndef ZaSchema_HH', '#define ZaSchema_HH',
+    'template <typename T> struct ZmSingleton { static T *instance(); static T *get(); };',
+    'template <typename O, typename Facet = int> struct Schema {',
+    '  static Schema *instance() { return ZmSingleton<Schema>::instance(); }',
+    '  static auto other() { return ZmSingleton<Schema<int>>::get(); }',
+    '};',
+    'template <typename O> struct Schema<O *> {',
+    '  static auto get() { return ZmSingleton<Schema>::get(); }',
+    '};',
+    'template <> struct Schema<double> {',
+    '  static auto get() { return ZmSingleton<Schema>::get(); }',
+    '};',
+    'struct Fixed {',
+    '  template <typename T> static auto get() { return ZmSingleton<Fixed>::get(); }',
+    '};',
+    'template <typename T> auto foreign() { return ZmSingleton<Schema<T>>::get(); }',
+    'template <typename T> struct Store { static Store *instance(); };',
+    'template <typename T> Store<T> *Store<T>::instance() { return ZmSingleton<Store>::instance(); }',
+    'template <> struct Store<int> { template <typename U> static Store *instance(); };',
+    'template <class U> Store<int> *Store<int>::instance() { return ZmSingleton<Store>::instance(); }',
+    'template <typename T> struct Pair {',
+    '  static auto get() { return ZmSingleton<Pair<T>>::get(); }',
+    '};',
+    '#endif'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]),
+    [6, 12, 15, 17, 21].map(line => ['singleton_lookup', line]), report.stderr);
+});
+
 test('life cycle and performance evidence stops at uncertain calls and mutation', t => {
   const f = fixture(t);
   f.write('za/src/ZaPaths.cc', [
@@ -730,6 +763,26 @@ test('opaque member calls do not establish that a handle was cleared', t => {
   ].join('\n'));
   const report = f.check();
   assert.deepEqual(rules(report), [], report.stderr);
+});
+
+test('recognizes the injected class name in specialized member functions', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaBox.cc', [
+    'template <typename T> class Box { int m_value; };',
+    'template <typename T> class Box<T *> {',
+    '  int m_value;',
+    '  template <typename U> friend class Reader;',
+    'public:',
+    '  Box(const Box &a) : m_value{a.m_value} { }',
+    '  Box &operator =(const Box &a) { m_value = a.m_value; return *this; }',
+    '  int read(const Box *a) const;',
+    '};',
+    'template <typename T> int Box<T *>::read(const Box *a) const { return a->m_value; }',
+    'template <typename T> class Reader { int read(const Box<T *> &a) { return a.m_value; } };'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]),
+    [['friend_member_access', 11]], report.stderr);
 });
 
 test('lambdas inherit owner and derived access from their enclosing class', t => {
