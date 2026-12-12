@@ -42,9 +42,9 @@ struct ZfTuple {
 
 namespace ZfStruct_ {
 
-struct Layout {
+struct ZfAPI Layout {
   static const void *ptr(const ZfTuple *, unsigned);
-  static ZfAPI void assign(void *, const void *);
+  static void assign(void *, const void *);
 };
 
 template <unsigned Code, typename View, typename Layout_>
@@ -174,7 +174,7 @@ friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTupleT *);
 
 // Each add invalidates previously returned pointers. Only publish views
 // after finish(), then keep the schema alive until the last tuple is freed.
-struct ZfTupleSchema : public ZfSchema {
+struct ZfAPI ZfTupleSchema : public ZfSchema {
   using AllocFn_ = void *(*)(size_t);
   using FreeFn_ = void (*)(const void *, size_t);
   using Heap = ZmVHeap<"ZfTuple">;
@@ -182,13 +182,13 @@ struct ZfTupleSchema : public ZfSchema {
     ZmListNode<ZfVFieldEnum, ZmListHeapID<"ZfSchema.Enums">>);
   ZmListDerive(Flags, ZfVFieldFlags,
     ZmListNode<ZfVFieldFlags, ZmListHeapID<"ZfSchema.Flags">>);
-  struct UDT : public ZfVFieldUDT {
+  struct ZfAPI UDT : public ZfVFieldUDT {
     ZfTupleSchema	*schema;
 
     explicit UDT(ZfTupleSchema *s) :
       ZfVFieldUDT{"ZfTuple", &typeid(ZfTuple), UDT::print, nullptr}, schema{s} { }
 
-    static ZfAPI void print(const void *o, ZuVStream &out, const ZtVFmt &fmt);
+    static void print(const void *o, ZuVStream &out, const ZtVFmt &fmt);
   };
   ZmListDerive(UDTs, UDT, ZmListNode<UDT, ZmListHeapID<"ZfSchema.UDTs">>);
   ZuDerive(Types, (ZtArray<ZfVFieldType, ZtArrayHeapID<"ZfSchema.Types">>));
@@ -217,16 +217,16 @@ struct ZfTupleSchema : public ZfSchema {
   explicit ZfTupleSchema(VHeap * = nullptr) :
     allocFn_{VHeap::alloc}, freeFn_{VHeap::free} { }
 
-  ZfAPI ZfVFieldType *addType(int code, ZfVFieldProp::T props = 0);
-  ZfAPI ZfVFieldType *addEnum(int code, ZfVFieldEnum map, ZfVFieldProp::T props = 0);
-  ZfAPI ZfVFieldType *addFlags(int code, ZfVFieldFlags map, ZfVFieldProp::T props = 0);
+  ZfVFieldType *addType(int code, ZfVFieldProp::T props = 0);
+  ZfVFieldType *addEnum(int code, ZfVFieldEnum map, ZfVFieldProp::T props = 0);
+  ZfVFieldType *addFlags(int code, ZfVFieldFlags map, ZfVFieldProp::T props = 0);
   // The caller must finish the child schema first and keep it alive for
   // the lifetime of this schema. Child tuples live inline in the parent.
-  ZfAPI ZfVFieldType *addUDT(ZfTupleSchema *schema, ZfVFieldProp::T props = 0);
+  ZfVFieldType *addUDT(ZfTupleSchema *schema, ZfVFieldProp::T props = 0);
 
-  ZfAPI ZfVField *addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props = 0);
+  ZfVField *addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props = 0);
 
-  ZfAPI void finish();
+  void finish();
 
   const void *ptr(const ZfTuple *o, unsigned i) const {
     auto base = (reinterpret_cast<uintptr_t>(o + 1) + align - 1) & ~(align - 1);
