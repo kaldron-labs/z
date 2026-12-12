@@ -111,13 +111,47 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Do not let a verbose member type defeat tabular alignment. Give a complex or long member type a short local `using` alias when that keeps the member declaration aligned; place that alias immediately before the data declarations that use it.
 - `*` and `&` go with the member, not the type: `void<TAB>*m_`, not `void *<TAB>m_`.
 
+#### Members guarded by a lock
+
+Keep each lock and all the data members it guards together as one
+contiguous group. Declare the lock first, followed immediately by its
+guarded members. Keep unrelated members outside the group. Indent **both
+the type and the declarator** two columns to the right of the lock's
+corresponding columns. Use hard tabs to reach the base declarator column,
+then two spaces. For a pointer or reference, the shifted column starts
+with `*` or `&`. Return to the original columns for the first member
+outside the lock's protection.
+
+In most cases, align the lock to a cache-line boundary to help prevent
+false sharing with preceding data. Write `alignas(Zm::CacheLineSize)` on
+its own line immediately above the lock, at the same indentation as the
+lock declaration. If independently written data follows the group, check
+whether it also needs a fresh cache line.
+
+```cpp
+struct Foo {
+  using Lock = ZmPLock;
+
+  alignas(Zm::CacheLineSize)
+  Lock	lock;
+    int	  guarded; // guarded by lock
+
+  int	unguarded;
+};
+```
+
+The indentation shows which members require the lock. Preserve it when
+realigning a declaration group. See [ZmList](../zm/src/ZmList.hh#L827-L830)
+and [ZmRBTree](../zm/src/ZmRBTree.hh#L1354-L1359).
+
 #### Nested data members
 
-Keep one declarator column for the enclosing type's data members, including
+Keep one base declarator column for the enclosing type's data members, including
 members before and after inline nested struct or class definitions. When an
 inline definition also declares a member, align the declarator after `}` with
 the other members at that level. Inside the nested body, shift the declarator
 column two spaces right per nesting level, matching the logical indentation.
+For a guarded inline member, apply this shift from its guarded column.
 Use hard tabs at 8-column stops, then spaces to reach the target column.
 For pointer and reference members, align the leading `*` or `&` in that column.
 

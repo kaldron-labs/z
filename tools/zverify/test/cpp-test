@@ -141,6 +141,54 @@ test('aligns nested declarators, pointer and reference markers at eight-column t
   ]);
 });
 
+test('guarded members shift both the type and declarator until the lock indentation resumes', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaGuarded.cc', [
+    'struct Foo {',
+    '  using Lock = ZmPLock;',
+    '  Lock\tlock;',
+    '    int\t  guarded;',
+    '    int\t  *ptr;',
+    '',
+    '  int\tunguarded;',
+    '};',
+    'class Cache {',
+    '  mutable ZmPLock\tm_lock;',
+    '    int\t\t\t  m_count;',
+    '    int\t\t\t*m_wrong;',
+    '    struct Entry {',
+    '      int\t\t    value;',
+    '    }\t\t\t  m_entry;',
+    '  int\t\t\t  m_outside;',
+    '  int\t\t\tm_other;',
+    '    int\t\t\t  m_stray;',
+    '};',
+    'struct Queues {',
+    '  alignas(Zm::CacheLineSize)',
+    '  ZmPLock\trxLock;',
+    '    int\t\t  rxCount;',
+    '  alignas(Zm::CacheLineSize)',
+    '  ZmPLock\ttxLock;',
+    '    int\t\t  txCount;',
+    '    int\t\t  *txData;',
+    '  unsigned\tflags;',
+    '};',
+    'struct Shared {',
+    '  alignas(Zm::CacheLineSize) Lock\tlock;',
+    '    int\t  guarded;',
+    '  int\tother;',
+    '};'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location, evidence }) =>
+    [rule, location.line, evidence]), [
+    ['member_alignment', 12, 'Align m_wrong at column 27 using hard tabs'],
+    ['member_alignment', 16, 'Align m_outside at column 25 using hard tabs'],
+    ['member_alignment', 18, 'Align m_stray at column 25 using hard tabs'],
+    ['member_alignment', 31, 'Place alignas(Zm::CacheLineSize) on its own line immediately above lock']
+  ], report.stderr);
+});
+
 test('requires mixed-case module prefixes on authored macro tokens', t => {
   const f = fixture(t);
   const file = 'zfix/test/ZfixMacro.cc';

@@ -121,6 +121,7 @@ export function inspectSyntax(context, file, rows, facts) {
   const nodes = tree(rows);
   const cpp = !file.endsWith('.c') && !(file.endsWith('.h') && cInterface(context, file));
   const text = n => n ? source.slice(n.start, n.end) : '';
+  const simple = n => text(n).replace(/\s+/g, '');
   const site = n => context.location(file, n.start);
   const report = (rule, n, guide, message, related = [], status = 'proven', severity) => {
     context.find(rule, file, n.start, guide, message, { related: related.map(r => r.file ? r : site(r)), status, severity });
@@ -214,7 +215,28 @@ export function inspectSyntax(context, file, rows, facts) {
 
   // Inline record members share the enclosing table, shifted by one indent.
   const layouts = new Map();
-  function noteMember(record, node, declarator, id) {
+  const guarded = new Set();
+  function noteMember(record, node, declarator, id, state) {
+    // The type indentation identifies the guarded block independently of
+    // the name column being checked. A dedent ends the block.
+    const leading = source.slice(source.lastIndexOf('\n', node.start - 1) + 1, node.start);
+    if (!leading.trim()) {
+      const indent = width(leading);
+      if (state.lockIndent !== undefined && indent === state.lockIndent + 2) guarded.add(node);
+      else state.lockIndent = undefined;
+      if (/(?:Lock|Mutex)$/.test(text(field(node, 'type'))) ||
+          /^(?:m_)?(?:lock|mutex)$/.test(text(id))) {
+        state.lockIndent = indent;
+        const [alignment, declaration] = node.children;
+        if (simple(alignment) === 'alignas(Zm::CacheLineSize)' &&
+            source.slice(alignment.end, declaration.start).replace(/\r\n/g, '\n') !== '\n' + leading) {
+          report('member_alignment', alignment, 'docs/style.md#members-guarded-by-a-lock',
+            `Place alignas(Zm::CacheLineSize) on its own line immediately above ${text(id)}`);
+          // The misplaced attribute must not widen the group's declarator column.
+          return;
+        }
+      }
+    }
     // Align the whole (*callback) group, or the final * or & on an ordinary member.
     const parens = ancestor(id, p => p.kind === 'parenthesized_declarator' || p === node);
     if (parens?.kind === 'parenthesized_declarator') declarator = parens;
@@ -222,11 +244,11 @@ export function inspectSyntax(context, file, rows, facts) {
       declarator = id.parent;
     const start = source.lastIndexOf('\n', declarator.start - 1) + 1;
     if (source.slice(start, node.start).trim()) return;
-    let shift = 0;
+    let shift = guarded.has(node) ? 2 : 0;
     while (record.parent?.kind === 'field_declaration' && field(record.parent, 'declarator')) {
+      shift += guarded.has(record.parent) ? 4 : 2;
       record = ancestor(record, p => recordType.test(p.kind));
       if (!record) return;
-      shift += 2;
     }
     noteColumn(record, declarator.start, text(id), shift);
   }
@@ -339,17 +361,25 @@ export function inspectSyntax(context, file, rows, facts) {
           if (branches.some(b => b.closed)) return { closed: true };
           state = Object.fromEntries(Object.keys(state).map(key =>
             [key, branches.every(b => b[key] === branches[0][key]) ? branches[0][key] : undefined]));
-        } else if (node.kind === 'access_specifier') state.access = text(node);
-        else if (node.kind === 'function_definition') state.method = node;
-        else if (node.kind === 'field_declaration') {
+        } else if (node.kind === 'access_specifier') {
+          state.access = text(node);
+          state.lockIndent = undefined;
+        } else if (node.kind === 'function_definition') {
+          state.method = node;
+          state.lockIndent = undefined;
+        } else if (node.kind === 'field_declaration') {
           const isStatic = node.children.some(c => c.kind === 'storage_class_specifier' && text(c) === 'static');
           for (const d of declarators(node)) {
             const id = declared(d);
             if (!id || node.damaged || inMacro(id.start) || id.kind !== 'field_identifier' ||
                 /^(?:private|protected|public|unsigned|signed|long|short|nullptr|void|bool|int)$/.test(text(id))) continue;
-            if (methodDeclarator(d)) { state.method = id; continue; }
+            if (methodDeclarator(d)) {
+              state.method = id;
+              state.lockIndent = undefined;
+              continue;
+            }
             if (isStatic) continue;
-            if (cpp && d === field(node, 'declarator')) noteMember(record, node, d, id);
+            if (cpp && d === field(node, 'declarator')) noteMember(record, node, d, id, state);
             if (state.access === 'private') {
               if (!text(id).startsWith('m_')) report('private_member_prefix', id, shape, `Private field ${text(id)} requires m_`);
               const key = name + '::' + text(id);
@@ -371,7 +401,7 @@ export function inspectSyntax(context, file, rows, facts) {
       return state;
     }
     sequence(body.children, { access: record.kind === 'class_specifier' ? 'private' : 'public',
-      public: undefined, private: undefined, method: undefined });
+      public: undefined, private: undefined, method: undefined, lockIndent: undefined });
   }
   for (const n of nodes) if (recordType.test(n.kind)) inspectRecord(n);
   if (cpp) noteTypecodes(context.read(file).cpp.masked);
@@ -395,7 +425,6 @@ export function inspectSyntax(context, file, rows, facts) {
   const local = (b, fn) => b && fn && enclosingFunction(b.n) === fn &&
     !b.n.children.some(p => p.kind === 'storage_class_specifier') && !/[&]/.test(text(b.d).slice(0, b.name.start - b.d.start));
   const expr = n => n?.children.find(c => c.kind !== 'comment');
-  const simple = n => text(n).replace(/\s+/g, '');
   const fnName = fn => text(declared(field(fn, 'declarator')));
   const timers = new Map();
   const receiverType = (name, n) => resolveType(lookup(name, n)?.type ?? '', n).type;
