@@ -57,6 +57,15 @@ struct Schema {
       }, UINT_MAX);
     }};
   }
+
+  template <typename O>
+  static Schema generate(SchemaBuf &buf) {
+    buf.clear();
+    buf.size(Zfb::SchemaOut::Schema<O>::Size);
+    Zfb::saveSchema<O>(buf);
+    return from<O>(buf);
+  }
+
   auto field(ZuCSpan name) const {
     namespace R = Zfb::Reflect;
     auto i = fieldSlot(name);
@@ -251,7 +260,7 @@ public:
       IDString id,			// name of table
       ZfVFieldArray fields,		// fields
       ZfVKeyFieldArray keyFields,	// keys and their fields
-      Schema schema,			// borrows table-owned BFBS until close
+      Schema schema,			// borrows BFBS until OpenFn is invoked
       IOBufAllocFn,			// buffer allocator
       OpenFn) = 0;			// open result callback
 };

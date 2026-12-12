@@ -120,9 +120,9 @@ is `Normal`. Cache policy does not replace backing storage or change ownership.
 ## Tables, rows, and shard ownership
 
 Define a row with ordinary `ZfStruct` metadata and a `Zfb::AsTable` / `ZfbFmt` ADL declaration.
-Each table generates and owns its BFBS reflection buffer during construction;
-stores consume that span without schema files or external codegen.
-The memory, PostgreSQL and SQLite stores
+Zdb generates a temporary BFBS reflection buffer for each open or reopen.
+The store can borrow it until it invokes the open callback, which releases
+the buffer on success or failure. The memory, PostgreSQL and SQLite stores
 cache wire field IDs, scalar defaults, required flags, float widths and
 both field and buffer alignment in each `XField` through `Zfb::Reflect::FieldInfo`.
 Record reads and writes use this metadata directly. Field addresses still

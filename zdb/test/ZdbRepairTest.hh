@@ -67,17 +67,20 @@ inline void repairBindings(Zdb_::Store *store,
   using T = RepairRow;
   auto prototype = allocator();
   ZuCheckRT(policyBuf<T>(prototype.ptr(), prototype->allocator()));
-  SchemaBuf schema = SchemaBuf(Zfb::SchemaOut::Schema<T>::Size);
-  Zfb::saveSchema<T>(schema);
   using KeyIDs = ZuStructKeyIDs<T>;
   ZuArray<ZfVFieldArray, KeyIDs::N> keys(KeyIDs::N, false);
   ZuUnroll::all<KeyIDs>([&keys](auto I) { keys[I] = SplitKey<T, I>::storeFields(); });
-  auto open = [&store, &schema, &keys](IOBufAllocFn alloc) {
-    return ZmBlock<OpenResult>{}([
-      &store, &schema, &keys, alloc = ZuMv(alloc)](auto done) mutable {
+  auto open = [store, &keys](IOBufAllocFn alloc) {
+    SchemaBuf buf;
+    auto schema = Schema::generate<T>(buf);
+    auto result = ZmBlock<OpenResult>{}([
+      store, schema, &keys, alloc = ZuMv(alloc)](auto done) mutable {
       store->open(false, "repair", ZfVFields<T>(), keys,
-	Schema::from<T>(schema), ZuMv(alloc), ZuMv(done));
+	schema, ZuMv(alloc), ZuMv(done));
     });
+    // Both initial and reopened tables must work without the borrowed BFBS.
+    memset(buf.data(), 0, buf.length());
+    return result;
   };
   auto opened = open(allocator);
   ZuCheckRT(opened.template is<OpenData>());
@@ -200,9 +203,6 @@ inline void repairBindings(Zdb_::Store *store,
     check(find.template operator()<0>());
 
     ZmBlock<>{}([&table](auto done) { table->close(ZuMv(done)); });
-    SchemaBuf replacement = SchemaBuf(Zfb::SchemaOut::Schema<T>::Size);
-    Zfb::saveSchema<T>(replacement);
-    schema = ZuMv(replacement);
     auto replacementPrototype = replacementAllocator();
     ZuCheckRT(prototype->allocator() != replacementPrototype->allocator());
     prototype = ZuMv(replacementPrototype);

@@ -451,7 +451,6 @@ using SagaTypeSeen = ZtArray<uint8_t, ZtArrayHeapID<"Zdb.Saga.Type.Seen">>;
 struct SagaCatalog__ {
   StoreTbl	*table = nullptr;
   SagaTypeSeen	seen;
-  SchemaBuf	schema = SchemaBuf(Zfb::SchemaOut::Schema<SagaTypePhase>::Size);
   SagaType	type;
   ZeException	error;
   UN		nextUN = 0;
@@ -460,8 +459,6 @@ struct SagaCatalog__ {
   unsigned	pageCount = 0;
   unsigned	writeType = 0;
   unsigned	writePhase = 0;
-
-  SagaCatalog__() { Zfb::saveSchema<SagaTypePhase>(schema); }
 
   ZdbAPI void load(const SagaDefs &, const SagaDefHash_ &, SagaTypePhase);
   ZdbAPI void end(unsigned);

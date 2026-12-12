@@ -2314,11 +2314,14 @@ void AnyTable::open(L &&l)
     return;
   }
 
+  SchemaBuf buf;
+  auto schema = rowSchema(buf);
   db()->store()->open(
     m_internal,
     id(),
-    rowFields(), rowKeyFields(), rowSchema(), m_storeBufAllocFn,
-    [this, l = ZuFwd<L>(l)](OpenResult result) mutable {
+    rowFields(), rowKeyFields(), schema, m_storeBufAllocFn,
+    [this, buf = ZuMv(buf), l = ZuFwd<L>(l)](OpenResult result) mutable {
+      buf.null();
       invoke(0, [this, l = ZuMv(l), result = ZuMv(result)]() mutable {
 	l(opened(ZuMv(result)));
       });

@@ -719,8 +719,8 @@ protected:
   virtual ZfVFieldArray rowFields() const = 0;
   // rowKeyFields() - run-time key field arrays
   virtual ZfVKeyFieldArray rowKeyFields() const = 0;
-  // rowSchema() - flatbuffer reflection schema
-  virtual Schema rowSchema() const = 0;
+  // Generate the schema in storage owned by this open attempt.
+  virtual Schema rowSchema(SchemaBuf &) const = 0;
 
   // rowPrint(stream, ptr) - print row
   virtual void rowPrint(ZuVStream &, const void *) const = 0;
@@ -1046,12 +1046,10 @@ private:
 public:
   Table_(DB *db, TableCf *cf, bool internal) :
     AnyTable{db, cf, internal, [](ZiMultiplex *mx) { return tableBufAllocFn<T>(mx); }},
-    m_schema(Zfb::SchemaOut::Schema<T>::Size),
     m_appAllocator{registerAppBufAllocator<T>(mx())}
   {
     if (!m_appAllocator)
       throw ZeEXCEPT(Fatal, "Zdb", "cannot acquire application buffer allocator");
-    Zfb::saveSchema<T>(m_schema);
     unsigned n = nShards_();
     ZuID cacheID = "Zdb.Cache."; cacheID << cf->id;
     ZuID bufCacheID = "Zdb.BufCache."; bufCacheID << cf->id;
@@ -1150,9 +1148,8 @@ private:
     static const KeyFieldStorage fields;
     return fields.data;
   }
-  // rowSchema() - flatbuffer reflection schema
-  Schema rowSchema() const override {
-    return Schema::from<T>(m_schema);
+  Schema rowSchema(SchemaBuf &buf) const override {
+    return Schema::generate<T>(buf);
   }
 
   // rowPrint(stream, ptr) - print row
@@ -1647,8 +1644,6 @@ private:
   }
 
 private:
-  SchemaBuf			m_schema;
-
   // row caches
   ZuDerive(CacheArray, (ZtArray<Cache<T>, ZtArrayHeapID<"Zdb.Table.Cache">>));
   CacheArray			m_cache;

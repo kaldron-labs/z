@@ -629,13 +629,15 @@ void SagaDB::sagaCatalog()
     }
     m_sagaTables = ZuMv(tables);
   }
-  auto schema = Schema::from<SagaTypePhase>(context->schema);
+  SchemaBuf buf;
+  auto schema = Schema::generate<SagaTypePhase>(buf);
   m_store->open(
     true, "saga_type", ZfVFields<SagaTypePhase>(),
     ZfVKeyFields<SagaTypePhase>(),
     schema,
     appBufAllocFn(m_catalogAllocator),
-    [this, context = ZuMv(context)](OpenResult result) mutable {
+    [this, buf = ZuMv(buf), context = ZuMv(context)](OpenResult result) mutable {
+      buf.null();
       run([this, context = ZuMv(context), result = ZuMv(result)]() mutable {
 	sagaCatalogOpen(ZuMv(context), ZuMv(result));
       });
