@@ -6,7 +6,7 @@
 
 // object introspection / reflection
 // - extends ZuStruct
-// - compile-time (ZfField*) and run-time dynamic polymorphic (ZfVField*)
+// - compile-time and run-time dynamic polymorphic
 // - print/scan (CSV, etc.)
 // - ORM
 // - data series
@@ -131,6 +131,7 @@
 #include <zof/ZuDerive.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuUnroll.hh>
+#include <zof/ZuSwitch.hh>
 #include <zof/ZuInt.hh>
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuFixed.hh>
@@ -149,6 +150,7 @@
 #include <zof/ZmScratch.hh>
 #include <zof/ZmSingleton.hh>
 
+#include <zof/ZtArray.hh>
 #include <zof/ZtScratch.hh>
 #include <zof/ZtQuote.hh>
 #include <zof/ZtEnum.hh>
@@ -227,7 +229,7 @@ ZtEnum(ZfAPI, ZfFieldTC, int8_t,
   TimeVec,
   DateTimeVec);
 
-// canonical type for each non-vector code
+// canonical borrowed view type for each non-vector code
 template <unsigned> struct Type_;
 template <> struct Type_<CString> { using T = const char *; };
 template <> struct Type_<String> { using T = ZuCSpan; };
@@ -275,6 +277,35 @@ template <> struct Elem<DateTimeVec> : public ZuUnsigned<DateTime> { };
 template <unsigned, typename = void> struct IsVec : public ZuFalse { };
 template <unsigned TC>
 struct IsVec<TC, decltype(Elem<TC>{}, void())> : public ZuTrue { };
+
+// Owned values reuse scalar types and map vectors through their element code.
+
+ZuDerive(VString, (ZtString<ZtStringHeapID<"ZfStruct.VString">>));
+template <typename T>
+ZuDerive(VArray, (ZtArray<T, ZtArrayHeapID<"ZfStruct.VArray">>));
+
+template <unsigned I, bool = IsVec<I>{}> struct VType_ : public Type_<I> { };
+template <> struct VType_<CString> { using T = VString; };
+template <> struct VType_<String> { using T = VArray<char>; };
+template <> struct VType_<Bytes> { using T = VArray<uint8_t>; };
+template <unsigned I> struct VType_<I, true> {
+  using T = VArray<typename VType_<Elem<I>{}>::T>;
+};
+template <unsigned I> using VType = VType_<I>::T;
+
+// A UDT has no storage layout determined by its type code alone.
+inline unsigned alignof_(unsigned i) {
+  return ZuSwitch::dispatch<N>(i, [](auto I) -> unsigned {
+    if constexpr (I == UDT) return 0;
+    else return alignof(VType<I>);
+  });
+}
+inline unsigned sizeof_(unsigned i) {
+  return ZuSwitch::dispatch<N>(i, [](auto I) -> unsigned {
+    if constexpr (I == UDT) return 0;
+    else return sizeof(VType<I>);
+  });
+}
 
 }
 
@@ -3571,13 +3602,99 @@ namespace ZfFieldFilter {
     bool(ZuFieldProp::Key<typename Field::Props, 0>{})>;
 }
 
-// ZfVStructInfo aggregates the field metadata a run-time
-// introspector needs to access and update a struct;
-// this can be used to abstract command/control
-struct ZfVStructInfo {
+// ZfSchema aggregates the field metadata a run-time
+// introspector needs to allocate, access and update a value tuple
+struct ZfSchema {
   ZfVFieldMatchFn	matcher;	// match ID to fields[] index
   ZfVFieldArray		fields;
   ZfVKeyFieldArray	keyFields;
+  unsigned		size = 0;	// overall size of object
 };
+template <typename O, typename Facet>
+struct ZfSchemaT : public ZfSchema {
+  ZfSchemaT() : ZfSchema{
+    ZfFieldMatcher<O, Facet>::match,
+    ZfVFields<O>(),
+    {},
+    sizeof(O)} {
+    using Keys = ZuTypeGrep<ZuStructKeyFilter<ZuStructKeyID::Union>::Filter,
+      ZuActiveFields<O>>;
+    if constexpr (Keys::N) keyFields = ZfVKeyFields<O>();
+  }
+
+  static ZfSchemaT *instance() {
+    return ZmSingleton<ZfSchemaT>::instance();
+  }
+};
+
+// ZfAnyTuple must be followed in memory by schema->size bytes
+struct ZfAnyTuple {
+  ZfSchema	*schema = nullptr;
+};
+
+// ZfTuple<O> is a self-describing tuple of
+// canonical value types that aren't borrowed
+template <typename O, typename ...Fields>
+struct ZfTupleT {
+  template <typename Field>
+  using VType = ZuIf<Field::Type::Code == ZfFieldTC::UDT,
+    typename Field::Type, ZfFieldTC::VType_<Field::Type::Code>>::T;
+  using T = ZuStructTupleT__<
+    O,
+    ZuTuple<VType<Fields>...>,
+    ZuAlwaysTrue>::T;
+};
+template <typename O, typename ...Fields>
+struct ZfTupleT<O, ZuTypeList<Fields...>> : public ZfTupleT<O, Fields...> { };
+template <typename O_, typename Facet>
+struct ZfTuple : public ZfAnyTuple, public ZfTupleT<ZuDecay<O_>, ZuActiveFields<O_>>::T {
+  using O = ZfTupleT<ZuDecay<O_>, ZuActiveFields<O_>>::T;
+  template <typename ...Args,
+    ZuIfT<(sizeof...(Args) != 1) ||
+      (!ZuIsSame<ZuDecay<Args>, ZfTuple>{} && ...), int> = 0,
+    decltype(O(ZuDeclVal<Args &&>()...), int()) = 0>
+  ZuInline constexpr ZfTuple(Args &&...args) :
+    ZfAnyTuple(ZfSchemaT<O, Facet>::instance()),
+    O(ZuFwd<Args>(args)...) { }
+  template <typename L_ = O, typename R_,
+    ZuNotSame<ZuDecay<R_>, ZfTuple, int> = 0,
+    decltype(ZuDeclVal<L_ &>().operator =(ZuDeclVal<R_ &&>()), int()) = 0>
+  ZuInline constexpr ZfTuple &operator =(R_ &&r) {
+    L_::operator =(ZuFwd<R_>(r));
+    return *this;
+  }
+};
+
+#if 0
+ZuDerive(ZfSchemaFields, (ZtArray<ZfVField, ZtArrayHeapID<"ZfSchema.Fields">>));
+ZuDerive(ZfSchemaKeyFields, (ZtArray<ZfVFieldArray, ZtArrayHeapID<"ZfSchema.KeyFields">>));
+ZuDerive(ZfSchemaOffsets, (ZtArray<unsigned, ZtArrayHeapID<"ZfSchema.Offsets">>));
+
+struct ZfSchemaBuilder {
+  Fields	fields;
+  KeyFields	keyFields;
+  Offsets	offsets;
+  ZfSchema	schema;
+
+  void add(...) {
+  }
+
+  void final() {
+    schema.matcher = ...;
+    schema.fields = fields.cspan();
+    schema.keyFields = ...;
+    unsigned o = 0, n = fields.length();
+    for (unsigned i = 0; i < n; i++) {
+      const auto &field = fields[i];
+      auto align = ZfFieldTC::alignof_(field.type->code);
+      o = (o + align - 1) & ~(align - 1);
+      offsets.push(o);
+      // FIXME - getFn and setFn
+      o += ZfFieldTC::sizeof_(field.type->code);
+    }
+    schema.size = o;
+  }
+};
+#endif
 
 #endif /* ZfStruct_HH */
