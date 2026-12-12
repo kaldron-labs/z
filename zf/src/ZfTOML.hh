@@ -135,8 +135,8 @@ struct Limits {
     NodeMax = 1<<18	// bounds worst-case tree storage below Zv's 1MiB cap
   };
 
-  unsigned depth = DepthMax;
-  unsigned nodes = NodeMax;
+  unsigned	depth = DepthMax;
+  unsigned	nodes = NodeMax;
 };
 
 struct SyntaxError {

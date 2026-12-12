@@ -799,8 +799,8 @@ struct ZuPun {
   template <typename ...Args>
   ZuPun(Args &&...args) : in(ZuFwd<Args>(args)...) { }
   union {
-    In in;
-    Out out;
+    In	in;
+    Out	out;
   };
 };
 

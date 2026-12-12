@@ -500,9 +500,9 @@ struct ZuFieldNames<ZuTypeList<ID...>> {
   static constexpr unsigned lengths[] = {ID::V.length()..., 0};
 
   struct Index {
-    unsigned slots[Capacity]{}; // declaration ordinal + 1; zero is empty
-    bool duplicates[N ? N : 1]{};
-    bool unique = true;
+    unsigned	slots[Capacity]{}; // declaration ordinal + 1; zero is empty
+    bool	duplicates[N ? N : 1]{};
+    bool	unique = true;
 
     constexpr unsigned slot(ZuCSpan name) const {
       uint32_t hash = 2166136261U; // FNV-1a

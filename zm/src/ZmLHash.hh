@@ -414,7 +414,7 @@ protected:
 
   ZmAtomic<unsigned>	m_resized = 0;
   unsigned		m_bits;
-  Node	 		*m_table = nullptr;
+  Node			*m_table = nullptr;
 };
 
 template <

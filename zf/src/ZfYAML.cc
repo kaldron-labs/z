@@ -246,7 +246,7 @@ struct Scan::Impl {
     unsigned	end = 0;
     unsigned	next = 0;
     unsigned	indent = 0;
-    bool		blank = false;
+    bool	blank = false;
   };
 
   struct Value {
@@ -1176,9 +1176,9 @@ ZuTuple<int, ZuPtr<AnyNode>> scan(ZuCSpan span, Limits limits)
 }
 
 struct FieldKey {
-  const AnyNode::Object *object;
-  uint64_t offset;
-  ZuCSpan query;
+  const AnyNode::Object	*object;
+  uint64_t		offset;
+  ZuCSpan		query;
 
   ZuCSpan id() const {
     return offset == UINT64_MAX ? query : ZuCSpan{(*object)[offset].p<0>()};

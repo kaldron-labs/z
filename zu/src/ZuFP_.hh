@@ -99,8 +99,8 @@ struct ZuFP_ : public ZuFP__<T> {
       // long double version
 #pragma pack(push, 1)
       struct I_ {
-	uint64_t m; // mantissa
-	uint16_t e; // exponent - actually 15bits, sign bit is MSB
+	uint64_t	m; // mantissa
+	uint16_t	e; // exponent - actually 15bits, sign bit is MSB
 	ZuInline void inc() {
 	  uint64_t p = m;
 	  if (ZuUnlikely((m += 5) < p)) {

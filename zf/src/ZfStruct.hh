@@ -552,7 +552,7 @@ struct ZfFieldType_Cmp<T, decltype(&ZuCmp<T>::cmp, void())> {
 
 // ZfVFieldEnum describes an enum at runtime
 struct ZfVFieldEnum {
-  const char	*(*id)();
+  const char *	(*id)();
   ZuCSpan	(*print)(int);
   int		(*scan)(ZuCSpan);
 };
@@ -571,7 +571,7 @@ struct ZfVFieldEnum_ : public ZfVFieldEnum {
 
 // ZfVFieldFlags describes flags at runtime
 struct ZfVFieldFlags {
-  const char	*(*id)();
+  const char *	(*id)();
   void		(*print)(uint128_t, ZuVStream &, const ZtVFmt &);
   uint128_t	(*scan)(ZuCSpan, const ZtVFmt &);
 };
@@ -622,7 +622,7 @@ struct ZfVFieldType {
     ZfVFieldEnum *enum_() const { return enumPtr; }
     ZfVFieldFlags *flags() const { return flagsPtr; }
     ZfVFieldUDT *udt() const { return udtPtr; }
-  } info;
+  }			info;
 };
 
 // ZfVFieldConstant is used to retrieve field constants
@@ -765,7 +765,7 @@ struct VGet {
     DecimalVec		(*decimalVec)(const void *, unsigned);
     TimeVec		(*timeVec)(const void *, unsigned);
     DateTimeVec		(*dateTimeVec)(const void *, unsigned);
-  } get_;
+  }		      get_;
 
   template <unsigned Code, ZuIfT<(Code < ZfFieldTC::N), int> = 0>
   auto get(const void *o, unsigned i) const {
@@ -825,7 +825,7 @@ struct VSet {
     void	(*decimalVec)(void *, unsigned, DecimalVec);
     void	(*timeVec)(void *, unsigned, TimeVec);
     void	(*dateTimeVec)(void *, unsigned, DateTimeVec);
-  } set_;
+  }	      set_;
 
 #define ZfVField_SetFn(code, type, fn) \
   template <unsigned Code, ZuIfT<Code == ZfFieldTC::code, int> = 0> \

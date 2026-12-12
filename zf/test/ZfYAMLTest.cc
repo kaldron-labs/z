@@ -109,9 +109,9 @@ using YAMLPtrMap = ZfMapTest<
 inline ZfYAML::AsMap<ZfFieldTC::UDT> ZfYAML_Fmt(YAMLPtrMap *);
 
 struct YAMLPtrs {
-  ZmRef<YAMLPtrObj> object;
-  ZmRef<YAMLPtrArray> objects;
-  ZmRef<YAMLPtrText> text;
+  ZmRef<YAMLPtrObj>	object;
+  ZmRef<YAMLPtrArray>	objects;
+  ZmRef<YAMLPtrText>	text;
 };
 ZfStruct(, (YAMLPtrs, YAML),
   (object, (Mutable),		UDT),
@@ -172,13 +172,13 @@ ZfStruct(, (YAMLQuotes, YAML),
   (list, (Ctor<2>),				UDT));
 
 struct YAMLData {
-  const char *cstr = nullptr;
-  ZtString<> string;
-  int number = 0;
-  bool bool_ = false;
-  ZtArray<uint8_t> bytes;
-  ZtArray<ZtString<>> strings;
-  YAMLNested nested;
+  const char		*cstr = nullptr;
+  ZtString<>		string;
+  int			number = 0;
+  bool			bool_ = false;
+  ZtArray<uint8_t>	bytes;
+  ZtArray<ZtString<>>	strings;
+  YAMLNested		nested;
 };
 ZfStruct(, (YAMLData, YAML),
   (cstr, (Ctor<0>),		CString),
@@ -190,15 +190,15 @@ ZfStruct(, (YAMLData, YAML),
   (nested, (Ctor<6>),		UDT));
 
 struct YAMLNumbers {
-  int i = 0;
-  unsigned hex = 0;
-  int enum_ = YAMLValues::Normal;
-  uint128_t flags = 0;
-  double float_ = 0;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time;
-  ZtArray<int> ints;
+  int		i = 0;
+  unsigned	hex = 0;
+  int		enum_ = YAMLValues::Normal;
+  uint128_t	flags = 0;
+  double	float_ = 0;
+  ZuFixed	fixed;
+  ZuDecimal	decimal;
+  ZuTime	time;
+  ZtArray<int>	ints;
 };
 ZfStruct(, (YAMLNumbers, YAML),
   (i, (Ctor<0>, Mutable),				Int32),
@@ -214,11 +214,11 @@ ZfStruct(, (YAMLNumbers, YAML),
   (ints, (Ctor<8>),					Int32Vec));
 
 struct YAMLBytes {
-  ZtArray<uint8_t> base64;
-  ZtArray<uint8_t> base64URL;
-  ZtArray<uint8_t> base32;
-  ZtArray<uint8_t> hex;
-  ZtArray<uint8_t> raw;
+  ZtArray<uint8_t>	base64;
+  ZtArray<uint8_t>	base64URL;
+  ZtArray<uint8_t>	base32;
+  ZtArray<uint8_t>	hex;
+  ZtArray<uint8_t>	raw;
 };
 ZfStruct(, (YAMLBytes, YAML),
   (base64, (Ctor<0>, YAML::Base64),		Bytes),
@@ -233,13 +233,13 @@ ZfStruct(, (YAMLReq, YAML),
   (optional, (Ctor<1>),			Int32));
 
 struct YAMLTypes {
-  ZtString<> plain;
-  ZtString<> single;
-  ZtString<> double_;
-  ZtString<> literal;
-  ZtString<> folded;
-  bool quotedBool = false;
-  int quotedInt = 0;
+  ZtString<>	plain;
+  ZtString<>	single;
+  ZtString<>	double_;
+  ZtString<>	literal;
+  ZtString<>	folded;
+  bool		quotedBool = false;
+  int		quotedInt = 0;
 };
 ZfStruct(, (YAMLTypes, YAML),
   (plain, (Ctor<0>, YAML::Plain),			String),

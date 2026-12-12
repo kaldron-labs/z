@@ -67,10 +67,10 @@ struct Node<Begin, End, NKeys, true> {
 // ZuSeq<> compile-time sequence of chars for switching
   static constexpr uint8_t Width = End - Begin;
 
-  StateNext next_[Width];
-  ZuArray<uint8_t, NKeys> chars;
-  uint16_t fail = 0;	// index of node to fail back to - used by find()
-  uint8_t output = 0;	// index of matched key + 1, 0 if no match
+  StateNext			next_[Width];
+  ZuArray<uint8_t, NKeys>	chars;
+  uint16_t			fail = 0;	// index of node to fail back to - used by find()
+  uint8_t			output = 0;	// index of matched key + 1, 0 if no match
 
   constexpr Node() noexcept { }
   constexpr ~Node() noexcept { }
@@ -97,10 +97,10 @@ struct Node<Begin, End, NKeys, false> {
 
   // if the number of keys is fewer than 14, nibbles can be used instead
   // of bytes for the next_[] array that is indexed by character value
-  ByteNext next_[NKeys > 14 ? Width : ((Width + 1)>>1)];
-  StateNext keyNext_[NKeys];
-  uint16_t fail = 0;	// index of node to fail back to - used by find()
-  uint8_t output = 0;	// index of matched key + 1, 0 if no match
+  ByteNext	next_[NKeys > 14 ? Width : ((Width + 1)>>1)];
+  StateNext	keyNext_[NKeys];
+  uint16_t	fail = 0;	// index of node to fail back to - used by find()
+  uint8_t	output = 0;	// index of matched key + 1, 0 if no match
 
   constexpr Node() noexcept { }
   constexpr ~Node() noexcept { }

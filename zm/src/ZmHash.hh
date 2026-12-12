@@ -427,8 +427,8 @@ template <typename> friend class Iter_;
   protected:
     Hash			&hash;
     int				slot = -1;
-    Hash::Node		*node = nullptr;
-    Hash::Node		*prev = nullptr;
+    Hash::Node			*node = nullptr;
+    Hash::Node			*prev = nullptr;
 
     Iter_(Iter_ &&) = default;
     Iter_ &operator =(Iter_ &&) = default;

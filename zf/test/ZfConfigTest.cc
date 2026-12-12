@@ -15,15 +15,15 @@ using namespace ZuTestUtil;
 
 struct Config {
   enum { Max = 8 };
-  unsigned value = 4;
-  unsigned spin = 0;
-  ZtString<> role{"server"};
+  unsigned	value = 4;
+  unsigned	spin = 0;
+  ZtString<>	role{"server"};
 };
 
 ZfStruct(, Config,
-  (value, (Mutable, CLI::Long<"value">, (Range<0U, Config::Max>)), UInt32),
-  (spin, (Mutable, CLI::Long<"spin">), UInt32),
-  (role, (Mutable, CLI::Long<"role">), String));
+  (value, (Mutable, CLI::Long<"value">, (Range<0U, Config::Max>)),	UInt32),
+  (spin, (Mutable, CLI::Long<"spin">),					UInt32),
+  (role, (Mutable, CLI::Long<"role">),					String));
 
 struct ConfigMap : ZmHeap<ConfigMap>, ZmHashKV<ZtString<>, Config> {
   friend inline ZuStringT<"ZfTest.ConfigMap"> ZmHeapID(ConfigMap *);
@@ -62,7 +62,7 @@ struct EndpointTables : public ZtArray<Endpoint> {
       ZfTOML_Fmt(EndpointTables *);
 };
 struct EndpointArrays {
-  EndpointList	list;
+  EndpointList		list;
   EndpointTables	tables;
 };
 ZfStruct(, (EndpointArrays, TOML),

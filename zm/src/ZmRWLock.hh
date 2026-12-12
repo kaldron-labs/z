@@ -203,8 +203,8 @@ public:
   friend ZuPrintFn ZuPrintType(ZmRWLock *);
 
 private:
-  ZmAtomic<Zm::ThreadID>  	m_tid;
-  int			      	m_count;
+  ZmAtomic<Zm::ThreadID>	m_tid;
+  int				m_count;
 };
 
 template <>

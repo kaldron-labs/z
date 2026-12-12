@@ -95,8 +95,8 @@ inline ZuTuple<I, I> ZuFP_<FP, T, I>::decode(T v_)
     enum { EBits = 15 };
 #pragma pack(push, 1)
     struct V {
-      uint64_t m; // mantissa
-      uint16_t e; // exponent - actually 15bits, sign bit is MSB
+      uint64_t	m; // mantissa
+      uint16_t	e; // exponent - actually 15bits, sign bit is MSB
     };
 #pragma pack(pop)
     ZuPun<T, V> pun(v_);
@@ -183,8 +183,8 @@ inline T ZuFP_<FP, T, I>::encode(I e, I m)
     if (negative) e |= (U(1)<<EBits);		// set sign bit
 #pragma pack(push, 1)
     struct V {
-      uint64_t m; // mantissa
-      uint16_t e; // exponent - actually 15bits, sign bit is MSB
+      uint64_t	m; // mantissa
+      uint16_t	e; // exponent - actually 15bits, sign bit is MSB
     };
 #pragma pack(pop)
     ZuPun<V, T> pun;

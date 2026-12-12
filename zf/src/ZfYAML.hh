@@ -109,9 +109,9 @@ struct Limits {
     NodeMax = 1<<18	// ~128MiB worst-case tree below ZvYAML's 1MiB input cap
   };
 
-  unsigned aliases = AliasMax;
-  unsigned aliasDepth = AliasDepthMax;
-  unsigned nodes = NodeMax;
+  unsigned	aliases = AliasMax;
+  unsigned	aliasDepth = AliasDepthMax;
+  unsigned	nodes = NodeMax;
 };
 
 struct SyntaxError {
