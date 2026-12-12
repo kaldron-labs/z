@@ -477,7 +477,7 @@ ZuDerive(VarBufScratch,
     ZtArraySharded<true>>>));
 
 template <typename T, unsigned Code>
-static auto vector(Zfb::TableView fbo, const R::FieldInfo &field) {
+static auto vector(Zfb::TableView fbo, const Zdb_::XField &field) {
   using W = Zfb::Value<ZuSpan<const T>, Code>;
   return Zfb::VectorValue<typename W::Elem>{fbo.object(field.fbID)};
 }
@@ -490,13 +490,13 @@ static auto loadInline(Zfb::TableView fbo, const XField &field) {
   return Zfb::valueAt<Zfb::Value<T, Code>>(p);
 }
 
-static auto bitmapData(Zfb::TableView fbo, const R::FieldInfo &field) {
+static auto bitmapData(Zfb::TableView fbo, const Zdb_::XField &field) {
   using namespace Zfb::Values;
   return Zfb::View<Bitmap>{fbo.object(field.fbID)}.
     get<ZfField(Bitmap, data)>();
 }
 
-static ZiIP loadIP(Zfb::TableView fbo, const R::FieldInfo &field) {
+static ZiIP loadIP(Zfb::TableView fbo, const Zdb_::XField &field) {
   return Zfb::IPMap::load(Zfb::UnionView<ZiIP>{R::tag(fbo, field),
     fbo.object(field.fbID)});
 }

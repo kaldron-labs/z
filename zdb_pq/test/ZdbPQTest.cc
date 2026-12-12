@@ -61,16 +61,16 @@ static void paramPlanning()
   auto native = ZfVFields<BoundRow>();
   auto fields = ZtScratch(ZdbPQ::XFields, 4);
   fields.push(ZdbPQ::XField{
-    R::FieldInfo{schema.view, schema.field("text")},
+    Zdb_::XField{schema.view, schema.field("text")},
     "text", native[0], ZdbPQ::Value::Index<ZdbPQ::String>{}});
   fields.push(ZdbPQ::XField{
-    R::FieldInfo{schema.view, schema.field("bytes")},
+    Zdb_::XField{schema.view, schema.field("bytes")},
     "bytes", native[1], ZdbPQ::Value::Index<ZdbPQ::Bytes>{}});
   fields.push(ZdbPQ::XField{
-    R::FieldInfo{schema.view, schema.field("a")},
+    Zdb_::XField{schema.view, schema.field("a")},
     "a", native[2], ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
   fields.push(ZdbPQ::XField{
-    R::FieldInfo{schema.view, schema.field("b")},
+    Zdb_::XField{schema.view, schema.field("b")},
     "b", native[3], ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
   const uint8_t byte[] = {1};
   BoundRow row{"x", byte, {1}, {1}};
@@ -110,20 +110,19 @@ static void paramPlanning()
 static void floatWire()
 {
   ZuTestScopeRT(floatWire);
-  namespace R = Zfb::Reflect;
   auto schemaBytes = ZtScratch(Zfb::Buffer, 0);
   Zfb::saveSchema<FloatRow>(schemaBytes);
   auto schema = Zdb_::Schema::from<FloatRow>(schemaBytes);
   auto native = ZfVFields<FloatRow>();
   auto fields = ZtScratch(ZdbPQ::XFields, 3);
   fields.push(ZdbPQ::XField{
-    R::FieldInfo{schema.view, schema.field("real")},
+    Zdb_::XField{schema.view, schema.field("real")},
     "real", native[0], ZdbPQ::Value::Index<ZdbPQ::Float>{}});
   fields.push(ZdbPQ::XField{
-    R::FieldInfo{schema.view, schema.field("values")},
+    Zdb_::XField{schema.view, schema.field("values")},
     "values", native[1], ZdbPQ::Value::Index<ZdbPQ::FloatVec>{}});
   fields.push(ZdbPQ::XField{
-    R::FieldInfo{schema.view, schema.field("names")},
+    Zdb_::XField{schema.view, schema.field("names")},
     "names", native[2], ZdbPQ::Value::Index<ZdbPQ::StringVec>{}});
   ZuCheckRT(fields[0].float32 && fields[1].float32 && !fields[2].float32);
   memset(schemaBytes.data(), 0, schemaBytes.length());
@@ -178,11 +177,10 @@ static void floatWire()
 static void fieldAlignment()
 {
   ZuTestScope(fieldAlignment);
-  namespace R = Zfb::Reflect;
   auto bytes = ZtScratch(Zfb::Buffer, 0);
   Zfb::saveSchema<AlignedRow>(bytes);
   auto schema = Zdb_::Schema::from<AlignedRow>(bytes);
-  R::FieldInfo field{schema.view, schema.field("data")};
+  Zdb_::XField field{schema.view, schema.field("data")};
   ZuCHECK(field.align == 32 && field.bufAlign == 32, "resolve forced alignment");
   auto fields = ZtScratch(ZdbPQ::XFields, 1);
   fields.push(ZdbPQ::XField{
@@ -296,17 +294,17 @@ static void codecTuple()
   auto schema = Zdb_::Schema::from<CodecRow>(schemaBytes);
   auto native = ZfVFields<CodecRow>();
   auto fields = ZtScratch(XFields, 4);
-  fields.push(XField{
-    R::FieldInfo{schema.view, schema.field("fixed")},
+  fields.push(ZdbPQ::XField{
+    Zdb_::XField{schema.view, schema.field("fixed")},
     "fixed", native[0], Value::Index<Fixed>{}});
-  fields.push(XField{
-    R::FieldInfo{schema.view, schema.field("date")},
+  fields.push(ZdbPQ::XField{
+    Zdb_::XField{schema.view, schema.field("date")},
     "date", native[1], Value::Index<DateTime>{}});
-  fields.push(XField{
-    R::FieldInfo{schema.view, schema.field("times")},
+  fields.push(ZdbPQ::XField{
+    Zdb_::XField{schema.view, schema.field("times")},
     "times", native[2], Value::Index<TimeVec>{}});
-  fields.push(XField{
-    R::FieldInfo{schema.view, schema.field("bitmap")},
+  fields.push(ZdbPQ::XField{
+    Zdb_::XField{schema.view, schema.field("bitmap")},
     "bitmap", native[3], Value::Index<Bitmap>{}});
   OIDs oids;
   oids.init(Value::Index<Time>{}, 17);

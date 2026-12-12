@@ -6,9 +6,12 @@
 
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
 #include <zof/ZtString.hh>
 
 #include <zof/Zdb.hh>
+#include <zof/ZdbStore.hh>
+#include <zof/ZfbReflect.hh>
 
 using namespace ZuTestUtil;
 using namespace Zdb_;
@@ -20,6 +23,12 @@ ZfStruct(, Row, (id, (Keys<0>), UInt32), (value,, Int32));
 ZfStructRender(, Row, FB, id, (value, FB::ID<"a">));
 Zfb::AsTable<"test.FacetRow"> ZfbFmt(Row *);
 
+struct CachedRow { int value; ZuBSpan payload; };
+ZfStruct(, (CachedRow, FB),
+  (value,	(Deflt<-1>),			Int32),
+  (payload,	(Required, FB::Align<32>),	Bytes));
+Zfb::AsTable<"test.CachedRow"> ZfbFmt(CachedRow *);
+
 static void run()
 {
   ZuTestScope(schema);
@@ -30,6 +39,37 @@ static void run()
   ZuCheck(schema.field("id").get<R::ZfField(Field, name)>() == "id");
   ZuCheck(schema.field("value").get<R::ZfField(Field, name)>() == "a");
   ZuCheck(!schema.field("a"));
+}
+
+static void cachedFields()
+{
+  ZuTestScope(cachedFields);
+  namespace R = Zfb::Reflect;
+  SchemaBuf bytes;
+  auto schema = Schema::generate<CachedRow>(bytes);
+  XField value{schema.view, schema.field("value")};
+  XField payload{schema.view, schema.field("payload")};
+  ZuCheck(value.fbID == 0 && !value.required);
+  ZuCheck(value.align == 1 && value.bufAlign == Zfb::Wire::Align);
+  ZuCheck(payload.fbID == 1 && payload.required);
+  ZuCheck(payload.align == 32 && payload.bufAlign == 32);
+  auto rebound = payload;
+  rebound.bind(schema.view, schema.field("value"));
+  ZuCheck(rebound.align == value.align && rebound.bufAlign == value.bufAlign);
+
+  // The store releases the schema before processing records.
+  bytes.null();
+  auto buf = ZtScratch(Zfb::Buffer, 0);
+  Zfb::ArrayStorage<32> storage{buf};
+  Zfb::Builder builder{storage, 32};
+  auto table = builder.startTable();
+  R::save(builder, table, value, -1);
+  auto omitted = Zfb::root(builder.finish(builder.endTable(table)));
+  ZuCheck(!builder.failed() && !omitted.has(0) && R::load<int>(omitted, value) == -1);
+  builder.clear();
+  table = builder.startTable();
+  R::saveOffset(builder, table, payload, 0);
+  ZuCheck(builder.error() == Zfb::Error::Required);
 }
 
 } // SchemaTest
@@ -365,6 +405,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(SchemaTest::run);
+  ZuTestCall(SchemaTest::cachedFields);
   ZuTestCall(BufTest::poolAllocation);
   ZuTestCall(BufTest::localAllocation);
   ZuTestCall(BufTest::run);

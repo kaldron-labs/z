@@ -231,8 +231,8 @@ bool verifySchema(const ZuBSpan &bytes, VerifyLimits limits = {}) {
     schemaLayout(SchemaView{Zfb::root<Config<Facet>::SizePrefixed>(bytes)});
 }
 
-// These handles borrow BFBS bytes; stores retain them in existing field
-// associations. Generated or previously verified schemas need no recheck.
+// These handles borrow BFBS bytes. Generated or previously verified
+// schemas need no recheck.
 ZfbAPI FieldView field(ObjectView, ZuCSpan name);
 ZfbAPI FieldView field(ObjectView, unsigned id);
 ZfbAPI ObjectView object(SchemaView, ZuCSpan name);
@@ -240,6 +240,7 @@ ZfbAPI EnumValView enumValue(EnumView, int64_t value);
 ZfbAPI unsigned alignment(FieldView);
 ZfbAPI unsigned bufferAlign(SchemaView);
 ZfbAPI unsigned bufferAlign(SchemaView, FieldView);
+ZfbAPI unsigned bufferAlign(SchemaView, TypeView, unsigned forced);
 
 inline TypeView type(FieldView f) { return f.get<ZfField(Field, type)>(); }
 inline ObjectView rootObject(SchemaView s) { return s.get<ZfField(Schema, rootTable)>(); }
@@ -247,40 +248,13 @@ inline ObjectView object(SchemaView s, TypeView t) {
   return s.get<ZfField(Schema, objects)>()[t.get<ZfField(Type, index)>()];
 }
 
-// Snapshot the wire metadata used by dynamic stores. No BFBS storage is borrowed.
-struct FieldInfo {
-  union {
-    int64_t	  integer = 0;
-    double	  real;
-  }		deflt;
-  uint16_t	fbID = 0;
-  bool		required = false;
-  bool		float32 = false;
-  unsigned	align = 1;	// BFBS force_align
-  unsigned	bufAlign = Wire::Align;
-
-  FieldInfo() = default;
-  FieldInfo(SchemaView s, FieldView f) { bind(s, f); }
-
-  ZfbAPI void bind(SchemaView, FieldView);
-  unsigned valueAlign(unsigned natural) const {
-    return align > natural ? align : natural;
-  }
-};
-
+// Cached descriptors can supply fieldID, isRequired and deflt through ADL.
 inline uint16_t fieldID(FieldView f) { return f.get<ZfField(Field, id)>(); }
-inline uint16_t fieldID(const FieldInfo &f) { return f.fbID; }
 inline bool isRequired(FieldView f) { return f.get<ZfField(Field, required)>(); }
-inline bool isRequired(const FieldInfo &f) { return f.required; }
 
 template <typename F>
 const uint8_t *address(TableView table, const F &f) {
   return table.field(fieldID(f));
-}
-template <typename T>
-T deflt(const FieldInfo &f) {
-  if constexpr (ZuTraits<T>::IsFloatingPoint) return f.deflt.real;
-  else return f.deflt.integer;
 }
 template <typename T>
 T deflt(FieldView f) {
@@ -308,9 +282,6 @@ uint8_t tag(TableView table, const F &f) {
   return table.scalar<uint8_t>(fieldID(f) - 1, 0);
 }
 
-// Dynamic stores choose native conversions using their existing XField
-// association. These writers supply schema defaults, IDs and wire layout;
-// they do not construct native rows or an auxiliary descriptor graph.
 template <typename T, typename B, typename F>
 void save(B &b, TableState &table, const F &f, T value, bool force = false) {
   b.template field<T>(table, fieldID(f), value, deflt<T>(f), force);

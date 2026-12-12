@@ -34,6 +34,8 @@
 // as standalone until peers have recovered
 
 #include <zof/Zdb.hh>
+#include <zof/ZdbStore.hh>
+#include <zof/ZfbReflect.hh>
 
 #include <zof/ZuMatcher.hh>
 
@@ -47,6 +49,24 @@
 #include <errno.h>
 
 namespace Zdb_ {
+
+void XField::bind(Zfb::Reflect::SchemaView s, Zfb::Reflect::FieldView f)
+{
+  namespace R = Zfb::Reflect;
+  if (!f) { *this = XField{}; return; }
+  fbID = R::fieldID(f);
+  required = R::isRequired(f);
+  auto t = R::type(f);
+  auto base = t.get<R::ZfField(Type, baseType)>();
+  float32 = base == R::BaseType::Float ||
+    (base == R::BaseType::Vector && t.get<R::ZfField(Type, element)>() == R::BaseType::Float);
+  if (base == R::BaseType::Float || base == R::BaseType::Double)
+    deflt.real = R::deflt<double>(f);
+  else
+    deflt.integer = R::deflt<int64_t>(f);
+  align = R::alignment(f);
+  bufAlign = R::bufferAlign(s, t, align);
+}
 
 struct TableKeys {
   using Keys = ZuStringTL<"shards", "threads">;

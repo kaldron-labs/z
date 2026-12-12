@@ -137,7 +137,7 @@ static unsigned typeAlign(SchemaView s, TypeView t, ZuSpan<uint8_t> seen)
   }
 }
 
-static unsigned bufferAlign(SchemaView s, TypeView t, unsigned forced)
+unsigned bufferAlign(SchemaView s, TypeView t, unsigned forced)
 {
   auto n = s.get<ZfField(Schema, objects)>().length();
   auto seen = ZtScratch(Buffer, n, n);
@@ -150,23 +150,6 @@ static unsigned bufferAlign(SchemaView s, TypeView t, unsigned forced)
 unsigned bufferAlign(SchemaView s, FieldView f)
 {
   return bufferAlign(s, type(f), alignment(f));
-}
-
-void FieldInfo::bind(SchemaView s, FieldView f)
-{
-  if (!f) { *this = FieldInfo{}; return; }
-  fbID = f.get<ZfField(Field, id)>();
-  required = f.get<ZfField(Field, required)>();
-  auto t = type(f);
-  auto base = t.get<ZfField(Type, baseType)>();
-  float32 = base == BaseType::Float ||
-    (base == BaseType::Vector && t.get<ZfField(Type, element)>() == BaseType::Float);
-  if (base == BaseType::Float || base == BaseType::Double)
-    deflt.real = f.get<ZfField(Field, defaultReal)>();
-  else
-    deflt.integer = f.get<ZfField(Field, defaultInteger)>();
-  align = alignment(f);
-  bufAlign = bufferAlign(s, t, align);
 }
 
 unsigned bufferAlign(SchemaView s)

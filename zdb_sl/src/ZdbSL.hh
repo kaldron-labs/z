@@ -41,7 +41,7 @@ namespace OpenState {
   enum { Closed, Opened, Reopen };
 }
 
-struct XField : public R::FieldInfo {
+struct XField : public Zdb_::XField {
   IDString		id;
   const ZfVField	*vfield = nullptr;
   uint8_t		type = 0;

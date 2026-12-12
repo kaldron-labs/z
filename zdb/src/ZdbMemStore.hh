@@ -196,7 +196,7 @@ struct Value : public Value_ {
 
 // --- extended field information
 
-struct XField : public R::FieldInfo {
+struct XField : public Zdb_::XField {
   unsigned		type;			// Value union discriminator
   unsigned		index = UINT_MAX;	// key component's row Tuple index
   const ZfVField	*native = nullptr;
@@ -372,7 +372,7 @@ inline XField xField(
     default:
       break;
   }
-  return {R::FieldInfo{schema, fbField}, type, UINT_MAX, field};
+  return {Zdb_::XField{schema, fbField}, type, UINT_MAX, field};
 }
 
 // Supported column values share the codec's native value representations.
@@ -424,7 +424,7 @@ using WireValue = Zfb::Value<typename Value::template Type<I>, valueCode<I>()>;
 
 template <unsigned I>
 void loadAt(
-  void *ptr, const ZfVField *native, const R::FieldInfo &field,
+  void *ptr, const ZfVField *native, const Zdb_::XField &field,
   const uint8_t *p, unsigned tag = 0)
 {
   if constexpr (I) {
@@ -432,7 +432,7 @@ void loadAt(
     using W = WireValue<I>;
     if constexpr (I == Value::Index<double>{}) {
       if (field.float32) {
-	new (ptr) T((p ? Zfb::read<float>(p) : R::deflt<float>(field)));
+	new (ptr) T((p ? Zfb::read<float>(p) : Zdb_::deflt<float>(field)));
 	return;
       }
     } else if constexpr (I == Value::Index<FloatVec>{}) {
@@ -445,7 +445,7 @@ void loadAt(
     }
     if constexpr (W::Kind == Zfb::ValueKind::Scalar) {
       using Wire = typename W::WireType;
-      new (ptr) T((p ? Zfb::read<Wire>(p) : R::deflt<Wire>(field)));
+      new (ptr) T((p ? Zfb::read<Wire>(p) : Zdb_::deflt<Wire>(field)));
     } else if constexpr (W::Kind == Zfb::ValueKind::Union) {
       new (ptr) T(W::fromWire(Zfb::UnionView<typename W::Native>{
 	tag, p ? Zfb::follow(p) : nullptr}));
@@ -495,7 +495,7 @@ Offset saveOffset(B &fbb, const XField &field, const A &value) {
 
 template <unsigned I, typename B, typename A>
 void saveValue(B &fbb, Zfb::TableState &table, Offset offset,
-    const R::FieldInfo &field, const A &value) {
+    const Zdb_::XField &field, const A &value) {
   if constexpr (I) {
     using W = WireValue<I>;
     if constexpr (I == Value::Index<double>{}) {

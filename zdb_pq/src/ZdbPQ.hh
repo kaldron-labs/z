@@ -97,7 +97,7 @@ ZuDerive(SQLString, ZtString<ZtStringHeapID<"ZdbPQ.SQLString">>);
 
 // --- extended field information
 
-struct XField : public R::FieldInfo {
+struct XField : public Zdb_::XField {
   IDString			id_;		// snake case field ID
   const ZfVField		*vfield;	// Z field
   unsigned			type;		// Value union discriminator
@@ -797,13 +797,13 @@ using VarBufPart = ZuTuple<unsigned, unsigned>;	// offset, length
 ZuDerive(VarBufParts, (ZtArray<VarBufPart, ZtArrayHeapID<"ZdbPQ.VarBufPart">>));
 
 template <typename T, unsigned Code>
-auto vector(Zfb::TableView fbo, const R::FieldInfo &field) {
+auto vector(Zfb::TableView fbo, const Zdb_::XField &field) {
   using W = Zfb::Value<ZuSpan<const T>, Code>;
   return Zfb::VectorValue<typename W::Elem>{fbo.object(field.fbID)};
 }
 
 template <typename T, unsigned Code>
-auto loadInline(Zfb::TableView fbo, const R::FieldInfo &field,
+auto loadInline(Zfb::TableView fbo, const Zdb_::XField &field,
   const ZfVField *native) {
   auto p = R::address(fbo, field);
   if (!p) return T(native->constant.template get<Code>(
@@ -811,7 +811,7 @@ auto loadInline(Zfb::TableView fbo, const R::FieldInfo &field,
   return Zfb::valueAt<Zfb::Value<T, Code>>(p);
 }
 
-inline auto bitmapData(Zfb::TableView fbo, const R::FieldInfo &field) {
+inline auto bitmapData(Zfb::TableView fbo, const Zdb_::XField &field) {
   return Zfb::View<Zfb::Values::Bitmap>{
     fbo.object(field.fbID)}.
     get<Zfb::Values::ZfField(Bitmap, data)>();
@@ -820,7 +820,7 @@ inline auto bitmapData(Zfb::TableView fbo, const R::FieldInfo &field) {
 // varBufSize() calculates the size of a variable-sized type
 template <unsigned Type, ZuIfT<(Type < Value::N), int> = 0>
 inline unsigned varBufSize(
-  const R::FieldInfo &field, Zfb::TableView fbo)
+  const Zdb_::XField &field, Zfb::TableView fbo)
 {
   if constexpr (!isVar(Type)) { return 0; } else if constexpr (Type == Value::Index<Bitmap>{}) {
     unsigned n = bitmapData(fbo, field).length();
@@ -906,7 +906,7 @@ private:
 
 template <unsigned Type>
 inline void loadValue(
-  void *ptr, const R::FieldInfo &field, Zfb::TableView fbo,
+  void *ptr, const Zdb_::XField &field, Zfb::TableView fbo,
   const ZfVField *native)
 {
   if constexpr (isVar(Type) || Type == Value::Index<void>{}) {
@@ -964,7 +964,7 @@ inline void loadValue(
 template <unsigned Type, ZuIfT<(Type < Value::N), int> = 0>
 inline void loadValue(
   void *ptr, ZuSpan<uint8_t> varBuf_, const VarBufPart &varBufPart, const OIDs &oids,
-    const R::FieldInfo &field, Zfb::TableView fbo)
+    const Zdb_::XField &field, Zfb::TableView fbo)
 {
   if constexpr (!isVar(Type)) { } else if constexpr (Type == Value::Index<Bitmap>{}) {
     auto size = varBufPart.p<1>();
@@ -1250,7 +1250,7 @@ Offset saveArray(Builder &fbb, unsigned align, ZuBSpan bytes) {
 
 template <unsigned Type>
 void saveOffset(Builder &fbb, Offsets &offsets,
-  const R::FieldInfo &field, const Value &value) {
+  const Zdb_::XField &field, const Value &value) {
   auto align = field.align;
   if constexpr (Type == Value::Index<String>{})
     offsets.push(fbb.string(value.p<Type>()));
@@ -1328,7 +1328,7 @@ void saveOffset(Builder &fbb, Offsets &offsets,
 
 template <unsigned Type>
 void saveValue(Builder &fbb, Zfb::TableState &table, const Offsets &offsets,
-    const R::FieldInfo &field, const Value &value) {
+    const Zdb_::XField &field, const Value &value) {
   if constexpr (!Type) { }
   else if constexpr (Type == Value::Index<String>{} || Type == Value::Index<Bytes>{} ||
       isVar(Type))

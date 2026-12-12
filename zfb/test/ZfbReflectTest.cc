@@ -55,7 +55,7 @@ static void reflection()
   ZuCheck(root.get<R::ZfField(Object, name)>() == "test.Record");
   auto f = root.get<R::ZfField(Object, fields)>()[0];
   ZuCheck(f.get<R::ZfField(Field, defaultInteger)>() == -1);
-  ZuCheck(R::deflt<int64_t>(R::FieldInfo{view, f}) == -1);
+  ZuCheck(R::deflt<int64_t>(f) == -1);
   ZuCheck(f.get<R::ZfField(Field, type)>().get<R::ZfField(Type, baseType)>() ==
     R::BaseType::Long);
   ZuCheck(view.get<R::ZfField(Schema, enums)>().length() == 0);
@@ -250,18 +250,10 @@ static void reflected()
   auto seq = R::field(root, ZuCSpan{"seq"});
   auto stamp = R::field(root, 1U);
   auto bytes = R::field(root, ZuCSpan{"bytes"});
-  R::FieldInfo cachedSeq{schema, seq}, cachedBytes{schema, bytes};
-  ZuCheck(cachedSeq.align == 1 && cachedSeq.bufAlign == Zfb::Wire::Align);
-  ZuCheck(cachedBytes.align == 32 && cachedBytes.bufAlign == 32);
-  auto rebound = cachedBytes;
-  rebound.bind(schema, seq);
-  ZuCheck(rebound.align == cachedSeq.align && rebound.bufAlign == cachedSeq.bufAlign);
-  ZuCheck(cachedSeq.fbID == 0 && !cachedSeq.required);
-  ZuCheck(cachedBytes.fbID == 2 && cachedBytes.required);
   auto buf = ZtScratch(Zfb::Buffer, 0);
   Zfb::ArrayStorage<32> storage{buf};
   Zfb::Builder builder{storage, 32};
-  auto payload = builder.vector(3, 1, cachedBytes.align,
+  auto payload = builder.vector(3, 1, R::alignment(bytes),
     [](uint8_t *p) { memcpy(p, "a\0b", 3); });
   auto table = builder.startTable();
   R::save(builder, table, seq, 7U, true);
@@ -294,18 +286,6 @@ static void reflected()
   builder.clear();
   table = builder.startTable();
   R::saveOffset(builder, table, bytes, 0);
-  ZuCheck(builder.error() == Zfb::Error::Required);
-
-  // Cached fields remain usable after the schema storage is overwritten.
-  memset(schemaBytes.data(), 0, schemaBytes.length());
-  builder.clear();
-  table = builder.startTable();
-  R::save(builder, table, cachedSeq, 7U);
-  auto omitted = Zfb::root(builder.finish(builder.endTable(table)));
-  ZuCheck(!builder.failed() && !omitted.has(0) && R::load<unsigned>(omitted, cachedSeq) == 7);
-  builder.clear();
-  table = builder.startTable();
-  R::saveOffset(builder, table, cachedBytes, 0);
   ZuCheck(builder.error() == Zfb::Error::Required);
 }
 

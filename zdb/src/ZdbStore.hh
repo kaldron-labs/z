@@ -74,6 +74,35 @@ struct Schema {
   }
 };
 
+// Snapshot the wire metadata used by dynamic stores. No BFBS storage is borrowed.
+struct XField {
+  union {
+    int64_t	  integer = 0;
+    double	  real;
+  }		deflt;
+  uint16_t	fbID = 0;
+  bool		required = false;
+  bool		float32 = false;
+  unsigned	align = 1;	// BFBS force_align
+  unsigned	bufAlign = Zfb::Wire::Align;
+
+  XField() = default;
+  XField(Zfb::Reflect::SchemaView s, Zfb::Reflect::FieldView f) { bind(s, f); }
+
+  ZdbAPI void bind(Zfb::Reflect::SchemaView, Zfb::Reflect::FieldView);
+  unsigned valueAlign(unsigned natural) const {
+    return align > natural ? align : natural;
+  }
+};
+
+inline uint16_t fieldID(const XField &f) { return f.fbID; }
+inline bool isRequired(const XField &f) { return f.required; }
+template <typename T>
+T deflt(const XField &f) {
+  if constexpr (ZuTraits<T>::IsFloatingPoint) return f.deflt.real;
+  else return f.deflt.integer;
+}
+
 class Store;
 class StoreTbl;
 
