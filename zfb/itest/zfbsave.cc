@@ -23,9 +23,7 @@ namespace Zfb::Values {
 }
 
 template <typename T>
-struct Array : public ZtArray<T, ZtArrayHeapID<"zfbsave.Array">> {
-  ZuDerive_(Array, (ZtArray<T, ZtArrayHeapID<"zfbsave.Array">>));
-};
+ZuDerive(Array, (ZtArray<T, ZtArrayHeapID<"zfbsave.Array">>));
 struct Blob : public Array<uint8_t> {
   ZuDerive_(Blob, (Array<uint8_t>));
   friend Zfb::Values::BytesMap ZfbTransform(Blob *);

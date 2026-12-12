@@ -38,9 +38,8 @@ namespace Scenario {
 }
 
 using Text = ZtString<ZtStringHeapID<"Zfix.Load.Text">>;
-template <typename T> struct Rows : ZtArray<T, ZtArrayHeapID<"Zfix.Load.Rows">> {
-  ZuDerive_(Rows, (ZtArray<T, ZtArrayHeapID<"Zfix.Load.Rows">>));
-};
+template <typename T>
+ZuDerive(Rows, (ZtArray<T, ZtArrayHeapID<"Zfix.Load.Rows">>));
 
 struct SubParty {
   ZuCSpan	id;

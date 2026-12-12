@@ -37,9 +37,7 @@ ZuDerive(Text, (ZtString<ZtStringHeapID<"zflatc.Text">>));
 // Source token spans must survive file-array growth, including short inputs.
 ZuDerive(Input, (ZtString<ZtStringBuiltin<0, ZtStringHeapID<"zflatc.Input">>>));
 template <typename T>
-struct Items : public ZtArray<T, ZtArrayHeapID<"zflatc.Items">> {
-  ZuDerive_(Items, (ZtArray<T, ZtArrayHeapID<"zflatc.Items">>));
-};
+ZuDerive(Items, (ZtArray<T, ZtArrayHeapID<"zflatc.Items">>));
 using Index = ZmRBTreeKV<Text, unsigned,
   ZmRBTreeUnique<true, ZmRBTreeHeapID<"zflatc.Index">>>;
 using AttrIndex = ZmRBTree<ZuCSpan,
