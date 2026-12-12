@@ -22,6 +22,8 @@
 
 using namespace ZuTestUtil;
 
+ZuAssert((ZuIs_<decltype(ZfJSON::AnyNode::type), int8_t>{}));
+
 struct FieldBase { int value; };
 ZfStruct(, FieldBase, (value,, Int32));
 ZfStructImpl(FieldBase);

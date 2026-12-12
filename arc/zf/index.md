@@ -12,4 +12,5 @@
 - [009 · format properties declared by a UDT](009_udt_props/index.md) · 2026-12-09
 - [010 · Runtime schema and tuple compilation](010_vstruct/index.md) · 2026-12-12
 - [011 · CSV time formats](011_csv_time_formats/index.md) · 2026-12-11
+- [012 · Signed byte node tags](012_node_tags/index.md) · 2026-12-12
 - [013 · Indexed tree paths](013_indexed_tree_paths/index.md) · 2026-12-12

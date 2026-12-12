@@ -467,9 +467,9 @@ class AnyNode {
   AnyNode &operator =(AnyNode &&) = delete;
 
 public:
-  int		type;
+  int8_t	type;
 
-  AnyNode(int type_) : type(type_) { }
+  AnyNode(int type_) : type{int8_t(type_)} { }
   virtual ~AnyNode() = default;
 
   template <typename Data>

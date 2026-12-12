@@ -4,6 +4,16 @@
 `ZfSkipTest` covers the shared accessor contract across formats. FlatBuffers
 codec, reflection, and pooled I/O tests live in `../../zi/test`.
 
+## Tuple schemas
+
+`ZfTupleTest` checks typed tuples and facets, runtime scalar fields, enum and
+flags maps, empty schemas and invalid builder calls. It also checks that nested
+tuples live inline, own their copied values and release their buffers when the
+outer tuple is freed.
+
+Run `cmake --build build/clang-debug --target ZfTupleTest` followed by
+`build/clang-debug/bin/ZfTupleTest` for this test alone.
+
 ## XML adapter
 
 `ZfXMLTest` exercises the public buffer and sink API, including field

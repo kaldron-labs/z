@@ -18,6 +18,8 @@
 
 using namespace ZuTestUtil;
 
+ZuAssert((ZuIs_<decltype(ZfURI::AnyNode::type), int8_t>{}));
+
 ZtEnumNS(, Values, int8_t, High, Low, Normal);
 
 namespace Flags {

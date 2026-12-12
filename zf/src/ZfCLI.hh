@@ -505,11 +505,11 @@ class AnyNode {
   AnyNode &operator =(AnyNode &&) = delete;
 
 public:
-  int		type;
+  int8_t	type;
   ZeString	source;
 
   AnyNode(int type_, ZuCSpan source_ = {}) :
-    type{type_}, source{source_} { }
+    type{int8_t(type_)}, source{source_} { }
   virtual ~AnyNode() = default;
 
   template <typename Data>
