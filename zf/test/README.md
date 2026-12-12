@@ -7,9 +7,10 @@ codec, reflection, and pooled I/O tests live in `../../zi/test`.
 ## Tuple schemas
 
 `ZfTupleTest` checks typed tuples and facets, runtime scalar fields, enum and
-flags maps, empty schemas and invalid builder calls. It also checks that nested
-tuples live inline, own their copied values and release their buffers when the
-outer tuple is freed.
+flags maps, empty schemas and invalid builder calls. For typed tuples it checks
+that a nested facet tuple lives inline and receives an independent copy through
+the reflected setter. For runtime tuples it checks inline nesting, copy
+ownership and buffer cleanup when the outer tuple is freed.
 
 Run `cmake --build build/clang-debug --target ZfTupleTest` followed by
 `build/clang-debug/bin/ZfTupleTest` for this test alone.

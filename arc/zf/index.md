@@ -18,3 +18,4 @@
 - [015 · Tuple namespace](015_tuple_namespace/index.md) · 2026-12-12
 - [016 · Schema and tuple type names](016_schema_tuple_names/index.md) · 2026-12-12
 - [017 · Field descriptor spans](017_field_descriptor_spans/index.md) · 2026-12-12
+- [018 · Nested typed tuples](018_typed_tuple_nesting/index.md) · 2026-12-12

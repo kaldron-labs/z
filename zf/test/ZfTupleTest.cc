@@ -77,6 +77,36 @@ static void typed()
   schema->free(allocated);
 }
 
+using SummaryTuple = ZfTuple<Row, ZuFacet::Summary>;
+
+struct Envelope {
+  bool		enabled;
+  SummaryTuple	summary;
+};
+
+ZfStruct(, Envelope,
+  (enabled,,	Bool),
+  (summary,,	UDT));
+
+static void typedNested()
+{
+  ZuTestScope(typedNested);
+  ZfTuple<Envelope> tuple{true, SummaryTuple{"initial", 17}};
+  auto field = tuple.schema->fields[1];
+  auto &summary = tuple.p<1>();
+  ZuCheck(field->get.get<UDT>(&tuple, 1) == &summary);
+  ZuCheck(summary.schema == ZfSchema<SummaryTuple>::instance());
+  ZuCheck(summary.p<1>() == 17);
+
+  SummaryTuple src{"replacement", 42};
+  field->set.set<UDT>(&tuple, 1, &src);
+  src.p<0>() = "changed";
+  src.p<1>() = 99;
+  ZuCheck(tuple.p<0>());
+  ZuCheck(summary.p<0>() == "replacement");
+  ZuCheck(summary.p<1>() == 42);
+}
+
 static void scalars()
 {
   ZuTestScopeRT(scalars);
@@ -276,6 +306,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(TupleTest::typed);
+  ZuTestCall(TupleTest::typedNested);
   ZuTestCall(TupleTest::scalars);
   ZuTestCall(TupleTest::maps);
   ZuTestCall(TupleTest::builder);
