@@ -7,6 +7,7 @@
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZfCf.hh>
 #include <zof/ZfCSV.hh>
+#include <zof/ZfTuple.hh>
 
 using namespace ZuTestUtil;
 
@@ -44,17 +45,26 @@ struct Row {
 };
 
 ZfStruct(, (Row, Cf, CSV),
-  (i,,		Int128),	(u,,		UInt128),
+  (i,,			Int128),
+  (u,,			UInt128),
   ((names, Fn),,	CStringVec),
-  (strings,,	StringVec),	(bytes,,	BytesVec),
-  (i8,,		Int8Vec),	(u8,,		UInt8Vec),
-  (i16,,	Int16Vec),	(u16,,		UInt16Vec),
-  (i32,,	Int32Vec),	(u32,,		UInt32Vec),
-  (i64,,	Int64Vec),	(u64,,		UInt64Vec),
-  (i128,,	Int128Vec),	(u128,,		UInt128Vec),
-  (reals,,	FloatVec),	(fixed,,	FixedVec),
-  (decimal,,	DecimalVec),	(time,,		TimeVec),
-  (dateTime,,	DateTimeVec));
+  (strings,,		StringVec),
+  (bytes,,		BytesVec),
+  (i8,,			Int8Vec),
+  (u8,,			UInt8Vec),
+  (i16,,		Int16Vec),
+  (u16,,		UInt16Vec),
+  (i32,,		Int32Vec),
+  (u32,,		UInt32Vec),
+  (i64,,		Int64Vec),
+  (u64,,		UInt64Vec),
+  (i128,,		Int128Vec),
+  (u128,,		UInt128Vec),
+  (reals,,		FloatVec),
+  (fixed,,		FixedVec),
+  (decimal,,		DecimalVec),
+  (time,,		TimeVec),
+  (dateTime,,		DateTimeVec));
 
 static Row values()
 {

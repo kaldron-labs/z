@@ -15,6 +15,7 @@
 #include <zof/ZmRBTree.hh>
 
 #include <zof/ZfStruct.hh>
+#include <zof/ZfTuple.hh>
 #include <zof/ZfCBOR.hh>
 #include <zof/ZfJSON.hh>
 
@@ -57,9 +58,9 @@ ZfStruct(, Empty);
 ZfStructImpl(Empty);
 
 struct Attrs {
-  int plain = 1;
-  int required = 2;
-  int value = 3;
+  int	plain = 1;
+  int	required = 2;
+  int	value = 3;
 
   int fn() const { return value; }
   void fn(int v) { value = v; }
@@ -203,21 +204,21 @@ struct Nested {
 Nested_Fields(Nested_Struct);
 
 struct Foo {
-  const char *string = nullptr;
-  ZtArray<uint8_t> bytes;
-  ZuID id = "goodbye";
-  int int_ = 0;
-  int int_ranged = 42;
-  unsigned hex = 0xdeadbeef;
-  int enum_ = Values::Normal;
-  uint128_t daFlags = Flags::Bit1();
-  double float_ = ZuCmp<double>::null();
-  double float_ranged = 0.42;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time_;
-  Nested nested;
-  ZtArray<ZtArray<uint8_t>> bytesVec;
+  const char			*string = nullptr;
+  ZtArray<uint8_t>		bytes;
+  ZuID				id = "goodbye";
+  int				int_ = 0;
+  int				int_ranged = 42;
+  unsigned			hex = 0xdeadbeef;
+  int				enum_ = Values::Normal;
+  uint128_t			daFlags = Flags::Bit1();
+  double			float_ = ZuCmp<double>::null();
+  double			float_ranged = 0.42;
+  ZuFixed			fixed;
+  ZuDecimal			decimal;
+  ZuTime			time_;
+  Nested			nested;
+  ZtArray<ZtArray<uint8_t>>	bytesVec;
 
   friend ZfStructPrint ZuPrintType(Foo *);
 };
@@ -282,8 +283,8 @@ ZuAssert(FloatRangeField::maximum() == 1);
 using BoxInt = ZuNBox0(int);
 
 struct BoxFoo {
-  BoxInt value;
-  ZtArray<BoxInt> values;
+  BoxInt		value;
+  ZtArray<BoxInt>	values;
 };
 
 ZfStruct(, (BoxFoo, JSON),
@@ -329,18 +330,18 @@ struct BazArray : public ZtArray<Baz> {
   friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(BazArray *);
 };
 struct Bazz {
-  Baz baz;
-  BazArray bazArray;
+  Baz		baz;
+  BazArray	bazArray;
 };
 ZfStruct(, Bazz,
   (baz, (Ctor<0>),		UDT),
   (bazArray, (Ctor<1>),		UDT));
 
 struct OptFoo {
-  const char *head = nullptr;
-  const char *req = "";
-  const char *mid = nullptr;
-  const char *tail = "tail";
+  const char	*head = nullptr;
+  const char	*req = "";
+  const char	*mid = nullptr;
+  const char	*tail = "tail";
 };
 ZfStruct(, (OptFoo, JSON),
   (head,	(Ctor<0>, JSON::Opt),	CString),
@@ -349,9 +350,9 @@ ZfStruct(, (OptFoo, JSON),
   (tail,	(Ctor<3>),		CString));
 
 struct JSONUpdate {
-  int required;
-  int kept;
-  int reset;
+  int	required;
+  int	kept;
+  int	reset;
 };
 ZfStruct(, (JSONUpdate, JSON),
   (required, (Ctor<0>, Mutable, Required),		Int32),
@@ -385,8 +386,8 @@ using IntTreeRef = ZmRef<IntTree>;
 inline ZfJSON::AsMap<ZfFieldTC::Int32> ZfJSON_Fmt(IntTree *);
 
 struct MapObj {
-  int fixed = 0;
-  int mutable_ = 0;
+  int	fixed = 0;
+  int	mutable_ = 0;
 };
 ZfStruct(, (MapObj, JSON, Bah),
   (fixed,	(Ctor<0>),		Int32),

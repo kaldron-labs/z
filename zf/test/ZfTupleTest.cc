@@ -12,7 +12,7 @@
 #include <zof/ZtEnum.hh>
 #include <zof/ZtString.hh>
 
-#include <zof/ZfStruct.hh>
+#include <zof/ZfTuple.hh>
 
 using namespace ZuTestUtil;
 

@@ -75,9 +75,11 @@ type-erased field and key descriptors. Field access uses type codes and
 function pointers.
 
 `ZfSchemaT<Config>::instance()` exposes the schema of `Config` at runtime.
-Its `alloc()` default-constructs a `Config`. To store a writable value for
-every active field, including read-only and computed fields, use
-`ZfTupleT<Config>`. If the field list itself is determined at runtime, use
+Its `alloc()` default-constructs a `Config`.
+
+Include [ZfTuple.hh](src/ZfTuple.hh) and use `ZfTupleT<Config>` to store a
+writable value for every active field, including read-only and computed fields.
+If the field list itself is determined at runtime, use
 `ZfTupleSchema` to add types and fields, then call `finish()` before `alloc()`.
 Keep the schema alive for the lifetime of its tuples and use `free()` for
 objects returned by `alloc()`.

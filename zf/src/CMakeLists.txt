@@ -3,6 +3,7 @@ z_add_library(Zf
   SOURCES
     ZfLib.cc
     ZfStruct.cc
+    ZfTuple.cc
     ZfJSON.cc
     ZfXML.cc
     ZfURI.cc
@@ -16,6 +17,7 @@ z_add_library(Zf
   HEADERS
     ZfLib.hh
     ZfStruct.hh
+    ZfTuple.hh
     ZfJSON.hh
     ZfXML.hh
     ZfXMLCore.hh

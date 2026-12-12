@@ -14,3 +14,4 @@
 - [011 · CSV time formats](011_csv_time_formats/index.md) · 2026-12-11
 - [012 · Signed byte node tags](012_node_tags/index.md) · 2026-12-12
 - [013 · Indexed tree paths](013_indexed_tree_paths/index.md) · 2026-12-12
+- [014 · Separate tuple reflection from structure metadata](014_tuple_header/index.md) · 2026-12-12
