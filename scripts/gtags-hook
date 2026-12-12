@@ -3,10 +3,15 @@ import { readdirSync } from 'node:fs';
 
 const sourceSuffix = /\.(?:h|hh|c|cc|fbs|sql)$/;
 
+const SKIPPED_DIRECTORIES = new Set([
+  'arc', 'build', 'cmake', 'deps', 'docs', 'logs', 'node_modules',
+  'packages', 'packaging', 'review_context', 'scripts', 'skills', 'tools',
+]);
+
 function listSources(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = `${directory}/${entry.name}`;
-    if (entry.isDirectory() && entry.name !== 'build' && entry.name !== 'review_context') {
+    if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) {
       listSources(path);
     } else if (entry.isFile() && sourceSuffix.test(entry.name)) {
       console.log(path);

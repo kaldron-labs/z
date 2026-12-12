@@ -105,7 +105,7 @@ For FIX process fixtures and benchmark reporting, see the
 
 | Script | Usage and behavior |
 | --- | --- |
-| [gtags-hook](gtags-hook) | From the repository root, `scripts/gtags-hook` prints source, header, and schema paths for GNU Global. It skips symlinked files and the `build` and `review_context` directories. [gtags.conf](../gtags.conf) redirects the hook's output to `gtags.files`. |
+| [gtags-hook](gtags-hook) | From the repository root, `scripts/gtags-hook` prints source, header, and schema paths for GNU Global. It skips symlinked files and directories named `arc`, `build`, `cmake`, `deps`, `docs`, `logs`, `node_modules`, `packages`, `packaging`, `review_context`, `scripts`, `skills`, or `tools` at any depth. [gtags.conf](../gtags.conf) redirects the hook's output to `gtags.files`. |
 | [toml-to-json](toml-to-json) | `scripts/toml-to-json INPUT.toml` writes JSON to standard output. On Windows, use [toml-to-json.ps1](toml-to-json.ps1). Install the locked parser with `pnpm --dir scripts/toml install --frozen-lockfile --ignore-scripts` or `npm --prefix scripts/toml ci --ignore-scripts`. Dates and times become ISO 8601 strings, and integers retain all digits. |
 
 ## Release and package verification
