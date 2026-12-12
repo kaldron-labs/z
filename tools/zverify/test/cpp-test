@@ -29,6 +29,84 @@ test('requires hard tabs and a common member column in the ZgrpcHTTP response', 
   assert.deepEqual(check('\t', '\t', '\t'), [['member_alignment', 7, 8]]);
 });
 
+test('member alignment requires a reachable tab stop for every declaration', t => {
+  const f = fixture(t);
+  const file = 'zf/test/ZfConfigTest.cc';
+  const check = (listGap, extra = []) => {
+    f.write(file, [
+      'struct EndpointArrays {',
+      `  EndpointList${listGap}list;`,
+      '  EndpointTables\ttables;',
+      ...extra,
+      '};'
+    ].join('\n'));
+    const report = f.check([file]);
+    return report.findings.map(({ location, evidence }) => [location.line, evidence]);
+  };
+  const list = [2, 'Align list at column 25 using hard tabs'];
+  assert.deepEqual(check('\t'), [list]);
+  assert.deepEqual(check('\t', ['  unsigned\tcount;']), [
+    list, [4, 'Align count at column 25 using hard tabs']
+  ]);
+  assert.deepEqual(check('\t\t'), []);
+  assert.deepEqual(check('\t\t', [
+    '  struct Item {', '    EndpointTableStorage *item;', '  }\t\t\tgroup;'
+  ]), [
+    [2, 'Align list at column 33 using hard tabs'],
+    [3, 'Align tables at column 33 using hard tabs'],
+    [5, 'Align item at column 35 using hard tabs'],
+    [6, 'Align group at column 33 using hard tabs']
+  ]);
+});
+
+test('aligns ZfStruct typecodes within each multiline field list', t => {
+  const f = fixture(t);
+  f.write('zf/test/ZfConfigTest.cc', [
+    'ZfStruct(, Config,',
+    '  (value, (Mutable, CLI::Long<"value">, (Range<0U, Config::Max>)), UInt32),',
+    '  (spin, (Mutable, CLI::Long<"spin">), UInt32),',
+    '  (role, (Mutable, CLI::Long<"role">), String));',
+    'ZfStruct(, (Other, JSON),',
+    '  ((id, Rd), (Deflt<"),(">),\tInt32),',
+    '  (name,,\t\t\tString),',
+    '  (flag,,\t\tBool));',
+    'ZfStruct(, Short, (a,, Int32), (b,, Bool));',
+    '// ZfStruct(, Ignore, (a,, Int32), (b,, Bool));'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location, evidence }) =>
+    [rule, location.line, evidence]), [
+    ['member_alignment', 2, 'Align ZfStruct typecode UInt32 at column 73 using hard tabs'],
+    ['member_alignment', 3, 'Align ZfStruct typecode UInt32 at column 73 using hard tabs'],
+    ['member_alignment', 4, 'Align ZfStruct typecode String at column 73 using hard tabs'],
+    ['member_alignment', 8, 'Align ZfStruct typecode Bool at column 33 using hard tabs']
+  ], report.stderr);
+});
+
+test('return markers do not push aligned callback declarators to the next tab stop', t => {
+  const f = fixture(t);
+  const file = 'zf/test/ZfCallbacks.cc';
+  const check = (before, after) => {
+    f.write(file, [
+      'struct Callbacks {',
+      `  const char${before}*${after}(*id)();`,
+      `  const Item${before}&${after}(*item)();`,
+      `  const Item${before}*${after}*ptr;`,
+      `  const Item${before}*${after}&ref;`,
+      '  ZuCSpan\t(*print)(int);',
+      '  int\t\t(*scan)(ZuCSpan);',
+      '  int\t\t*value;',
+      '  int\t\t&count;',
+      '};'
+    ].join('\n'));
+    const report = f.check([file]);
+    return report.findings.map(({ location, evidence }) => [location.line, evidence]);
+  };
+  assert.deepEqual(check('\t', ''), ['id', 'item', 'ptr', 'ref'].map((name, i) =>
+    [i + 2, `Align ${name} at column 17 using hard tabs`]));
+  assert.deepEqual(check(' ', '\t'), []);
+});
+
 test('aligns nested declarators, pointer and reference markers at eight-column tab stops', t => {
   const f = fixture(t);
   const file = 'za/src/ZaLayout.cc';

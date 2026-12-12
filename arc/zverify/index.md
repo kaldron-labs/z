@@ -6,3 +6,4 @@
 - [003 Macro module prefixes](003_macro_module_prefixes/index.md)
 - [004 Data member alignment](004_member_alignment/index.md)
 - [005 Same-type member access](005_same_type_access/index.md)
+- [006 Member and ZfStruct alignment](006_alignment_targets/index.md)
