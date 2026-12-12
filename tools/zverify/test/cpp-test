@@ -3,6 +3,66 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, rules } from './fixture';
 
+test('requires hard tabs and a common member column in the ZgrpcHTTP response', t => {
+  const f = fixture(t);
+  const file = 'zgrpc/src/ZgrpcHTTP.hh';
+  const check = (status, metadata, flags) => {
+    f.write(file, [
+      '#ifndef ZgrpcHTTP_HH', '#define ZgrpcHTTP_HH',
+      'class Response {',
+      'private:',
+      `  Status${status}m_status;`,
+      `  Metadata${metadata}m_trailers;`,
+      `  bool${flags}m_trailersOnly = false, m_finishing = false;`,
+      '};',
+      '#endif'
+    ].join('\n'));
+    const report = f.check([file]);
+    assert.deepEqual(report.errors, [], report.stderr);
+    return report.findings.map(({ rule, location }) => [rule, location.line, location.column]);
+  };
+  assert.deepEqual(check(' ', ' ', ' '), [
+    ['member_alignment', 5, 10], ['member_alignment', 6, 12], ['member_alignment', 7, 8]
+  ]);
+  assert.deepEqual(check('\t', '\t', '\t\t'), []);
+  assert.deepEqual(check('\t', '      ', '\t\t'), [['member_alignment', 6, 17]]);
+  assert.deepEqual(check('\t', '\t', '\t'), [['member_alignment', 7, 8]]);
+});
+
+test('aligns nested declarators, pointer and reference markers at eight-column tab stops', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaLayout.cc';
+  f.write(file, [
+    'struct Record {',
+    '  unsigned\tversion;',
+    '  struct Index {',
+    '    int\t\t  *entries;',
+    '    struct Range {',
+    '      unsigned\t    first;',
+    '      unsigned\t  last;',
+    '    }\t\t  range;',
+    '    int\t\t  &count;',
+    '  }\tindex;',
+    '  unsigned\tflags:1;',
+    '  int\t\tvalues[2];',
+    '  int *\t\tptr;',
+    '  int\t\t\tignored; // @z{suppress: member_alignment}',
+    '  int *\t\t(*callback)();',
+    '  static int total;',
+    '  int method();',
+    '};',
+    'struct Compact { int a; int b; };',
+    'struct Single {',
+    '  int only;',
+    '};'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line, location.column]), [
+    ['member_alignment', 7, 18], ['member_alignment', 10, 5], ['member_alignment', 13, 7]
+  ]);
+});
+
 test('requires mixed-case module prefixes on authored macro tokens', t => {
   const f = fixture(t);
   const file = 'zfix/test/ZfixMacro.cc';
@@ -640,9 +700,9 @@ test('shard findings cite dispatch and field contracts; timer gaps remain review
     'private: unsigned m_txThread;',
     '};',
     'struct Conn {',
-    '  int rxCount; // Rx-only',
-    '  int txCount; // Tx-only',
-    '  ZmScheduler::Timer timer;',
+    '  int\t\t\trxCount; // Rx-only',
+    '  int\t\t\ttxCount; // Tx-only',
+    '  ZmScheduler::Timer\ttimer;',
     '  void dispatch(ZiMultiplex &mx) {',
     '    mx.txInvoke([this] { ++rxCount; ++txCount; });',
     '  }',

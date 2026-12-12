@@ -1,5 +1,11 @@
 import { basename, dirname, extname } from 'node:path';
 
+export function advanceColumn(width, char) {
+  if (char === '\t') return width + 8 - width % 8;
+  if (/\p{Mark}/u.test(char)) return width;
+  return width + (/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Extended_Pictographic}\uFF01-\uFF60]/u.test(char) ? 2 : 1);
+}
+
 export const roles = new Set(['src', 'test', 'util', 'itest', 'example', 'bench', 'interop']);
 const packetBackends = new Set(['afp', 'dpdk', 'mlx', 'sf', 'xdp']);
 const suffix = /\.(?:cc|hh|c|h|cpp|hpp|cxx|hxx|fbs)$/;
@@ -100,10 +106,7 @@ export function inspectSource(context, path) {
         index += char.length;
         continue;
       }
-      if (char === '\t') width += 8 - width % 8;
-      else if (!/\p{Mark}/u.test(char)) {
-        width += /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Extended_Pictographic}\uFF01-\uFF60]/u.test(char) ? 2 : 1;
-      }
+      width = advanceColumn(width, char);
       if (width > 98) break;
       index += char.length;
     }

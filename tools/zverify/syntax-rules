@@ -1,4 +1,4 @@
-import { cInterface, isHeader } from './source';
+import { advanceColumn, cInterface, isHeader } from './source';
 
 const naming = 'docs/style.md#length-and-abbreviations';
 const shape = 'docs/style.md#class-and-struct-shape';
@@ -209,6 +209,51 @@ export function inspectSyntax(context, file, rows, facts) {
       report('ack_nak_spelling', n, naming, `${name} uses a nonstandard ACK/NAK spelling`);
   }
 
+  // Inline record members share the enclosing table, shifted by one indent.
+  const layouts = new Map();
+  function noteMember(record, node, declarator, id) {
+    // A pointer in the return type precedes the actual (*callback) declarator.
+    const parens = ancestor(id, p => p.kind === 'parenthesized_declarator' || p === node);
+    if (parens?.kind === 'parenthesized_declarator') declarator = parens;
+    if (!context.read(file).directives.enabled('member_alignment', declarator.start)) return;
+    const start = source.lastIndexOf('\n', declarator.start - 1) + 1;
+    if (source.slice(start, node.start).trim()) return;
+    const prefix = source.slice(start, declarator.start);
+    if (!prefix.trim()) return;
+    let shift = 0;
+    while (record.parent?.kind === 'field_declaration' && field(record.parent, 'declarator')) {
+      record = ancestor(record, p => recordType.test(p.kind));
+      if (!record) return;
+      shift += 2;
+    }
+    let column = 0;
+    for (const char of prefix) column = advanceColumn(column, char);
+    const gap = /[ \t]*$/.exec(prefix)[0];
+    const tabbed = /^\t+ {0,7}$/.test(gap);
+    if (!layouts.has(record)) layouts.set(record, []);
+    layouts.get(record).push({ declarator, id, column, shift, tabbed });
+  }
+
+  function checkAlignment(members) {
+    if (members.length < 2) return;
+    const counts = new Map();
+    let target;
+    // Prefer the enclosing declarations even when the nested body is larger.
+    const outer = members.some(m => m.tabbed && !m.shift);
+    for (const { column, shift, tabbed } of members) {
+      if (!tabbed || (outer && shift)) continue;
+      const base = column - shift;
+      counts.set(base, (counts.get(base) ?? 0) + 1);
+      if (target === undefined || counts.get(base) > counts.get(target)) target = base;
+    }
+    for (const { declarator, id, column, shift, tabbed } of members) {
+      if (tabbed && column === target + shift) continue;
+      const where = target === undefined ? 'with the other data members' : `at column ${target + shift + 1}`;
+      report('member_alignment', declarator, 'docs/style.md#compact-layout-and-alignment',
+        `Align ${text(id)} ${where} using hard tabs`);
+    }
+  }
+
   const privateFields = new Map();
   function inspectRecord(record) {
     const name = text(field(record, 'name'));
@@ -249,6 +294,7 @@ export function inspectSyntax(context, file, rows, facts) {
                 /^(?:private|protected|public|unsigned|signed|long|short|nullptr|void|bool|int)$/.test(text(id))) continue;
             if (methodDeclarator(d)) { state.method = id; continue; }
             if (isStatic) continue;
+            if (cpp && d === field(node, 'declarator')) noteMember(record, node, d, id);
             if (state.access === 'private') {
               if (!text(id).startsWith('m_')) report('private_member_prefix', id, shape, `Private field ${text(id)} requires m_`);
               const key = name + '::' + text(id);
@@ -273,6 +319,7 @@ export function inspectSyntax(context, file, rows, facts) {
       public: undefined, private: undefined, method: undefined });
   }
   for (const n of nodes) if (recordType.test(n.kind)) inspectRecord(n);
+  for (const members of layouts.values()) checkAlignment(members);
 
   function isFunctionParameter(n) {
     const template = n.parent?.parent;

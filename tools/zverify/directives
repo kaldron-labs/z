@@ -18,6 +18,7 @@ export const cppChecks = [
   'sfinae_predicate',
   'ack_nak_spelling',
   'struct_field_order',
+  'member_alignment',
   'private_member_prefix',
   'mixed_member_access',
   'friend_member_access',

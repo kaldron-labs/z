@@ -453,6 +453,7 @@ The directive interpreter uses this catalog across all three groups.
 | `sfinae_predicate` | 3 | A redundant `decltype` wrapper or a predicate whose truth value is discarded by an expression probe. |
 | `ack_nak_spelling` | 3 | An identifier word that violates the prescribed `ack`, `ackd`, `nak` or `nakd` spelling. |
 | `struct_field_order` | 3 | Public struct data declared after a constructor or member function. |
+| `member_alignment` | 3 | C++ data members on separate lines lack hard tabs or use inconsistent declarator columns. |
 | `private_member_prefix` | 3 | A private data member missing its required `m_` prefix. |
 | `mixed_member_access` | 3 | A class or struct mixing public and private data. |
 | `friend_member_access` | 3 | Direct friend access to another class's private `m_` field, accounting for the base/derived exception. |
