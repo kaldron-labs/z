@@ -1995,7 +1995,7 @@ public:
     ZiMultiplex *mx,
     DBHandler handler,
     ZmRef<Store> store = {});
-  // Stop the owning multiplexer before final releases watched Tx pools.
+  // stop the owning multiplexer before final() releases watched Tx pools
   void final();
 
   template <typename T>
