@@ -58,12 +58,15 @@ function tree(rows) {
   return nodes;
 }
 
-function methodDeclarator(d) {
-  while (d) {
-    if (d.kind === 'function_declarator') return field(d, 'declarator')?.kind !== 'parenthesized_declarator';
+function functionDeclarator(d) {
+  while (d && d.kind !== 'function_declarator')
     d = field(d, 'declarator') ?? d.children.find(c => c.kind.endsWith('_declarator'));
-  }
-  return false;
+  return d;
+}
+
+function methodDeclarator(d) {
+  const fn = functionDeclarator(d);
+  return !!fn && field(fn, 'declarator')?.kind !== 'parenthesized_declarator';
 }
 
 export function declarationFacts(file, rows, text, location, guard) {
@@ -343,6 +346,34 @@ export function inspectSyntax(context, file, rows, facts) {
   const fnName = fn => text(declared(field(fn, 'declarator')));
   const timers = new Map();
   const receiverType = (name, n) => resolveType(lookup(name, n)?.type ?? '', n).type;
+  function methodScope(method) {
+    const fn = field(functionDeclarator(field(method, 'declarator')), 'declarator');
+    return field(fn, 'scope');
+  }
+  function injectedOwner(type, owner) {
+    // In Box<T *>, an unqualified Box denotes this specialization.
+    return type?.kind === 'template_type' && text(field(type, 'name')) === owner;
+  }
+  function openSingletonOwner(fn, record, owner) {
+    if (fn?.kind !== 'function_definition') return false;
+    const scope = methodScope(fn);
+    const template = scope ? fn.parent : record?.parent;
+    if (template?.kind !== 'template_declaration') return false;
+    const params = field(template, 'parameters')?.children.filter(c => c.kind !== 'comment');
+    if (!params?.length) return false;
+    if (!scope && !fn.children.some(c => c.kind === 'storage_class_specifier' && text(c) === 'static'))
+      return false;
+    const type = scope ?? field(record, 'name');
+    const names = params.map(p => text(field(p, 'name') ?? declared(field(p, 'declarator')) ??
+      p.children.find(c => c.kind === 'type_identifier')));
+    const target = owner.replace(/\s+/g, '');
+    if (type?.kind !== 'template_type')
+      return !scope && (text(type) === owner || target === `${text(type)}<${names.join(',')}>`);
+    if (!injectedOwner(type, owner) && simple(type) !== target) return false;
+    // A member template of Store<int> still has a concrete owner.
+    const args = text(field(type, 'arguments')).match(/\w+/g) ?? [];
+    return names.some(name => args.includes(name));
+  }
   function checkLambda(n) {
     const captures = text(field(n, 'captures'));
     const outer = enclosingFunction(n);
@@ -453,7 +484,8 @@ export function inspectSyntax(context, file, rows, facts) {
           c.children.some(part => text(part) === owner)));
       const localAccessor = !record && fn && /^static\b/.test(text(fn)) &&
         nodes.some(c => recordType.test(c.kind) && text(field(c, 'name')) === owner && field(c, 'body'));
-      if (!parameter && (isHeader(file) || (!own && !localAccessor)))
+      if (!parameter && !openSingletonOwner(fn, record, owner) &&
+          (isHeader(file) || (!own && !localAccessor)))
         report('singleton_lookup', n, storage, `Concrete ${owner} singleton lookup outside its owning accessor`, [], review);
     }
     const loop = loopFor(n);
@@ -603,6 +635,8 @@ export function inspectSyntax(context, file, rows, facts) {
         const remote = imported.get('field:' + owner + '::' + text(member));
         const method = ancestor(n, p => p.kind === 'function_definition');
         if ((info || remote) && !ancestor(n, p => p === info?.record) &&
+            !(method && method.parent?.kind !== 'friend_declaration' &&
+              injectedOwner(methodScope(method) ?? field(record, 'name'), owner)) &&
             !text(field(record, 'name')).startsWith(owner + '::') &&
             !text(field(method, 'declarator')).includes(owner + '::'))
           report('friend_member_access', member, shape, `Direct access to private ${owner}::${text(member)}`,
