@@ -206,8 +206,9 @@ the active index. [`ZuVoid`](https://github.com/kaldron-labs/z/blob/main/zu/src/
 [`ZuStruct`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuStruct.hh#L460) attaches field/accessor metadata and composite keys to an existing
 C++ type; [`ZuStructFacet`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuStruct.hh#L768) defines alternate field views. Start with
 [ZuStructTest](test/ZuStructTest.cc) for member, method and lambda accessors.
-For serialization, use [ZfStruct](https://github.com/kaldron-labs/z/blob/main/zf/src/ZfStruct.hh), which adds wire types,
-validation properties and format bindings to this foundation.
+[ZfStruct](../zf/README.md#zfstruct-and-its-format-bindings) extends this
+compile-time reflection with field type codes, validation properties, format
+bindings and [runtime reflection](../docs/framework.md#reflection).
 
 ## Numeric types and machine operations
 

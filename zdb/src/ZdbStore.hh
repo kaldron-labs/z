@@ -85,11 +85,12 @@ struct XField {
   bool		float32 = false;
   unsigned	align = 1;	// BFBS force_align
   unsigned	bufAlign = Zfb::Wire::Align;
+  unsigned	nativeIndex = 0;	// position in the native field list before projection
 
   XField() = default;
-  XField(Zfb::Reflect::SchemaView s, Zfb::Reflect::FieldView f) { bind(s, f); }
+  XField(Zfb::Reflect::SchemaView s, Zfb::Reflect::FieldView f, unsigned i) { bind(s, f, i); }
 
-  ZdbAPI void bind(Zfb::Reflect::SchemaView, Zfb::Reflect::FieldView);
+  ZdbAPI void bind(Zfb::Reflect::SchemaView, Zfb::Reflect::FieldView, unsigned);
   unsigned valueAlign(unsigned natural) const {
     return align > natural ? align : natural;
   }

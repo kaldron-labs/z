@@ -12,12 +12,24 @@
 
 using namespace ZuTestUtil;
 
+ZuAssert(Zu_popcnt64(~uint64_t(0)) == 64);
+ZuAssert(Zu_popcnt128(~uint128_t(0)) == 128);
+ZuAssert(Zu_popcnt128((uint128_t(3)<<63) | (uint128_t(1)<<127)) == 3);
+
 template <unsigned N, typename U>
 void test() {
   ZuTestScopeRT(test);
   for (unsigned i = 0; i < N; i++) {
     auto v = U(1)<<i;
     unsigned l, r;
+
+    if constexpr (N == 64) {
+      ZuCheckRT(Zu_popcnt64(v - 1) == i);
+      ZuCheckRT(Zu_popcnt64(~v) == N - 1);
+    } else if constexpr (N == 128) {
+      ZuCheckRT(Zu_popcnt128(v - 1) == i);
+      ZuCheckRT(Zu_popcnt128(~v) == N - 1);
+    }
 
     if      constexpr (N ==   8) l = Zu_clz8(v);
     else if constexpr (N ==  16) l = Zu_clz16(v);

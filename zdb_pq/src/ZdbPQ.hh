@@ -807,7 +807,7 @@ auto loadInline(Zfb::TableView fbo, const Zdb_::XField &field,
   const ZfVField *native) {
   auto p = R::address(fbo, field);
   if (!p) return T(native->constant.template get<Code>(
-    ZfVField::cget(ZfVFieldConstant::Deflt)));
+    ZfVField::cget(ZfVFieldConstant::Deflt), field.nativeIndex));
   return Zfb::valueAt<Zfb::Value<T, Code>>(p);
 }
 
@@ -1726,8 +1726,9 @@ public:
   void bufAllocFn(IOBufAllocFn fn) { m_bufAllocFn = ZuMv(fn); }
   void schema(Schema schema) {
     m_rowAlign = Zfb::Wire::Align;
-    for (auto &field: m_xFields) {
-      field.bind(schema.view, schema.field(field.vfield->id));
+    for (unsigned i = 0, n = m_xFields.length(); i < n; ++i) {
+      auto &field = m_xFields[i];
+      field.bind(schema.view, schema.field(field.vfield->id), i);
       if (m_rowAlign < field.bufAlign) m_rowAlign = field.bufAlign;
     }
     for (auto &key: m_xKeys) {

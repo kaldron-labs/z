@@ -486,7 +486,7 @@ template <typename T, unsigned Code>
 static auto loadInline(Zfb::TableView fbo, const XField &field) {
   auto p = R::address(fbo, field);
   if (!p) return T(field.vfield->constant.template get<Code>(
-    ZfVField::cget(ZfVFieldConstant::Deflt)));
+    ZfVField::cget(ZfVFieldConstant::Deflt), field.nativeIndex));
   return Zfb::valueAt<Zfb::Value<T, Code>>(p);
 }
 

@@ -47,14 +47,16 @@ static void cachedFields()
   namespace R = Zfb::Reflect;
   SchemaBuf bytes;
   auto schema = Schema::generate<CachedRow>(bytes);
-  XField value{schema.view, schema.field("value")};
-  XField payload{schema.view, schema.field("payload")};
+  XField value{schema.view, schema.field("value"), ZfFieldIndex(CachedRow, value)};
+  XField payload{schema.view, schema.field("payload"), ZfFieldIndex(CachedRow, payload)};
   ZuCheck(value.fbID == 0 && !value.required);
   ZuCheck(value.align == 1 && value.bufAlign == Zfb::Wire::Align);
   ZuCheck(payload.fbID == 1 && payload.required);
   ZuCheck(payload.align == 32 && payload.bufAlign == 32);
   auto rebound = payload;
-  rebound.bind(schema.view, schema.field("value"));
+  ZuCheck(rebound.nativeIndex == ZfFieldIndex(CachedRow, payload));
+  rebound.bind(schema.view, schema.field("value"), ZfFieldIndex(CachedRow, value));
+  ZuCheck(rebound.nativeIndex == value.nativeIndex);
   ZuCheck(rebound.align == value.align && rebound.bufAlign == value.bufAlign);
 
   // The store releases the schema before processing records.

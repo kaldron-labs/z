@@ -61,16 +61,16 @@ static void paramPlanning()
   auto native = ZfVFields<BoundRow>();
   auto fields = ZtScratch(ZdbPQ::XFields, 4);
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("text")},
+    Zdb_::XField{schema.view, schema.field("text"), 0},
     "text", native[0], ZdbPQ::Value::Index<ZdbPQ::String>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("bytes")},
+    Zdb_::XField{schema.view, schema.field("bytes"), 1},
     "bytes", native[1], ZdbPQ::Value::Index<ZdbPQ::Bytes>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("a")},
+    Zdb_::XField{schema.view, schema.field("a"), 2},
     "a", native[2], ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("b")},
+    Zdb_::XField{schema.view, schema.field("b"), 3},
     "b", native[3], ZdbPQ::Value::Index<ZdbPQ::Int8Vec>{}});
   const uint8_t byte[] = {1};
   BoundRow row{"x", byte, {1}, {1}};
@@ -116,13 +116,13 @@ static void floatWire()
   auto native = ZfVFields<FloatRow>();
   auto fields = ZtScratch(ZdbPQ::XFields, 3);
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("real")},
+    Zdb_::XField{schema.view, schema.field("real"), 0},
     "real", native[0], ZdbPQ::Value::Index<ZdbPQ::Float>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("values")},
+    Zdb_::XField{schema.view, schema.field("values"), 1},
     "values", native[1], ZdbPQ::Value::Index<ZdbPQ::FloatVec>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("names")},
+    Zdb_::XField{schema.view, schema.field("names"), 2},
     "names", native[2], ZdbPQ::Value::Index<ZdbPQ::StringVec>{}});
   ZuCheckRT(fields[0].float32 && fields[1].float32 && !fields[2].float32);
   memset(schemaBytes.data(), 0, schemaBytes.length());
@@ -180,7 +180,7 @@ static void fieldAlignment()
   auto bytes = ZtScratch(Zfb::Buffer, 0);
   Zfb::saveSchema<AlignedRow>(bytes);
   auto schema = Zdb_::Schema::from<AlignedRow>(bytes);
-  Zdb_::XField field{schema.view, schema.field("data")};
+  Zdb_::XField field{schema.view, schema.field("data"), ZfFieldIndex(AlignedRow, data)};
   ZuCHECK(field.align == 32 && field.bufAlign == 32, "resolve forced alignment");
   auto fields = ZtScratch(ZdbPQ::XFields, 1);
   fields.push(ZdbPQ::XField{
@@ -295,19 +295,35 @@ static void codecTuple()
   auto native = ZfVFields<CodecRow>();
   auto fields = ZtScratch(XFields, 4);
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("fixed")},
+    Zdb_::XField{schema.view, schema.field("fixed"), 0},
     "fixed", native[0], Value::Index<Fixed>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("date")},
+    Zdb_::XField{schema.view, schema.field("date"), 1},
     "date", native[1], Value::Index<DateTime>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("times")},
+    Zdb_::XField{schema.view, schema.field("times"), 2},
     "times", native[2], Value::Index<TimeVec>{}});
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("bitmap")},
+    Zdb_::XField{schema.view, schema.field("bitmap"), 3},
     "bitmap", native[3], Value::Index<Bitmap>{}});
   OIDs oids;
   oids.init(Value::Index<Time>{}, 17);
+  {
+    // The first projected parameter is the second native field. Make its
+    // default depend on the index so a projection ordinal cannot pass.
+    auto date = *native[1];
+    date.constant.get_.dateTime = [](const void *, unsigned i) {
+      return ZuDateTime{ZuTime{100 + i, 0}};
+    };
+    fields[1].vfield = &date;
+    auto projection = ZtScratch(XFieldIxs, 1);
+    projection.push(1);
+    auto params = ZtScratch(Tuple, 1);
+    loadTuple(params, {}, {}, oids, 1, fields, projection, {});
+    auto value = Native<DateTime>::load(params[0].p<Value::Index<DateTime>{}>());
+    ZuCheckRT(value.as_time().sec() == 101);
+    fields[1].vfield = native[1];
+  }
   Value prior;
   for (unsigned pass = 0; pass < 4; ++pass) {
     auto fixed = pass == 0 ? ZuFixed{12, 1} : pass == 1 ? ZuFixed{1200, 3} : ZuFixed{};

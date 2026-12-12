@@ -50,10 +50,11 @@
 
 namespace Zdb_ {
 
-void XField::bind(Zfb::Reflect::SchemaView s, Zfb::Reflect::FieldView f)
+void XField::bind(Zfb::Reflect::SchemaView s, Zfb::Reflect::FieldView f, unsigned i)
 {
   namespace R = Zfb::Reflect;
   if (!f) { *this = XField{}; return; }
+  nativeIndex = i;
   fbID = R::fieldID(f);
   required = R::isRequired(f);
   auto t = R::type(f);

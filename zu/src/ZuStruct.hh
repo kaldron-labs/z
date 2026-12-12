@@ -11,8 +11,8 @@
 // - a field is a data/function member or lambda-defined derived data
 // - fields can be combined into primary/secondary keys, which can form groups
 // - compile-time reflection and access to individual fields
-// - ZfStruct extends ZuStruct for type-erased run-time introspection,
-//   type codes, printing/scanning, ...
+// - ZfStruct adds runtime reflection through type-erased field descriptors,
+//   type codes, printing and scanning
 // - Zfb serializes ZfStruct metadata as FlatBuffers
 // - Zdb provides relational data store
 //

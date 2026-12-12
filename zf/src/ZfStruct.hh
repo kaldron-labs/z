@@ -4,17 +4,21 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// object introspection / reflection
-// - extends ZuStruct
-// - compile-time and run-time dynamic polymorphic
-// - print/scan (CSV, etc.)
-// - ORM
-// - data series
-// - ... any other application that needs to introspect structured data
-
-// metadata macro DSL for identifying and using data fields and keys
+// metadata macro DSL for native structure reflection
 //
-// ZfStruct(API, (Type[, Facets...]), Fields...)
+// - ZfStruct extends ZuStruct compile-time reflection with field type codes,
+//   defaults, bounds, printing and scanning
+// - ZfField and ZfFieldType describe a field and its type at compile time
+// - ZfVField and ZfVFieldType provide type-erased descriptors for runtime reflection
+//
+// ZfSchema describes an object's fields, keys, lookup and lifetime operations.
+// - ZfSchemaT<O, Facet>::instance() derives the schema from compile-time metadata.
+//   Its alloc() default-constructs O and its setters respect read-only accessors.
+// - ZfTupleT<O, Facet> stores a writable value for each active field in the facet.
+// - ZfTupleSchema builds a tuple schema at runtime. Call finish() before alloc().
+// In both cases the ZfTuple header holds a borrowed schema pointer.
+//
+// usage: ZfStruct(API, (Type[, Facets...]), Fields...)
 //
 // the parentheses around Type are optional if no facets are specified
 //
@@ -27,7 +31,7 @@
 // a simple Accessor is a bare field ID; compound accessors are parenthesized
 // Props is a parenthesized property list, or empty; its position is required
 //
-// Example: ((id, Rd), (Keys<0>, Ctor<0>, Deflt<"default"_z>),	String)
+// Example: ((id, Rd), (Keys<0>, Ctor<0>, Deflt<"default">), String)
 // Meaning: Read-only string field named "id" with a default
 //   value of "default" that is also the containing object's zeroth
 //   constructor parameter
@@ -62,15 +66,9 @@
 // TimeVec
 // DateTimeVec
 //
-// ZfVField provides run-time introspection via a monomorphic
-// (type-erased) type - virtual polymorphism and RTTI are
-// intentionally avoided:
-// - if ZfVField were virtually polymorphic, passing it to dynamically
-//   loaded libraries (e.g. data store adapters performing serdes) would
-//   entail a far more complex type hierarchy with diamond-shaped
-//   inheritance, use of dynamic_cast, etc.
-// - ZfVField (and derived classes) benefit from being POD
-// - very little syntactic benefit would be obtained
+// Runtime reflection uses type codes and function pointers for field access.
+// A store adapter can use the same descriptors for different C++ object types
+// without virtual field objects or RTTI dispatch. UDT metadata retains type_info.
 
 // ZuField<O> is extended to provide:
 //   Type	- ZfFieldType<...>
@@ -106,12 +104,12 @@
 //   cget	- cast ZfVFieldConstant to const void * for ZfVFieldGet
 //
 // ZfVFieldGet provides:
-//   get<Code>(const void *o)
-//   print<Code>(auto &s, const void *o, const ZfVField *, const ZtVFmt &)
+//   get<Code>(const void *o, unsigned i)
+//   print<Code>(auto &s, const void *o, unsigned i, const ZfVField *, const ZtVFmt &)
 //
 // ZfVFieldSet provides:
-//   set<Code>(void *o, auto &&v)
-//   scan<Code>(void *o, ZuCSpan s, const ZfVField *, const ZtVFmt &)
+//   set<Code>(void *o, unsigned i, auto &&v)
+//   scan<Code>(void *o, unsigned i, ZuCSpan s, const ZfVField *, const ZtVFmt &)
 //
 // ZfVFields<O>() returns the ZfVFieldArray for O
 // ZfVKeyFields<O>() returns the ZfVKeyFieldArray for O
@@ -149,6 +147,10 @@
 
 #include <zof/ZmScratch.hh>
 #include <zof/ZmSingleton.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmVHeap.hh>
 
 #include <zof/ZtArray.hh>
 #include <zof/ZtScratch.hh>
@@ -296,14 +298,18 @@ template <unsigned I> using VType = VType_<I>::T;
 // A UDT has no storage layout determined by its type code alone.
 inline unsigned alignof_(unsigned i) {
   return ZuSwitch::dispatch<N>(i, [](auto I) -> unsigned {
-    if constexpr (I == UDT) return 0;
-    else return alignof(VType<I>);
+    if constexpr (I == UDT)
+      return 0;
+    else
+      return alignof(VType<I>);
   });
 }
 inline unsigned sizeof_(unsigned i) {
   return ZuSwitch::dispatch<N>(i, [](auto I) -> unsigned {
-    if constexpr (I == UDT) return 0;
-    else return sizeof(VType<I>);
+    if constexpr (I == UDT)
+      return 0;
+    else
+      return sizeof(VType<I>);
   });
 }
 
@@ -422,7 +428,7 @@ struct ZfFieldType_Props<ZuFieldProp::Flags<Map>> : public ZuTrue { };
 template <auto I>
 struct ZfFieldType_Props<ZuFieldProp::NDP<I>> : public ZuTrue { };
 
-// ZfVFieldProp bitfield encapsulates introspected ZfField properties
+// ZfVFieldProp encodes field properties for runtime reflection
 namespace ZfVFieldProp {
   ZtFlags(ZfAPI, ZfVFieldProp, uint16_t,
     Ctor,
@@ -544,7 +550,7 @@ struct ZfFieldType_Cmp<T, decltype(&ZuCmp<T>::cmp, void())> {
 // The runtime metadata caches depend on caller-defined types and properties.
 // @z{push; disable: singleton_lookup}
 
-// ZfVFieldEnum encapsulates introspected enum metadata
+// ZfVFieldEnum describes an enum at runtime
 struct ZfVFieldEnum {
   const char	*(*id)();
   ZuCSpan	(*print)(int);
@@ -563,7 +569,7 @@ struct ZfVFieldEnum_ : public ZfVFieldEnum {
   }
 };
 
-// ZfVFieldFlags encapsulates introspected flags metadata
+// ZfVFieldFlags describes flags at runtime
 struct ZfVFieldFlags {
   const char	*(*id)();
   void		(*print)(uint128_t, ZuVStream &, const ZtVFmt &);
@@ -588,11 +594,11 @@ struct ZfVFieldFlags_ : public ZfVFieldFlags {
 
 using ZfVFieldPrint = void (*)(const void *, ZuVStream &, const ZtVFmt &);
 using ZfVFieldScan = void (*)(
-  void (*)(void *, const void *), void *, ZuCSpan, const ZtVFmt &);
+  void (*)(void *, unsigned, const void *), void *, unsigned, ZuCSpan, const ZtVFmt &);
 
 inline ZuCSpan ZfVFieldTypeID(...) { return {}; }	// default
 
-// ZfVFieldUDT encapsulates introspected UDT metadata
+// ZfVFieldUDT describes a user-defined type at runtime
 struct ZfVFieldUDT {
   ZuID			id;	// ZfVFieldTypeID(T *);
   const std::type_info	*info;
@@ -600,16 +606,22 @@ struct ZfVFieldUDT {
   ZfVFieldScan		scan;
 };
 
-// ZfVFieldType encapsulates introspected type metadata
+// ZfVFieldType describes a field type at runtime
 struct ZfVFieldType {
   int			code;		// ZfFieldTC
   ZfVFieldProp::T	props;		// ZfVFieldProp
 
-  union {
-    void		*null;
-    ZfVFieldEnum *	(*enum_)();	// Enum
-    ZfVFieldFlags *	(*flags)();	// Flags
-    ZfVFieldUDT *	(*udt)();	// UDT
+  struct Info {
+    union {
+      void		*null;
+      ZfVFieldEnum	*enumPtr;
+      ZfVFieldFlags	*flagsPtr;
+      ZfVFieldUDT	*udtPtr;
+    };
+
+    ZfVFieldEnum *enum_() const { return enumPtr; }
+    ZfVFieldFlags *flags() const { return flagsPtr; }
+    ZfVFieldUDT *udt() const { return udtPtr; }
   } info;
 };
 
@@ -618,7 +630,6 @@ namespace ZfVFieldConstant {
   enum { Null = 0, Deflt, Minimum, Maximum };
 }
 
-// monomorphic (type-erased) equivalent of ZfField
 struct ZfVField;
 
 namespace ZfStruct_ {
@@ -647,7 +658,7 @@ namespace Scan {
     ZuCSpan delim, ZuCSpan suffix);
 } // Scan
 
-// these types are only used by the monomorphic (type-erased) API
+// vector views for runtime reflection
 ZuDerive(CStringVec, ZuVArray<const char *>);
 ZuDerive(StringVec, ZuVArray<ZuCSpan>);
 ZuDerive(BytesVec, ZuVArray<ZuBSpan>);
@@ -667,199 +678,165 @@ ZuDerive(DecimalVec, ZuVArray<ZuDecimal>);
 ZuDerive(TimeVec, ZuVArray<ZuTime>);
 ZuDerive(DateTimeVec, ZuVArray<ZuDateTime>);
 
-// monomorphic field get/print
+#define ZfVField_Codes(Fn) \
+  Fn(CString, const char *, cstring) \
+  Fn(String, ZuCSpan, string) \
+  Fn(Bytes, ZuBSpan, bytes) \
+  Fn(Bool, bool, bool_) \
+  Fn(Int8, int8_t, int8) \
+  Fn(UInt8, uint8_t, uint8) \
+  Fn(Int16, int16_t, int16) \
+  Fn(UInt16, uint16_t, uint16) \
+  Fn(Int32, int32_t, int32) \
+  Fn(UInt32, uint32_t, uint32) \
+  Fn(Int64, int64_t, int64) \
+  Fn(UInt64, uint64_t, uint64) \
+  Fn(Int128, int128_t, int128) \
+  Fn(UInt128, uint128_t, uint128) \
+  Fn(Float, double, float_) \
+  Fn(Fixed, ZuFixed, fixed) \
+  Fn(Decimal, ZuDecimal, decimal) \
+  Fn(Time, ZuTime, time) \
+  Fn(DateTime, ZuDateTime, dateTime) \
+  Fn(UDT, const void *, udt) \
+  Fn(CStringVec, CStringVec, cstringVec) \
+  Fn(StringVec, StringVec, stringVec) \
+  Fn(BytesVec, BytesVec, bytesVec) \
+  Fn(Int8Vec, Int8Vec, int8Vec) \
+  Fn(UInt8Vec, UInt8Vec, uint8Vec) \
+  Fn(Int16Vec, Int16Vec, int16Vec) \
+  Fn(UInt16Vec, UInt16Vec, uint16Vec) \
+  Fn(Int32Vec, Int32Vec, int32Vec) \
+  Fn(UInt32Vec, UInt32Vec, uint32Vec) \
+  Fn(Int64Vec, Int64Vec, int64Vec) \
+  Fn(UInt64Vec, UInt64Vec, uint64Vec) \
+  Fn(Int128Vec, Int128Vec, int128Vec) \
+  Fn(UInt128Vec, UInt128Vec, uint128Vec) \
+  Fn(FloatVec, FloatVec, floatVec) \
+  Fn(FixedVec, FixedVec, fixedVec) \
+  Fn(DecimalVec, DecimalVec, decimalVec) \
+  Fn(TimeVec, TimeVec, timeVec) \
+  Fn(DateTimeVec, DateTimeVec, dateTimeVec)
+
+// type-erased field get/print
 struct VGet {
 
   union {
     void		*null;
 
-    const char *	(*cstring)(const void *);	// CString
-    ZuCSpan		(*string)(const void *);	// String
-    ZuBSpan		(*bytes)(const void *);		// Bytes
-    bool		(*bool_)(const void *);		// Bool
-    int8_t		(*int8)(const void *);		// Int8
-    uint8_t		(*uint8)(const void *);		// UInt8
-    int16_t		(*int16)(const void *);		// Int16
-    uint16_t		(*uint16)(const void *);	// UInt16
-    int32_t		(*int32)(const void *);		// Int32
-    uint32_t		(*uint32)(const void *);	// UInt32
-    int64_t		(*int64)(const void *);		// Int64
-    uint64_t		(*uint64)(const void *);	// UInt64
-    int128_t		(*int128)(const void *);	// Int128
-    uint128_t		(*uint128)(const void *);	// UInt128
-    int			(*enum_)(const void *);		// Enum
-    uint128_t		(*flags)(const void *);		// Flags
-    double		(*float_)(const void *);	// Float
-    ZuFixed		(*fixed)(const void *);		// Fixed
-    ZuDecimal		(*decimal)(const void *);	// Decimal
-    ZuTime		(*time)(const void *);		// Time
-    ZuDateTime		(*dateTime)(const void *);	// DateTime
-    const void *	(*udt)(const void *);		// UDT
+    const char *	(*cstring)(const void *, unsigned);	// CString
+    ZuCSpan		(*string)(const void *, unsigned);	// String
+    ZuBSpan		(*bytes)(const void *, unsigned);	// Bytes
+    bool		(*bool_)(const void *, unsigned);	// Bool
+    int8_t		(*int8)(const void *, unsigned);	// Int8
+    uint8_t		(*uint8)(const void *, unsigned);	// UInt8
+    int16_t		(*int16)(const void *, unsigned);	// Int16
+    uint16_t		(*uint16)(const void *, unsigned);	// UInt16
+    int32_t		(*int32)(const void *, unsigned);	// Int32
+    uint32_t		(*uint32)(const void *, unsigned);	// UInt32
+    int64_t		(*int64)(const void *, unsigned);	// Int64
+    uint64_t		(*uint64)(const void *, unsigned);	// UInt64
+    int128_t		(*int128)(const void *, unsigned);	// Int128
+    uint128_t		(*uint128)(const void *, unsigned);	// UInt128
+    int			(*enum_)(const void *, unsigned);	// Enum
+    uint128_t		(*flags)(const void *, unsigned);	// Flags
+    double		(*float_)(const void *, unsigned);	// Float
+    ZuFixed		(*fixed)(const void *, unsigned);	// Fixed
+    ZuDecimal		(*decimal)(const void *, unsigned);	// Decimal
+    ZuTime		(*time)(const void *, unsigned);	// Time
+    ZuDateTime		(*dateTime)(const void *, unsigned);	// DateTime
+    const void *	(*udt)(const void *, unsigned);		// UDT
 
-    CStringVec		(*cstringVec)(const void *);
-    StringVec		(*stringVec)(const void *);
-    BytesVec		(*bytesVec)(const void *);
-    Int8Vec		(*int8Vec)(const void *);
-    UInt8Vec		(*uint8Vec)(const void *);
-    Int16Vec		(*int16Vec)(const void *);
-    UInt16Vec		(*uint16Vec)(const void *);
-    Int32Vec		(*int32Vec)(const void *);
-    UInt32Vec		(*uint32Vec)(const void *);
-    Int64Vec		(*int64Vec)(const void *);
-    UInt64Vec		(*uint64Vec)(const void *);
-    Int128Vec		(*int128Vec)(const void *);
-    UInt128Vec		(*uint128Vec)(const void *);
-    FloatVec		(*floatVec)(const void *);
-    FixedVec		(*fixedVec)(const void *);
-    DecimalVec		(*decimalVec)(const void *);
-    TimeVec		(*timeVec)(const void *);
-    DateTimeVec		(*dateTimeVec)(const void *);
+    CStringVec		(*cstringVec)(const void *, unsigned);
+    StringVec		(*stringVec)(const void *, unsigned);
+    BytesVec		(*bytesVec)(const void *, unsigned);
+    Int8Vec		(*int8Vec)(const void *, unsigned);
+    UInt8Vec		(*uint8Vec)(const void *, unsigned);
+    Int16Vec		(*int16Vec)(const void *, unsigned);
+    UInt16Vec		(*uint16Vec)(const void *, unsigned);
+    Int32Vec		(*int32Vec)(const void *, unsigned);
+    UInt32Vec		(*uint32Vec)(const void *, unsigned);
+    Int64Vec		(*int64Vec)(const void *, unsigned);
+    UInt64Vec		(*uint64Vec)(const void *, unsigned);
+    Int128Vec		(*int128Vec)(const void *, unsigned);
+    UInt128Vec		(*uint128Vec)(const void *, unsigned);
+    FloatVec		(*floatVec)(const void *, unsigned);
+    FixedVec		(*fixedVec)(const void *, unsigned);
+    DecimalVec		(*decimalVec)(const void *, unsigned);
+    TimeVec		(*timeVec)(const void *, unsigned);
+    DateTimeVec		(*dateTimeVec)(const void *, unsigned);
   } get_;
 
   template <unsigned Code, ZuIfT<(Code < ZfFieldTC::N), int> = 0>
-  auto get(const void *o) const {
+  auto get(const void *o, unsigned i) const {
 #define ZfVField_GetFn(code, type, fn) \
-    if constexpr (Code == ZfFieldTC::code) return get_.fn(o);
-    ZfVField_GetFn(CString, const char *, cstring)
-    ZfVField_GetFn(String, ZuCSpan, string)
-    ZfVField_GetFn(Bytes, ZuBSpan, bytes)
-    ZfVField_GetFn(Bool, bool, bool_)
-    ZfVField_GetFn(Int8, int8_t, int8)
-    ZfVField_GetFn(UInt8, uint8_t, uint8)
-    ZfVField_GetFn(Int16, int16_t, int16)
-    ZfVField_GetFn(UInt16, uint16_t, uint16)
-    ZfVField_GetFn(Int32, int32_t, int32)
-    ZfVField_GetFn(UInt32, uint32_t, uint32)
-    ZfVField_GetFn(Int64, int64_t, int64)
-    ZfVField_GetFn(UInt64, uint64_t, uint64)
-    ZfVField_GetFn(Int128, int128_t, int128)
-    ZfVField_GetFn(UInt128, uint128_t, uint128)
-    ZfVField_GetFn(Float, double, float_)
-    ZfVField_GetFn(Fixed, ZuFixed, fixed)
-    ZfVField_GetFn(Decimal, ZuDecimal, decimal)
-    ZfVField_GetFn(Time, ZuTime, time)
-    ZfVField_GetFn(DateTime, ZuDateTime, dateTime)
-    ZfVField_GetFn(UDT, const void *, udt)
-    ZfVField_GetFn(CStringVec, CStringVec, cstringVec)
-    ZfVField_GetFn(StringVec, StringVec, stringVec)
-    ZfVField_GetFn(BytesVec, BytesVec, bytesVec)
-    ZfVField_GetFn(Int8Vec, Int8Vec, int8Vec)
-    ZfVField_GetFn(UInt8Vec, UInt8Vec, uint8Vec)
-    ZfVField_GetFn(Int16Vec, Int16Vec, int16Vec)
-    ZfVField_GetFn(UInt16Vec, UInt16Vec, uint16Vec)
-    ZfVField_GetFn(Int32Vec, Int32Vec, int32Vec)
-    ZfVField_GetFn(UInt32Vec, UInt32Vec, uint32Vec)
-    ZfVField_GetFn(Int64Vec, Int64Vec, int64Vec)
-    ZfVField_GetFn(UInt64Vec, UInt64Vec, uint64Vec)
-    ZfVField_GetFn(Int128Vec, Int128Vec, int128Vec)
-    ZfVField_GetFn(UInt128Vec, UInt128Vec, uint128Vec)
-    ZfVField_GetFn(FloatVec, FloatVec, floatVec)
-    ZfVField_GetFn(FixedVec, FixedVec, fixedVec)
-    ZfVField_GetFn(DecimalVec, DecimalVec, decimalVec)
-    ZfVField_GetFn(TimeVec, TimeVec, timeVec)
-    ZfVField_GetFn(DateTimeVec, DateTimeVec, dateTimeVec)
+    if constexpr (Code == ZfFieldTC::code) return get_.fn(o, i);
+    ZfVField_Codes(ZfVField_GetFn)
 #undef ZfVField_GetFn
   }
 
   template <
     unsigned Code, typename S,
     ZuIfT<(Code < ZfFieldTC::N), int> = 0>
-  void print(S &, const void *, const ZfVField *, const ZtVFmt &) const;
+  void print(S &, const void *, unsigned, const ZfVField *, const ZtVFmt &) const;
 };
 
-// monomorphic field set/scan
+// type-erased field set/scan
 struct VSet {
   union {
     void	*null;
 
-    void	(*cstring)(void *, const char *);	// CString
-    void	(*string)(void *, ZuCSpan);		// String
-    void	(*bytes)(void *, ZuBSpan);		// Bytes
-    void	(*bool_)(void *, bool);			// Bool
-    void	(*int8)(void *, int8_t);		// Int8
-    void	(*uint8)(void *, uint8_t);		// UInt8
-    void	(*int16)(void *, int16_t);		// Int16
-    void	(*uint16)(void *, uint16_t);		// UInt16
-    void	(*int32)(void *, int32_t);		// Int32
-    void	(*uint32)(void *, uint32_t);		// UInt32
-    void	(*int64)(void *, int64_t);		// Int64
-    void	(*uint64)(void *, uint64_t);		// UInt64
-    void	(*int128)(void *, int128_t);		// Int128
-    void	(*uint128)(void *, uint128_t);		// UInt128
-    void	(*float_)(void *, double);		// Float
-    void	(*fixed)(void *, ZuFixed);		// Fixed
-    void	(*decimal)(void *, ZuDecimal);		// Decimal
-    void	(*time)(void *, ZuTime);		// Time
-    void	(*dateTime)(void *, ZuDateTime);	// DateTime
-    void	(*udt)(void *, const void *);		// UDT
+    void	(*cstring)(void *, unsigned, const char *);	// CString
+    void	(*string)(void *, unsigned, ZuCSpan);		// String
+    void	(*bytes)(void *, unsigned, ZuBSpan);		// Bytes
+    void	(*bool_)(void *, unsigned, bool);		// Bool
+    void	(*int8)(void *, unsigned, int8_t);		// Int8
+    void	(*uint8)(void *, unsigned, uint8_t);		// UInt8
+    void	(*int16)(void *, unsigned, int16_t);		// Int16
+    void	(*uint16)(void *, unsigned, uint16_t);		// UInt16
+    void	(*int32)(void *, unsigned, int32_t);		// Int32
+    void	(*uint32)(void *, unsigned, uint32_t);		// UInt32
+    void	(*int64)(void *, unsigned, int64_t);		// Int64
+    void	(*uint64)(void *, unsigned, uint64_t);		// UInt64
+    void	(*int128)(void *, unsigned, int128_t);		// Int128
+    void	(*uint128)(void *, unsigned, uint128_t);	// UInt128
+    void	(*float_)(void *, unsigned, double);		// Float
+    void	(*fixed)(void *, unsigned, ZuFixed);		// Fixed
+    void	(*decimal)(void *, unsigned, ZuDecimal);	// Decimal
+    void	(*time)(void *, unsigned, ZuTime);		// Time
+    void	(*dateTime)(void *, unsigned, ZuDateTime);	// DateTime
+    void	(*udt)(void *, unsigned, const void *);		// UDT
 
-    void	(*cstringVec)(void *, CStringVec);
-    void	(*stringVec)(void *, StringVec);
-    void	(*bytesVec)(void *, BytesVec);
-    void	(*int8Vec)(void *, Int8Vec);
-    void	(*uint8Vec)(void *, UInt8Vec);
-    void	(*int16Vec)(void *, Int16Vec);
-    void	(*uint16Vec)(void *, UInt16Vec);
-    void	(*int32Vec)(void *, Int32Vec);
-    void	(*uint32Vec)(void *, UInt32Vec);
-    void	(*int64Vec)(void *, Int64Vec);
-    void	(*uint64Vec)(void *, UInt64Vec);
-    void	(*int128Vec)(void *, Int128Vec);
-    void	(*uint128Vec)(void *, UInt128Vec);
-    void	(*floatVec)(void *, FloatVec);
-    void	(*fixedVec)(void *, FixedVec);
-    void	(*decimalVec)(void *, DecimalVec);
-    void	(*timeVec)(void *, TimeVec);
-    void	(*dateTimeVec)(void *, DateTimeVec);
+    void	(*cstringVec)(void *, unsigned, CStringVec);
+    void	(*stringVec)(void *, unsigned, StringVec);
+    void	(*bytesVec)(void *, unsigned, BytesVec);
+    void	(*int8Vec)(void *, unsigned, Int8Vec);
+    void	(*uint8Vec)(void *, unsigned, UInt8Vec);
+    void	(*int16Vec)(void *, unsigned, Int16Vec);
+    void	(*uint16Vec)(void *, unsigned, UInt16Vec);
+    void	(*int32Vec)(void *, unsigned, Int32Vec);
+    void	(*uint32Vec)(void *, unsigned, UInt32Vec);
+    void	(*int64Vec)(void *, unsigned, Int64Vec);
+    void	(*uint64Vec)(void *, unsigned, UInt64Vec);
+    void	(*int128Vec)(void *, unsigned, Int128Vec);
+    void	(*uint128Vec)(void *, unsigned, UInt128Vec);
+    void	(*floatVec)(void *, unsigned, FloatVec);
+    void	(*fixedVec)(void *, unsigned, FixedVec);
+    void	(*decimalVec)(void *, unsigned, DecimalVec);
+    void	(*timeVec)(void *, unsigned, TimeVec);
+    void	(*dateTimeVec)(void *, unsigned, DateTimeVec);
   } set_;
 
 #define ZfVField_SetFn(code, type, fn) \
   template <unsigned Code, ZuIfT<Code == ZfFieldTC::code, int> = 0> \
-  void set(void *o, type v) const { set_.fn(o, v); }
+  void set(void *o, unsigned i, type v) const { set_.fn(o, i, v); }
 
-  ZfVField_SetFn(CString, const char *, cstring)
-  ZfVField_SetFn(String, ZuCSpan, string)
-  ZfVField_SetFn(Bytes, ZuBSpan, bytes)
-  ZfVField_SetFn(Bool, bool, bool_)
-  ZfVField_SetFn(Int8, int8_t, int8)
-  ZfVField_SetFn(UInt8, uint8_t, uint8)
-  ZfVField_SetFn(Int16, int16_t, int16)
-  ZfVField_SetFn(UInt16, uint16_t, uint16)
-  ZfVField_SetFn(Int32, int32_t, int32)
-  ZfVField_SetFn(UInt32, uint32_t, uint32)
-  ZfVField_SetFn(Int64, int64_t, int64)
-  ZfVField_SetFn(UInt64, uint64_t, uint64)
-  ZfVField_SetFn(Int128, int128_t, int128)
-  ZfVField_SetFn(UInt128, uint128_t, uint128)
-  ZfVField_SetFn(Float, double, float_)
-  ZfVField_SetFn(Fixed, ZuFixed, fixed)
-  ZfVField_SetFn(Decimal, ZuDecimal, decimal)
-  ZfVField_SetFn(Time, ZuTime, time)
-  ZfVField_SetFn(DateTime, ZuDateTime, dateTime)
-  ZfVField_SetFn(UDT, const void *, udt)
-  ZfVField_SetFn(CStringVec, CStringVec, cstringVec)
-  ZfVField_SetFn(StringVec, StringVec, stringVec)
-  ZfVField_SetFn(BytesVec, BytesVec, bytesVec)
-  ZfVField_SetFn(Int8Vec, Int8Vec, int8Vec)
-  ZfVField_SetFn(UInt8Vec, UInt8Vec, uint8Vec)
-  ZfVField_SetFn(Int16Vec, Int16Vec, int16Vec)
-  ZfVField_SetFn(UInt16Vec, UInt16Vec, uint16Vec)
-  ZfVField_SetFn(Int32Vec, Int32Vec, int32Vec)
-  ZfVField_SetFn(UInt32Vec, UInt32Vec, uint32Vec)
-  ZfVField_SetFn(Int64Vec, Int64Vec, int64Vec)
-  ZfVField_SetFn(UInt64Vec, UInt64Vec, uint64Vec)
-  ZfVField_SetFn(Int128Vec, Int128Vec, int128Vec)
-  ZfVField_SetFn(UInt128Vec, UInt128Vec, uint128Vec)
-  ZfVField_SetFn(FloatVec, FloatVec, floatVec)
-  ZfVField_SetFn(FixedVec, FixedVec, fixedVec)
-  ZfVField_SetFn(DecimalVec, DecimalVec, decimalVec)
-  ZfVField_SetFn(TimeVec, TimeVec, timeVec)
-  ZfVField_SetFn(DateTimeVec, DateTimeVec, dateTimeVec)
+  ZfVField_Codes(ZfVField_SetFn)
+#undef ZfVField_SetFn
 
   template <unsigned Code,
     ZuIfT<(Code < ZfFieldTC::N), int> = 0>
-  void scan(void *, ZuCSpan, const ZfVField *, const ZtVFmt &) const;
-
+  void scan(void *, unsigned, ZuCSpan, const ZfVField *, const ZtVFmt &) const;
 };
 
 } // ZfStruct_
@@ -867,7 +844,7 @@ struct VSet {
 using ZfVFieldGet = ZfStruct_::VGet;
 using ZfVFieldSet = ZfStruct_::VSet;
 
-// ZfVField is the monomorphic (type-erased) equivalent of ZfField
+// ZfVField is the type-erased field descriptor for runtime reflection
 struct ZfVField {
   ZfVFieldType		*type;
   ZuCSpan		id;
@@ -883,19 +860,24 @@ struct ZfVField {
 
   ZfVFieldGet		constant;
 
+  ZfVField() = default;
+  ZfVField(ZfVFieldType *type_, ZuCSpan id_, ZfVFieldProp::T props_) :
+    type{type_}, id{id_}, props{props_}, keys{}, group{}, descend{},
+    ctor{-1}, ndp{ZuCmp<int8_t>::null()}, get{}, set{}, constant{} { }
+
   template <typename Field>
   ZfVField(Field) :
-      type{Field::Type::vtype()},
-      id{Field::id()},
-      props{Field::mprops()},
-      keys{ZuSeqBitmap<ZuFieldProp::GetKeys<typename Field::Props>>()},
-      group{ZuSeqBitmap<ZuFieldProp::GetGroup<typename Field::Props>>()},
-      descend{ZuSeqBitmap<ZuFieldProp::GetDescend<typename Field::Props>>()},
-      ctor{ZfVFieldProp::GetCtor<typename Field::Props>{}},
-      ndp{ZfVFieldProp::GetNDP<typename Field::Props>{}},
-      get{Field::getFn()},
-      set{Field::setFn()},
-      constant{Field::constantFn()} { }
+    type{Field::Type::vtype()},
+    id{Field::id()},
+    props{Field::mprops()},
+    keys{ZuSeqBitmap<ZuFieldProp::GetKeys<typename Field::Props>>()},
+    group{ZuSeqBitmap<ZuFieldProp::GetGroup<typename Field::Props>>()},
+    descend{ZuSeqBitmap<ZuFieldProp::GetDescend<typename Field::Props>>()},
+    ctor{ZfVFieldProp::GetCtor<typename Field::Props>{}},
+    ndp{ZfVFieldProp::GetNDP<typename Field::Props>{}},
+    get{Field::getFn()},
+    set{Field::setFn()},
+    constant{Field::constantFn()} { }
 
   // pseudo-pointer parameter to ZfVFieldGet::get() for the constant values,
   // - see ZfVFieldConstant
@@ -951,33 +933,33 @@ inline void ZfVField_printInt_(
 template <unsigned Code, typename S, ZuIfT<(Code < ZfFieldTC::N), int>>
 inline void
 VGet::print(
-  S &s, const void *o, const ZfVField *field,
+  S &s, const void *o, unsigned i, const ZfVField *field,
   const ZtVFmt &fmt
 ) const {
   if constexpr (Code == ZfFieldTC::CString) {
-    auto v = get_.cstring(o);
+    auto v = get_.cstring(o, i);
     s << Print::CString{v};
   } else if constexpr (Code == ZfFieldTC::String) {
-    auto v = get_.string(o);
+    auto v = get_.string(o, i);
     s << Print::String{v};
   } else if constexpr (Code == ZfFieldTC::Bytes) {
-    ZuBSpan v = get_.bytes(o);
+    ZuBSpan v = get_.bytes(o, i);
     auto n = ZuBase64::enclen(v.length());
     auto buf = ZtScratch(ZtBArray<>, n);
     buf.length(n);
     buf.length(ZuBase64::encode(buf, v));
     s << ZuCSpan(buf);
   } else if constexpr (Code == ZfFieldTC::Bool) {
-    s << (get_.bool_(o) ? '1' : '0');
+    s << (get_.bool_(o, i) ? '1' : '0');
   }
 
 #define ZfVField_printInt(width) \
   else if constexpr (Code == ZfFieldTC::Int##width) {  \
-    ZuBox<int##width##_t> v = get_.int##width(o);  \
+    ZuBox<int##width##_t> v = get_.int##width(o, i);  \
     ZfVField_printInt_(s, v, field, fmt);  \
   } \
   else if constexpr (Code == ZfFieldTC::UInt##width) {  \
-    ZuBox<uint##width##_t> v = get_.uint##width(o);  \
+    ZuBox<uint##width##_t> v = get_.uint##width(o, i);  \
     ZfVField_printInt_(s, v, field, fmt);  \
   }
 
@@ -988,61 +970,71 @@ VGet::print(
   ZfVField_printInt(128)
 
   else if constexpr (Code == ZfFieldTC::Float) {
-    ZuBox<double> v = get_.float_(o);
+    ZuBox<double> v = get_.float_(o, i);
     auto ndp = field->ndp;
     if (!ZuNull(ndp))
       s << v.vfmt(fmt.scalar).fp(ndp);
     else
       s << v.vfmt(fmt.scalar);
   } else if constexpr (Code == ZfFieldTC::Fixed) {
-    ZuFixed v = get_.fixed(o);
+    ZuFixed v = get_.fixed(o, i);
     auto ndp = field->ndp;
     if (!ZuNull(ndp))
       s << v.vfmt(fmt.scalar).fp(ndp);
     else
       s << v.vfmt(fmt.scalar);
   } else if constexpr (Code == ZfFieldTC::Decimal) {
-    ZuDecimal v = get_.decimal(o);
+    ZuDecimal v = get_.decimal(o, i);
     auto ndp = field->ndp;
     if (!ZuNull(ndp))
       s << v.vfmt(fmt.scalar).fp(ndp);
     else
       s << v.vfmt(fmt.scalar);
   } else if constexpr (Code == ZfFieldTC::Time) {
-    ZuDateTime v{get_.time(o)};
+    ZuDateTime v{get_.time(o, i)};
     s << v.fmt(fmt.datePrint);
   } else if constexpr (Code == ZfFieldTC::DateTime) {
-    ZuDateTime v{get_.dateTime(o)};
+    ZuDateTime v{get_.dateTime(o, i)};
     s << v.fmt(fmt.datePrint);
   } else if constexpr (Code == ZfFieldTC::UDT) {
     ZuVStream stream{s};
-    field->type->info.udt()->print(get_.udt(o), stream, fmt);
+    if (auto print = field->type->info.udt()->print)
+      if (auto v = get_.udt(o, i)) print(v, stream, fmt);
   // ZuVArray::all visits the elements synchronously.
   // @z{push; disable: escaping_callback_borrow}
   } else if constexpr (Code == ZfFieldTC::CStringVec) {
     s << fmt.vecPrefix;
     bool first = true;
-    CStringVec vec{get_.cstringVec(o)};
+    CStringVec vec{get_.cstringVec(o, i)};
     vec.all([&s, &first, &fmt](const char *v) {
-      if (!first) s << fmt.vecDelim; else first = false;
+      if (!first)
+	s << fmt.vecDelim;
+      else
+	first = false;
       s << Print::CString{v};
     });
     s << fmt.vecSuffix;
   } else if constexpr (Code == ZfFieldTC::StringVec) {
     s << fmt.vecPrefix;
     bool first = true;
-    StringVec vec{get_.stringVec(o)};
+    StringVec vec{get_.stringVec(o, i)};
     vec.all([&s, &first, &fmt](ZuCSpan v) {
-      if (!first) s << fmt.vecDelim; else first = false;
+      if (!first)
+	s << fmt.vecDelim;
+      else
+	first = false;
       s << Print::String{v};
     });
     s << fmt.vecSuffix;
   } else if constexpr (Code == ZfFieldTC::BytesVec) {
     s << fmt.vecPrefix;
     bool first = true;
-    BytesVec vec{get_.bytesVec(o)};
+    BytesVec vec{get_.bytesVec(o, i)};
     vec.all([&s, &fmt, &first](ZuBSpan v) {
-      if (!first) s << fmt.vecDelim; else first = false;
+      if (!first)
+	s << fmt.vecDelim;
+      else
+	first = false;
       s << Print::Bytes{v};
     });
     s << fmt.vecSuffix;
@@ -1051,20 +1043,26 @@ VGet::print(
 #define ZfVField_printIntVec(width) \
   else if constexpr (Code == ZfFieldTC::Int##width##Vec) {  \
     s << fmt.vecPrefix;  \
-    Int##width##Vec vec{get_.int##width##Vec(o)};  \
+    Int##width##Vec vec{get_.int##width##Vec(o, i)};  \
     bool first = true;  \
     vec.all([&s, field, &fmt, &first](ZuBox<int##width##_t> v) {  \
-      if (!first) s << fmt.vecDelim; else first = false;  \
+      if (!first) \
+	s << fmt.vecDelim; \
+      else \
+	first = false; \
       ZfVField_printInt_(s, v, field, fmt);  \
     });  \
     s << fmt.vecSuffix;  \
   } \
   else if constexpr (Code == ZfFieldTC::UInt##width##Vec) {  \
     s << fmt.vecPrefix;  \
-    UInt##width##Vec vec{get_.uint##width##Vec(o)};  \
+    UInt##width##Vec vec{get_.uint##width##Vec(o, i)};  \
     bool first = true;  \
     vec.all([&s, field, &fmt, &first](ZuBox<uint##width##_t> v) {  \
-      if (!first) s << fmt.vecDelim; else first = false;  \
+      if (!first) \
+	s << fmt.vecDelim; \
+      else \
+	first = false; \
       ZfVField_printInt_(s, v, field, fmt);  \
     });  \
     s << fmt.vecSuffix;  \
@@ -1077,68 +1075,92 @@ VGet::print(
 
   else if constexpr (Code == ZfFieldTC::FloatVec) {
     s << fmt.vecPrefix;
-    FloatVec vec{get_.floatVec(o)};
+    FloatVec vec{get_.floatVec(o, i)};
     auto ndp = field->ndp;
     bool first = true;
     if (!ZuNull(ndp))
       vec.all([&s, &fmt, ndp, &first](ZuBox<double> v) {
-	if (!first) s << fmt.vecDelim; else first = false;
+	if (!first)
+	  s << fmt.vecDelim;
+	else
+	  first = false;
 	s << v.vfmt(fmt.scalar).fp(ndp);
       });
     else
       vec.all([&s, &first, &fmt](ZuBox<double> v) {
-	if (!first) s << fmt.vecDelim; else first = false;
+	if (!first)
+	  s << fmt.vecDelim;
+	else
+	  first = false;
 	s << v.vfmt(fmt.scalar);
       });
     s << fmt.vecSuffix;
   } else if constexpr (Code == ZfFieldTC::FixedVec) {
     s << fmt.vecPrefix;
     bool first = true;
-    FixedVec vec{get_.fixedVec(o)};
+    FixedVec vec{get_.fixedVec(o, i)};
     auto ndp = field->ndp;
     if (!ZuNull(ndp))
       vec.all([&s, &fmt, ndp, &first](const ZuFixed &v) {
-	if (!first) s << fmt.vecDelim; else first = false;
+	if (!first)
+	  s << fmt.vecDelim;
+	else
+	  first = false;
 	s << v.vfmt(fmt.scalar).fp(ndp);
       });
     else
       vec.all([&s, &first, &fmt](const ZuFixed &v) {
-	if (!first) s << fmt.vecDelim; else first = false;
+	if (!first)
+	  s << fmt.vecDelim;
+	else
+	  first = false;
 	s << v.vfmt(fmt.scalar);
       });
     s << fmt.vecSuffix;
   } else if constexpr (Code == ZfFieldTC::DecimalVec) {
     s << fmt.vecPrefix;
-    DecimalVec vec{get_.decimalVec(o)};
+    DecimalVec vec{get_.decimalVec(o, i)};
     auto ndp = field->ndp;
     bool first = true;
     if (!ZuNull(ndp))
       vec.all([&s, &fmt, ndp, &first](const ZuDecimal &v) {
-	if (!first) s << fmt.vecDelim; else first = false;
+	if (!first)
+	  s << fmt.vecDelim;
+	else
+	  first = false;
 	s << v.vfmt(fmt.scalar).fp(ndp);
       });
     else
       vec.all([&s, &first, &fmt](const ZuDecimal &v) {
-	if (!first) s << fmt.vecDelim; else first = false;
+	if (!first)
+	  s << fmt.vecDelim;
+	else
+	  first = false;
 	s << v.vfmt(fmt.scalar);
       });
     s << fmt.vecSuffix;
   } else if constexpr (Code == ZfFieldTC::TimeVec) {
     s << fmt.vecPrefix;
     bool first = true;
-    TimeVec vec{get_.timeVec(o)};
+    TimeVec vec{get_.timeVec(o, i)};
     vec.all([&s, &fmt, &first](const ZuTime &v_) {
       ZuDateTime v{v_};
-      if (!first) s << fmt.vecDelim; else first = false;
+      if (!first)
+	s << fmt.vecDelim;
+      else
+	first = false;
       s << v.fmt(fmt.datePrint);
     });
     s << fmt.vecSuffix;
   } else if constexpr (Code == ZfFieldTC::DateTimeVec) {
     s << fmt.vecPrefix;
     bool first = true;
-    DateTimeVec vec{get_.dateTimeVec(o)};
+    DateTimeVec vec{get_.dateTimeVec(o, i)};
     vec.all([&s, &fmt, &first](const ZuDateTime &v) {
-      if (!first) s << fmt.vecDelim; else first = false;
+      if (!first)
+	s << fmt.vecDelim;
+      else
+	first = false;
       s << v.fmt(fmt.datePrint);
     });
     s << fmt.vecSuffix;
@@ -1219,11 +1241,11 @@ int ZfVField_scanIntVec_(
 template <unsigned Code, ZuIfT<(Code < ZfFieldTC::N), int>>
 inline void
 VSet::scan(
-  void *o, ZuCSpan s, const ZfVField *field, const ZtVFmt &fmt
+  void *o, unsigned i, ZuCSpan s, const ZfVField *field, const ZtVFmt &fmt
 ) const {
   if constexpr (Code == ZfFieldTC::CString) {
     if (!s) {
-      set_.cstring(o, nullptr);
+      set_.cstring(o, i, nullptr);
       return;
     }
     unsigned n = s.length() + 1;
@@ -1231,33 +1253,33 @@ VSet::scan(
     buf.length(n);
     buf.length(Scan::string(buf, s));
     buf.push('\0');
-    set_.cstring(o, buf.data());
+    set_.cstring(o, i, buf.data());
   } else if constexpr (Code == ZfFieldTC::String) {
     if (!s) {
-      set_.string(o, s);
+      set_.string(o, i, s);
       return;
     }
     unsigned n = s.length();
     auto buf = ZmScratch(char, n);
     buf.length(n);
     buf.length(Scan::string(buf, s));
-    set_.string(o, buf);
+    set_.string(o, i, buf);
   } else if constexpr (Code == ZfFieldTC::Bytes) {
     auto n = ZuBase64::declen(s.length());
     auto buf = ZtScratch(ZtBArray<>, n);
     buf.length(n);
     buf.length(ZuBase64::decode(buf, ZuBSpan{s}));
-    set_.bytes(o, buf);
+    set_.bytes(o, i, buf);
   } else if constexpr (Code == ZfFieldTC::Bool) {
-    set_.bool_(o, ZtScanBool(s));
+    set_.bool_(o, i, ZtScanBool(s));
   }
 
 #define ZfVField_scanInt(width) \
   else if constexpr (Code == ZfFieldTC::Int##width) {  \
-    set_.int##width(o, ZfVField_scanInt_<int##width##_t>(s, field, fmt));  \
+    set_.int##width(o, i, ZfVField_scanInt_<int##width##_t>(s, field, fmt));  \
   } \
   else if constexpr (Code == ZfFieldTC::UInt##width) {  \
-    set_.uint##width(o, ZfVField_scanInt_<uint##width##_t>(s, field, fmt));  \
+    set_.uint##width(o, i, ZfVField_scanInt_<uint##width##_t>(s, field, fmt));  \
   }
 
   ZfVField_scanInt(8)
@@ -1267,17 +1289,17 @@ VSet::scan(
   ZfVField_scanInt(128)
 
   else if constexpr (Code == ZfFieldTC::Float) {
-    set_.float_(o, ZuBox<double>{s});
+    set_.float_(o, i, ZuBox<double>{s});
   } else if constexpr (Code == ZfFieldTC::Fixed) {
-    set_.fixed(o, ZuFixed{s});
+    set_.fixed(o, i, ZuFixed{s});
   } else if constexpr (Code == ZfFieldTC::Decimal) {
-    set_.decimal(o, ZuDecimal{s});
+    set_.decimal(o, i, ZuDecimal{s});
   } else if constexpr (Code == ZfFieldTC::Time) {
-    set_.time(o, ZuDateTime{fmt.dateScan, s}.as_time());
+    set_.time(o, i, ZuDateTime{fmt.dateScan, s}.as_time());
   } else if constexpr (Code == ZfFieldTC::DateTime) {
-    set_.dateTime(o, ZuDateTime{fmt.dateScan, s});
+    set_.dateTime(o, i, ZuDateTime{fmt.dateScan, s});
   } else if constexpr (Code == ZfFieldTC::UDT) {
-    field->type->info.udt()->scan(field->set.set_.udt, o, s, fmt);
+    if (auto scan = field->type->info.udt()->scan) scan(set_.udt, o, i, s, fmt);
   } else if constexpr (ZfFieldTC::IsVec<Code>{}) {
     enum { ElemCode = ZfFieldTC::Elem<Code>{} };
     using Elem = ZfFieldTC::Type<ElemCode>;
@@ -1318,7 +1340,7 @@ VSet::scan(
 	}
 	return true;
       })) return;
-      set<Code>(o, elems);
+      set<Code>(o, i, elems);
     } else {
       if (!VecScan::scan(s, fmt, [&elems, &field, &fmt](ZuCSpan &s) {
 	static_cast<void>(field); // used only for integers
@@ -1327,8 +1349,10 @@ VSet::scan(
 	if constexpr (ElemCode == ZfFieldTC::Time || ElemCode == ZfFieldTC::DateTime) {
 	  ZuDateTime v;
 	  if ((n = v.scan(fmt.dateScan, s)) <= 0) return false;
-	  if constexpr (ElemCode == ZfFieldTC::Time) elems.push(v.as_time());
-	  else elems.push(v);
+	  if constexpr (ElemCode == ZfFieldTC::Time)
+	    elems.push(v.as_time());
+	  else
+	    elems.push(v);
 	} else if constexpr (ElemCode >= ZfFieldTC::Int8 && ElemCode <= ZfFieldTC::UInt128) {
 	  ZuBox<Elem> v;
 	  if ((n = ZfVField_scanIntVec_(v, s, field, fmt)) <= 0) return false;
@@ -1341,7 +1365,7 @@ VSet::scan(
 	s.offset(n);
 	return true;
       })) return;
-      set<Code>(o, elems);
+      set<Code>(o, i, elems);
     }
   }
 }
@@ -1355,7 +1379,7 @@ struct ZfFieldWritable : public ZuFalse { };
 template <typename Field>
 struct ZfFieldWritable<Field, true> : public ZuBool<!Field::ReadOnly> { };
 
-// ZfField compile-time encapsulates an individual field, derives from ZuField
+// ZfField extends ZuField for compile-time reflection
 template <typename Base_>
 struct ZfField_ : public Base_ {
   using Base = Base_;
@@ -1427,19 +1451,19 @@ struct ZfField_CString : public ZfField_<Base> {
     ZfFieldType_CString<char *, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.cstring = [](const void *o) -> const char * {
+    return {.get_ = {.cstring = [](const void *o, unsigned) -> const char * {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.cstring = [](void *, const char *) { }}};
+    return {.set_ = {.cstring = [](void *, unsigned, const char *) { }}};
   }
   static const char *deflt() {
     return ZfFieldDeflt<Props, static_cast<const char *>(nullptr)>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.cstring = [](const void *o) -> const char * {
+    return {.get_ = {.cstring = [](const void *o, unsigned) -> const char * {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt: return deflt();
 	default:    return nullptr;
@@ -1453,10 +1477,10 @@ struct ZfField_CString<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     return {.set_ = {.cstring = [](void *o_, unsigned, const char *s) {
-      O &o = *static_cast<const O *>(o_);
+      O &o = *static_cast<O *>(o_);
       auto ptr = Base::get(o);
+      Base::set(o, s ? strdup(s) : nullptr);
       if (ptr) ::free(ptr);
-      Base::set(o, s ? strdup(s) : static_cast<const char *>(nullptr));
     }}};
   }
 };
@@ -1493,7 +1517,7 @@ template <typename Base, typename = void>
 struct ZfField_String_Get {
   static ZfVFieldGet getFn() {
     using O = Base::O;
-    return {.get_ = {.string = [](const void *o) -> ZuCSpan {
+    return {.get_ = {.string = [](const void *o, unsigned) -> ZuCSpan {
       using T = decltype(Base::get(ZuDeclVal<const O &>()));
       using Char = decltype(ZuDeclVal<const T &>()[0]);
       if constexpr (ZuIsCRef<T>{} && sizeof(Char) == 1) {
@@ -1521,7 +1545,7 @@ struct ZfField_String_Get<Base,
   static ZfVFieldGet getFn() {
     using O = Base::O;
     // field get() returns a crvalue
-    return {.get_ = {.string = [](const void *o) -> ZuCSpan {
+    return {.get_ = {.string = [](const void *o, unsigned) -> ZuCSpan {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
@@ -1539,14 +1563,14 @@ struct ZfField_String :
   using Type = ZfFieldType_String<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldSet setFn() {
-    return {.set_ = {.string = [](void *, ZuCSpan) { }}};
+    return {.set_ = {.string = [](void *, unsigned, ZuCSpan) { }}};
   }
   static constexpr ZuCSpan deflt() {
     return ZfFieldDeflt<Props, [] { return ZuCSpan{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.string = [](const void *o) -> ZuCSpan {
+    return {.get_ = {.string = [](const void *o, unsigned) -> ZuCSpan {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt: return deflt();
 	default:    return {};
@@ -1559,7 +1583,7 @@ struct ZfField_String<Base, false> :
     public ZfField_String<Base, true> {
   using O = Base::O;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.string = [](void *o, ZuCSpan s) {
+    return {.set_ = {.string = [](void *o, unsigned, ZuCSpan s) {
       Base::set(*static_cast<O *>(o), s);
     }}};
   }
@@ -1598,7 +1622,7 @@ struct ZfField_Bytes_Get {
   static ZfVFieldGet getFn() {
     using O = Base::O;
     // field get() returns a temporary
-    return {.get_ = {.bytes = [](const void *o) -> ZuBSpan {
+    return {.get_ = {.bytes = [](const void *o, unsigned) -> ZuBSpan {
       auto &v = ZmTLS<ZtBArray, getFn>();
       v = Base::get(*static_cast<const O *>(o));
       return v;
@@ -1611,7 +1635,7 @@ struct ZfField_Bytes_Get<Base,
   static ZfVFieldGet getFn() {
     using O = Base::O;
     // field get() returns a crvalue
-    return {.get_ = {.bytes = [](const void *o) -> ZuBSpan {
+    return {.get_ = {.bytes = [](const void *o, unsigned) -> ZuBSpan {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
@@ -1628,14 +1652,14 @@ struct ZfField_Bytes :
   using Type = ZfFieldType_Bytes<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldSet setFn() {
-    return {.set_ = {.bytes = [](void *, ZuBSpan) { }}};
+    return {.set_ = {.bytes = [](void *, unsigned, ZuBSpan) { }}};
   }
   static constexpr ZuBSpan deflt() {
     return ZfFieldDeflt<Props, [] { return ZuBSpan{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.bytes = [](const void *o) -> ZuBSpan {
+    return {.get_ = {.bytes = [](const void *o, unsigned) -> ZuBSpan {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt: return deflt();
 	default:    return {};
@@ -1648,7 +1672,7 @@ struct ZfField_Bytes<Base, false> :
     public ZfField_Bytes<Base, true> {
   using O = Base::O;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.bytes = [](void *o, ZuBSpan v) {
+    return {.set_ = {.bytes = [](void *o, unsigned, ZuBSpan v) {
       Base::set(*static_cast<O *>(o), v);
     }}};
   }
@@ -1697,19 +1721,19 @@ struct ZfField_Bool : public ZfField_<Base> {
   using Type = ZfFieldType_Bool<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.bool_ = [](const void *o) -> bool {
+    return {.get_ = {.bool_ = [](const void *o, unsigned) -> bool {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.bool_ = [](void *, bool) { }}};
+    return {.set_ = {.bool_ = [](void *, unsigned, bool) { }}};
   }
   static constexpr bool deflt() {
     return ZfFieldDeflt<Props, false>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.bool_ = [](const void *o) -> bool {
+    return {.get_ = {.bool_ = [](const void *o, unsigned) -> bool {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	case Minimum: return false;
@@ -1724,7 +1748,7 @@ struct ZfField_Bool<Base, false> :
     public ZfField_Bool<Base, true> {
   using O = Base::O;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.bool_ = [](void *o, bool v) {
+    return {.set_ = {.bool_ = [](void *o, unsigned, bool v) {
       Base::set(*static_cast<O *>(o), v);
     }}};
   }
@@ -1873,9 +1897,9 @@ struct ZfVFieldType_##Code_<T, Props, true, false> : public ZfVFieldType { \
   ZfVFieldType_##Code_() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.enum_ = []() -> ZfVFieldEnum * { \
+    .info = {.enumPtr = []() -> ZfVFieldEnum * { \
       return ZfVFieldEnum_<ZuFieldProp::GetEnum<Props>>::instance(); \
-    }} \
+    }()} \
   } { } \
 }; \
 template <typename T, typename Props> \
@@ -1883,9 +1907,9 @@ struct ZfVFieldType_##Code_<T, Props, false, true> : public ZfVFieldType { \
   ZfVFieldType_##Code_() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.flags = []() -> ZfVFieldFlags * { \
+    .info = {.flagsPtr = []() -> ZfVFieldFlags * { \
       return ZfVFieldFlags_<ZuFieldProp::GetFlags<Props>>::instance(); \
-    }} \
+    }()} \
   } { } \
 }; \
 template <typename T, typename Props> \
@@ -1911,12 +1935,12 @@ struct ZfField_##Code_ : public ZfField_<Base> { \
   using Type = ZfFieldType_##Code_<T, ZuTypeGrep<ZfFieldType_Props, Props>>; \
   enum { Code = Type::Code }; \
   static ZfVFieldGet getFn() { \
-    return {.get_ = {.Type_= [](const void *o) -> Type_##_t { \
+    return {.get_ = {.Type_= [](const void *o, unsigned) -> Type_##_t { \
       return Base::get(*static_cast<const O *>(o)); \
     }}}; \
   } \
   static ZfVFieldSet setFn() { \
-    return {.set_ = {.Type_= [](void *, Type_##_t) { }}}; \
+    return {.set_ = {.Type_= [](void *, unsigned, Type_##_t) { }}}; \
   } \
   static constexpr auto deflt() { \
     return ZfFieldDeflt<Props, [] { return ZuCmp<T>::null(); }>(); \
@@ -1925,7 +1949,7 @@ struct ZfField_##Code_ : public ZfField_<Base> { \
   static constexpr auto maximum() { return Range::maximum(); } \
   static ZfVFieldGet constantFn() { \
     using namespace ZfVFieldConstant; \
-    return {.get_ = {.Type_= [](const void *o) -> Type_##_t { \
+    return {.get_ = {.Type_= [](const void *o, unsigned) -> Type_##_t { \
       switch (int(reinterpret_cast<uintptr_t>(o))) { \
 	case Deflt:   return deflt(); \
 	case Minimum: return minimum(); \
@@ -1941,7 +1965,7 @@ struct ZfField_##Code_<Base, false> : \
   using O = Base::O; \
   using T = Base::T; \
   static ZfVFieldSet setFn() { \
-    return {.set_ = {.Type_= [](void *o, Type_##_t v) { \
+    return {.set_ = {.Type_= [](void *o, unsigned, Type_##_t v) { \
       Base::set(*static_cast<O *>(o), v); \
     }}}; \
   } \
@@ -2012,12 +2036,12 @@ struct ZfField_Float : public ZfField_<Base> {
   using Type = ZfFieldType_Float<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.float_ = [](const void *o) -> double {
+    return {.get_ = {.float_ = [](const void *o, unsigned) -> double {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.float_ = [](void *, double) { }}};
+    return {.set_ = {.float_ = [](void *, unsigned, double) { }}};
   }
   static constexpr auto deflt() {
     return ZfFieldDeflt<Props, [] { return ZuCmp<T>::null(); }>();
@@ -2026,7 +2050,7 @@ struct ZfField_Float : public ZfField_<Base> {
   static constexpr auto maximum() { return Range::maximum(); }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.float_ = [](const void *o) -> double {
+    return {.get_ = {.float_ = [](const void *o, unsigned) -> double {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	case Minimum: return minimum();
@@ -2042,7 +2066,7 @@ struct ZfField_Float<Base, false> :
   using O = Base::O;
   using T = Base::T;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.float_ = [](void *o, double v) {
+    return {.set_ = {.float_ = [](void *o, unsigned, double v) {
       Base::set(*static_cast<O *>(o), v);
     }}};
   }
@@ -2101,12 +2125,12 @@ struct ZfField_Fixed : public ZfField_<Base> {
   using Type = ZfFieldType_Fixed<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.fixed = [](const void *o) -> ZuFixed {
+    return {.get_ = {.fixed = [](const void *o, unsigned) -> ZuFixed {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.fixed = [](void *, ZuFixed) { }}};
+    return {.set_ = {.fixed = [](void *, unsigned, ZuFixed) { }}};
   }
   static constexpr auto deflt() {
     return ZfFieldDeflt<Props, ZuFixed{}>();
@@ -2115,7 +2139,7 @@ struct ZfField_Fixed : public ZfField_<Base> {
   static constexpr auto maximum() { return Range::maximum(); }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.fixed = [](const void *o) -> ZuFixed {
+    return {.get_ = {.fixed = [](const void *o, unsigned) -> ZuFixed {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	case Minimum: return minimum();
@@ -2131,7 +2155,7 @@ struct ZfField_Fixed<Base, false> :
   using O = Base::O;
   using T = Base::T;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.fixed = [](void *o, ZuFixed v) {
+    return {.set_ = {.fixed = [](void *o, unsigned, ZuFixed v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -2194,12 +2218,12 @@ struct ZfField_Decimal : public ZfField_<Base> {
   using Type = ZfFieldType_Decimal<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.decimal = [](const void *o) -> ZuDecimal {
+    return {.get_ = {.decimal = [](const void *o, unsigned) -> ZuDecimal {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.decimal = [](void *, ZuDecimal) { }}};
+    return {.set_ = {.decimal = [](void *, unsigned, ZuDecimal) { }}};
   }
   static constexpr auto deflt() {
     return ZfFieldDeflt<Props, ZuCmp<ZuDecimal>::null()>();
@@ -2208,7 +2232,7 @@ struct ZfField_Decimal : public ZfField_<Base> {
   static constexpr auto maximum() { return Range::maximum(); }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.decimal = [](const void *o) -> ZuDecimal {
+    return {.get_ = {.decimal = [](const void *o, unsigned) -> ZuDecimal {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	case Minimum: return minimum();
@@ -2223,7 +2247,7 @@ struct ZfField_Decimal<Base, false> :
     public ZfField_Decimal<Base, true> {
   using O = Base::O;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.decimal = [](void *o, ZuDecimal v) {
+    return {.set_ = {.decimal = [](void *o, unsigned, ZuDecimal v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -2273,19 +2297,19 @@ struct ZfField_Time : public ZfField_<Base> {
   using Type = ZfFieldType_Time<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.time = [](const void *o) -> ZuTime {
+    return {.get_ = {.time = [](const void *o, unsigned) -> ZuTime {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.time = [](void *, ZuTime) { }}};
+    return {.set_ = {.time = [](void *, unsigned, ZuTime) { }}};
   }
   static constexpr auto deflt() {
     return ZfFieldDeflt<Props, [] { return ZuTime{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.time = [](const void *o) -> ZuTime {
+    return {.get_ = {.time = [](const void *o, unsigned) -> ZuTime {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -2298,7 +2322,7 @@ struct ZfField_Time<Base, false> :
     public ZfField_Time<Base, true> {
   using O = Base::O;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.time = [](void *o, ZuTime v) {
+    return {.set_ = {.time = [](void *o, unsigned, ZuTime v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -2347,19 +2371,19 @@ struct ZfField_DateTime : public ZfField_<Base> {
   using Type = ZfFieldType_DateTime<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.dateTime = [](const void *o) -> ZuDateTime {
+    return {.get_ = {.dateTime = [](const void *o, unsigned) -> ZuDateTime {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.dateTime = [](void *, ZuDateTime) { }}};
+    return {.set_ = {.dateTime = [](void *, unsigned, ZuDateTime) { }}};
   }
   static constexpr auto deflt() {
     return ZfFieldDeflt<Props, [] { return ZuDateTime{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.dateTime = [](const void *o) -> ZuDateTime {
+    return {.get_ = {.dateTime = [](const void *o, unsigned) -> ZuDateTime {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -2372,7 +2396,7 @@ struct ZfField_DateTime<Base, false> :
     public ZfField_DateTime<Base, true> {
   using O = Base::O;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.dateTime = [](void *o, ZuDateTime v) {
+    return {.set_ = {.dateTime = [](void *o, unsigned, ZuDateTime v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -2432,7 +2456,7 @@ template <typename T, typename = void>
 struct ZfVFieldType_UDT_Scan {
   static auto scanFn() {
     return [](
-      void (*)(void *, const void *), void *,
+      void (*)(void *, unsigned, const void *), void *, unsigned,
       ZuCSpan, const ZtVFmt &) { };
   }
 };
@@ -2443,11 +2467,17 @@ struct ZfVFieldType_UDT_Scan<
 > {
   static auto scanFn() {
     return [](
-      void (*set)(void *, const void *), void *o,
+      void (*set)(void *, unsigned, const void *), void *o, unsigned i,
       ZuCSpan s, const ZtVFmt &
     ) {
-      T v{s};
-      set(o, reinterpret_cast<const void *>(&v));
+      if constexpr (ZuIsConstructible<ZuCSpan, T>{}) {
+	T v{s};
+	set(o, i, &v);
+      } else {
+	T v{};
+	v = s;
+	set(o, i, &v);
+      }
     };
   }
 };
@@ -2456,7 +2486,7 @@ struct ZfVFieldType_UDT : public ZfVFieldType {
   ZfVFieldType_UDT() : ZfVFieldType{
     .code = ZfFieldTC::UDT,
     .props = ZfVFieldProp::Value<Props>{},
-    .info = {.udt = []() -> ZfVFieldUDT * {
+    .info = {.udtPtr = []() -> ZfVFieldUDT * {
       static ZfVFieldUDT info{
 	.id = ZfVFieldTypeID(static_cast<T *>(nullptr)),
 	.info = &typeid(T),
@@ -2464,7 +2494,7 @@ struct ZfVFieldType_UDT : public ZfVFieldType {
 	.scan = ZfVFieldType_UDT_Scan<T>::scanFn()
       };
       return &info;
-    }}
+    }()}
   } { }
 };
 template <typename T, typename Props>
@@ -2489,7 +2519,7 @@ struct ZfField_UDT_Get {
     using O = Base::O;
     using T = Base::T;
     // field get() returns a temporary
-    return {.get_ = {.udt = [](const void *o) -> const void * {
+    return {.get_ = {.udt = [](const void *o, unsigned) -> const void * {
       auto &v = ZmTLS<T, getFn>();
       v = Base::get(*static_cast<const O *>(o));
       return static_cast<const void *>(&v);
@@ -2502,7 +2532,7 @@ struct ZfField_UDT_Get<Base,
   static ZfVFieldGet getFn() {
     using O = Base::O;
     // field get() returns a crvalue
-    return {.get_ = {.udt = [](const void *o) -> const void * {
+    return {.get_ = {.udt = [](const void *o, unsigned) -> const void * {
       return static_cast<const void *>(&Base::get(*static_cast<const O *>(o)));
     }}};
   }
@@ -2519,7 +2549,7 @@ struct ZfField_UDT :
   using Type = ZfFieldType_UDT<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
   enum { Code = Type::Code };
   static ZfVFieldSet setFn() {
-    return {.set_ = {.udt = [](void *, const void *) { }}};
+    return {.set_ = {.udt = [](void *, unsigned, const void *) { }}};
   }
   static constexpr decltype(auto) deflt() {
     return ZfFieldDeflt<Props, [] {
@@ -2528,7 +2558,7 @@ struct ZfField_UDT :
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.udt = [](const void *o) -> const void * {
+    return {.get_ = {.udt = [](const void *o, unsigned) -> const void * {
       if constexpr (ZuIsSame<decltype(deflt()), T>{} ||
 	  ZuIsConstructible<decltype(deflt()), T>{}) {
 	switch (int(reinterpret_cast<uintptr_t>(o))) {
@@ -2550,7 +2580,7 @@ struct ZfField_UDT<Base, false> :
   using O = Base::O;
   using T = Base::T;
   static ZfVFieldSet setFn() {
-    return {.set_ = {.udt = [](void *o, const void *p) {
+    return {.set_ = {.udt = [](void *o, unsigned, const void *p) {
       Base::set(*static_cast<O *>(o), *static_cast<const T *>(p));
     }}};
   }
@@ -2570,7 +2600,10 @@ struct ZfFieldType_CStringVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	s << ZfStruct_::Print::CString{print.vec[i]};
       }
       return s << Fmt::VecSuffix();
@@ -2607,19 +2640,19 @@ struct ZfField_CStringVec : public ZfField_<Base> {
   using CStringVec = ZfStruct_::CStringVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.cstringVec = [](const void *o) -> CStringVec {
+    return {.get_ = {.cstringVec = [](const void *o, unsigned) -> CStringVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
-    return {.set_ = {.cstringVec = [](void *, CStringVec) { }}};
+    return {.set_ = {.cstringVec = [](void *, unsigned, CStringVec) { }}};
   }
   static constexpr CStringVec deflt() {
     return ZfFieldDeflt<Props, [] { return CStringVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.cstringVec = [](const void *o) -> CStringVec {
+    return {.get_ = {.cstringVec = [](const void *o, unsigned) -> CStringVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -2633,7 +2666,7 @@ struct ZfField_CStringVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.cstringVec = [](void *o, CStringVec v) {
+    return {.set_ = {.cstringVec = [](void *o, unsigned, CStringVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -2653,7 +2686,10 @@ struct ZfFieldType_StringVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	s << ZfStruct_::Print::String{print.vec[i]};
       }
       return s << Fmt::VecSuffix();
@@ -2689,20 +2725,20 @@ struct ZfField_StringVec : public ZfField_<Base> {
   using StringVec = ZfStruct_::StringVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.stringVec = [](const void *o) -> StringVec {
+    return {.get_ = {.stringVec = [](const void *o, unsigned) -> StringVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.stringVec = [](void *, StringVec) { }}};
+    return {.set_ = {.stringVec = [](void *, unsigned, StringVec) { }}};
   }
   static constexpr StringVec deflt() {
     return ZfFieldDeflt<Props, [] { return StringVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.stringVec = [](const void *o) -> StringVec {
+    return {.get_ = {.stringVec = [](const void *o, unsigned) -> StringVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -2716,7 +2752,7 @@ struct ZfField_StringVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.stringVec = [](void *o, StringVec v) {
+    return {.set_ = {.stringVec = [](void *o, unsigned, StringVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -2736,7 +2772,10 @@ struct ZfFieldType_BytesVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	s << ZfStruct_::Print::Bytes{print.vec[i]};
       }
       return s << Fmt::VecSuffix();
@@ -2772,20 +2811,20 @@ struct ZfField_BytesVec : public ZfField_<Base> {
   using BytesVec = ZfStruct_::BytesVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.bytesVec = [](const void *o) -> BytesVec {
+    return {.get_ = {.bytesVec = [](const void *o, unsigned) -> BytesVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.bytesVec = [](void *, BytesVec) { }}};
+    return {.set_ = {.bytesVec = [](void *, unsigned, BytesVec) { }}};
   }
   static constexpr BytesVec deflt() {
     return ZfFieldDeflt<Props, [] { return BytesVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.bytesVec = [](const void *o) -> BytesVec {
+    return {.get_ = {.bytesVec = [](const void *o, unsigned) -> BytesVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -2799,7 +2838,7 @@ struct ZfField_BytesVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.bytesVec = [](void *o, BytesVec v) {
+    return {.set_ = {.bytesVec = [](void *o, unsigned, BytesVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -2822,7 +2861,10 @@ struct ZfFieldType_##Code_##Vec : public ZfFieldType_<Props_> { \
       s << Fmt::VecPrefix(); \
       bool first = true; \
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) { \
-	if (!first) s << Fmt::VecDelim(); else first = false; \
+	if (!first) \
+	  s << Fmt::VecDelim(); \
+	else \
+	  first = false; \
 	s << ZfFieldPrintInt<Props, Fmt, B>(print.vec[i]); \
       } \
       return s << Fmt::VecSuffix(); \
@@ -2856,9 +2898,9 @@ struct ZfVFieldType_##Code_##Vec<T, Props, true, false> : \
   ZfVFieldType_##Code_##Vec() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_##Vec, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.enum_ = []() -> ZfVFieldEnum * { \
+    .info = {.enumPtr = []() -> ZfVFieldEnum * { \
       return ZfVFieldEnum_<ZuFieldProp::GetEnum<Props>>::instance(); \
-    }} \
+    }()} \
   } { } \
 }; \
 template <typename T, typename Props> \
@@ -2868,9 +2910,9 @@ struct ZfVFieldType_##Code_##Vec<T, Props, false, true> : \
   ZfVFieldType_##Code_##Vec() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_##Vec, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.flags = []() -> ZfVFieldFlags * { \
+    .info = {.flagsPtr = []() -> ZfVFieldFlags * { \
       return ZfVFieldFlags_<ZuFieldProp::GetFlags<Props>>::instance(); \
-    }} \
+    }()} \
   } { } \
 }; \
 template <typename T, typename Props> \
@@ -2890,20 +2932,20 @@ struct ZfField_##Code_##Vec : public ZfField_<Base> { \
   using Code_##Vec = ZfStruct_::Code_##Vec; \
   enum { Code = Type::Code }; \
   static ZfVFieldGet getFn() { \
-    return {.get_ = {.Type_##Vec = [](const void *o) -> Code_##Vec { \
+    return {.get_ = {.Type_##Vec = [](const void *o, unsigned) -> Code_##Vec { \
       return Base::get(*static_cast<const O *>(o)); \
     }}}; \
   } \
   static ZfVFieldSet setFn() { \
     using namespace ZfStruct_; \
-    return {.set_ = {.Type_##Vec = [](void *, Code_##Vec) { }}}; \
+    return {.set_ = {.Type_##Vec = [](void *, unsigned, Code_##Vec) { }}}; \
   } \
   static constexpr Code_##Vec deflt() { \
     return ZfFieldDeflt<Props, [] { return Code_##Vec{}; }>(); \
   } \
   static ZfVFieldGet constantFn() { \
     using namespace ZfVFieldConstant; \
-    return {.get_ = {.Type_##Vec = [](const void *o) -> Code_##Vec { \
+    return {.get_ = {.Type_##Vec = [](const void *o, unsigned) -> Code_##Vec { \
       switch (int(reinterpret_cast<uintptr_t>(o))) { \
 	case Deflt:   return deflt(); \
 	default:      return {}; \
@@ -2917,7 +2959,7 @@ struct ZfField_##Code_##Vec<Base, false> : \
   using O = Base::O; \
   static ZfVFieldSet setFn() { \
     using namespace ZfStruct_; \
-    return {.set_ = {.Type_##Vec = [](void *o, Code_##Vec v) { \
+    return {.set_ = {.Type_##Vec = [](void *o, unsigned, Code_##Vec v) { \
       Base::set(*static_cast<O *>(o), ZuMv(v)); \
     }}}; \
   } \
@@ -2948,7 +2990,10 @@ struct ZfFieldType_FloatVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	using Elem = ZuDecay<decltype(print.vec[i])>;
 	ZuBox<Elem> v = print.vec[i];
 	if constexpr (ZuFieldProp::HasNDP<Props>{})
@@ -2989,20 +3034,20 @@ struct ZfField_FloatVec : public ZfField_<Base> {
   using FloatVec = ZfStruct_::FloatVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.floatVec = [](const void *o) -> FloatVec {
+    return {.get_ = {.floatVec = [](const void *o, unsigned) -> FloatVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.floatVec = [](void *, FloatVec) { }}};
+    return {.set_ = {.floatVec = [](void *, unsigned, FloatVec) { }}};
   }
   static constexpr FloatVec deflt() {
     return ZfFieldDeflt<Props, [] { return FloatVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.floatVec = [](const void *o) -> FloatVec {
+    return {.get_ = {.floatVec = [](const void *o, unsigned) -> FloatVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -3016,7 +3061,7 @@ struct ZfField_FloatVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.floatVec = [](void *o, FloatVec v) {
+    return {.set_ = {.floatVec = [](void *o, unsigned, FloatVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -3036,7 +3081,10 @@ struct ZfFieldType_FixedVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	s << print.vec[i].template fmt<Fmt>();
       }
       return s << Fmt::VecSuffix();
@@ -3072,20 +3120,20 @@ struct ZfField_FixedVec : public ZfField_<Base> {
   using FixedVec = ZfStruct_::FixedVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.fixedVec = [](const void *o) -> FixedVec {
+    return {.get_ = {.fixedVec = [](const void *o, unsigned) -> FixedVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.fixedVec = [](void *, FixedVec) { }}};
+    return {.set_ = {.fixedVec = [](void *, unsigned, FixedVec) { }}};
   }
   static constexpr FixedVec deflt() {
     return ZfFieldDeflt<Props, [] { return FixedVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.fixedVec = [](const void *o) -> FixedVec {
+    return {.get_ = {.fixedVec = [](const void *o, unsigned) -> FixedVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -3099,7 +3147,7 @@ struct ZfField_FixedVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.fixedVec = [](void *o, FixedVec v) {
+    return {.set_ = {.fixedVec = [](void *o, unsigned, FixedVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -3119,7 +3167,10 @@ struct ZfFieldType_DecimalVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	s << print.vec[i].template fmt<Fmt>();
       }
       return s << Fmt::VecSuffix();
@@ -3155,20 +3206,20 @@ struct ZfField_DecimalVec : public ZfField_<Base> {
   using DecimalVec = ZfStruct_::DecimalVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.decimalVec = [](const void *o) -> DecimalVec {
+    return {.get_ = {.decimalVec = [](const void *o, unsigned) -> DecimalVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.decimalVec = [](void *, DecimalVec) { }}};
+    return {.set_ = {.decimalVec = [](void *, unsigned, DecimalVec) { }}};
   }
   static constexpr DecimalVec deflt() {
     return ZfFieldDeflt<Props, [] { return DecimalVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.decimalVec = [](const void *o) -> DecimalVec {
+    return {.get_ = {.decimalVec = [](const void *o, unsigned) -> DecimalVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -3182,7 +3233,7 @@ struct ZfField_DecimalVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.decimalVec = [](void *o, DecimalVec v) {
+    return {.set_ = {.decimalVec = [](void *o, unsigned, DecimalVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -3202,7 +3253,10 @@ struct ZfFieldType_TimeVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	ZuDateTime v{print.vec[i]};
 	s << v.fmt(Fmt::DatePrint_());
       }
@@ -3239,20 +3293,20 @@ struct ZfField_TimeVec : public ZfField_<Base> {
   using TimeVec = ZfStruct_::TimeVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.timeVec = [](const void *o) -> TimeVec {
+    return {.get_ = {.timeVec = [](const void *o, unsigned) -> TimeVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.timeVec = [](void *, TimeVec) { }}};
+    return {.set_ = {.timeVec = [](void *, unsigned, TimeVec) { }}};
   }
   static constexpr TimeVec deflt() {
     return ZfFieldDeflt<Props, [] { return TimeVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.timeVec = [](const void *o) -> TimeVec {
+    return {.get_ = {.timeVec = [](const void *o, unsigned) -> TimeVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -3266,7 +3320,7 @@ struct ZfField_TimeVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.timeVec = [](void *o, TimeVec v) {
+    return {.set_ = {.timeVec = [](void *o, unsigned, TimeVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -3286,7 +3340,10 @@ struct ZfFieldType_DateTimeVec : public ZfFieldType_<Props_> {
       s << Fmt::VecPrefix();
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first) s << Fmt::VecDelim(); else first = false;
+	if (!first)
+	  s << Fmt::VecDelim();
+	else
+	  first = false;
 	ZuDateTime v{print.vec[i]};
 	s << v.fmt(Fmt::DatePrint_());
       }
@@ -3325,20 +3382,20 @@ struct ZfField_DateTimeVec : public ZfField_<Base> {
   using DateTimeVec = ZfStruct_::DateTimeVec;
   enum { Code = Type::Code };
   static ZfVFieldGet getFn() {
-    return {.get_ = {.dateTimeVec = [](const void *o) -> DateTimeVec {
+    return {.get_ = {.dateTimeVec = [](const void *o, unsigned) -> DateTimeVec {
       return Base::get(*static_cast<const O *>(o));
     }}};
   }
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.dateTimeVec = [](void *, DateTimeVec) { }}};
+    return {.set_ = {.dateTimeVec = [](void *, unsigned, DateTimeVec) { }}};
   }
   static constexpr DateTimeVec deflt() {
     return ZfFieldDeflt<Props, [] { return DateTimeVec{}; }>();
   }
   static ZfVFieldGet constantFn() {
     using namespace ZfVFieldConstant;
-    return {.get_ = {.dateTimeVec = [](const void *o) -> DateTimeVec {
+    return {.get_ = {.dateTimeVec = [](const void *o, unsigned) -> DateTimeVec {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
 	case Deflt:   return deflt();
 	default:      return {};
@@ -3352,7 +3409,7 @@ struct ZfField_DateTimeVec<Base, false> :
   using O = Base::O;
   static ZfVFieldSet setFn() {
     using namespace ZfStruct_;
-    return {.set_ = {.dateTimeVec = [](void *o, DateTimeVec v) {
+    return {.set_ = {.dateTimeVec = [](void *o, unsigned, DateTimeVec v) {
       Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
@@ -3479,13 +3536,13 @@ struct ZfStructPrint : public ZuPrintDelegate {
   }
 };
 
-// run-time fields
+// runtime field descriptors
 
 using ZfVFieldArray = ZuSpan<const ZfVField *>;
 
-template <typename O, typename VField>
+template <typename O, typename VField, typename Facet = ZuFacet::Core>
 class ZfVFieldFactory {
-  using Fields = ZuActiveFields<O>;
+  using Fields = ZuActiveFields<O, Facet>;
   enum { N = Fields::N };
 
   template <unsigned ...I>
@@ -3506,9 +3563,12 @@ private:
   const VField		m_fields[N];
   const ZfVField	*m_ptrs[N];
 };
-template <typename O, typename VField = ZfVField>
+template <typename O, typename VField = ZfVField, typename Facet = ZuFacet::Core>
 inline ZfVFieldArray ZfVFields() {
-  return ZfVFieldFactory<O, VField>::instance()->fields();
+  if constexpr (ZuActiveFields<O, Facet>::N)
+    return ZfVFieldFactory<O, VField, Facet>::instance()->fields();
+  else
+    return {};
 }
 
 template <typename O, typename Facet = ZuFacet::Core>
@@ -3521,7 +3581,7 @@ inline ZfVFieldMatchFn ZfVFieldMatcher() {
 	static_cast<Facet *>(nullptr));
 }
 
-// run-time keys
+// runtime key descriptors
 // - each key is a ZuStructKeyT<O, KeyID>, i.e. a value tuple of a
 //   subset of the values in the object itself, used to identify the
 //   object as a primary or secondary key
@@ -3530,7 +3590,7 @@ inline ZfVFieldMatchFn ZfVFieldMatcher() {
 
 using ZfVKeyFieldArray = ZuSpan<const ZfVFieldArray>;
 
-template <typename O, typename VField>
+template <typename O, typename VField, typename Facet = ZuFacet::Core>
 struct ZfVKeyFields_ {
   ZfVKeyFieldArray	keys;
 
@@ -3539,17 +3599,23 @@ struct ZfVKeyFields_ {
   }
 
   ZfVKeyFields_() {
-    using KeyIDs = ZuStructKeyIDs<O>;
+    using KeyIDs = ZuStructKeyIDs_<ZuActiveFields<O, Facet>>::T;
     static ZfVFieldArray data_[KeyIDs::N];
     ZuUnroll::all<KeyIDs>([](auto i) {
-      data_[i] = ZfVFields<ZuStructKeyT<O, i>, VField>();
+      using Fields = ZuTypeGrep<ZuStructKeyFilter<i>::template Filter, ZuActiveFields<O, Facet>>;
+      if constexpr (Fields::N) data_[i] = ZfVFields<ZuStructKeyT<O, i>, VField, Facet>();
     });
     keys = {&data_[0], KeyIDs::N};
   }
 };
-template <typename O, typename VField = ZfVField>
+template <typename O, typename VField = ZfVField, typename Facet = ZuFacet::Core>
 inline ZfVKeyFieldArray ZfVKeyFields() {
-  return ZfVKeyFields_<O, VField>::instance()->keys;
+  using Keys = ZuTypeGrep<ZuStructKeyFilter<ZuStructKeyID::Union>::Filter,
+    ZuActiveFields<O, Facet>>;
+  if constexpr (Keys::N)
+    return ZfVKeyFields_<O, VField, Facet>::instance()->keys;
+  else
+    return {};
 }
 
 // @z{pop}
@@ -3602,99 +3668,272 @@ namespace ZfFieldFilter {
     bool(ZuFieldProp::Key<typename Field::Props, 0>{})>;
 }
 
-// ZfSchema aggregates the field metadata a run-time
-// introspector needs to allocate, access and update a value tuple
+// A tuple borrows its schema. Only tuples returned by alloc() go to free().
+struct ZfSchema;
+struct ZfTuple {
+  ZfSchema	*schema;
+};
+
+// Compiled schemas borrow all metadata from the field factories.
 struct ZfSchema {
-  ZfVFieldMatchFn	matcher;	// match ID to fields[] index
+  using AllocFn = void *(*)(ZfSchema *);
+  using FreeFn = void (*)(void *);
+  using MatchFn = int (*)(const ZfSchema *, ZuCSpan);
+
+  AllocFn		allocFn = nullptr;
+  FreeFn		freeFn = nullptr;
+  MatchFn		matcher = nullptr;
   ZfVFieldArray		fields;
   ZfVKeyFieldArray	keyFields;
-  unsigned		size = 0;	// overall size of object
+  size_t		size = 0;
+
+  void *alloc() { return allocFn(this); }
+  void free(void *o) const { if (o) freeFn(o); }
+  int lookup(ZuCSpan id) const { return matcher(this, id); }
+
+  template <typename S>
+  void print(S &out, const void *o, const ZtVFmt &fmt) const {
+    out << '{';
+    bool first = true;
+    for (unsigned i = 0; i < fields.length(); ++i) {
+      auto field = fields[i];
+      if (field->props & ZfVFieldProp::Hidden()) continue;
+      if (!first)
+	out << ',';
+      else
+	first = false;
+      out << field->id << ':';
+      ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, o, i, &out, &fmt](auto I) {
+	field->get.print<I>(out, o, i, field, fmt);
+      });
+    }
+    out << '}';
+  }
 };
-template <typename O, typename Facet>
+
+template <typename O, typename Facet = ZuFacet::Core>
 struct ZfSchemaT : public ZfSchema {
   ZfSchemaT() : ZfSchema{
-    ZfFieldMatcher<O, Facet>::match,
-    ZfVFields<O>(),
-    {},
-    sizeof(O)} {
-    using Keys = ZuTypeGrep<ZuStructKeyFilter<ZuStructKeyID::Union>::Filter,
-      ZuActiveFields<O>>;
-    if constexpr (Keys::N) keyFields = ZfVKeyFields<O>();
-  }
+    [](ZfSchema *) -> void * { return new O(); },
+    [](void *o) { delete static_cast<O *>(o); },
+    [](const ZfSchema *, ZuCSpan id) -> int {
+      return ZuMatcher<ZfFieldMatcher<O, Facet>>().exact(id);
+    },
+    ZfVFields<O, ZfVField, Facet>(),
+    ZfVKeyFields<O, ZfVField, Facet>(),
+    sizeof(O)} { }
 
-  static ZfSchemaT *instance() {
-    return ZmSingleton<ZfSchemaT>::instance();
+  static ZfSchemaT *instance() { return ZmSingleton<ZfSchemaT>::instance(); }
+};
+
+namespace ZfStruct_ {
+
+struct Layout {
+  static const void *ptr(const ZfTuple *, unsigned);
+  static ZfAPI void assign(void *, const void *);
+};
+
+template <unsigned Code, typename View, typename Layout_>
+struct TupleField {
+  using O = ZfTuple;
+  using T = View;
+  using Props = ZfProps<>;
+  enum { ReadOnly = false };
+
+  static View get(const void *obj, unsigned i) {
+    auto o = static_cast<const ZfTuple *>(obj);
+    auto p = Layout_::ptr(o, i);
+    if constexpr (Code == ZfFieldTC::UDT)
+      return p;
+    else {
+      using Value = ZfFieldTC::VType<Code>;
+      return *static_cast<const Value *>(p);
+    }
+  }
+  static void set(void *obj, unsigned i, View v) {
+    auto o = static_cast<ZfTuple *>(obj);
+    auto p = const_cast<void *>(Layout_::ptr(o, i));
+    if constexpr (Code == ZfFieldTC::UDT) {
+      if (!v || p == v) return;
+      if constexpr (ZuIsSame<Layout_, Layout>{})
+	Layout::assign(p, v);
+      else {
+	using Value = Layout_::Type::T;
+	*static_cast<Value *>(p) = *static_cast<const Value *>(v);
+      }
+    } else {
+      using Value = ZfFieldTC::VType<Code>;
+      auto &value = *static_cast<Value *>(p);
+      if constexpr (ZfFieldTC::IsVec<Code>{}) {
+	// The incoming view may itself refer to value.
+	Value copy;
+	copy.size(v.length());
+	v.all([&copy](typename View::T elem) { copy.push(elem); });
+	value = ZuMv(copy);
+      } else {
+	value = v;
+      }
+    }
   }
 };
 
-// ZfAnyTuple must be followed in memory by schema->size bytes
-struct ZfAnyTuple {
-  ZfSchema	*schema = nullptr;
+template <unsigned Code, typename Layout_> struct TupleAccess;
+#define ZfTuple_Access(code, view, fn) \
+template <typename Layout_> \
+struct TupleAccess<ZfFieldTC::code, Layout_> { \
+  using F = TupleField<ZfFieldTC::code, view, Layout_>; \
+  static ZfVFieldGet getFn() { return {.get_ = {.fn = F::get}}; } \
+  static ZfVFieldSet setFn() { return {.set_ = {.fn = F::set}}; } \
+  static ZfVFieldGet constantFn() { \
+    if constexpr (ZfFieldTC::code == ZfFieldTC::UDT) \
+      return {.get_ = {.udt = [](const void *, unsigned) -> const void * { return nullptr; }}}; \
+    else \
+      return ZfField_##code<F>::constantFn(); \
+  } \
 };
+ZfVField_Codes(ZfTuple_Access)
+#undef ZfTuple_Access
+#undef ZfVField_Codes
 
-// ZfTuple<O> is a self-describing tuple of
-// canonical value types that aren't borrowed
-template <typename O, typename ...Fields>
-struct ZfTupleT {
+} // ZfStruct_
+
+// The typed tuple stores values in facet order. ZuTuple may reorder the
+// physical storage, so address members through p<I>().
+template <typename Fields> struct ZfTuple_T;
+template <typename ...Fields>
+struct ZfTuple_T<ZuTypeList<Fields...>> {
   template <typename Field>
   using VType = ZuIf<Field::Type::Code == ZfFieldTC::UDT,
     typename Field::Type, ZfFieldTC::VType_<Field::Type::Code>>::T;
-  using T = ZuStructTupleT__<
-    O,
-    ZuTuple<VType<Fields>...>,
-    ZuAlwaysTrue>::T;
+  using T = ZuTuple<VType<Fields>...>;
 };
-template <typename O, typename ...Fields>
-struct ZfTupleT<O, ZuTypeList<Fields...>> : public ZfTupleT<O, Fields...> { };
-template <typename O_, typename Facet>
-struct ZfTuple : public ZfAnyTuple, public ZfTupleT<ZuDecay<O_>, ZuActiveFields<O_>>::T {
-  using O = ZfTupleT<ZuDecay<O_>, ZuActiveFields<O_>>::T;
+
+template <typename O_, typename Facet = ZuFacet::Core>
+struct ZfTupleT :
+    public ZfTuple,
+    public ZfTuple_T<ZuActiveFields<O_, Facet>>::T,
+    public ZmHeap<ZfTupleT<O_, Facet>> {
+friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTupleT *);
+
+  using Source = ZuActiveFields<O_, Facet>;
+  using Values = ZfTuple_T<Source>::T;
+  using Values::operator =;
+
+  // Even computed source fields become writable values in the tuple.
+  template <typename Prop>
+  using KeepProp = ZuBool<!ZuIsSame<Prop, ZuFieldProp::Synthetic>{} &&
+    !ZuIsSame<Prop, ZuFieldProp::Mutable>{}>;
+
+  template <typename Field>
+  struct Render {
+    template <typename Base>
+    struct Adapter : public Base {
+      using O = ZfTupleT;
+      using Props = ZuTypeGrep<KeepProp, typename Field::Props>::template Push<
+	ZuFieldProp::Mutable>;
+      enum { I = ZuTypeIndex<Field, Source>{}, ReadOnly = false };
+      static decltype(auto) get(const O &o) { return o.template p<I>(); }
+      static decltype(auto) get(O &o) { return o.template p<I>(); }
+      template <typename V>
+      static void set(O &o, V &&v) { o.template p<I>(ZuFwd<V>(v)); }
+    };
+    struct T : public Field::template Adapt<Adapter> {
+      using Access = ZfStruct_::TupleAccess<Field::Code, T>;
+      static const void *ptr(const ZfTuple *o, unsigned) {
+	return &T::get(*static_cast<const ZfTupleT *>(o));
+      }
+      static ZfVFieldGet getFn() { return Access::getFn(); }
+      static ZfVFieldSet setFn() { return Access::setFn(); }
+    };
+  };
+  template <typename Field> using Map = Render<Field>::T;
+  using Fields = ZuTypeMap<Map, Source>;
+  friend Fields ZuFields_(ZfTupleT *, ZuFacet::Core *);
+  friend ZfTupleT ZuStructured_(ZfTupleT *);
+
   template <typename ...Args,
     ZuIfT<(sizeof...(Args) != 1) ||
-      (!ZuIsSame<ZuDecay<Args>, ZfTuple>{} && ...), int> = 0,
-    decltype(O(ZuDeclVal<Args &&>()...), int()) = 0>
-  ZuInline constexpr ZfTuple(Args &&...args) :
-    ZfAnyTuple(ZfSchemaT<O, Facet>::instance()),
-    O(ZuFwd<Args>(args)...) { }
-  template <typename L_ = O, typename R_,
-    ZuNotSame<ZuDecay<R_>, ZfTuple, int> = 0,
-    decltype(ZuDeclVal<L_ &>().operator =(ZuDeclVal<R_ &&>()), int()) = 0>
-  ZuInline constexpr ZfTuple &operator =(R_ &&r) {
-    L_::operator =(ZuFwd<R_>(r));
-    return *this;
-  }
+      (!ZuIsSame<ZuDecay<Args>, ZfTupleT>{} && ...), int> = 0,
+    decltype(Values(ZuDeclVal<Args &&>()...), int()) = 0>
+  ZfTupleT(Args &&...args) :
+    ZfTuple{ZfSchemaT<ZfTupleT>::instance()}, Values(ZuFwd<Args>(args)...) { }
 };
 
-#if 0
-ZuDerive(ZfSchemaFields, (ZtArray<ZfVField, ZtArrayHeapID<"ZfSchema.Fields">>));
-ZuDerive(ZfSchemaKeyFields, (ZtArray<ZfVFieldArray, ZtArrayHeapID<"ZfSchema.KeyFields">>));
-ZuDerive(ZfSchemaOffsets, (ZtArray<unsigned, ZtArrayHeapID<"ZfSchema.Offsets">>));
+// Each add invalidates previously returned pointers. Only publish views
+// after finish(), then keep the schema alive until the last tuple is freed.
+struct ZfTupleSchema : public ZfSchema {
+  using AllocFn_ = void *(*)(size_t);
+  using FreeFn_ = void (*)(const void *, size_t);
+  using Heap = ZmVHeap<"ZfTuple">;
+  ZmListDerive(Enums, ZfVFieldEnum,
+    ZmListNode<ZfVFieldEnum, ZmListHeapID<"ZfSchema.Enums">>);
+  ZmListDerive(Flags, ZfVFieldFlags,
+    ZmListNode<ZfVFieldFlags, ZmListHeapID<"ZfSchema.Flags">>);
+  struct UDT : public ZfVFieldUDT {
+    ZfTupleSchema	*schema;
 
-struct ZfSchemaBuilder {
-  Fields	fields;
-  KeyFields	keyFields;
+    explicit UDT(ZfTupleSchema *s) :
+      ZfVFieldUDT{"ZfTuple", &typeid(ZfTuple), UDT::print, nullptr}, schema{s} { }
+
+    static ZfAPI void print(const void *o, ZuVStream &out, const ZtVFmt &fmt);
+  };
+  ZmListDerive(UDTs, UDT, ZmListNode<UDT, ZmListHeapID<"ZfSchema.UDTs">>);
+  ZuDerive(Types, (ZtArray<ZfVFieldType, ZtArrayHeapID<"ZfSchema.Types">>));
+  ZuDerive(ID, (ZtString<ZtStringHeapID<"ZfSchema.ID">>));
+  ZmHashKVDerive(IDs, ZfTupleSchema::ID, unsigned, ZmHashHeapID<"ZfSchema.IDs">);
+  ZuDerive(Fields, (ZtArray<ZfVField, ZtArrayHeapID<"ZfSchema.Fields">>));
+  ZuDerive(Ptrs, (ZtArray<const ZfVField *, ZtArrayHeapID<"ZfSchema.Ptrs">>));
+  ZuDerive(KeyFields, (ZtArray<ZfVFieldArray, ZtArrayHeapID<"ZfSchema.KeyFields">>));
+  ZuDerive(Offsets, (ZtArray<size_t, ZtArrayHeapID<"ZfSchema.Offsets">>));
+
+  AllocFn_	allocFn_;
+  FreeFn_	freeFn_;
+  Enums		enums;
+  Flags		flags;
+  UDTs		udts;
+  Types		types;
+  IDs		ids{ZmHashParams{16}};
+  Fields	fields_;
+  Ptrs		ptrs;
+  KeyFields	keyFields_;
   Offsets	offsets;
-  ZfSchema	schema;
+  size_t	offset = 0;
+  size_t	align = 1;
 
-  void add(...) {
+  template <typename VHeap = Heap>
+  explicit ZfTupleSchema(VHeap * = nullptr) :
+    allocFn_{VHeap::alloc}, freeFn_{VHeap::free} { }
+
+  ZfAPI ZfVFieldType *addType(int code, ZfVFieldProp::T props = 0);
+  ZfAPI ZfVFieldType *addEnum(int code, ZfVFieldEnum map, ZfVFieldProp::T props = 0);
+  ZfAPI ZfVFieldType *addFlags(int code, ZfVFieldFlags map, ZfVFieldProp::T props = 0);
+  // The caller must finish the child schema first and keep it alive for
+  // the lifetime of this schema. Child tuples live inline in the parent.
+  ZfAPI ZfVFieldType *addUDT(ZfTupleSchema *schema, ZfVFieldProp::T props = 0);
+
+  ZfAPI ZfVField *addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props = 0);
+
+  ZfAPI void finish();
+
+  const void *ptr(const ZfTuple *o, unsigned i) const {
+    auto base = (reinterpret_cast<uintptr_t>(o + 1) + align - 1) & ~(align - 1);
+    return reinterpret_cast<const void *>(base + offsets[i]);
+  }
+  void *ptr(ZfTuple *o, unsigned i) const {
+    return const_cast<void *>(ptr(static_cast<const ZfTuple *>(o), i));
   }
 
-  void final() {
-    schema.matcher = ...;
-    schema.fields = fields.cspan();
-    schema.keyFields = ...;
-    unsigned o = 0, n = fields.length();
-    for (unsigned i = 0; i < n; i++) {
-      const auto &field = fields[i];
-      auto align = ZfFieldTC::alignof_(field.type->code);
-      o = (o + align - 1) & ~(align - 1);
-      offsets.push(o);
-      // FIXME - getFn and setFn
-      o += ZfFieldTC::sizeof_(field.type->code);
-    }
-    schema.size = o;
-  }
+private:
+  ZfVFieldType *pushType(ZfVFieldType type);
+  void finishFields();
+  ZfTuple *construct(void *p);
+  static void init(void *p, const ZfVFieldType *type);
+  static void final(void *p, const ZfVFieldType *type);
+  void destroy(ZfTuple *o, unsigned n) const;
 };
-#endif
+
+inline const void *ZfStruct_::Layout::ptr(const ZfTuple *o, unsigned i) {
+  return static_cast<const ZfTupleSchema *>(o->schema)->ptr(o, i);
+}
 
 #endif /* ZfStruct_HH */

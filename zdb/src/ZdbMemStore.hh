@@ -210,7 +210,7 @@ ZuDerive(XKeyFields, (ZtArray<XFields, ZtArrayHeapID<"ZdbMem.XKeyField">>));
 
 // resolve Value union discriminator from flatbuffers reflection data
 inline XField xField(
-  R::FieldView fbField, const ZfVField *field,
+  R::FieldView fbField, const ZfVField *field, unsigned i,
   R::SchemaView schema)
 {
   // resolve flatbuffers reflection data for field
@@ -372,7 +372,7 @@ inline XField xField(
     default:
       break;
   }
-  return {Zdb_::XField{schema, fbField}, type, UINT_MAX, field};
+  return {Zdb_::XField{schema, fbField, i}, type, UINT_MAX, field};
 }
 
 // Supported column values share the codec's native value representations.
@@ -453,7 +453,7 @@ void loadAt(
       if constexpr (W::Kind == Zfb::ValueKind::Inline) {
 	if (!p) {
 	  new (ptr) T(native->constant.template get<valueCode<I>()>(
-	    ZfVField::cget(ZfVFieldConstant::Deflt)));
+	    ZfVField::cget(ZfVFieldConstant::Deflt), field.nativeIndex));
 	  return;
 	}
       } else if (p) p = Zfb::follow(p);
@@ -805,20 +805,20 @@ public:
   // Reopen may supply a new Table owner (notably the saga catalog).
   // Rebind only dormant views, before any operation can consume them.
   void schema(Schema schema) {
-    auto bind = [schema](const ZfVField *native) {
-      return xField(schema.field(native->id), native, schema.view);
+    auto bind = [schema](const ZfVField *native, unsigned i) {
+      return xField(schema.field(native->id), native, i, schema.view);
     };
     XFields fields{m_fields.length()};
     XKeyFields keys(m_keyFields.length()); // capacity, not an initializer list
     unsigned align = Zfb::Wire::Align;
     for (unsigned i = 0, n = m_fields.length(); i < n; ++i)
-      fields.push(bind(m_fields[i]));
+      fields.push(bind(m_fields[i], i));
     for (const auto &field : fields)
       if (align < field.bufAlign) align = field.bufAlign;
     for (unsigned i = 0, n = m_keyFields.length(); i < n; ++i) {
       auto key = new (keys.push()) XFields{m_keyFields[i].length()};
       for (unsigned j = 0, m = m_keyFields[i].length(); j < m; ++j) {
-	auto field = bind(m_keyFields[i][j]);
+	auto field = bind(m_keyFields[i][j], j);
 	// Resolve row components once; key order may differ from declaration
 	// order when group fields follow member fields.
 	for (unsigned k = 0, n = fields.length(); k < n; ++k)

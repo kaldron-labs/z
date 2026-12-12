@@ -340,9 +340,9 @@ static void groupKeys()
   ZuCheck(key.p<1>() == 23);
   auto fields = ZfVFields<Key>();
   ZuCheck(fields.data() == ZfVKeyFields<Model>()[1].data());
-  ZuCheck(fields[0]->get.get<ZfFieldTC::UInt32>(&key) == 17);
-  ZuCheck(secondary[0]->get.get<ZfFieldTC::UInt32>(&key) == 23);
-  ZuCheck(secondary[1]->get.get<ZfFieldTC::UInt32>(&key) == 17);
+  ZuCheck(fields[0]->get.get<ZfFieldTC::UInt32>(&key, 0) == 17);
+  ZuCheck(secondary[0]->get.get<ZfFieldTC::UInt32>(&key, 1) == 23);
+  ZuCheck(secondary[1]->get.get<ZfFieldTC::UInt32>(&key, 0) == 17);
   auto plain = Zdb_::SplitKey<zdbtest::Order, 0>::storeFields();
   ZuCheck(plain[0]->id == "symbol");
   ZuCheck(plain[1]->id == "orderID");
@@ -842,7 +842,8 @@ static void valueOwnership(
   Zfb::saveSchema<O>(schemaBuf);
   auto schema = Zdb_::Schema::from<O>(schemaBuf);
   ZfVField native{F{}};
-  auto field = ZdbMem::xField(schema.field(F::id()), &native, schema.view);
+  constexpr unsigned i = ZuTypeIndex<F, ZuActiveFields<O>>{};
+  auto field = ZdbMem::xField(schema.field(F::id()), &native, i, schema.view);
   ZuCheckRT(field.type == ZdbMem::Value::Index<T>{});
   auto before = heapCount(id);
   {

@@ -95,12 +95,18 @@ static void fields()
 {
   ZuTestScopeRT(fields);
   Row src = values(), dst;
+  ZfTupleSchema schema;
+  for (auto field : ZfVFields<Row>())
+    schema.addField(schema.addType(field->type->code), field->id);
+  schema.finish();
+  auto tuple = schema.alloc();
   ZtVFmt fmt{Fmt{}};
-  ZuUnroll::all<ZuActiveFields<Row>>([&src, &dst, &fmt]<typename Field>() {
+  ZuUnroll::all<ZuActiveFields<Row>>([&src, &dst, &fmt, &schema, tuple]<typename Field>() {
     constexpr unsigned code = Field::Code;
+    constexpr unsigned i = ZuTypeIndex<Field, ZuActiveFields<Row>>{};
     ZfVField field{Field{}};
     ZtString<> text;
-    field.get.print<code>(text, &src, &field, fmt);
+    field.get.print<code>(text, &src, i, &field, fmt);
     using Print = Field::Type::template Print<Fmt>;
     ZtString<> typed;
     typed << Print{Field::get(src)};
@@ -109,13 +115,21 @@ static void fields()
       ZuCheckRT(text == "-1267650600228229401496703205377");
     if constexpr (code == ZfFieldTC::UInt128)
       ZuCheckRT(text == "170141183460469231731687303715884105729");
-    field.set.scan<code>(&dst, text, &field, fmt);
+    field.set.scan<code>(&dst, i, text, &field, fmt);
     ZuCheckRT(Field::get(dst) == Field::get(src), log_(Field::id(), " ", text));
+    auto slot = schema.fields[i];
+    slot->set.set<code>(tuple, i, field.get.get<code>(&dst, i));
     if constexpr (ZfFieldTC::IsVec<code>{}) {
-      field.set.scan<code>(&dst, "[]", &field, fmt);
+      field.set.scan<code>(&dst, i, "[]", &field, fmt);
       ZuCheckRT(!Field::get(dst).length(), log_(Field::id()));
+      // Assign from a view of the tuple's own storage.
+      slot->set.set<code>(tuple, i, slot->get.get<code>(tuple, i));
     }
+    ZtString<> stored;
+    slot->get.print<code>(stored, tuple, i, slot, fmt);
+    ZuCheckRT(stored == typed, log_(Field::id(), " ", stored, " / ", typed));
   });
+  schema.free(tuple);
 }
 
 static void cf()

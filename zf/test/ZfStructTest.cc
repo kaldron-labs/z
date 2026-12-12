@@ -481,10 +481,72 @@ struct JSONValueVec : public ZtArray<JSONValue> {
 struct JSONValueReply { JSONValueVec items; };
 ZfStruct(, (JSONValueReply, JSON), (items, (Required), UDT));
 
+static void schemas()
+{
+  ZuTestScope(schemas);
+  using namespace ZfFieldTC;
+  auto native = ZfSchemaT<Attrs>::instance();
+  auto obj = static_cast<Attrs *>(native->alloc());
+  constexpr unsigned i = ZfFieldIndex(Attrs, read);
+  ZuCheck(native->lookup("read") == int(i));
+  native->fields[i]->set.set<Int32>(obj, i, 7);
+  ZuCheck(obj->read() == 3);
+  native->free(obj);
+
+  ZfTupleT<Attrs> tuple;
+  ZuCheck(tuple.schema == ZfSchemaT<ZfTupleT<Attrs>>::instance());
+  auto read = tuple.schema->fields[i];
+  ZuCheck(read->props & ZfVFieldProp::Mutable());
+  read->set.set<Int32>(&tuple, i, 7);
+  ZuCheck(tuple.p<i>() == 7);
+
+  ZfTupleSchema child;
+  child.addField(child.addType(String), "name");
+  child.addField(child.addType(UInt128), "id");
+  child.finish();
+  ZfTupleSchema parent;
+  parent.addField(parent.addType(Int32), "a")->keys = 1;
+  parent.addField(native->fields[i]->type, "b")->keys = 1 | (uint64_t(1)<<63);
+  parent.addField(parent.addUDT(&child), "child");
+  // Grow the type array after fields have captured both owned and compiled types.
+  for (unsigned j = 0; j < 64; ++j) parent.addType(UInt64);
+  ZuCheck(!parent.fields.length());
+  parent.finish();
+  ZuCheck(parent.lookup("child") == 2 && parent.lookup("missing") == -1);
+  ZuCheck(parent.fields[0]->type->code == Int32);
+  ZuCheck(parent.fields[1]->type == native->fields[i]->type);
+  ZuCheck(parent.keyFields.length() == 64);
+  ZuCheck(parent.keyFields[0].length() == 2 && !parent.keyFields[1].length());
+  ZuCheck(parent.keyFields[63][0] == parent.fields[1]);
+
+  auto row = static_cast<ZfTuple *>(parent.alloc());
+  ZuCheck(row->schema == &parent);
+  auto fields = parent.fields;
+  fields[0]->set.set<Int32>(row, 0, 12);
+  fields[1]->set.set<Int32>(row, 1, 34);
+  ZuCheck(fields[0]->get.get<Int32>(row, 0) == 12);
+  ZuCheck(fields[1]->get.get<Int32>(row, 1) == 34);
+  auto source = child.alloc();
+  child.fields[0]->set.set<String>(source, 0, "test");
+  child.fields[1]->set.set<UInt128>(source, 1, 56);
+  fields[2]->set.set<UDT>(row, 2, source);
+  child.free(source);
+  auto nested = static_cast<const ZfTuple *>(fields[2]->get.get<UDT>(row, 2));
+  ZuCheck(nested == parent.ptr(row, 2) && nested->schema == &child);
+  ZuCheck(!(reinterpret_cast<uintptr_t>(child.ptr(nested, 1)) % alignof(uint128_t)));
+  ZuCheck(child.fields[0]->get.get<String>(nested, 0) == "test");
+  ZuCheck(child.fields[1]->get.get<UInt128>(nested, 1) == 56);
+  ZtString<> text;
+  parent.print(text, row, ZtVFmt{});
+  ZuCheck(text == "{a:12,b:34,child:{name:\"test\",id:56}}");
+  parent.free(row);
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(schemas);
   {
     ZtString json;
     ZfJSON::AsObject::Handler<FieldBase, ZuFacet::NoFields>::save<ZfFieldFilter::Save>(
@@ -593,27 +655,30 @@ int main(int argc, char **argv)
 
   {
     auto intField = fields[ZfFieldIndex(Foo, int_)];
-    auto intRangeField = fields[ZfFieldIndex(Foo, int_ranged)];
-    auto floatRangeField = fields[ZfFieldIndex(Foo, float_ranged)];
+    constexpr unsigned intIndex = ZfFieldIndex(Foo, int_ranged);
+    auto intRangeField = fields[intIndex];
+    constexpr unsigned floatIndex = ZfFieldIndex(Foo, float_ranged);
+    auto floatRangeField = fields[floatIndex];
     ZuCheck(!(intField->props & ZfVFieldProp::Range()));
     ZuCheck(intRangeField->props & ZfVFieldProp::Range());
     ZuCheck(floatRangeField->props & ZfVFieldProp::Range());
     ZuCheck(!(intRangeField->type->props & ZfVFieldProp::Range()));
     ZuCheck(intRangeField->constant.get<ZfFieldTC::Int32>(
-	ZfVField::cget(ZfVFieldConstant::Minimum)) == 0);
+	ZfVField::cget(ZfVFieldConstant::Minimum), intIndex) == 0);
     ZuCheck(intRangeField->constant.get<ZfFieldTC::Int32>(
-	ZfVField::cget(ZfVFieldConstant::Maximum)) == 100);
+	ZfVField::cget(ZfVFieldConstant::Maximum), intIndex) == 100);
     ZuCheck(floatRangeField->constant.get<ZfFieldTC::Float>(
-	ZfVField::cget(ZfVFieldConstant::Minimum)) == 0.0);
+	ZfVField::cget(ZfVFieldConstant::Minimum), floatIndex) == 0.0);
     ZuCheck(floatRangeField->constant.get<ZfFieldTC::Float>(
-	ZfVField::cget(ZfVFieldConstant::Maximum)) == 1.0);
+	ZfVField::cget(ZfVFieldConstant::Maximum), floatIndex) == 1.0);
   }
 
-  auto vprint = [&fmt](auto &s, const ZfVField &field, int constant) {
+  auto vprint = [&fmt, fields](auto &s, unsigned i, int constant) {
+    const auto &field = *fields[i];
     using namespace ZfFieldTC;
     ZuSwitch::dispatch<ZfFieldTC::N>(field.type->code,
-	[&s, constant, &field, &fmt](auto Code) {
-      field.constant.print<Code>(s, ZfVField::cget(constant), &field, fmt);
+	[&s, i, constant, &field, &fmt](auto Code) {
+      field.constant.print<Code>(s, ZfVField::cget(constant), i, &field, fmt);
     });
   };
 
@@ -641,7 +706,7 @@ int main(int argc, char **argv)
 	std::cerr << " flags=" << type->info.flags()->id();
       }
       std::cerr << " deflt=";
-      vprint(std::cerr, *fields[i], ZfVFieldConstant::Deflt);
+      vprint(std::cerr, i, ZfVFieldConstant::Deflt);
       using namespace ZfFieldTC;
       switch (type->code) {
 	case Int32:
@@ -650,9 +715,9 @@ int main(int argc, char **argv)
 	case Fixed:
 	case Decimal:
 	  std::cerr << " minimum=";
-	  vprint(std::cerr, *fields[i], ZfVFieldConstant::Minimum);
+	  vprint(std::cerr, i, ZfVFieldConstant::Minimum);
 	  std::cerr << " maximum=";
-	  vprint(std::cerr, *fields[i], ZfVFieldConstant::Maximum);
+	  vprint(std::cerr, i, ZfVFieldConstant::Maximum);
 	  break;
 	case Bytes:
 	  continue;

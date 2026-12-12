@@ -13,9 +13,13 @@
 #include <zof/ZuLib.hh>
 #endif
 
+#if defined(__aarch64__) && defined(__ARM_NEON) && !defined(__ARM_FEATURE_CSSC)
+#include <arm_neon.h>
+#endif
+
 #include <zof/ZuInt.hh>
 
-// --- clz
+// --- popcnt, clz, ctz
 
 // Hacker's Delight code
 // - used when intrinsics are unavailable
@@ -102,6 +106,37 @@ ZuInline constexpr uint32_t Zu_ctz32_(uint32_t v) {
 #else
 #define Zu_clz32(v) Zu_clz32_(v)
 #define Zu_ctz32(v) Zu_ctz32_(v)
+#endif
+
+#if defined(__POPCNT__) || defined(__aarch64__)
+ZuInline constexpr uint32_t Zu_popcnt64(uint64_t v) {
+  return __builtin_popcountll(v);
+}
+
+ZuInline constexpr uint32_t Zu_popcnt128(uint128_t v) {
+#if defined(__aarch64__) && defined(__ARM_NEON) && !defined(__ARM_FEATURE_CSSC)
+  if (!ZuConstEval())
+    return vaddvq_u8(vcntq_u8(__builtin_bit_cast(uint8x16_t, v)));
+#endif
+  return Zu_popcnt64(uint64_t(v)) + Zu_popcnt64(v>>64);
+}
+#else
+// Avoid an out-of-line population count on baseline x86-64.
+ZuInline constexpr uint64_t Zu_popcntBytes_(uint64_t v) {
+  v -= (v>>1) & 0x5555555555555555;
+  v = ((v>>2) & 0x3333333333333333) + (v & 0x3333333333333333);
+  return ((v>>4) + v) & 0x0f0f0f0f0f0f0f0f;
+}
+
+ZuInline constexpr uint32_t Zu_popcnt64(uint64_t v) {
+  return (Zu_popcntBytes_(v) * 0x0101010101010101)>>56;
+}
+
+ZuInline constexpr uint32_t Zu_popcnt128(uint128_t v) {
+  // Each byte holds at most 16, and their sum fits in the high byte.
+  auto counts = Zu_popcntBytes_(uint64_t(v)) + Zu_popcntBytes_(v>>64);
+  return (counts * 0x0101010101010101)>>56;
+}
 #endif
 
 ZuInline constexpr uint64_t Zu_clz64_(uint64_t v) {

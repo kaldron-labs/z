@@ -18,9 +18,9 @@ same latency-sensitive intent; its implementation and usage are documented in
 
 ### ZfStruct: describe the object first
 
-[ZfStruct.hh](src/ZfStruct.hh) extends `ZuStruct` with typed field metadata,
-defaults, bounds, keys, formatting, and type-erased runtime introspection.
-Describe an existing C++ type; the macro does not define its storage:
+[ZfStruct.hh](src/ZfStruct.hh) extends `ZuStruct` with field type codes,
+defaults, bounds, formatting and [runtime reflection](../docs/framework.md#reflection).
+The `ZfStruct` macro describes the fields of an existing C++ type.
 
 ```cpp
 #include <zof/ZfStruct.hh>
@@ -66,10 +66,21 @@ ZfStructRender(, Config, JSON,
 Canonical format APIs default to their named facet, such as `ZuFacet::JSON`.
 Pass `ZuFacet::Core` explicitly when using the original field list. Define
 custom facets with `ZuStructFacet(Name)` and pass `ZuFacet::Name` to the codec.
-`ZfStructImpl(Type[, Facet])` supplies the out-of-line field matcher when using
-runtime matching. Compile-time introspection uses `ZfField(Type, field)` and
-`ZuFields<Type, Facet>`; runtime consumers use `ZfVFields<Type>()` and
-`ZfVKeyFields<Type>()` without virtual field objects or RTTI dispatch.
+`ZfStructImpl(Type[, Facet])` supplies the out-of-line field matcher for
+`ZfVFieldMatcher`.
+
+Compile-time reflection uses `ZfField(Type, field)` and `ZuFields<Type, Facet>`.
+For runtime reflection, `ZfVFields<Type>()` and `ZfVKeyFields<Type>()` expose
+type-erased field and key descriptors. Field access uses type codes and
+function pointers.
+
+`ZfSchemaT<Config>::instance()` exposes the schema of `Config` at runtime.
+Its `alloc()` default-constructs a `Config`. To store a writable value for
+every active field, including read-only and computed fields, use
+`ZfTupleT<Config>`. If the field list itself is determined at runtime, use
+`ZfTupleSchema` to add types and fields, then call `finish()` before `alloc()`.
+Keep the schema alive for the lifetime of its tuples and use `free()` for
+objects returned by `alloc()`.
 
 Format-wide tuning follows the facet through nested values. Declare a facet
 and bind its configuration at global scope; the macro places the hook in the

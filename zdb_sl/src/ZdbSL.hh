@@ -104,8 +104,9 @@ public:
   // Closed store tables may outlive the previous BFBS owner.
   void schema(Schema schema) {
     m_xFields.bufAlign = Zfb::Wire::Align;
-    for (auto &field: m_xFields) {
-      field.bind(schema.view, schema.field(field.vfield->id));
+    for (unsigned i = 0, n = m_xFields.length(); i < n; ++i) {
+      auto &field = m_xFields[i];
+      field.bind(schema.view, schema.field(field.vfield->id), i);
       if (m_xFields.bufAlign < field.bufAlign) m_xFields.bufAlign = field.bufAlign;
     }
     for (auto &key: m_xKeyFields) {
