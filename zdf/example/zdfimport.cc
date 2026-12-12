@@ -4,20 +4,19 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/ZfCSV.hh>
-#include <zof/ZiFile.hh>
+#include <zof/ZiCSV.hh>
 
 #include "zdfexample.hh"
 
 using namespace ZuFieldProp;
 
 struct Input {
-  ZtString<>	event;
-  ZtString<>	source;
+  ZuTime	event;
+  ZuTime	source;
 };
 ZfStruct(, Input,
-  (event,	(Ctor<0>),	String),
-  (source,	(Ctor<1>),	String));
+  (event,	(Ctor<0>, CSV::ISO),	Time),
+  (source,	(Ctor<1>, CSV::ISO),	Time));
 
 struct Sample {
   ZuTime	source;
@@ -47,46 +46,15 @@ static bool parseTime(ZuCSpan text, ZuTime &time)
 template <typename RowFn>
 static void scan(const char *path, RowFn rowFn)
 {
-  ZiFile file;
-  auto ioError = [path, &file] {
-    return ZeEXCEPT(Error, "zdfimport",
-      ([name = ZeString{path}, error = file.error()](auto &s) {
-	s << name << ": " << error;
-      }));
-  };
-  if (file.open(path, ZiFile::ReadOnly | ZiFile::GC) != Zi::OK) throw ioError();
-
-  auto reader = ZfCSV::reader<Input, ZuFacet::Core>();
   unsigned row = 0;
-  auto emit = [&row, &rowFn](const auto &fields) {
+  auto result = ZiCSV::reader<Input>().readFile(path, [&row, &rowFn](const auto &fields) {
     ++row;
-    auto input = fields.ctor();
-    ZuTime event, source;
-    if (!parseTime(input.event, event)) throw rowError(row, "event", "invalid timestamp");
-    if (!parseTime(input.source, source)) throw rowError(row, "source", "invalid timestamp");
+    auto [event, source] = fields.ctor();
+    if (!*event) throw rowError(row, "event", "invalid timestamp");
+    if (!*source) throw rowError(row, "source", "invalid timestamp");
     rowFn(row, event, source);
-  };
-
-  constexpr unsigned Limit = ZfCSV::Config<ZuFacet::Core>::MaxRowLen;
-  auto buf = ZmScratch(char, Limit + 1);
-  unsigned length = 0;
-  for (;;) {
-    auto n = file.read(buf.data() + length, Limit - length);
-    if (n == Zi::IOError) throw ioError();
-    if (n == Zi::EndOfFile) {
-      if (!length) return;
-      if (buf.data()[length - 1] != '\n') buf.data()[length++] = '\n';
-      if (reader.process({buf.data(), length}, emit) == length) return;
-      throw rowError(row + 1, "CSV", "malformed record");
-    }
-    length += n;
-    // Keep a trailing carriage return buffered until a possible line feed arrives.
-    auto size = length - (buf.data()[length - 1] == '\r');
-    auto used = reader.process({buf.data(), size}, emit);
-    length -= used;
-    if (length == Limit) throw rowError(row + 1, "CSV", "record exceeds input buffer");
-    if (length && used) memmove(buf.data(), buf.data() + used, length);
-  }
+  });
+  if (result.template is<ZeException>()) throw ZuMv(result.template p<ZeException>());
 }
 
 static int import(

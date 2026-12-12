@@ -25,6 +25,29 @@ using namespace ZuTestUtil;
 ZuStructFacet(ShortCSV);
 ZfCSVConfig(ShortCSV, ZfCSV_MaxRowLen<8>);
 
+struct TimeRow {
+  ZuDateTime date;
+  ZuTime fix;
+  ZuTime sec;
+  ZuDateTime ms;
+  ZuTime us;
+  ZuTime ns;
+};
+
+ZfStruct(, (TimeRow, CSV),
+  (date, (Ctor<0>),				DateTime),
+  (fix,  (Ctor<1>, CSV::FIX<3>),		Time),
+  (sec,  (Ctor<2>, (CSV::Unix<ZfCSV::Sec, 9>)),	Time),
+  (ms,   (Ctor<3>, (CSV::Unix<ZfCSV::MSec, 6>)), DateTime),
+  (us,   (Ctor<4>, (CSV::Unix<ZfCSV::USec, 3>)), Time),
+  (ns,   (Ctor<5>, CSV::Unix<ZfCSV::NSec>),	Time));
+
+struct CSVTime {
+  ZuTime time;
+};
+
+ZfStruct(, (CSVTime, CSV), (time, (Ctor<0>, CSV::ISO), Time));
+
 struct RangeData {
   int value = 42;
 };
@@ -393,6 +416,75 @@ void testIntegerRange()
   ZuCheck(unknown.value == 42);
 }
 
+void testTimeFmt()
+{
+  ZuTestScope(testTimeFmt);
+
+  char csv[] = "date,fix,sec,ms,us,ns\n"
+    "1970/01/01 00:00:00,19700101-00:00:00.123,-0.000000001,"
+    "-1234.000001,1000001.002,1700000000123456789\n"
+    ",bad,9223372036854775808,1x,2.1234,1.5\n";
+  ZtString<> out;
+  auto writer = ZfCSV::write<TimeRow>(out);
+  unsigned rows = 0;
+  ZfCSV::reader<TimeRow>().read({csv, sizeof(csv) - 1}, [&rows, &writer](const auto &row) {
+    auto v = row.ctor();
+    if (!rows++) {
+      ZuCheck(v.date.as_time() == ZuTime(0));
+      ZuCheck(v.fix == ZuTime(0, 123000000));
+      ZuCheck(v.sec == ZuTime(-1, 999999999));
+      ZuCheck(v.ms.as_time() == ZuTime(-2, 765999999));
+      ZuCheck(v.us == ZuTime(1, 1002));
+      ZuCheck(v.ns == ZuTime(1700000000, 123456789));
+      ZuCheck(writer(v));
+    } else {
+      ZuCheck(!*v.date && !*v.fix && !*v.sec && !*v.ms && !*v.us && !*v.ns);
+    }
+  });
+  ZuCheck(rows == 2);
+  ZuCheck(out == "date,fix,sec,ms,us,ns\n"
+    "1970/01/01 00:00:00,19700101-00:00:00.123,-0.000000001,"
+    "-1234.000001,1000001.002,1700000000123456789\n");
+}
+
+void testUnixPrecision()
+{
+  ZuTestScope(testUnixPrecision);
+
+  using Fmt = ZfCSV::UnixFmt<ZfCSV::MSec, 2>;
+  ZtString<> out;
+  Fmt::save(out, ZuTime{});
+  ZuCheck(!out);
+  Fmt::save(out, ZuTime{0, 1234567});
+  ZuCheck(out == "1.23");
+  out.null();
+  Fmt::save(out, ZuTime{-1, 999999999});
+  ZuCheck(out == "0.00");
+  ZuCheck(Fmt::load<ZuTime>("000001.234567") == ZuTime(0, 1234567));
+  ZuCheck(!*Fmt::load<ZuTime>("-9223372036854775807000.000001"));
+  ZuCheck(!*Fmt::load<ZuTime>(""));
+}
+
+void testISOTime()
+{
+  ZuTestScope(testISOTime);
+
+  char csv[] = "time\n1970-01-01T00:00:00.000000001Z\n1970-01-01T00:00:00Zjunk\n";
+  ZtString<> out;
+  auto writer = ZfCSV::write<CSVTime>(out);
+  unsigned rows = 0;
+  ZfCSV::reader<CSVTime>().read({csv, sizeof(csv) - 1}, [&rows, &writer](const auto &row) {
+    auto value = row.ctor();
+    if (!rows++) {
+      ZuCheck(value.time == ZuTime(0, 1));
+      ZuCheck(writer(value));
+    } else
+      ZuCheck(!*value.time);
+  });
+  ZuCheck(rows == 2);
+  ZuCheck(out == "time\n1970-01-01T00:00:00.000000001Z\n");
+}
+
 void testRealRange()
 {
   ZuTestScope(testRealRange);
@@ -424,6 +516,9 @@ int main(int argc, char **argv)
   ZuTestCall(testPullLimit);
   ZuTestCall(testIntegerRange);
   ZuTestCall(testRealRange);
+  ZuTestCall(testISOTime);
+  ZuTestCall(testTimeFmt);
+  ZuTestCall(testUnixPrecision);
   ZuTestCall(testUDTCell);
   ZuTestCall(testReaderConsumptionAndInit);
   return 0;

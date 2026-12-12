@@ -19,6 +19,8 @@
 #include <zof/ZuBox.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimalFn.hh>
+#include <zof/Zu_aton.hh>
 #include <zof/ZuStream.hh>
 #include <zof/ZuMArray.hh>
 #include <zof/ZuHex.hh>
@@ -59,12 +61,108 @@ using Config = decltype(ZfCSV_Config(ZuDeclVal<Facet *>()));
 // bytes format
 using namespace ZtBytesFmt;
 
+// Calendar formats bind the scanner and printer together for both field types.
+template <typename Scan, typename Print>
+struct DateFmt {
+  template <typename S, typename T>
+  static void save(S &s, const T &value) {
+    ZuDateTime v{value};
+    if (!*v) return;
+    auto &fmt = ZmTLS<Print, (int DateFmt::*){}>();
+    s << v.fmt(fmt);
+  }
+
+  template <typename T>
+  static T load(ZuCSpan span) {
+    auto &fmt = ZmTLS<Scan, (int DateFmt::*){}>();
+    ZuDateTime v;
+    auto n = v.scan(fmt, span);
+    if (n < 0) return ZuCmp<T>::null();
+    if constexpr (!ZuIsSame<Scan, ZuDateTimeScan::CSV>{})
+      if (unsigned(n) != span.length()) return ZuCmp<T>::null();
+    if constexpr (ZuIs_<T, ZuTime>{})
+      return v.as_time();
+    else
+      return v;
+  }
+};
+
+enum { Sec, MSec, USec, NSec };
+
+template <unsigned Unit, unsigned NDP>
+struct UnixFmt {
+  ZuAssert(Unit <= NSec);
+  static constexpr unsigned Width = 9 - 3 * Unit;
+  ZuAssert(NDP <= Width);
+  static constexpr unsigned Scale = ZuDecimalFn::pow10_64(Width);
+
+  template <typename S>
+  static void save(S &s, ZuTime v) {
+    if (!*v) return;
+    auto ns = v.nanosecs();
+    if (ns < 0) {
+      ns = -ns;
+      if (ns >= ZuDecimalFn::pow10_64(Width - NDP)) s << '-';
+    }
+    s << ZuBoxed(ns/Scale);
+    if constexpr (NDP)
+      s << '.' << ZuBoxed(unsigned(ns%Scale)).fmt<ZuFmt::Frac<Width, NDP, '0'>>();
+  }
+  template <typename S>
+  static void save(S &s, const ZuDateTime &v) { save(s, v.as_time()); }
+
+  template <typename T>
+  static T load(ZuCSpan span) {
+    if (!span) return ZuCmp<T>::null();
+    bool negative = span[0] == '-';
+    if (negative) span.offset(1);
+    while (span.length() > 1 && span[0] == '0' && span[1] != '.') span.offset(1);
+    // A signed 64-bit second count takes at most 19 decimal digits.
+    uint128_t whole;
+    unsigned n = Zu_atou(whole, span.data(), span.length());
+    if (!n || n > 19 + 3 * Unit) return ZuCmp<T>::null();
+    span.offset(n);
+    int128_t ns = int128_t(whole) * Scale;
+    if (span) {
+      if (span[0] != '.' || span.length() < 2 || span.length() > Width + 1)
+	return ZuCmp<T>::null();
+      span.offset(1);
+      unsigned frac;
+      n = Zu_atou(frac, span.data(), span.length());
+      if (n != span.length()) return ZuCmp<T>::null();
+      ns += frac * ZuDecimalFn::pow10_64(Width - n);
+    }
+    // INT64_MIN seconds is the null sentinel.
+    constexpr int128_t max = int128_t(INT64_MAX) * 1000000000;
+    if (ns > max + (negative ? 0 : 999999999)) return ZuCmp<T>::null();
+    ZuTime v{ZuTime::Nano{negative ? -ns : ns}};
+    v.normalize();
+    return T{v};
+  }
+};
+
 } // ZfCSV
 
 namespace ZuFieldProp::CSV { // ZuStruct field properties
 
 template <ZuString ID_> struct ID { }; // defaults to field ID
 template <uint8_t I> struct BytesFmt { };
+template <typename Fmt> struct TimeFmt { using T = Fmt; };
+
+using ISO = TimeFmt<ZfCSV::DateFmt<ZuDateTimeScan::ISO, ZuDateTimeFmt::ISO>>;
+template <int NDP>
+using FIX = TimeFmt<ZfCSV::DateFmt<ZuDateTimeScan::FIX, ZuDateTimeFmt::FIX<NDP>>>;
+template <unsigned Unit, unsigned NDP = 0>
+using Unix = TimeFmt<ZfCSV::UnixFmt<Unit, NDP>>;
+
+template <typename Props, bool = HasType<Props, TimeFmt>{}>
+struct GetTimeFmt_ {
+  using T = ZfCSV::DateFmt<ZuDateTimeScan::CSV, ZuDateTimeFmt::CSV>;
+};
+template <typename Props>
+struct GetTimeFmt_<Props, true> { using T = GetType<Props, TimeFmt>; };
+template <typename Props>
+using GetTimeFmt = GetTimeFmt_<Props>::T;
 
 // shorthand
 using Base64 = BytesFmt<ZtBytesFmt::Base64>;
@@ -325,10 +423,7 @@ inline void saveValue_(S &s, const T_ &v_)
   } else if constexpr (
       TypeCode == ZfFieldTC::Time ||
       TypeCode == ZfFieldTC::DateTime) {
-    ZuDateTime v{v_};
-    if (!*v) return;
-    auto &fmt = ZmTLS<ZuDateTimeFmt::CSV, (int Fmt::*){}>();
-    s << v.fmt(fmt);
+    ZuFieldProp::CSV::GetTimeFmt<Props>::save(s, v_);
   } else if constexpr (TypeCode == ZfFieldTC::UDT) {
     using Fmt = decltype(ZfCSV_StringFmt(ZuDeclVal<T *>()));
     using Handler = Fmt::template Handler<T>;
@@ -527,13 +622,7 @@ inline T loadValue_(ZuSpan<char> &span)
   } else if constexpr (
       TypeCode == ZfFieldTC::Time ||
       TypeCode == ZfFieldTC::DateTime) {
-    auto &fmt = ZmTLS<ZuDateTimeScan::CSV, (int Fmt::*){}>();
-    ZuDateTime v;
-    if (v.scan(fmt, span) < 0) return ZuCmp<T>::null();
-    if constexpr (ZuIs_<T, ZuTime>{})
-      return v.as_time();
-    else
-      return v;
+    return ZuFieldProp::CSV::GetTimeFmt<Props>::template load<T>(span);
   } else if constexpr (TypeCode == ZfFieldTC::UDT) {
     using Fmt = decltype(ZfCSV_StringFmt(ZuDeclVal<T *>()));
     using Handler = Fmt::template Handler<T>;
@@ -878,7 +967,7 @@ struct Reader {
     {
       enum { I = ZuTypeIndex<Field, SaveFields>{} };
       auto j = lookup.template p<Lookup>()[I];
-      if (j >= 0) return loadValue<TypeCode, Props, T>(row[j]);
+      if (j >= 0 && unsigned(j) < row.length()) return loadValue<TypeCode, Props, T>(row[j]);
     }
     if constexpr (ZfFieldTC::IsVec<TypeCode>{}) {
       static const ArrayCell empty;

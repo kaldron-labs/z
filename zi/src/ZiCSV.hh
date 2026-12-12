@@ -343,7 +343,15 @@ struct Reader : public ZfCSV::Reader<O_, Facet> {
 	unsigned length = buf.length();
 	auto r = file.read(buf.data() + length, MaxRowLen - length);
 	if (r == Zi::IOError) goto error;
-	if (r <= 0) return {};
+	if (r <= 0) {
+	  if (!length) return {};
+	  // The loop guarantees space for the delimiter required by split().
+	  buf.data()[length++] = '\n';
+	  if (this->process({buf.data(), length}, l) == length) return {};
+	  return ZeEXCEPT(Error, "ZiCSV", ([path](auto &s) {
+	    s << '"' << path << "\" malformed CSV record";
+	  }));
+	}
 	buf.length(length + r);
 	auto consumed = this->process(ZuSpan<char>{buf}, l);
 	if (consumed && consumed <= buf.length()) {

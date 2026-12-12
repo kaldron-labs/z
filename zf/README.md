@@ -247,6 +247,30 @@ rows with `save(out, object)`; its column list selects and orders output.
 `CSV::ID<"column">` changes a column name, and CSV byte properties select
 binary-text encodings.
 
+`Time` and `DateTime` fields use the standard CSV date format by default.
+Select a different format per field with a property from `ZuFieldProp::CSV`.
+The same property applies to each element of a time or date vector.
+
+```cpp
+ZfStruct(, (Sample, CSV),
+  (event,  (Ctor<0>, CSV::ISO),               Time),
+  (source, (Ctor<1>, CSV::FIX<6>),            DateTime),
+  (recv,   (Ctor<2>, CSV::Unix<ZfCSV::NSec>), Time));
+```
+
+`CSV::ISO` uses the ISO scanner and printer. `CSV::FIX<NDP>` uses FIX
+timestamps with the precision of `ZuDateTimeFmt::FIX<NDP>`.
+`CSV::Unix<Unit, NDP>` counts units from the Unix epoch. Units are
+`ZfCSV::Sec`, `ZfCSV::MSec`, `ZfCSV::USec` and `ZfCSV::NSec`.
+The reader accepts up to 9, 6, 3 or 0 fractional digits respectively.
+The writer truncates toward zero to `NDP` fractional digits, defaulting to
+integer output. For example, `(CSV::Unix<ZfCSV::MSec, 6>)` preserves
+nanoseconds. The parentheses protect the comma in the field macro.
+
+For a custom format, supply `CSV::TimeFmt<Policy>` with static
+`save(out, value)` and `load<T>(ZuCSpan)` operations. The reader passes an
+unquoted cell. Return the field type's null sentinel for invalid input.
+
 `ZfCSV::Reader<Type, Facet>` binds the input header to fields and invokes a
 callback for each row through `read(mutableSpan, callback)`. Inside the callback,
 use the row's `ctor()`, `load()`, or `update()` operations. Row scratch storage

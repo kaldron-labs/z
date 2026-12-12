@@ -118,6 +118,34 @@ void testRoundTrip()
   ZuCheck(count == 2);
 }
 
+void testFinalRow()
+{
+  ZuTestScope(testFinalRow);
+
+  auto write = [](ZuCSpan data) {
+    ZiFile file;
+    return file.open(csvPath, ZiFile::Write | ZiFile::GC) == Zi::OK &&
+      file.write(data.data(), data.length()) == Zi::OK;
+  };
+  unsigned rows = 0;
+  CSVRow last;
+  auto read = [&rows, &last](const auto &scan) {
+    last = scan.ctor();
+    ++rows;
+  };
+  ZuCheck(write("text,id\nalpha,1\nbeta,2"));
+  auto result = ZiCSV::reader<CSVRow>().readFile(csvPath, read);
+  ZuCheck(!result.is<ZeException>());
+  ZuCheck(rows == 2);
+  ZuCheck(last.text == "beta" && last.id == 2);
+
+  rows = 0;
+  ZuCheck(write("text,id\n\"unfinished,1"));
+  auto malformed = ZiCSV::reader<CSVRow>().readFile(csvPath, read);
+  ZuCheck(malformed.is<ZeException>());
+  ZuCheck(!rows);
+}
+
 void testFilteredColumns()
 {
   ZuTestScope(testFilteredColumns);
@@ -244,6 +272,7 @@ int main(int argc, char **argv)
   ZuTestCall(testFilteredColumns);
   ZuTestCall(testOverflowMissingFile);
   ZuTestCall(testAppend);
+  ZuTestCall(testFinalRow);
   ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }
