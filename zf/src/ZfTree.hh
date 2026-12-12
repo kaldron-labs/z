@@ -4,7 +4,8 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// owned configuration tree
+// hierarchical key/value tree
+// - shared intermediate representation for YAML, TOML, Cf
 
 #ifndef ZfTree_HH
 #define ZfTree_HH
@@ -45,11 +46,13 @@ class AnyNode {
 
 public:
   AnyNode	*parent;
-  int		type;
+  unsigned	index;		// slot in parent, zero for the root
+  int8_t	type;
   int8_t	scalarType;
 
-  AnyNode(AnyNode *parent_, int type_, int scalarType_) :
-    parent{parent_}, type{type_}, scalarType{int8_t(scalarType_)} { }
+  AnyNode(AnyNode *parent_, unsigned index_, int type_, int scalarType_) :
+    parent{parent_}, index{index_},
+    type{int8_t(type_)}, scalarType{int8_t(scalarType_)} { }
   virtual ~AnyNode() = default;
 
   template <typename Data>
@@ -78,10 +81,33 @@ public:
   ZuAssert(ArraySize > 0);
   ZuAssert(ObjectSize > 0);
 
-  ZuDerive(Array, (ZtBuiltin<
-      ZtArray<ZuPtr<AnyNode>, ZtArrayHeapID_<Node_HeapID>>, ArraySize>));
-  ZuDerive(Object, (ZtBuiltin<
-      ZtArray<Field, ZtArrayHeapID_<Node_HeapID>>, ObjectSize>));
+  // Children may be constructed out of order. Assign slots on insertion.
+  using ArrayBase = ZtBuiltin<
+    ZtArray<ZuPtr<AnyNode>, ZtArrayHeapID_<Node_HeapID>>, ArraySize>;
+  struct Array : public ArrayBase {
+    ZuDerive_(Array, (ArrayBase));
+
+    template <typename T> auto push(ZuPtr<T> &&child) {
+      child->index = length();
+      return Base::push(ZuMv(child));
+    }
+  };
+
+  using ObjectBase = ZtBuiltin<
+    ZtArray<Field, ZtArrayHeapID_<Node_HeapID>>, ObjectSize>;
+  struct Object : public ObjectBase {
+    ZuDerive_(Object, (ObjectBase));
+
+    auto push(Field &&field) {
+      field.p<1>()->index = length();
+      return Base::push(ZuMv(field));
+    }
+
+    void del(unsigned i) {
+      splice(i, 1);
+      for (unsigned n = length(); i < n; ++i) (*this)[i].p<1>()->index = i;
+    }
+  };
 
   using DateTime = ZuDateTime;
 
@@ -119,8 +145,7 @@ public:
   template <typename ...Args>
   Node(AnyNode *parent, Args &&...args) :
     AnyNode{
-      parent,
-      ZuTypeIndex<Data, TL>{}(),
+      parent, 0, ZuTypeIndex<Data, TL>{}(),
       bool(ZuIs_<Data, AnyNode::String>{}) ? ScalarTC::String : ScalarTC::None},
     data(ZuFwd<Args>(args)...) { }
   ~Node() = default;
@@ -140,30 +165,14 @@ inline decltype(auto) AnyNode::data(this auto &&self) {
   return ZuFwdLike<Self>(ZuFwdLike<Self, NodeT>(self).data);
 }
 
-// path() intentionally uses linear search
-// - it is intended for diagnosing misconfiguration, nothing more
-// - it is only used when throwing exceptions
-//   - typically during a failing program start
-// - it should never be called in a hot path
 template <typename S> void AnyNode::path(S &s) const {
   if (!parent) return;
   parent->path(s);
   if (parent->has<Object>()) {
     if (parent->parent) s << '.';
-    const auto &fields = parent->data<Object>();
-    for (auto &&field: fields)
-      if (field.p<1>().ptr() == this) {
-	s << field.p<0>();
-	break;
-      }
-  } else {
-    const auto &array = parent->data<Array>();
-    for (unsigned i = 0, n = array.length(); i < n; i++)
-      if (array[i].ptr() == this) {
-	s << '[' << i << ']';
-	break;
-      }
-  }
+    s << parent->data<Object>()[index].p<0>();
+  } else
+    s << '[' << index << ']';
 }
 
 using NodeArray = AnyNode::Array;

@@ -9,6 +9,7 @@
 #include <zof/ZfCf.hh>
 #include <zof/ZfCLI.hh>
 #include <zof/ZfTOML.hh>
+#include <zof/ZfTree.hh>
 #include <zof/ZfYAML.hh>
 
 using namespace ZuTestUtil;
@@ -116,6 +117,22 @@ static void inlineTables()
   ZuCheck(out == "endpoint = {port = 8000}\n");
 }
 
+static void paths(const ZfTree::AnyNode *root)
+{
+  ZuTestScope(paths);
+  using Node = ZfTree::AnyNode;
+  auto items = root->data<Node::Object>()[1].p<1>().ptr();
+  auto item = items->data<Node::Array>()[1].ptr();
+  auto port = item->data<Node::Object>()[1].p<1>().ptr();
+  ZuCheck(!root->parent && root->index == 0);
+  ZuCheck(items->parent == root && items->index == 1);
+  ZuCheck(item->parent == items && item->index == 1);
+  ZuCheck(port->parent == item && port->index == 1);
+  ZtString<> path;
+  port->path(path);
+  ZuCheck(path == "items[1].port");
+}
+
 template <typename Scan, typename Handler>
 static void config(Scan scan, Handler handler, ZuCSpan valid, ZuCSpan invalid)
 {
@@ -174,6 +191,9 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(inlineTables);
+  ZuTestCall(paths, ZfCf::scan("id: 1, items: [{}, {id: 2, port: 80}]").p<1>());
+  ZuTestCall(paths, ZfTOML::scan("id = 1\n[[items]]\n[[items]]\nid = 2\nport = 80\n").p<1>());
+  ZuTestCall(paths, ZfYAML::scan("id: 1\nitems:\n  - {}\n  - {id: 2, port: 80}\n").p<1>());
   ZuTestCall(config,
     [](ZuCSpan s) { return ZfCf::scan(s); },
     [](auto node) { return ZfCf::handler<Config, ZuFacet::Core>(node); },

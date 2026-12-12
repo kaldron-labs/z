@@ -429,6 +429,7 @@ static void aliases()
   ZuCheck(copy->parent == root.ptr());
   auto values = field(copy, "values");
   ZuCheck(values->data<ZfYAML::AnyNode::Array>()[0]->parent == values);
+  ZuCheck(ZfYAMLError::fullKey(values->data<ZfYAML::AnyNode::Array>()[1]) == "copy.values[1]");
   ZuCheck(error("value: *missing\n").find("unknown alias") >= 0);
   ZuCheck(error("value: &self [*self]\n").find("cyclic alias") >= 0);
   ZuCheck(error("base: &x one\ncopy: *x\n",
@@ -805,16 +806,19 @@ static void transformEdges()
     "value: old\n"
     "array: [1, 1.0, yes]\n"
     "allOf:\n"
-    "  - {value: {nested: true}, array: [1e0, no, yes]}\n"
+    "  - {array: [1e0, no, yes], value: {nested: true}}\n"
     "oneOf: [{type: string, anyOf: [{x: 1}]}]\n"
     "anyOf: []\n").p<1>()));
   ZuCheck(field(field(flat, "value"), "nested")->scalarType == ZfYAML::ScalarTC::True);
+  ZuCheck(ZfYAMLError::fullKey(field(field(flat, "value"), "nested")) == "value.nested");
   auto array = field(flat, "array");
   ZuCheck(array->data<ZfYAML::AnyNode::Array>().length() == 4);
   ZuCheck(array->data<ZfYAML::AnyNode::Array>()[3]->scalarType ==
     ZfYAML::ScalarTC::False);
+  ZuCheck(ZfYAMLError::fullKey(array->data<ZfYAML::AnyNode::Array>()[3]) == "array[3]");
   ZuCheck(field(flat, "oneOf"));
   ZuCheck(field(flat, "anyOf"));
+  ZuCheck(field(flat, "oneOf")->index == 2 && field(flat, "anyOf")->index == 3);
   ZuCheck(field(field(flat, "oneOf")->data<ZfYAML::AnyNode::Array>()[0].ptr(), "anyOf"));
 
   auto merged = ZfYAML::flatten(ZuMv(ZfYAML::scan(
@@ -855,6 +859,7 @@ static void transformEdges()
   ZuCheck(string(field(indexedMerge, "key63")) == "final");
   ZuCheck(string(field(field(indexedMerge, "nested"), "key63")) == "new");
   ZuCheck(string(field(indexedMerge, "extra")) == "added");
+  ZuCheck(ZfYAMLError::fullKey(field(indexedMerge, "extra")) == "extra");
 
   ZtString<> scalarMergeText{"values: ["};
   for (unsigned i = 0; i < 32; ++i) {
@@ -875,9 +880,12 @@ static void transformEdges()
   const auto &values = mergedValues->data<ZfYAML::AnyNode::Array>();
   ZuCheck(string(values[48]) == "value47");
 
-  auto empty = ZfYAML::flatten(ZuMv(ZfYAML::scan("oneOf: []\n").p<1>()),
+  auto empty = ZfYAML::flatten(ZuMv(ZfYAML::scan("oneOf: []\nitems: [1, null]\n").p<1>()),
     true, false);
   ZuCheck(!field(empty, "oneOf"));
+  auto item = field(empty, "items")->data<ZfYAML::AnyNode::Array>()[1].ptr();
+  ZuCheck(item->has<ZfYAML::AnyNode::Object>());
+  ZuCheck(ZfYAMLError::fullKey(item) == "items[1]");
   auto arrayFlags = ZfYAML::flatten(
     ZuMv(ZfYAML::scan("[{oneOf: [{x: 1}]}]\n").p<1>()), true, true);
   ZuCheck(field(arrayFlags->data<ZfYAML::AnyNode::Array>()[0].ptr(), "oneOf"));

@@ -16,6 +16,8 @@ using namespace ZuTestUtil;
 using AnyNode = ZfTree::AnyNode;
 
 ZuAssert((ZuIs_<ZfCf::AnyNode, ZfTree::AnyNode>{}));
+ZuAssert((ZuIs_<decltype(AnyNode::type), int8_t>{}));
+ZuAssert((ZuIs_<decltype(AnyNode::scalarType), int8_t>{}));
 ZuAssert((ZfTree::ValueTC::Array == 0));
 ZuAssert((ZfTree::ValueTC::Object == 1));
 ZuAssert((ZfTree::ValueTC::String == 2));
@@ -125,6 +127,8 @@ static void ancestry()
   array->data.push(ZuMv(dateTime));
   root->data.push(AnyNode::Field{"items", ZuMv(array)});
 
+  ZuCheck(!root->parent && root->index == 0);
+  ZuCheck(leafPtr->index == 0 && dateTimePtr->index == 1);
   ZtString<> path;
   leafPtr->path(path);
   ZuCheck(path == "items[0]");
@@ -137,13 +141,19 @@ static void ancestry()
   auto moved = ZuMv(root->data[0].p<1>());
   auto movedRoot = ZfTree::newNode<AnyNode::Object>(nullptr);
   moved->parent = movedRoot;
+  movedRoot->data.push(AnyNode::Field{"first", ZfTree::newNode<AnyNode::String>(movedRoot)});
   movedRoot->data.push(AnyNode::Field{"moved", ZuMv(moved)});
+  ZuCheck(leafPtr->parent->index == 1);
   path.null();
   leafPtr->path(path);
   ZuCheck(path == "moved[0]");
   ZuCheck(leafPtr->scalarType == ZfTree::ScalarTC::True);
 
-  movedRoot->parent = nullptr;
+  movedRoot->data.del(0);
+  ZuCheck(leafPtr->parent->index == 0);
+  path.null();
+  dateTimePtr->path(path);
+  ZuCheck(path == "moved[1]");
   path.null();
   movedRoot->path(path);
   ZuCheck(!path);

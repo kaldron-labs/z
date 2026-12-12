@@ -1197,13 +1197,6 @@ static bool stringScalar(const AnyNode *node)
   { return node->has<AnyNode::String>() &&
       node->scalarType == ScalarTC::String; }
 
-static AnyNode::Field erase_(AnyNode::Object &o, unsigned i)
-{
-  AnyNode::Field out{ZuMv(o[i])};
-  o.splice(i, 1);
-  return out;
-}
-
 static bool same(const AnyNode *a, const AnyNode *b)
 {
   if (!a->has<AnyNode::String>() || !b->has<AnyNode::String>()) return false;
@@ -1234,13 +1227,18 @@ static ZeString childPath(const AnyNode *node, ZuCSpan key = {})
   throw ZfYAML_EXCEPT(ZfYAMLError::badMerge(childPath(node)));
 }
 
-static void merge_(
-    ZuPtr<AnyNode> &dst, ZuPtr<AnyNode> &&src, AnyNode *parent)
+static void replace(ZuPtr<AnyNode> &dst, ZuPtr<AnyNode> &&src)
+{
+  src->parent = dst->parent;
+  src->index = dst->index;
+  dst = ZuMv(src);
+}
+
+static void merge_(ZuPtr<AnyNode> &dst, ZuPtr<AnyNode> &&src)
 {
   if (dst->has<AnyNode::String>()) {
     if (dst->scalarType == ScalarTC::Null) mergeError(dst);
-    dst = ZuMv(src);
-    dst->parent = parent;
+    replace(dst, ZuMv(src));
     return;
   }
   if (dst->has<AnyNode::Object>()) {
@@ -1261,7 +1259,7 @@ static void merge_(
 	d.push(ZuMv(f));
 	index.add(FieldKey{&d, d.length() - 1, {}});
       } else {
-	merge_(d[i].p<1>(), ZuMv(f.p<1>()), dst);
+	merge_(d[i].p<1>(), ZuMv(f.p<1>()));
       }
     }
     return;
@@ -1316,7 +1314,6 @@ namespace FOp { enum { Enter, Array, Object, All, Merge }; }
 
 struct FTask {
   FSlot			slot;
-  AnyNode		*parent = nullptr;
   unsigned		frame = UINT_MAX;
   unsigned		index = 0;
   int			op = FOp::Enter;
@@ -1357,8 +1354,9 @@ static void flatten_(
   FFrames frames;
   FTasks tasks;
   FlattenIndex fields;
-  tasks.push(FTask{FSlot{&root}, nullptr,
-    UINT_MAX, 0, FOp::Enter, oneOf, anyOf});
+  root->parent = nullptr;
+  root->index = 0;
+  tasks.push(FTask{FSlot{&root}, UINT_MAX, 0, FOp::Enter, oneOf, anyOf});
   while (tasks) {
     FTask task{ZuMv(tasks[tasks.length() - 1])};
     tasks.pop();
@@ -1367,14 +1365,11 @@ static void flatten_(
 	auto &node = fslot(frames, task.slot);
 	if (node->has<AnyNode::String>()) {
 	  if (node->scalarType == ScalarTC::Null)
-	    node = newNode<AnyNode::Object>(task.parent);
-	  else
-	    node->parent = task.parent;
+	    replace(node, newNode<AnyNode::Object>(nullptr));
 	  break;
 	}
-	node->parent = task.parent;
 	if (node->has<AnyNode::Array>()) {
-	  tasks.push(FTask{task.slot, task.parent, UINT_MAX, 0, FOp::Array});
+	  tasks.push(FTask{task.slot, UINT_MAX, 0, FOp::Array});
 	  break;
 	}
 	FFrame frame{
@@ -1387,7 +1382,7 @@ static void flatten_(
 	flattenAdd(fields, node->data<AnyNode::Object>());
 	unsigned fi = frames.length();
 	frames.push(ZuMv(frame));
-	tasks.push(FTask{{}, nullptr, fi, 0, FOp::Object});
+	tasks.push(FTask{{}, fi, 0, FOp::Object});
       } break;
 
       case FOp::Array: {
@@ -1396,7 +1391,7 @@ static void flatten_(
 	if (task.index >= a.length()) break;
 	unsigned i = task.index++;
 	tasks.push(task);
-	tasks.push(FTask{FSlot{&a[i]}, node});
+	tasks.push(FTask{FSlot{&a[i]}});
       } break;
 
       case FOp::Object: {
@@ -1409,7 +1404,7 @@ static void flatten_(
 	}
 	auto &o = frame.node->data<AnyNode::Object>();
 	auto &entry = frame.snapshot[frame.index++];
-	AnyNode::String key{entry.p<0>()};
+	const auto &key = entry.p<0>();
 	unsigned kind = 0;
 	if (key.length() == 5) {
 	  switch (key[0]) {
@@ -1424,56 +1419,35 @@ static void flatten_(
 	}
 	auto found = fields.find(FieldKey{&o, UINT64_MAX, key});
 	int i = found ? int(found->data().offset) : -1;
-	if (kind == 1 && entry.p<1>()->has<AnyNode::Array>()) {
+	if (kind && !entry.p<1>()->has<AnyNode::Array>()) kind = 0;
+	if (kind == 1 || (kind == 2 && frame.oneOf) || (kind == 3 && frame.anyOf)) {
 	  if (i >= 0) {
 	    flattenDel(fields, o);
-	    erase_(o, i);
+	    o.del(i);
 	    flattenAdd(fields, o);
 	  }
-	  frame.all = ZuMv(entry.p<1>());
-	  frame.allIndex = 0;
 	  tasks.push(task);
-	  tasks.push(FTask{{}, nullptr, task.frame, 0, FOp::All});
-	  break;
-	}
-	if ((kind == 2 || kind == 3) &&
-	    entry.p<1>()->has<AnyNode::Array>()) {
-	  bool enabled = kind == 2 ? frame.oneOf : frame.anyOf;
-	  auto &a = entry.p<1>()->data<AnyNode::Array>();
-	  if (enabled) {
-	    if (i >= 0) {
-	      flattenDel(fields, o);
-	      erase_(o, i);
-	      flattenAdd(fields, o);
-	    }
-	    if (a) {
-	      auto p = childPath(frame.node, key);
-	      throw ZfYAML_EXCEPT(ZfYAMLError::badAlternative(p, key));
-	    }
-	    tasks.push(task);
-	    break;
+	  if (kind == 1) {
+	    frame.all = ZuMv(entry.p<1>());
+	    frame.allIndex = 0;
+	    tasks.push(FTask{{}, task.frame, 0, FOp::All});
+	  } else if (entry.p<1>()->data<AnyNode::Array>()) {
+	    auto p = childPath(frame.node, key);
+	    throw ZfYAML_EXCEPT(ZfYAMLError::badAlternative(p, key));
 	  }
-	  if (i < 0) {
-	    o.push(AnyNode::Field{key, ZuMv(entry.p<1>())});
-	    i = o.length() - 1;
-	    fields.add(FieldKey{&o, unsigned(i), {}});
-	  } else {
-	    o[i].p<1>() = ZuMv(entry.p<1>());
-	  }
-	  tasks.push(task);
-	  tasks.push(FTask{FSlot{&o[i].p<1>()}, frame.node,
-	    UINT_MAX, 0, FOp::Enter, kind == 2, kind == 3});
 	  break;
 	}
 	if (i < 0) {
-	  o.push(AnyNode::Field{key, ZuMv(entry.p<1>())});
+	  entry.p<1>()->parent = frame.node;
+	  o.push(ZuMv(entry));
 	  i = o.length() - 1;
 	  fields.add(FieldKey{&o, unsigned(i), {}});
 	} else {
-	  o[i].p<1>() = ZuMv(entry.p<1>());
+	  replace(o[i].p<1>(), ZuMv(entry.p<1>()));
 	}
 	tasks.push(task);
-	tasks.push(FTask{FSlot{&o[i].p<1>()}, frame.node});
+	tasks.push(FTask{FSlot{&o[i].p<1>()}, UINT_MAX, 0, FOp::Enter,
+	  kind == 2, kind == 3});
       } break;
 
       case FOp::All: {
@@ -1484,8 +1458,10 @@ static void flatten_(
 	  break;
 	}
 	frame.incoming = ZuMv(a[frame.allIndex++]);
+	frame.incoming->parent = nullptr;
+	frame.incoming->index = 0;
 	tasks.push(task);
-	tasks.push(FTask{{}, nullptr, task.frame, 0, FOp::Merge});
+	tasks.push(FTask{{}, task.frame, 0, FOp::Merge});
 	tasks.push(FTask{FSlot{nullptr, task.frame}});
       } break;
 
@@ -1493,7 +1469,7 @@ static void flatten_(
 	auto &frame = frames[task.frame];
 	auto &owner = fslot(frames, frame.owner);
 	unsigned before = frame.node->data<AnyNode::Object>().length();
-	merge_(owner, ZuMv(frame.incoming), frame.node->parent);
+	merge_(owner, ZuMv(frame.incoming));
 	auto &o = frame.node->data<AnyNode::Object>();
 	for (unsigned i = before; i < o.length(); ++i)
 	  fields.add(FieldKey{&o, i, {}});

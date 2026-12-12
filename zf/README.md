@@ -350,7 +350,12 @@ Use format facets when each representation needs different names or properties.
 
 Load known configuration fields through typed handlers and dynamic object
 fields through `AsMap`. `ZfTree::AnyNode::path(out)` formats a node's location
-for diagnostics.
+for diagnostics, using its zero-based `index` at each level. The root has
+index zero and an empty path. When building a tree, pass the parent to
+`newNode` and append the child with `Object::push` or `Array::push`. Both
+record the child's position. `Object::del` updates shifted fields. Code that
+replaces or reorders children directly must maintain both `parent` and `index`.
+
 [ZfConfigTest.cc](test/ZfConfigTest.cc) demonstrates consistent typed updates
 and range validation across the three formats and CLI.
 
