@@ -33,6 +33,7 @@
 namespace ZdbMem {
 
 using namespace Zdb_;
+
 namespace R = Zfb::Reflect;
 
 // --- value union
@@ -111,34 +112,8 @@ constexpr bool isVec(unsigned i) { return i >= VecBase; }
 struct Value : public Value_ {
   ZuDerive_(Value, Value_)
 
-  template <unsigned I, typename S,
-    ZuIfT<
-      (I == Value_::Index<void>{}) ||
-      (I == Value_::Index<String>{}) ||
-      (I == Value_::Index<Bytes>{}) ||
-      (I == Value_::Index<bool>{} || I == Value_::Index<int8_t>{} ||
-	I == Value_::Index<uint8_t>{} || I == Value_::Index<int16_t>{} ||
-	I == Value_::Index<uint16_t>{} || I == Value_::Index<int32_t>{} ||
-	I == Value_::Index<uint32_t>{} || I == Value_::Index<int64_t>{} ||
-	I == Value_::Index<uint64_t>{} || I == Value_::Index<int128_t>{} ||
-	I == Value_::Index<uint128_t>{} || I == Value_::Index<double>{}) ||
-      (I == Value_::Index<ZuFixed>{} || I == Value_::Index<ZuDecimal>{} ||
-	I == Value_::Index<ZuTime>{} || I == Value_::Index<ZtBitmap>{} ||
-	I == Value_::Index<ZiIP>{}) ||
-      (I == Value_::Index<ZuDateTime>{}) ||
-      (I == Value_::Index<StringVec>{}) ||
-      (I == Value_::Index<BytesVec>{}) ||
-      (I == Value_::Index<Int8Vec>{} || I == Value_::Index<UInt8Vec>{} ||
-	I == Value_::Index<Int16Vec>{} || I == Value_::Index<UInt16Vec>{} ||
-	I == Value_::Index<Int32Vec>{} || I == Value_::Index<UInt32Vec>{} ||
-	I == Value_::Index<Int64Vec>{} || I == Value_::Index<UInt64Vec>{} ||
-	I == Value_::Index<Int128Vec>{} || I == Value_::Index<UInt128Vec>{} ||
-	I == Value_::Index<FloatVec>{}) ||
-      (I == Value_::Index<FixedVec>{} || I == Value_::Index<DecimalVec>{} ||
-	I == Value_::Index<TimeVec>{}) ||
-      (I == Value_::Index<DateTimeVec>{}), int> = 0>
-  void
-  print_(S &s) const {
+  template <unsigned I, typename S>
+  void print_(S &s) const {
     if constexpr (I == Value_::Index<void>{}) {
     } else if constexpr (I == Value_::Index<String>{}) {
       s << ZfStruct_::Print::String{p<I>()};
