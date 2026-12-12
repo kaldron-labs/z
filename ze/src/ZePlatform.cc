@@ -132,9 +132,7 @@ public:
 
   enum { N = sizeof(ZePlatform_WSAErrors_) / sizeof(ZePlatform_WSAErrors_[0]) };
   enum { Bits = ZuIntrin::log2(N) };
-  ZmLHashKVDerive(Hash, DWORD, const char *,
-    ZmLHashStatic<Bits,
-      ZmLHashLock<ZmNoLock>>);
+  ZmLHashKVDerive(Hash, DWORD, const char *, ZmLHashStatic<Bits>);
 
   ZePlatform_WSAErrors() {
     const char *msg;

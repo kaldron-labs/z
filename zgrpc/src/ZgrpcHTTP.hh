@@ -343,9 +343,9 @@ public:
   }
 
 private:
-  Status m_status;
-  Metadata m_trailers;
-  bool m_trailersOnly = false, m_finishing = false;
+  Status	m_status;
+  Metadata	m_trailers;
+  bool		m_trailersOnly = false, m_finishing = false;
 };
 
 // One framework callback context per call, shared by its three callbacks.

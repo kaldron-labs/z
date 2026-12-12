@@ -341,10 +341,10 @@ public:
 
 private:
   ZmRef<DataFrame>	m_df;
-  ErrorFn	m_errorFn;
-  WrRefs	m_wrRefs;
-  bool		m_stopped = false;
-  bool		m_failed = false;
+  ErrorFn		m_errorFn;
+  WrRefs		m_wrRefs;
+  bool			m_stopped = false;
+  bool			m_failed = false;
 };
 
 class Store;

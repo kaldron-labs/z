@@ -9,8 +9,11 @@
 #include <zof/ZdfStore.hh>
 
 namespace Zdf {
+
 ZtEnumImplNS(StoreState);
+
 namespace DB {
+
 ZfStructImpl(SeriesFixed);
 ZfStructImpl(SeriesFixed, FB);
 ZfStructImpl(SeriesFloat);
@@ -21,7 +24,9 @@ ZfStructImpl(BlkFloat);
 ZfStructImpl(BlkFloat, FB);
 ZfStructImpl(BlkData);
 ZfStructImpl(BlkData, FB);
+
 }
+
 }
 
 using namespace Zdf;
