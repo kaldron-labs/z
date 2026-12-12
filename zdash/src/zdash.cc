@@ -1057,6 +1057,7 @@ public:
     ValueString text;
     bool numeric = false;
     count += m_display(object, {}, UINT_MAX, name, text, numeric);
+    m_detailCount = count;
     for (unsigned i = 0; i < count; ++i) {
       ++m_count;
       GtkTreeIter iter;
@@ -1096,12 +1097,27 @@ public:
     else value->set_static_string("");
     GtkTreeIter object;
     if (!selected(&object)) return;
+    auto target = unsigned(iter->stamp - 1);
     unsigned index = 0;
-    m_source->fields(&object, [this, &object, iter, col, value, &index](
+
+    bool found = false;
+    m_source->fields(&object, [this, &object, target, col, value, &index, &found](
 	auto field, const auto &data) {
-      if (index++ != unsigned(iter->stamp - 1)) return;
       using Field = decltype(field);
-      if (!col) { value->set_static_string(Field::id()); return; }
+      using ID = ZuStringT<Field::id()>;
+      if constexpr (ZuIsSame<ID, ZuStringT<"rag">>{}) {
+	// Raw telemetry fields and dashboard measurements precede health.
+	if (target + 1 != m_detailCount) return;
+      } else if (index++ != target) return;
+      found = true;
+      if (!col) {
+	if constexpr (ZuIsSame<ID, ZuStringT<"occupancyUnit">>{})
+	  value->set_static_string("depthUnit");
+	else if constexpr (ZuIsSame<ID, ZuStringT<"departureUnit">>{})
+	  value->set_static_string("drainUnit");
+	else value->set_static_string(Field::id());
+	return;
+      }
       const auto &raw = Field::get(data);
       if (col == 1 && !Telemetry::hasValue(raw)) return;
       m_value.length(0);
@@ -1130,11 +1146,11 @@ public:
       }
       value->set_static_string(m_value);
     });
-    if (unsigned(iter->stamp - 1) >= index) {
+    if (!found && target >= index) {
       const char *name = nullptr;
       bool aligned = false;
       m_value.length(0);
-      m_display(object, {}, unsigned(iter->stamp - 1) - index, name, m_value, aligned);
+      m_display(object, {}, target - index, name, m_value, aligned);
       if (!col && name) value->set_static_string(name);
       else if (col == 1) value->set_static_string(m_value);
       else if (col == 2) value->set_float(aligned ? 1 : 0);
@@ -1167,6 +1183,7 @@ private:
   GtkTreeIter m_selected{};
   const void *m_identity = nullptr;
   int m_count = 0;
+  unsigned m_detailCount = 0;
   bool m_dirty = false;
   GdkRGBA m_stripe{};
   DisplayFn m_display = nullptr;

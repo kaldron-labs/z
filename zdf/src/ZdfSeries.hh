@@ -109,8 +109,7 @@ friend Ctrl;
     auto ref() const { return ZmRef<Reader>{&reader}; }
 
     // app's read callback
-    using Fn = ZmFn<bool(Ctrl &, Value),
-      ZmFnHeapID<"Zdf.Series.ReadFn">>;
+    using Fn = ZmFn<bool(Ctrl &, Value), ZmFnHeapID<"Zdf.Series.ReadFn">>;
 
     // update callback
     void fn(Fn fn) { reader.fn(ZuMv(fn)); }
@@ -121,7 +120,7 @@ friend Ctrl;
     // seek reverse to offset
     void seekRev(Offset offset);
 
-    // series must monotonically increase to use find*() (e.g. time series)
+    // series must monotonically increase for find*() (e.g. time field of time series)
 
     // seek forward to >= value
     void findFwd(Value value);

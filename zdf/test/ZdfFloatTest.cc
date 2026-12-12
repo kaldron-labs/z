@@ -113,7 +113,7 @@ struct Test {
   double		prices[1];
 
   static double price(double i) {
-    return (double(i) * 42) * .000000001;
+    return (i * 42) * .000000001;
   }
 
   void run() {

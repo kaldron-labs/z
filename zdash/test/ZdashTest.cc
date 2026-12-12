@@ -293,7 +293,7 @@ private:
       case 1: {
 	if (!rows.lateFound || rows.rag != Ztc::RAG::Red) return false;
 	if (!checkRequests_(7, 0)) return false;
-	if (!m_host.select_(rows.tcpQueue) || !checkDetail_("Level", "90.00%", true) ||
+	if (!m_host.select_(rows.tcpQueue) || !checkDetail_("level", "90.00%", true) ||
 	    !checkDetail_("rag", "Red", false) || src.rag != Ztc::RAG::Green) return false;
 	gtk_button_clicked(m_host.action_());
 	if (!selected_(rows.tcpLink) || !checkDetail_("rxCalls", "140", true)) return false;
@@ -662,8 +662,6 @@ private:
       "* { color: #ffffff; background-color: #000000; }",
       "* { color: #202020; background-color: #202020; }"
     };
-    static const uint16_t reds[]{0x9090, 0xffff, 0x9090};
-    static const uint16_t greens[]{0, 0x1010, 0};
     for (unsigned i = 0; ok && i < 3; ++i) {
       gtk_css_provider_load_from_data(provider, styles[i], -1, nullptr);
       g_signal_emit_by_name(rows, "style-updated");
@@ -676,8 +674,10 @@ private:
 	if (cells) g_object_get(cells->data, "attributes", &attrs, nullptr);
 	g_list_free(cells);
 	if (!attrs) { ok = false; break; }
-	ok &= foreground_(attrs, 0, reds[i], greens[i], greens[i]);
-	ok &= (i == 1) != highlighted ? foreground_(attrs, 5, 0x5e5e, 0xe1e1, 0xc2c2) :
+	bool bright = (i == 1) != highlighted;
+	ok &= bright ? foreground_(attrs, 0, 0xffff, 0x1010, 0x1010) :
+	  foreground_(attrs, 0, 0x9090, 0, 0);
+	ok &= bright ? foreground_(attrs, 5, 0x5e5e, 0xe1e1, 0xc2c2) :
 	  foreground_(attrs, 5, 0, 0x7070, 0x6464);
 	pango_attr_list_unref(attrs);
       }
@@ -808,6 +808,10 @@ private:
       gtk_tree_model_get_value(model, &iter, 1, &value);
       bool ok = ZuCSpan{value.get_string()} == expected;
       if (!ok) log("detail ", field, " expected ", expected, " got ", value.get_string());
+      if (field == "rag" && iter.stamp != gtk_tree_model_iter_n_children(model, nullptr)) {
+	log("rag is not the final detail field");
+	ok = false;
+      }
       gtk_tree_model_get_value(model, &iter, 2, &align);
       ok &= align.get_float() == (numeric ? 1 : 0);
       auto col = gtk_tree_view_get_column(m_host.details, 1);
@@ -897,9 +901,9 @@ private:
     headers &= press_(threadHeader, GDK_KEY_Left) && !m_host.expanded_(threads) &&
       m_host.expanded_(heaps);
     headers &= lookup("0:0:0", heapID) && m_host.select_(heapID) &&
-      checkDetail_("Allocated", "10", true) && checkDetail_("Global peak", "7", true);
+      checkDetail_("allocated", "10", true) && checkDetail_("globalPeak", "7", true);
     headers &= lookup("0:1:1", logical) && m_host.select_(logical) &&
-      checkDetail_("Count", "100", true) && checkDetail_("Resizes", "0", true);
+      checkDetail_("count", "100", true) && checkDetail_("resizes", "0", true);
     GtkTreeIter hashIndex;
     headers &= lookup("0:1:1:1", hashIndex) &&
       clickExpander_(heapID) && bool(m_host.table_(heap)) &&
@@ -914,13 +918,21 @@ private:
 	!lookup("0:7:0:1:0", table)) return false;
     bool selectedQueue = m_host.select_(queue);
     bool level = cell_(m_host.table_(queue), 4, 0, "50.00%");
-    bool drain = checkDetail_("Drain/s", "20.00", true);
+    bool drain = checkDetail_("drainRate", "20.00", true) &&
+      checkDetail_("depthUnit", "packets", false) &&
+      checkDetail_("capacityUnit", "packets", false) && checkDetail_("drainUnit", "bytes", false);
     if (!selectedQueue || !level || !drain)
       log("Queue: selection=", selectedQueue, " level=", level, " drain=", drain);
-    headers &= selectedQueue && level && drain;
+    headers &= selectedQueue && level && drain && checkDetailOrder_({
+      "ownerID", "id", "type", "inBytes", "outBytes", "inCount", "outCount", "count", "size",
+      "full", "depthUnit", "capacityUnit", "drainUnit", "fullMeasured", "ownerKind",
+      "ownerProtocol", "ownerEngineID", "ownerObjectID", "occupancyNs", "owner", "level",
+      "depthChangeRate", "drainRate", "fullRate", "rag"});
     auto queueView = m_host.table_(queue);
     if (queueView) {
       headers &= gtk_tree_view_get_n_columns(queueView) == 10 &&
+	ZuCSpan{gtk_tree_view_column_get_title(gtk_tree_view_get_column(queueView, 6))} ==
+	  "Drain/s" &&
 	checkOwnerPalette_(queueView);
       auto fullRate = gtk_tree_view_get_column(queueView, 9);
       gtk_tree_view_column_clicked(fullRate);
@@ -930,7 +942,7 @@ private:
     }
     gtk_button_clicked(m_host.action_());
     bool selectedLink = m_host.selected_() == m_host.identity_(link) && selected_(link);
-    bool callRate = checkDetail_("Calls/s", "20.00", true);
+    bool callRate = checkDetail_("callRate", "20.00", true);
     if (!selectedLink || !callRate) log("Link: selection=", selectedLink, " rate=", callRate);
     headers &= selectedLink && callRate;
     auto links = m_host.table_(link);
@@ -952,10 +964,11 @@ private:
     GtkTreeIter unbounded;
     if (!lookup("0:4:2", unbounded) || !m_host.select_(unbounded)) return false;
     gtk_button_clicked(m_host.action_());
-    headers &= selected_(unbounded) && checkDetail_("Owner", "QUIC hub / missing", false) &&
-      checkDetail_("Level", "", true) && checkDetail_("Drain/s", "", true);
+    headers &= selected_(unbounded) && checkDetail_("owner", "QUIC hub / missing", false) &&
+      checkDetail_("level", "", true) && checkDetail_("drainRate", "", true) &&
+      checkDetail_("depthUnit", "buffers", false) && checkDetail_("drainUnit", "", false);
     headers &= m_host.select_(database) && checkDetail_("sizeBytes", "10.00 MiB", true) &&
-      checkDetail_("Growth (B/s)", "", true) && clickExpander_(database) &&
+      checkDetail_("growthRate", "", true) && clickExpander_(database) &&
       m_host.header_(hosts) && m_host.header_(tables);
     if (auto databases = m_host.table_(database)) {
       auto size = gtk_tree_view_get_column(databases, 4);
@@ -963,7 +976,7 @@ private:
       gtk_tree_view_column_clicked(size);
       headers &= cell_(databases, 4, 0, "100.00 MiB") && selected_(database);
     } else headers = false;
-    headers &= m_host.select_(table) && checkDetail_("Misses/s", "5.00", true);
+    headers &= m_host.select_(table) && checkDetail_("missRate", "5.00", true);
     if (auto dbTables = m_host.table_(table)) {
       auto loads = gtk_tree_view_get_column(dbTables, 2);
       auto misses = gtk_tree_view_get_column(dbTables, 3);
@@ -1398,18 +1411,22 @@ private:
 	send(link, 1000000000);
 	send(link, 3000000000);
 	auto queue = sample<Ztc::QueueTelemetry>();
-	queue.outCount = 100;
+	queue.departureUnit = Ztc::QueueUnit::Bytes;
+	queue.outBytes = 100;
 	send(queue, 1000000000);
-	queue.outCount = 140;
+	queue.outBytes = 140;
 	queue.full = 7;
 	send(queue, 3000000000);
 	queue.id = "stall";
+	queue.departureUnit = Ztc::QueueUnit::Packets;
 	queue.outCount = 100;
 	queue.full = 999;
 	send(queue, 1000000000);
 	send(queue, 3000000000);
 	queue.id = "unbounded";
 	queue.size = 0;
+	queue.occupancyUnit = Ztc::QueueUnit::Buffers;
+	queue.capacityUnit = Ztc::QueueUnit::None;
 	queue.departureUnit = Ztc::QueueUnit::None;
 	queue.fullMeasured = false;
 	queue.ownerObjectID = "missing";
@@ -1418,6 +1435,7 @@ private:
 	queue.id = "zz-red";
 	queue.size = 100;
 	queue.count = 90;
+	queue.occupancyUnit = queue.capacityUnit = Ztc::QueueUnit::Count;
 	send(queue, 3000000000);
 	// The first DB was created by its children; the second arrives first.
 	// Matching child IDs must remain scoped to their own DB.
@@ -1561,9 +1579,25 @@ private:
     auto model = gtk_tree_view_get_model(queueView);
     auto path = gtk_tree_model_get_path(model, &selected);
     bool mark = cell_(queueView, 0, gtk_tree_path_get_indices(path)[0], "×  zz-red");
+    auto widget = GTK_WIDGET(queueView);
+    GdkRectangle area{};
+    gtk_tree_view_get_cell_area(queueView, path, gtk_tree_view_get_column(queueView, 0), &area);
     gtk_tree_path_free(path);
+    int x, y;
+    gtk_tree_view_convert_bin_window_to_widget_coords(queueView, area.x + 5,
+      area.y + area.height/2, &x, &y);
+    auto tip = g_object_new(GTK_TYPE_TOOLTIP, nullptr);
+    gboolean onMark = false, onName = false;
+    g_signal_emit_by_name(widget, "query-tooltip", x, y, false, tip, &onMark);
+    g_signal_emit_by_name(widget, "query-tooltip", x + 24, y, false, tip, &onName);
+    g_object_unref(tip);
+    if (!onMark || onName) {
+      log("Zombie tooltip did not match the marker bounds");
+      return false;
+    }
     gtk_button_clicked(m_host.action_());
-    if (!mark || !selected_(zombie) || !checkDetail_("rag", "Red", false)) return false;
+    if (!mark || !selected_(zombie) || !checkDetail_("rag", "Red", false) ||
+	!checkDetail_("depthUnit", "items", false)) return false;
     gtk_button_clicked(sweep);
     GtkTreeIter removed;
     auto detailModel = gtk_tree_view_get_model(m_host.details);
@@ -1572,7 +1606,7 @@ private:
     bool revived = gtk_tree_model_get_iter_from_string(m_host.model, &retained, "0:4:0") &&
       !m_host.zombie_(retained) && m_host.select_(retained) &&
       checkDetail_("id", "stall", false) && checkDetail_("count", "60", true) &&
-      checkDetail_("Drain/s", "", true);
+      checkDetail_("drainRate", "", true);
     return cleared && revived && m_host.select_(m_heap) && key("0:6:0", "QUIC") &&
       !gtk_tree_model_get_iter_from_string(m_host.model, &removed, "0:4:1") &&
       !gtk_tree_model_get_iter_from_string(m_host.model, &removed, "0:5:0") &&
@@ -1687,7 +1721,7 @@ private:
 	ok &= checkDetail_("state", "Active", false) &&
 	  checkDetail_("rag", "Green", false) &&
 	  checkDetail_("sizeBytes", "11.00 MiB", true) &&
-	  checkDetail_("Growth (B/s)", "524288.00", true);
+	  checkDetail_("growthRate", "524288.00", true);
 	GtkTreeIter db;
 	ok &= gtk_tree_model_get_iter_from_string(m_host.model, &db, "0:7:0");
 	if (auto databases = m_host.table_(db)) {
@@ -1729,12 +1763,12 @@ private:
 	  ok &= !m_host.expanded_(heaps) && m_host.expand_(heaps, true) &&
 	    m_host.expanded_(heaps) && checkFormatting_();
 	if (phase == 6) {
-	  ok &= m_host.select_(heapID) && checkDetail_("Allocated", "", true) &&
+	  ok &= m_host.select_(heapID) && checkDetail_("allocated", "", true) &&
 	    m_host.expand_(heaps, false);
 	  GtkTreeIter logical, index;
 	  ok &= gtk_tree_model_get_iter_from_string(m_host.model, &logical, "0:1:1") &&
-	    m_host.select_(logical) && checkDetail_("Count", "100", true) &&
-	    checkDetail_("Resizes", "9", true) &&
+	    m_host.select_(logical) && checkDetail_("count", "100", true) &&
+	    checkDetail_("resizes", "9", true) &&
 	    gtk_tree_model_get_iter_from_string(m_host.model, &index, "0:1:1:1") &&
 	    m_host.select_(index) && checkDetail_("resized", "9", true) &&
 	    checkDetailOrder_({"id", "addr", "logicalID", "indexID", "primary", "shadow"}) &&
