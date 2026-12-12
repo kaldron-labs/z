@@ -295,14 +295,14 @@ private:
       auto message = m_messages.shift();
       // Refusal can synchronously close and retire the HTTP producer.
       ZmRef<Node> response = static_cast<Node *>(m_response);
-      if (!response->template send_<M>(ZuMv(message->data()))) break;
+      if (!response->template send<M>(ZuMv(message->data()))) break;
     }
     if (m_response && !m_txInvalid && m_txError == Code::OK) {
       if (m_messages.count_()) this->tx.run([self = ZmRef<Self>{this}]() { self->drainTx_(); });
       else if (m_finishing && !m_finishSubmitted) {
 	m_finishSubmitted = true;
 	ZmRef<Node> response = static_cast<Node *>(m_response);
-	if (response->finish_(ZuMv(m_finish.status), ZuMv(m_finish.trailers))) {
+	if (response->finish(ZuMv(m_finish.status), ZuMv(m_finish.trailers))) {
 	  if (!response->template builder<M>()->queuedMessages()) selectTx();
 	}
 	else failTx(Code::INTERNAL);
@@ -318,7 +318,7 @@ private:
       if (self->m_txInvalid || self->m_txError != Code::OK || !self->m_response) return;
       ZmRef<Node> response = static_cast<Node *>(self->m_response);
       auto builder = response->template builder<M>();
-      if (builder->drain_() && self->m_finishSubmitted && !builder->queuedMessages())
+      if (builder->drain() && self->m_finishSubmitted && !builder->queuedMessages())
 	self->selectTx();
     });
   }

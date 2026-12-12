@@ -161,7 +161,7 @@ struct Request : ReqBuilder<Request, Unary> {
   unsigned failures = 0, signs = 0, signedBytes = 1;
   bool sent = false, ended = false;
 
-  void producerStarted() { sent = send_(Packet{}); ended = end_(); }
+  void producerStarted() { sent = send(Packet{}); ended = end(); }
   void productionFailed(Code::T) { ++failures; }
   void signMessage(ZuBSpan bytes) { ++signs; signedBytes = bytes.length(); }
 };
@@ -215,17 +215,17 @@ static void response()
   ZuCheck(emit->field("x-tag", "initial", true));
   ZuCheck(!emit->field("x-tag", "terminal", true));
   res.body(Zhttp::BodyEmitter{&emit->record});
-  ZuCheck(res.send_(Packet{1, {"first"}}) && res.sendRaw_({"opaque"}));
+  ZuCheck(res.send(Packet{1, {"first"}}) && res.sendRaw({"opaque"}));
   const uint8_t details[] = {0, 255};
   Status status{Code::PERMISSION_DENIED, "denied %", Bytes{ZuBSpan{details}}};
   Metadata trailers;
   trailers.add("x-tag", "runtime");
-  ZuCheck(res.finish_(ZuMv(status), ZuMv(trailers)));
+  ZuCheck(res.finish(ZuMv(status), ZuMv(trailers)));
   ZuCheck(!emit->open && emit->field("grpc-status", "7"));
   ZuCheck(emit->field("grpc-message", "denied %25"));
   ZuCheck(emit->field("grpc-status-details-bin", "AP8"));
   ZuCheck(emit->field("x-tag", "terminal", true) && emit->field("x-tag", "runtime", true));
-  ZuCheck(!res.finish_() && !res.send_(Packet{2, {}}));
+  ZuCheck(!res.finish() && !res.send(Packet{2, {}}));
 }
 
 static void trailersOnly()
@@ -248,14 +248,14 @@ static void outputFailures()
   Response res;
   res.body(Zhttp::BodyEmitter{&emit->record});
   emit->sink.reject = true;
-  ZuCheck(!res.send_(Packet{1, {"body"}}));
+  ZuCheck(!res.send(Packet{1, {"body"}}));
   ZuCheck(res.failure == Code::INTERNAL && res.productionFailed());
-  ZuCheck(!res.send_(Packet{2, {}}) && !res.finish_());
+  ZuCheck(!res.send(Packet{2, {}}) && !res.finish());
   ZmRef<Emitter> trailers = new Emitter{};
   Response other;
   other.body(Zhttp::BodyEmitter{&trailers->record});
   trailers->rejectTrailers = true;
-  ZuCheck(!other.finish_() && other.failure == Code::INTERNAL);
+  ZuCheck(!other.finish() && other.failure == Code::INTERNAL);
 }
 
 struct QueuedRequest : ReqBuilder<QueuedRequest, Duplex> {
@@ -280,13 +280,13 @@ static void queuedOutput()
   QueuedRequest req;
   req.limits(limits);
   req.body(Zhttp::BodyEmitter{&emit->record});
-  ZuCheck(req.send_(Packet{1, {}}) && req.sendRaw_(ZuBSpan{}));
+  ZuCheck(req.send(Packet{1, {}}) && req.sendRaw(ZuBSpan{}));
   ZuCheck(req.signs == 2 && req.queuedMessages() == 2 && req.queuedBytes() == 12);
   ZuCheck(!emit->sink.data.length() && emit->open);
-  ZuCheck(req.end_() && emit->open);
-  ZuCheck(req.drain_() && req.queuedMessages() == 1 && req.queuedBytes() == 5);
+  ZuCheck(req.end() && emit->open);
+  ZuCheck(req.drain() && req.queuedMessages() == 1 && req.queuedBytes() == 5);
   ZuCheck(emit->open && emit->sink.data.length() == 7);
-  ZuCheck(req.drain_() && !req.queuedMessages() && !req.queuedBytes());
+  ZuCheck(req.drain() && !req.queuedMessages() && !req.queuedBytes());
   ZuCheck(req.signs == 2 && !emit->open && !req.producerReady());
   ZuCheck((emit->sink.data == ZuBSpan{"\0\0\0\0\2\10\1\0\0\0\0\0", 12}));
 
@@ -294,15 +294,15 @@ static void queuedOutput()
   QueuedResponse res;
   out->initial(res);
   res.body(Zhttp::BodyEmitter{&out->record});
-  ZuCheck(res.send_(Packet{1, {"data"}}));
+  ZuCheck(res.send(Packet{1, {"data"}}));
   {
     Status status{Code::PERMISSION_DENIED, "finished"};
     Metadata trailers;
     trailers.add("x-tag", "owned");
-    ZuCheck(res.finish_(ZuMv(status), ZuMv(trailers)));
+    ZuCheck(res.finish(ZuMv(status), ZuMv(trailers)));
   }
   ZuCheck(out->open && !out->sink.data.length() && !out->field("grpc-status", "7"));
-  ZuCheck(res.drain_() && !out->open && out->sink.data.length());
+  ZuCheck(res.drain() && !out->open && out->sink.data.length());
   ZuCheck(out->field("grpc-status", "7") && out->field("grpc-message", "finished"));
   ZuCheck(out->field("x-tag", "terminal", true) && out->field("x-tag", "owned", true));
 }
@@ -315,10 +315,10 @@ static void queueRefusal()
   QueuedRequest req;
   req.limits(limits);
   req.body(Zhttp::BodyEmitter{&emit->record});
-  ZuCheck(req.sendRaw_(ZuBSpan{}));
-  ZuCheck(!req.sendRaw_(ZuBSpan{}) && req.failure == Code::RESOURCE_EXHAUSTED);
+  ZuCheck(req.sendRaw(ZuBSpan{}));
+  ZuCheck(!req.sendRaw(ZuBSpan{}) && req.failure == Code::RESOURCE_EXHAUSTED);
   ZuCheck(!req.queuedMessages() && !req.queuedBytes() && !emit->sink.data.length());
-  ZuCheck(!req.end_() && req.productionCode() == Code::RESOURCE_EXHAUSTED);
+  ZuCheck(!req.end() && req.productionCode() == Code::RESOURCE_EXHAUSTED);
   ZuCheck(req.failure == Code::RESOURCE_EXHAUSTED && !emit->open);
 
   limits.maxQueue = 2;
@@ -327,8 +327,8 @@ static void queueRefusal()
   QueuedRequest other;
   other.limits(limits);
   other.body(Zhttp::BodyEmitter{&bytes->record});
-  ZuCheck(other.sendRaw_(ZuBSpan{}));
-  ZuCheck(!other.send_(Packet{1, {"data"}}));
+  ZuCheck(other.sendRaw(ZuBSpan{}));
+  ZuCheck(!other.send(Packet{1, {"data"}}));
   ZuCheck(other.failure == Code::RESOURCE_EXHAUSTED && other.signs == 1);
   ZuCheck(!other.queuedMessages() && !other.queuedBytes() && !bytes->sink.data.length());
   ZuCheck(!bytes->open);
@@ -426,7 +426,7 @@ struct MultiRequest : MReqBuilder<MultiRequest, Matrix> {
   bool ok = false;
 
   template <typename M, typename B> void producerStarted(M *, B *b) {
-    ok = b->send_(Packet{}) && b->end_();
+    ok = b->send(Packet{}) && b->end();
   }
   bool neverIndex(ZuBSpan key) const { return key == "x-mode"; }
 };
@@ -434,7 +434,7 @@ struct MultiResponse : MResBuilder<MultiResponse, Matrix> {
   bool ok = false;
 
   template <typename M, typename B> void producerStarted(M *, B *b) {
-    ok = b->send_(Packet{}) && b->finish_();
+    ok = b->send(Packet{}) && b->finish();
   }
 };
 
@@ -668,7 +668,7 @@ static void ownedRawOutput()
   buf->ensure(3 + emit->sink.tailRoom());
   buf->append(ZuBSpan{"abc"});
   auto identity = buf.ptr();
-  ZuCheck(res.sendRaw_(ZuMv(buf)));
+  ZuCheck(res.sendRaw(ZuMv(buf)));
   ZuCheck(emit->sink.lastBuf.ptr() == identity);
   FrameRx parser;
   parser.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<

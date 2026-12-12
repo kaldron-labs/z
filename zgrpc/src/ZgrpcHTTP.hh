@@ -52,17 +52,17 @@ public:
   // Defaults are side-effect-safe. Endpoints override these for their own
   // destination-owned queues/failure path; they must not invoke Rx handlers.
   void producerStarted() { }
-  void producerQueued() { (void)drain_(); }
+  void producerQueued() { (void)drain(); }
   bool productionDrained() { return true; }
   void productionFailed(Code::T) { }
   void signMessage(ZuBSpan) const { }
 
-  bool send_(Message<Object> message) {
-    if (m_sealed) return fail_(Code::INTERNAL);
+  bool send(Message<Object> message) {
+    if (m_sealed) return fail(Code::INTERNAL);
     if (m_frames.bytes() + PrefixSize > m_limits.maxQueueBytes)
-      return fail_(Code::RESOURCE_EXHAUSTED);
-    if (!m_body.message()) return fail_(Code::INTERNAL);
-    if (m_frames.count() >= m_limits.maxQueue) return fail_(Code::RESOURCE_EXHAUSTED);
+      return fail(Code::RESOURCE_EXHAUSTED);
+    if (!m_body.message()) return fail(Code::INTERNAL);
+    if (m_frames.count() >= m_limits.maxQueue) return fail(Code::RESOURCE_EXHAUSTED);
     Code::T error = Code::INTERNAL;
     ZmRef<ZiIOBuf> buf;
     bool ok = false;
@@ -80,20 +80,20 @@ public:
 	return true;
       }, [this]() { noteFailure(Code::INTERNAL); });
     } catch (...) { ok = false; }
-    if (!ok || !buf) return fail_(error);
-    if (!m_frames.push(ZuMv(buf), m_limits)) return fail_(Code::RESOURCE_EXHAUSTED);
-    return queued_();
+    if (!ok || !buf) return fail(error);
+    if (!m_frames.push(ZuMv(buf), m_limits)) return fail(Code::RESOURCE_EXHAUSTED);
+    return queued();
   }
-  bool send_(ObjectValue<Object> object) { return send_(Message<Object>{ZuMv(object)}); }
+  bool send(ObjectValue<Object> object) { return send(Message<Object>{ZuMv(object)}); }
 
   // Raw bytes are locally trusted protobuf or explicitly opaque forwarding.
   // Copy them directly into a final writer-allocated envelope buffer.
-  bool sendRaw_(ZuBSpan bytes) {
-    if (m_sealed) return fail_(Code::INTERNAL);
+  bool sendRaw(ZuBSpan bytes) {
+    if (m_sealed) return fail(Code::INTERNAL);
     if (m_frames.bytes() + PrefixSize > m_limits.maxQueueBytes || bytes.length() > messageLimit())
-      return fail_(Code::RESOURCE_EXHAUSTED);
-    if (!m_body.message()) return fail_(Code::INTERNAL);
-    if (m_frames.count() >= m_limits.maxQueue) return fail_(Code::RESOURCE_EXHAUSTED);
+      return fail(Code::RESOURCE_EXHAUSTED);
+    if (!m_body.message()) return fail(Code::INTERNAL);
+    if (m_frames.count() >= m_limits.maxQueue) return fail(Code::RESOURCE_EXHAUSTED);
     ZmRef<ZiIOBuf> buf;
     Code::T error = Code::INTERNAL;
     bool ok = false;
@@ -114,21 +114,21 @@ public:
 	return true;
       }, [this]() { noteFailure(Code::INTERNAL); });
     } catch (...) { ok = false; }
-    if (!ok || !buf) return fail_(error);
-    if (!m_frames.push(ZuMv(buf), m_limits)) return fail_(Code::RESOURCE_EXHAUSTED);
-    return queued_();
+    if (!ok || !buf) return fail(error);
+    if (!m_frames.push(ZuMv(buf), m_limits)) return fail(Code::RESOURCE_EXHAUSTED);
+    return queued();
   }
   // Producers transfer mutable unpublished output with the lower writer's
   // head/tail room plus PrefixSize reserved before encoding raw protobuf.
   // The destination writer handles concrete storage authority and geometry;
   // published payloads use the borrowed-span overload.
-  bool sendRaw_(ZmRef<ZiIOBuf> source) {
-    if (m_sealed) return fail_(Code::INTERNAL);
+  bool sendRaw(ZmRef<ZiIOBuf> source) {
+    if (m_sealed) return fail(Code::INTERNAL);
     if (!source || source->failed() ||
 	m_frames.bytes() + PrefixSize > m_limits.maxQueueBytes ||
-	source->length > messageLimit()) return fail_(Code::RESOURCE_EXHAUSTED);
-    if (!m_body.message()) return fail_(Code::INTERNAL);
-    if (m_frames.count() >= m_limits.maxQueue) return fail_(Code::RESOURCE_EXHAUSTED);
+	source->length > messageLimit()) return fail(Code::RESOURCE_EXHAUSTED);
+    if (!m_body.message()) return fail(Code::INTERNAL);
+    if (m_frames.count() >= m_limits.maxQueue) return fail(Code::RESOURCE_EXHAUSTED);
     bool prepared = false;
     bool ok = false;
     try {
@@ -143,13 +143,13 @@ public:
 	return true;
       }, [this]() { noteFailure(Code::INTERNAL); });
     } catch (...) { ok = false; }
-    if (!ok || !prepared) return fail_(Code::INTERNAL);
+    if (!ok || !prepared) return fail(Code::INTERNAL);
     if (!m_frames.push(ZuMv(source), m_limits))
-      return fail_(Code::RESOURCE_EXHAUSTED);
-    return queued_();
+      return fail(Code::RESOURCE_EXHAUSTED);
+    return queued();
   }
 
-  bool drain_() {
+  bool drain() {
     if (m_draining) return true;
     if (!m_body.ready()) return false;
     m_draining = true;
@@ -165,31 +165,31 @@ public:
       }, [this]() { noteFailure(Code::INTERNAL); });
     }
     m_draining = false;
-    if (!ok) return fail_(Code::INTERNAL);
-    if (m_frames.count()) return queued_();
+    if (!ok) return fail(Code::INTERNAL);
+    if (m_frames.count()) return queued();
     return impl()->productionDrained();
   }
   void close() { m_body.close(); m_frames.clear(); }
 
 protected:
   auto impl() { return static_cast<Impl *>(this); }
-  bool attach_(Zhttp::BodyEmitter emit) {
-    if (!valid(m_limits) || !m_body.attach(ZuMv(emit))) return fail_(Code::INTERNAL);
+  bool attach(Zhttp::BodyEmitter emit) {
+    if (!valid(m_limits) || !m_body.attach(ZuMv(emit))) return fail(Code::INTERNAL);
     impl()->producerStarted();
     return true;
   }
-  bool queued_() { impl()->producerQueued(); return !m_body.failed(); }
-  bool seal_(bool success) {
+  bool queued() { impl()->producerQueued(); return !m_body.failed(); }
+  bool seal(bool success) {
     if (m_sealed || !m_body.ready() || (!Streamed && success && m_body.messages() != 1))
-      return fail_(Code::INTERNAL);
+      return fail(Code::INTERNAL);
     m_sealed = true;
     return true;
   }
-  bool end_() { return m_body.end() ? true : fail_(m_body.code()); }
+  bool end_() { return m_body.end() ? true : fail(m_body.code()); }
   template <typename Fields> bool finish_(Code::T code, Fields &fields) {
-    return m_body.finish(code, fields) ? true : fail_(m_body.code());
+    return m_body.finish(code, fields) ? true : fail(m_body.code());
   }
-  bool fail_(Code::T code) {
+  bool fail(Code::T code) {
     noteFailure(code);
     m_frames.clear();
     m_body.abort(m_error);
@@ -251,13 +251,13 @@ public:
     fields.header(ZuFwd<L>(l));
   }
   void body(Zhttp::BodyEmitter emit) {
-    if (metadata.failed()) { Body::fail_(Code::INTERNAL); return; }
-    Body::attach_(ZuMv(emit));
+    if (metadata.failed()) { Body::fail(Code::INTERNAL); return; }
+    Body::attach(ZuMv(emit));
   }
-  bool end_() {
-    if (!Body::seal_(true)) return false;
+  bool end() {
+    if (!Body::seal(true)) return false;
     m_ending = true;
-    return Body::queuedMessages() ? Body::queued_() : productionDrained();
+    return Body::queuedMessages() ? Body::queued() : productionDrained();
   }
   bool productionDrained() {
     if (!m_ending) return true;
@@ -326,14 +326,14 @@ public:
     }
   }
   void body(Zhttp::BodyEmitter emit) {
-    if (metadata.failed()) { Body::fail_(Code::INTERNAL); return; }
-    Body::attach_(ZuMv(emit));
+    if (metadata.failed()) { Body::fail(Code::INTERNAL); return; }
+    Body::attach(ZuMv(emit));
   }
-  bool finish_(Status status = {}, Metadata trailers = Metadata{}) {
-    if (m_trailersOnly || trailers.failed()) return Body::fail_(Code::INTERNAL);
-    if (!Body::seal_(status.code == Code::OK)) return false;
+  bool finish(Status status = {}, Metadata trailers = Metadata{}) {
+    if (m_trailersOnly || trailers.failed()) return Body::fail(Code::INTERNAL);
+    if (!Body::seal(status.code == Code::OK)) return false;
     m_status = ZuMv(status); m_trailers = ZuMv(trailers); m_finishing = true;
-    return Body::queuedMessages() ? Body::queued_() : productionDrained();
+    return Body::queuedMessages() ? Body::queued() : productionDrained();
   }
   bool productionDrained() {
     if (!m_finishing) return true;
@@ -427,7 +427,7 @@ public:
   void reset() { m_input = nullptr; m_retainedMax = Default::MaxQueueBytes; }
 
 protected:
-  bool input_(ZmRef<RxInput> input) {
+  bool input(ZmRef<RxInput> input) {
     m_input = ZuMv(input);
     if (m_input) m_input->retainedMax(m_retainedMax);
     return bool(m_input);
@@ -446,7 +446,7 @@ public:
   template <typename Receiver>
   bool init(ZmRef<Receiver> receiver, Limits limits = {},
       unsigned headerMax = Zhttp::DefltMaxHeaderSection) {
-    return Base::input_(makeInput<M, Response, Raw>(ZuMv(receiver), limits, headerMax));
+    return Base::input(makeInput<M, Response, Raw>(ZuMv(receiver), limits, headerMax));
   }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
     return method == Zhttp::Method::POST && target.path == MethodPath<M>{}();

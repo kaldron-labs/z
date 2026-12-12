@@ -80,7 +80,7 @@ struct Response : ZmObject, ResBuilder<Response, Unary> {
   }
   void producerStarted() {
     if (!state->mx->invoked(4)) ++state->errors;
-    if (!send_(ZuMv(message)) || !finish_()) ++state->errors;
+    if (!send(ZuMv(message)) || !finish()) ++state->errors;
   }
   void productionFailed(Code::T code) {
     log_("server output failure ", int(code));

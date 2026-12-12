@@ -86,7 +86,7 @@ public:
   int methodID() const { return int(m_active.type()) - 1; }
 
   template <typename M, typename B> void producerStarted(M *, B *) { }
-  template <typename M, typename B> void producerQueued(M *, B *b) { (void)b->drain_(); }
+  template <typename M, typename B> void producerQueued(M *, B *b) { (void)b->drain(); }
   template <typename M> void productionFailed(M *, Code::T) { }
   template <typename M> void signMessage(M *, ZuBSpan) { }
 
@@ -127,26 +127,26 @@ public:
   void close() {
     if (m_active.type()) m_active.dispatch([](auto, auto &b) { b.close(); });
   }
-  template <typename M> bool send_(Message<ZuIf<Response,
+  template <typename M> bool send(Message<ZuIf<Response,
       typename M::Response, typename M::Request>> message) {
     auto b = builder<M>();
-    return b && b->send_(ZuMv(message));
+    return b && b->send(ZuMv(message));
   }
-  template <typename M> bool sendRaw_(ZuBSpan bytes) {
+  template <typename M> bool sendRaw(ZuBSpan bytes) {
     auto b = builder<M>();
-    return b && b->sendRaw_(bytes);
+    return b && b->sendRaw(bytes);
   }
-  template <typename M> bool sendRaw_(ZmRef<ZiIOBuf> buf) {
+  template <typename M> bool sendRaw(ZmRef<ZiIOBuf> buf) {
     auto b = builder<M>();
-    return b && b->sendRaw_(ZuMv(buf));
+    return b && b->sendRaw(ZuMv(buf));
   }
-  template <bool R = Response, ZuIfT<!R && !Response, int> = 0> bool end_() {
-    return m_active.type() && m_active.dispatch([](auto, auto &b) { return b.end_(); });
+  template <bool R = Response, ZuIfT<!R && !Response, int> = 0> bool end() {
+    return m_active.type() && m_active.dispatch([](auto, auto &b) { return b.end(); });
   }
   template <bool R = Response, ZuIfT<R && Response, int> = 0>
-  bool finish_(Status status = {}, Metadata trailers = Metadata{}) {
+  bool finish(Status status = {}, Metadata trailers = Metadata{}) {
     return m_active.type() && m_active.dispatch([&status, &trailers](auto, auto &b) {
-      return b.finish_(ZuMv(status), ZuMv(trailers));
+      return b.finish(ZuMv(status), ZuMv(trailers));
     });
   }
 
@@ -170,7 +170,7 @@ public:
   bool init(ZmRef<Receiver> receiver, Limits limits = {},
       unsigned headerMax = Zhttp::DefltMaxHeaderSection) {
     ZuAssert((ZuTypeIn<M, Methods>{}));
-    return Base::input_(makeInput<M, Response, Raw>(ZuMv(receiver), limits, headerMax));
+    return Base::input(makeInput<M, Response, Raw>(ZuMv(receiver), limits, headerMax));
   }
   Limits limits() const { return {}; }
   unsigned headerMax() const { return Zhttp::DefltMaxHeaderSection; }

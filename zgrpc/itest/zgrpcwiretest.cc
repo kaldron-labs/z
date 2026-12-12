@@ -64,7 +64,7 @@ struct Request : ZmObject, ReqBuilder<Request, Unary> {
   }
   void producerStarted() {
     if (!state->mx->invoked(4)) ++state->errors;
-    if (!send_(Packet{42, state->payload}) || !end_()) ++state->errors;
+    if (!send(Packet{42, state->payload}) || !end()) ++state->errors;
   }
   void productionFailed(Code::T code) {
     log_("client output failure ", int(code));

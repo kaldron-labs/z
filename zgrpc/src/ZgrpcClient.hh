@@ -295,7 +295,7 @@ private:
       // Refusal can synchronously close and retire the HTTP producer.
       ZmRef<typename ClientReqQ<App, Catalog>::Node> request =
 	static_cast<typename ClientReqQ<App, Catalog>::Node *>(m_request);
-      if (!request->template send_<M>(ZuMv(message->data()))) break;
+      if (!request->template send<M>(ZuMv(message->data()))) break;
     }
     if (m_request && m_txError == Code::OK) {
       if (m_messages.count_()) {
@@ -304,7 +304,7 @@ private:
 	m_endSubmitted = true;
 	ZmRef<typename ClientReqQ<App, Catalog>::Node> request =
 	  static_cast<typename ClientReqQ<App, Catalog>::Node *>(m_request);
-	(void)request->end_();
+	(void)request->end();
       }
     }
     m_draining = false;
@@ -317,7 +317,7 @@ private:
       if (self->m_txInvalid || self->m_txError != Code::OK || !self->m_request) return;
       ZmRef<typename ClientReqQ<App, Catalog>::Node> request =
 	static_cast<typename ClientReqQ<App, Catalog>::Node *>(self->m_request);
-      (void)request->template builder<M>()->drain_();
+      (void)request->template builder<M>()->drain();
     });
   }
   bool failTx(Code::T code) {

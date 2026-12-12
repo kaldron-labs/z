@@ -89,7 +89,7 @@ struct Request : ZmObject, ReqBuilder<Request, Flow> {
     ++state->producers;
     if (!state->mx->invoked(6)) ++state->errors;
     auto bytes = sequence == 1 ? ZuBSpan{state->payload} : ZuBSpan{"live"};
-    if (!send_(Packet{sequence, bytes}) || !end_()) ++state->errors;
+    if (!send(Packet{sequence, bytes}) || !end()) ++state->errors;
   }
   void completed(const Zhttp::Result &result) {
     if (!state->mx->invoked(5) || result.httpVersion != state->version ||
