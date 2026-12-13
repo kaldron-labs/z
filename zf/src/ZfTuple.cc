@@ -14,7 +14,7 @@
 
 #include <zof/ZmAssert.hh>
 
-void ZfTupleSchema::UDT::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
+void ZfFactory::UDT::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
 {
   auto o = static_cast<const ZfAnyTuple *>(o_);
   o->schema->print(out, o, fmt);
@@ -34,10 +34,10 @@ static bool validType(int code, ZfVFieldProp::T props, ZfVFieldType::Info info)
   }
   if (code != UDT && code != UDTVec) return true;
   ZmAssert_(info.udt);
-  return info.udt->print == ZfTupleSchema::UDT::print;
+  return info.udt->print == ZfFactory::UDT::print;
 }
 
-ZfVFieldType *ZfTupleSchema::addType(
+ZfVFieldType *ZfFactory::addType(
   int code, ZfVFieldProp::T props, ZfVFieldType::Info info)
 {
   if (allocFn || unsigned(code) >= ZfFieldTC::N || !validType(code, props, info))
@@ -45,24 +45,24 @@ ZfVFieldType *ZfTupleSchema::addType(
   return pushType({code, props, info});
 }
 
-ZfVFieldEnum *ZfTupleSchema::addEnum(ZfVFieldEnum map)
+ZfVFieldEnum *ZfFactory::addEnum(ZfVFieldEnum map)
 {
   return allocFn ? nullptr : enums.push(ZuMv(map));
 }
 
-ZfVFieldFlags *ZfTupleSchema::addFlags(ZfVFieldFlags map)
+ZfVFieldFlags *ZfFactory::addFlags(ZfVFieldFlags map)
 {
   return allocFn ? nullptr : flags.push(ZuMv(map));
 }
 
-ZfVFieldUDT *ZfTupleSchema::addUDT(ZfTupleSchema *schema)
+ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
 {
   if (allocFn) return nullptr;
   ZmAssert_(schema && schema->allocFn);
   return udts.push(schema);
 }
 
-ZfVField *ZfTupleSchema::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
+ZfVField *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
 {
   if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N || ids.find(id))
     return nullptr;
@@ -110,7 +110,7 @@ ZfVField *ZfTupleSchema::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::
 }
 
 template <typename Init>
-void *ZfTupleSchema::construct(void *dst, Init &&init)
+void *ZfFactory::construct(void *dst, Init &&init)
 {
   if (dst) return ::new (dst) ZfAnyTuple{this, ZuFwd<Init>(init)};
   auto p = allocFn_(size);
@@ -122,7 +122,7 @@ void *ZfTupleSchema::construct(void *dst, Init &&init)
   }
 }
 
-void ZfTupleSchema::finish()
+void ZfFactory::finish()
 {
   if (allocFn) return;
   finishFields();
@@ -131,15 +131,15 @@ void ZfTupleSchema::finish()
   if (align > alignof(ZfAnyTuple)) size += align - alignof(ZfAnyTuple);
   alignment = alignof(ZfAnyTuple);
   matcher = [](const ZfAnySchema *schema, ZuCSpan id) -> int {
-    auto entry = static_cast<const ZfTupleSchema *>(schema)->ids.find(id);
+    auto entry = static_cast<const ZfFactory *>(schema)->ids.find(id);
     return entry ? int(entry->val()) : -1;
   };
   allocFn = [](ZfAnySchema *schema, void *dst) -> void * {
-    return static_cast<ZfTupleSchema *>(schema)->construct(dst, init);
+    return static_cast<ZfFactory *>(schema)->construct(dst, init);
   };
   freeFn = [](void *obj) {
     auto o = static_cast<ZfAnyTuple *>(obj);
-    auto s = static_cast<ZfTupleSchema *>(o->schema);
+    auto s = static_cast<ZfFactory *>(o->schema);
     auto size = s->size;
     o->~ZfAnyTuple();
     s->freeFn_(o, size);
@@ -149,7 +149,7 @@ void ZfTupleSchema::finish()
   };
   finalTuple = [](void *obj) {
     auto o = static_cast<ZfAnyTuple *>(obj);
-    auto s = static_cast<ZfTupleSchema *>(o->schema);
+    auto s = static_cast<ZfFactory *>(o->schema);
     s->finalFields(o, s->fields.length());
   };
   copyFn = transfer<true, const void>;
@@ -159,7 +159,7 @@ void ZfTupleSchema::finish()
 }
 
 // Fields can also reference externally owned, compiled types.
-ZfVFieldType *ZfTupleSchema::pushType(ZfVFieldType type)
+ZfVFieldType *ZfFactory::pushType(ZfVFieldType type)
 {
   auto base = reinterpret_cast<uintptr_t>(types.data());
   auto end = base + types.length() * sizeof(ZfVFieldType);
@@ -174,7 +174,7 @@ ZfVFieldType *ZfTupleSchema::pushType(ZfVFieldType type)
   return result;
 }
 
-void ZfTupleSchema::finishFields()
+void ZfFactory::finishFields()
 {
   // One allocation backs the field and key views. Keep gaps in key IDs.
   uint64_t mask = 0;
@@ -197,7 +197,7 @@ void ZfTupleSchema::finishFields()
   keyFields = keyFields_;
 }
 
-void ZfTupleSchema::init(void *p, const ZfVFieldType *type)
+void ZfFactory::init(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT)
@@ -207,7 +207,7 @@ void ZfTupleSchema::init(void *p, const ZfVFieldType *type)
   });
 }
 
-void ZfTupleSchema::finalField(void *p, const ZfVFieldType *type)
+void ZfFactory::finalField(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
@@ -219,7 +219,7 @@ void ZfTupleSchema::finalField(void *p, const ZfVFieldType *type)
   });
 }
 
-void ZfTupleSchema::finalFields(ZfAnyTuple *o, unsigned n) const
+void ZfFactory::finalFields(ZfAnyTuple *o, unsigned n) const
 {
   while (n) {
     --n;
@@ -227,7 +227,7 @@ void ZfTupleSchema::finalFields(ZfAnyTuple *o, unsigned n) const
   }
 }
 
-ZuPtr<ZfAnyTuple> ZfTupleSchema::clone(ZfTupleSchema *child, const void *src_)
+ZuPtr<ZfAnyTuple> ZfFactory::clone(ZfFactory *child, const void *src_)
 {
   auto src = static_cast<const ZfAnyTuple *>(src_);
   ZmAssert_(src && src->schema == child);
@@ -236,13 +236,13 @@ ZuPtr<ZfAnyTuple> ZfTupleSchema::clone(ZfTupleSchema *child, const void *src_)
 
 static const void *ownerAt(const void *ptr, uint64_t i)
 {
-  return (*static_cast<const ZfTupleSchema::Owners *>(ptr))[i].ptr_();
+  return (*static_cast<const ZfFactory::Owners *>(ptr))[i].ptr_();
 }
 
-ZfStruct_::UDTVec ZfTupleSchema::getVec(const void *o_, unsigned i, bool writable)
+ZfStruct_::UDTVec ZfFactory::getVec(const void *o_, unsigned i, bool writable)
 {
   auto o = static_cast<const ZfAnyTuple *>(o_);
-  auto schema = static_cast<const ZfTupleSchema *>(o->schema);
+  auto schema = static_cast<const ZfFactory *>(o->schema);
   auto &owners = *static_cast<const Owners *>(schema->ptr(o, i));
   if (!writable) return {owners, owners.length(), ownerAt};
   return {const_cast<Owners &>(owners), owners.length(), ownerAt,
@@ -275,15 +275,15 @@ ZfStruct_::UDTVec ZfTupleSchema::getVec(const void *o_, unsigned i, bool writabl
     }, schema->fields[i]->type->info.udt};
 }
 
-void ZfTupleSchema::setVec(void *o_, unsigned i, ZfStruct_::UDTVec view)
+void ZfFactory::setVec(void *o_, unsigned i, ZfStruct_::UDTVec view)
 {
   auto o = static_cast<ZfAnyTuple *>(o_);
-  auto schema = static_cast<ZfTupleSchema *>(o->schema);
+  auto schema = static_cast<ZfFactory *>(o->schema);
   auto child = childSchema_(schema->fields[i]->type);
   *static_cast<Owners *>(schema->ptr(o, i)) = copyVec(child, view);
 }
 
-ZfTupleSchema::Owners ZfTupleSchema::copyVec(ZfTupleSchema *child, ZfStruct_::UDTVec view)
+ZfFactory::Owners ZfFactory::copyVec(ZfFactory *child, ZfStruct_::UDTVec view)
 {
   Owners copy;
   copy.size(view.length());
@@ -291,10 +291,10 @@ ZfTupleSchema::Owners ZfTupleSchema::copyVec(ZfTupleSchema *child, ZfStruct_::UD
   return copy;
 }
 
-void *ZfTupleSchema::growUDT(void *o_, unsigned field, uint64_t i)
+void *ZfFactory::growUDT(void *o_, unsigned field, uint64_t i)
 {
   auto o = static_cast<ZfAnyTuple *>(o_);
-  auto schema = static_cast<ZfTupleSchema *>(o->schema);
+  auto schema = static_cast<ZfFactory *>(o->schema);
   auto &owners = *static_cast<Owners *>(schema->ptr(o, field));
   auto n = owners.length();
   ZmAssert_(i <= n);
@@ -307,7 +307,7 @@ void *ZfTupleSchema::growUDT(void *o_, unsigned field, uint64_t i)
 }
 
 template <bool Construct, typename Src>
-void ZfTupleSchema::transferField(void *l, Src *r, const ZfVFieldType *type)
+void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
 {
   constexpr bool Copy = ZuIsConst<Src>{};
   using Tuple = ZuIf<Copy, const ZfAnyTuple, ZfAnyTuple>;
@@ -347,11 +347,11 @@ void ZfTupleSchema::transferField(void *l, Src *r, const ZfVFieldType *type)
 }
 
 template <bool Construct, typename Src>
-void *ZfTupleSchema::transfer(const ZfAnySchema *expected, void *dst, Src *src_)
+void *ZfFactory::transfer(const ZfAnySchema *expected, void *dst, Src *src_)
 {
   using Tuple = ZuIf<ZuIsConst<Src>{}, const ZfAnyTuple, ZfAnyTuple>;
   auto src = static_cast<Tuple *>(src_);
-  auto schema = static_cast<ZfTupleSchema *>(src->schema);
+  auto schema = static_cast<ZfFactory *>(src->schema);
   ZmAssert_(schema == expected);
   if constexpr (Construct) {
     ZmAssert_(dst != src);

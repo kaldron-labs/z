@@ -609,7 +609,7 @@ For both `UDT` and `UDTVec`, a runtime tuple needs a descriptor with
 a registered child schema. After checking for missing metadata, apply
 the [existing scalar check](../../../zf/src/ZfTuple.cc#L60-L65) in
 `addType` and `addField`. If `info.udt->print` differs from
-`ZfTupleSchema::UDT::print`, return `nullptr` before downcasting the
+`ZfFactory::UDT::print`, return `nullptr` before downcasting the
 descriptor or mutating the builder.
 
 Only registration pointers stay stable across growth. Consume type
@@ -631,7 +631,7 @@ and destruction. The `ZfAnyTuple` destructor calls `schema->final(this)`
 once, unconditionally.
 
 * `ZfSchema<T>::final` does nothing. C++ already destroys the typed values.
-* `ZfTupleSchema::final` destroys each field in reverse order. An inline
+* `ZfFactory::final` destroys each field in reverse order. An inline
   child runs its destructor in place. A vector destroys its owners.
   Only `schema.free()` releases a heap tuple's storage.
 
@@ -809,7 +809,7 @@ unchanged and repeated `finish()` preserves published views.
   separate construction paths for a typed header and a runtime schema.
   Delete its copy constructor, move constructor, copy assignment and
   move assignment with `= delete`. Restrict header construction to
-  `ZfTuple` and `ZfTupleSchema`.
+  `ZfTuple` and `ZfFactory`.
   The destructor calls only `schema->final(this)`. Declare the C++
   destroying delete that calls the live schema's `free()`. In the
   typed tuple select the inherited `ZmHeap` deletion operator explicitly

@@ -101,7 +101,7 @@ Its `alloc()` default-constructs a `Config`.
 Include [ZfTuple.hh](src/ZfTuple.hh) and use `ZfTuple<Config>` to store a
 writable value for every active field, including read-only and computed fields.
 If the field list itself is determined at runtime, use
-`ZfTupleSchema` to add types and fields, then call `finish()` before `alloc()`.
+`ZfFactory` to add types and fields, then call `finish()` before `alloc()`.
 
 Register enum maps, flags maps and finished child tuple schemas with
 `addEnum(map)`, `addFlags(map)` and `addUDT(childSchema)`. Each call returns
@@ -138,7 +138,7 @@ construction throws.
 The scratch macros default-, copy-, and move-construct objects in the
 caller's stack storage. Use a stable schema expression. The scratch owner
 finalizes the object on scope exit. With a concrete `ZfSchema<T> *` or
-`ZfTupleSchema *`, the owner supports `*`, `->`, and implicit pointer
+`ZfFactory *`, the owner supports `*`, `->`, and implicit pointer
 conversion. An erased `ZfAnySchema *` gives a `void *` view.
 `ptr()` returns the pointer explicitly. Keep the owner in the scope that
 invokes the macro.

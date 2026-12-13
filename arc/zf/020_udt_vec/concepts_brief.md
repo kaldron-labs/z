@@ -47,7 +47,7 @@ whose C++ members already destroy themselves.
 | Runtime root | One block from its schema | `schema.free()` destroys the tuple and returns the block |
 
 **Agreed field destruction.** `~ZfAnyTuple()` calls the schema's field
-cleanup operation. `ZfTupleSchema` destroys each runtime field individually.
+cleanup operation. `ZfFactory` destroys each runtime field individually.
 An inline child runs its own destructor in place. Its storage belongs to
 the parent. The cleanup operation must never call the same tuple's destructor
 again. For `ZfSchema<T>` the operation does nothing. Normal C++ destruction
@@ -147,7 +147,7 @@ its own heap, and the parent's field offsets never change.
    and return a pointer stable for the schema's lifetime. `addType` takes
    `ZfVFieldType::Info` by value with a null default.
 2. Runtime vector setters deep-copy each child into the owning array.
-   `~ZfAnyTuple()` calls the schema. `ZfTupleSchema` destroys the fields
+   `~ZfAnyTuple()` calls the schema. `ZfFactory` destroys the fields
    individually. `ZfSchema<T>` leaves all field destruction to the typed
    tuple. Match every allocation with its heap and size. Vector growth
    preserves field size and offset, and scalar children remain inline.
@@ -184,7 +184,7 @@ The proposed argument order keeps `props` second. This example uses the
 
 ```cpp
 using namespace ZfFieldTC;
-ZfTupleSchema schema;
+ZfFactory schema;
 auto side = schema.addEnum(ZfVFieldEnum_<Side::Map>{});
 auto props = ZfVFieldProp::Enum();
 schema.addField(schema.addType(Int32, props, {.enum_ = side}), "side");

@@ -18,7 +18,7 @@ describes both getter exceptions.
 The dashboard uses a display format for scalar UDT cells, keeping
 versions and CPU masks in their existing text form. [Dashboard renderer](../../../zdash/src/zdash.cc)
 
-[ZfTupleSchema](../../../zf/src/ZfTuple.hh) separates metadata
+[ZfFactory](../../../zf/src/ZfTuple.hh) separates metadata
 registration from type creation. The [tuple lifetime rules](plan.md#destruction-and-failed-construction)
 keep runtime headers in place while typed tuples copy or move their
 values. The exported `ZfAnySchema` supports whole-record scanning with

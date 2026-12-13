@@ -9,8 +9,8 @@ and assignment operations. [Zu type traits](../../../zu/src/ZuLib.hh)
 
 The schema's `copy()` and `move()` overloads construct in fresh heap or
 caller-provided storage. `ZfScratch`, `ZfScratchCp`, and `ZfScratchMv`
-construct in aligned stack storage. Scratch objects use schema finalization
-through a guard owned by the scratch handle at scope exit. Concrete schema
+construct in aligned stack storage. The scratch handle's destructor
+finalizes the object through its schema at scope exit. Concrete schema
 types give the handle pointer access to their objects. Inline children
 retain their schema-defined offsets. A moved-from tuple retains its schema
 and remains valid for assignment and destruction.

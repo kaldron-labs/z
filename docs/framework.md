@@ -222,7 +222,7 @@ metadata, such as listing fields or looking up a field's type.
 Native runtime reflection uses the same `ZfAnySchema` interface for two sources
 of metadata. For a declared C++ type, `ZfSchema<O, Facet>::instance()` exposes
 its compile-time metadata. For a tuple whose fields are chosen at runtime,
-build a [`ZfTupleSchema`](../zf/src/ZfTuple.hh) and call `finish()`.
+build a [`ZfFactory`](../zf/src/ZfTuple.hh) and call `finish()`.
 
 #### Format adapters
 

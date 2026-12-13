@@ -506,11 +506,11 @@ static void schemas()
   read->set.set<Int32>(&tuple, i, 7);
   ZuCheck(tuple.p<i>() == 7);
 
-  ZfTupleSchema child;
+  ZfFactory child;
   child.addField(child.addType(String), "name");
   child.addField(child.addType(UInt128), "id");
   child.finish();
-  ZfTupleSchema parent;
+  ZfFactory parent;
   parent.addField(parent.addType(Int32), "a")->keys = 1;
   parent.addField(native->fields[i]->type, "b")->keys = 1 | (uint64_t(1)<<63);
   parent.addField(parent.addType(UDT, 0, {.udt = parent.addUDT(&child)}), "child");
@@ -870,7 +870,7 @@ static void codeLayout()
   ZuAssert(UDTVec == DateTimeVec + 1);
   ZuAssert(Elem<UDTVec>{} == UDT);
 
-  ZfTupleSchema child, row;
+  ZfFactory child, row;
   child.finish();
   ZfVFieldType::Info udt{.udt = row.addUDT(&child)};
   for (unsigned i = 0; i < N; ++i) {

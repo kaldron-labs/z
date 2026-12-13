@@ -31,10 +31,10 @@ using namespace ZuTestUtil;
 
 struct ZfTupleTest {
   template <typename Init>
-  static void construct(void *p, ZfTupleSchema &schema, Init init) {
+  static void construct(void *p, ZfFactory &schema, Init init) {
     ::new (p) ZfAnyTuple{&schema, init};
   }
-  static void init(void *p, const ZfVFieldType *type) { ZfTupleSchema::init(p, type); }
+  static void init(void *p, const ZfVFieldType *type) { ZfFactory::init(p, type); }
 };
 
 ZuStructFacet(Summary);
@@ -174,7 +174,7 @@ static void scratch()
   ZuCheck(typedStorage->schema == typed && typedStorage->p<0>() == "typed value");
   ZuCheck((*typedStorage).p<1>() == 42);
 
-  ZfTupleSchema runtime;
+  ZfFactory runtime;
   runtime.addField(runtime.addType(String), "name");
   runtime.finish();
   auto schema = &runtime;
@@ -309,7 +309,7 @@ static void typedLifetime()
 static void scalars()
 {
   ZuTestScopeRT(scalars);
-  ZfTupleSchema schema;
+  ZfFactory schema;
   for (unsigned i = 0; i < UDT; ++i)
     schema.addField(schema.addType(i), ZfFieldTC::name(i));
   schema.finish();
@@ -369,7 +369,7 @@ ZtEnumImplNS(Access);
 static void maps()
 {
   ZuTestScope(maps);
-  ZfTupleSchema schema;
+  ZfFactory schema;
   auto sideMap = schema.addEnum(ZfVFieldEnum_<Side::Map>{});
   auto accessMap = schema.addFlags(ZfVFieldFlags_<Access::Map>{});
   ZuCheck(!schema.types.length() && !schema.fields_.length());
@@ -431,7 +431,7 @@ static void maps()
 static void builder()
 {
   ZuTestScopeRT(builder);
-  ZfTupleSchema empty;
+  ZfFactory empty;
   empty.finish();
   ZuCheckRT(!empty.fields.length() && !empty.keyFields.length());
   ZuCheckRT(empty.lookup("missing") == -1);
@@ -444,7 +444,7 @@ static void builder()
   empty.free(obj);
   empty.free(nullptr);
 
-  ZfTupleSchema schema;
+  ZfFactory schema;
   ZuCheckRT(!schema.addType(-1));
   ZuCheckRT(!schema.addType(ZfFieldTC::N));
   ZuCheckRT(!schema.addField(nullptr, "null"));
@@ -518,7 +518,7 @@ static void nested()
   ZuTestScope(nested);
   ParentHeap parentHeap;
   ChildHeap childHeap;
-  ZfTupleSchema leaf{&childHeap}, branch{&childHeap}, root{&parentHeap};
+  ZfFactory leaf{&childHeap}, branch{&childHeap}, root{&parentHeap};
   leaf.addField(leaf.addType(String), "text");
   leaf.addField(leaf.addType(UInt128), "id");
   leaf.finish();
@@ -574,7 +574,7 @@ static void ownedChildren()
   ZuTestScopeRT(ownedChildren);
   ParentHeap parentHeap;
   ChildHeap childHeap;
-  ZfTupleSchema leaf{&childHeap}, child{&childHeap}, parent{&parentHeap};
+  ZfFactory leaf{&childHeap}, child{&childHeap}, parent{&parentHeap};
   leaf.addField(leaf.addType(String), "text");
   leaf.finish();
   child.addField(child.addType(Int32), "a");
@@ -646,7 +646,7 @@ static void ownedChildren()
 
   auto bufferAllocs = fieldBuffers(true);
   auto ro = vector->get.get<UDTVec>(static_cast<const ZfAnyTuple *>(src.ptr_()), 1);
-  auto owners = static_cast<const ZfTupleSchema::Owners *>(parent.ptr(src.ptr_(), 1));
+  auto owners = static_cast<const ZfFactory::Owners *>(parent.ptr(src.ptr_(), 1));
   ZuCheckRT(!ro.writable() && ro.length() == owners->length());
   for (unsigned i = 0; i < ro.length(); ++i)
     ZuCheckRT(ro[i] == (*owners)[i].ptr_());
@@ -723,7 +723,7 @@ static void failedInit()
   Heap<"ZfTupleTest.InitChild"> childHeap;
   using PHeap = decltype(parentHeap);
   using CHeap = decltype(childHeap);
-  ZfTupleSchema child{&childHeap}, parent{&parentHeap};
+  ZfFactory child{&childHeap}, parent{&parentHeap};
   child.addField(child.addType(String), "name");
   child.finish();
   auto meta = parent.addUDT(&child);
@@ -746,7 +746,7 @@ static void failedInit()
       ZuPtr<ZfAnyTuple> obj{static_cast<ZfAnyTuple *>(child.alloc())};
       child.fields[0]->set.set<String>(obj.ptr_(), 0, "buffer owned by completed field");
       created[i] = obj.ptr_();
-      static_cast<ZfTupleSchema::Owners *>(p)->push(ZuMv(obj));
+      static_cast<ZfFactory::Owners *>(p)->push(ZuMv(obj));
     });
   } catch (const Failure &) {
     caught = true;
@@ -768,7 +768,7 @@ static constexpr const char *abortModes[] = {
 
 static int abortCase(ZuCSpan mode)
 {
-  ZfTupleSchema schema;
+  ZfFactory schema;
   if (mode == "--absent-udt") schema.addType(UDT);
   else if (mode == "--absent-udt-vec") schema.addType(UDTVec);
   else if (mode == "--absent-enum") schema.addType(Int32, Prop::Enum());
@@ -781,7 +781,7 @@ static int abortCase(ZuCSpan mode)
     auto map = schema.addFlags(ZfVFieldFlags_<Access::Map>{});
     schema.addType(StringVec, Prop::Flags(), {.flags = map});
   } else if (mode == "--udt-conflict") {
-    ZfTupleSchema child;
+    ZfFactory child;
     child.finish();
     schema.addType(UDT, Prop::Enum(), {.udt = schema.addUDT(&child)});
   } else if (mode == "--merged-conflict") {
@@ -797,7 +797,7 @@ static int abortCase(ZuCSpan mode)
     schema.addField(&type, "no-child");
   } else if (mode == "--foreign-copy" || mode == "--foreign-move" ||
       mode == "--foreign-scratch") {
-    ZfTupleSchema other;
+    ZfFactory other;
     schema.finish();
     other.finish();
     ZuPtr<ZfAnyTuple> dst{static_cast<ZfAnyTuple *>(schema.alloc())};
@@ -808,7 +808,7 @@ static int abortCase(ZuCSpan mode)
       auto copy = ZfScratchCp(&schema, src.ptr_());
     }
   } else {
-    ZfTupleSchema child, foreign;
+    ZfFactory child, foreign;
     child.finish();
     foreign.finish();
     if (!schema.addField(schema.addType(UDTVec, 0, {.udt = schema.addUDT(&child)}), "children"))

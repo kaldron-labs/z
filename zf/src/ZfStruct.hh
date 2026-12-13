@@ -4138,27 +4138,22 @@ template <typename Schema>
 class ZfScratch_ {
   using Object = Schema::Object;
 
-  struct Finalize {
-    const ZfAnySchema	*schema;
-    void		*o;
-
-    void operator ()() const { if (o) schema->final(o); }
-  };
-
 public:
   ZfScratch_(Schema *s, void *storage) :
-    m_guard{Finalize{s, s->allocFn(s, s->scratchPtr(storage))}} { }
+    m_schema{s}, m_object{s->allocFn(s, s->scratchPtr(storage))} { }
   ZfScratch_(const Schema *s, void *storage, const void *r) :
-    m_guard{Finalize{s, s->copy(s->scratchPtr(storage), r)}} { }
+    m_schema{s}, m_object{s->copy(s->scratchPtr(storage), r)} { }
   ZfScratch_(const Schema *s, void *storage, void *r) :
-    m_guard{Finalize{s, s->move(s->scratchPtr(storage), r)}} { }
+    m_schema{s}, m_object{s->move(s->scratchPtr(storage), r)} { }
+
+  ~ZfScratch_() { if (m_object) m_schema->final(m_object); }
 
   ZfScratch_(const ZfScratch_ &) = delete;
   ZfScratch_ &operator =(const ZfScratch_ &) = delete;
   ZfScratch_(ZfScratch_ &&) = delete;
   ZfScratch_ &operator =(ZfScratch_ &&) = delete;
 
-  Object *ptr() const & { return static_cast<Object *>(m_guard.fn.o); }
+  Object *ptr() const & { return static_cast<Object *>(m_object); }
   Object *ptr() const && = delete;
   operator Object *() const & { return ptr(); }
   operator Object *() const && = delete;
@@ -4174,7 +4169,8 @@ public:
   T *operator ->() const && = delete;
 
 private:
-  ZuGuard<Finalize>	m_guard;
+  const ZfAnySchema	*m_schema;
+  void			*m_object;
 };
 
 // Use a stable schema expression, as it is evaluated for sizing and construction.

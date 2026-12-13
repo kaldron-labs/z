@@ -7,7 +7,7 @@
 // Writable tuples for typed and runtime schemas
 //
 // - ZfTuple<O, Facet> stores a writable value for each active field in the facet.
-// - ZfTupleSchema builds a tuple schema at runtime. Call finish() before alloc().
+// - ZfFactory builds a tuple schema at runtime. Call finish() before alloc().
 
 #ifndef ZfTuple_HH
 #define ZfTuple_HH
@@ -39,10 +39,10 @@
 #include <zof/ZfStruct.hh>
 
 // A tuple borrows its schema. Only heap tuples go to free().
-struct ZfTupleSchema;
+struct ZfFactory;
 
 struct ZfAPI ZfAnyTuple {
-friend struct ZfTupleSchema;
+friend struct ZfFactory;
 friend struct ZfTupleTest;
 template <typename, typename> friend struct ZfTuple;
 
@@ -68,7 +68,7 @@ template <typename, typename> friend struct ZfTuple;
 private:
   explicit ZfAnyTuple(ZfAnySchema *s) : schema{s} { }
   template <typename Init>
-  ZfAnyTuple(ZfTupleSchema *s, Init &&init);
+  ZfAnyTuple(ZfFactory *s, Init &&init);
 };
 
 template <unsigned Code, typename T_, typename Layout_>
@@ -237,7 +237,7 @@ friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTuple *);
 
 // Registered metadata stays at a stable address. Consume type and field
 // pointers immediately and publish views after finish().
-struct ZfAPI ZfTupleSchema : public ZfAnySchema {
+struct ZfAPI ZfFactory : public ZfAnySchema {
 friend struct ZfAnyTuple;
 friend struct ZfTupleTest;
 template <unsigned, typename, typename> friend struct ZfTupleField;
@@ -252,9 +252,9 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
   ZmListDerive(Flags, ZfVFieldFlags,
     ZmListNode<ZfVFieldFlags, ZmListHeapID<"ZfSchema.Flags">>);
   struct ZfAPI UDT : public ZfVFieldUDT {
-    ZfTupleSchema	*schema;
+    ZfFactory	*schema;
 
-    explicit UDT(ZfTupleSchema *s) :
+    explicit UDT(ZfFactory *s) :
       ZfVFieldUDT{
 	.id = "ZfAnyTuple", .info = &typeid(ZfAnyTuple),
 	.print = UDT::print, .scan = nullptr, .nativeScan = false}, schema{s} { }
@@ -264,7 +264,7 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
   ZmListDerive(UDTs, UDT, ZmListNode<UDT, ZmListHeapID<"ZfSchema.UDTs">>);
   ZuDerive(Types, (ZtArray<ZfVFieldType, ZtArrayHeapID<"ZfSchema.Types">>));
   ZuDerive(ID, (ZtString<ZtStringHeapID<"ZfSchema.ID">>));
-  ZmHashKVDerive(IDs, ZfTupleSchema::ID, unsigned, ZmHashHeapID<"ZfSchema.IDs">);
+  ZmHashKVDerive(IDs, ZfFactory::ID, unsigned, ZmHashHeapID<"ZfSchema.IDs">);
   ZuDerive(Fields, (ZtArray<ZfVField, ZtArrayHeapID<"ZfSchema.Fields">>));
   ZuDerive(Ptrs, (ZtArray<const ZfVField *, ZtArrayHeapID<"ZfSchema.Ptrs">>));
   ZuDerive(KeyFields, (ZtArray<ZfVFieldSpan, ZtArrayHeapID<"ZfSchema.KeyFields">>));
@@ -285,7 +285,7 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
   size_t	align = 1;
 
   template <typename VHeap = Heap>
-  explicit ZfTupleSchema(VHeap * = nullptr) :
+  explicit ZfFactory(VHeap * = nullptr) :
     allocFn_{VHeap::alloc}, freeFn_{VHeap::free} { }
 
   ZfVFieldType *addType(
@@ -293,7 +293,7 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
   ZfVFieldEnum *addEnum(ZfVFieldEnum map);
   ZfVFieldFlags *addFlags(ZfVFieldFlags map);
   // The finished child schema must outlive the parent schema.
-  ZfVFieldUDT *addUDT(ZfTupleSchema *schema);
+  ZfVFieldUDT *addUDT(ZfFactory *schema);
 
   ZfVField *addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props = 0);
 
@@ -322,11 +322,11 @@ private:
   template <bool Construct, typename Src>
   static void *transfer(const ZfAnySchema *, void *dst, Src *src);
 
-  static ZfTupleSchema *childSchema_(const ZfVFieldType *type) {
+  static ZfFactory *childSchema_(const ZfVFieldType *type) {
     return static_cast<UDT *>(type->info.udt)->schema;
   }
-  static ZuPtr<ZfAnyTuple> clone(ZfTupleSchema *child, const void *src);
-  static Owners copyVec(ZfTupleSchema *, ZfStruct_::UDTVec);
+  static ZuPtr<ZfAnyTuple> clone(ZfFactory *child, const void *src);
+  static Owners copyVec(ZfFactory *, ZfStruct_::UDTVec);
   static void *growUDT(void *o, unsigned field, uint64_t i);
   static ZfStruct_::UDTVec getVec(const void *o, unsigned i, bool writable);
   static void setVec(void *o, unsigned i, ZfStruct_::UDTVec);
@@ -334,12 +334,12 @@ private:
 
 template <>
 struct ZfTupleField<ZfFieldTC::UDTVec, ZfStruct_::UDTVec, ZfAnyTuple> {
-  static constexpr auto getVec = ZfTupleSchema::getVec;
-  static constexpr auto set = ZfTupleSchema::setVec;
+  static constexpr auto getVec = ZfFactory::getVec;
+  static constexpr auto set = ZfFactory::setVec;
 };
 
 template <typename Init>
-ZfAnyTuple::ZfAnyTuple(ZfTupleSchema *s, Init &&init) : schema{s} {
+ZfAnyTuple::ZfAnyTuple(ZfFactory *s, Init &&init) : schema{s} {
   unsigned i = 0;
   try {
     for (; i < s->fields.length(); ++i) init(s->ptr(this, i), s->fields[i]->type);
@@ -350,7 +350,7 @@ ZfAnyTuple::ZfAnyTuple(ZfTupleSchema *s, Init &&init) : schema{s} {
 }
 
 inline const void *ZfAnyTuple::ptr(const ZfAnyTuple *o, unsigned i) {
-  return static_cast<const ZfTupleSchema *>(o->schema)->ptr(o, i);
+  return static_cast<const ZfFactory *>(o->schema)->ptr(o, i);
 }
 
 #endif /* ZfTuple_HH */

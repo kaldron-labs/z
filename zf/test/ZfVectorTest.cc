@@ -142,7 +142,7 @@ static void fields()
   using Tuple = ZfTuple<Row>;
   Tuple typedRow;
   auto typedFields = ZfVFields<Tuple>();
-  ZfTupleSchema schema;
+  ZfFactory schema;
   for (auto field : ZfVFields<Row>())
     schema.addField(schema.addType(field->type->code), field->id, field->props);
   schema.finish();
