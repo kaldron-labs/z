@@ -54,7 +54,7 @@ documents:
 
 Individual modules may also provide a `GUIDELINES.md` with library-specific rules.
 
-## Design priorities
+## Design goals
 
 - **Latency and predictable resource use.** Minimize copies, allocations and
   contention; expose heap sizing, hash sizing, queue capacity, CPU affinity and
@@ -78,6 +78,11 @@ Individual modules may also provide a `GUIDELINES.md` with library-specific rule
   no production dependency on Boost, Folly or BDE. C interfaces and platform
   facilities remain accessible. Short component prefixes ([`Zu`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIOResult.hh), [`Zm`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDateTime.hh), [`Zi`](https://github.com/kaldron-labs/z/blob/main/zi/src/ZiProgram.hh),
   etc.) work consistently with both C++ and the preprocessor.
+
+## Non-goals
+
+- **Conformance policing.** Z explicitly advocates Postel's Law, disdaining
+  conformance policing. Z is intentionally not fit for negative conformance testing.
 
 ## Core highlights
 
