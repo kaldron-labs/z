@@ -51,3 +51,10 @@ also cover the shared-library record scan and Memcheck checks.
 
 Release the live views and tuples before deploying or rolling back the
 matching headers, libraries and dependents as a set.
+
+## Compact printing
+
+The formatter now supports `ZtFmt::Compact<>` and `ZtVFmt::compact`.
+The default adds one ASCII space after vector, key and field-pair
+separators. Compact printing omits those spaces. Both forms use the
+same scanner. See the [format guide](../../../zt/README.md).

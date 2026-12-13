@@ -26,6 +26,7 @@ using ZuFmt::MaxNDP;
 using ZuFmt::Just;
 
 struct Default : public ZuFmt::Default {
+  static constexpr bool Compact_ = false;
   static ZuDateTimeScan::Any &DateScan_() {
     return ZmTLS([]{ return ZuDateTimeScan::Any{}; });
   }
@@ -66,6 +67,11 @@ using AltEnable = ZuFmt::AltEnable<Enable, NTP>;
 template <int NDP = -MaxNDP, char Trim = '\0', typename NTP = Default>
 using FP = ZuFmt::FP<NDP, Trim, NTP>;
 
+template <typename NTP = Default>
+struct Compact : public NTP {
+  static constexpr bool Compact_ = true;
+};
+
 // NTP - date/time scan format
 template <auto Scan, typename NTP = Default>
 struct DateScan : public NTP {
@@ -100,6 +106,7 @@ struct ZtVFmt {
   ZuDateTimeScan::Any	dateScan;		// date/time scan format
   ZuDateTimeFmt::Any	datePrint;		// date/time print format
   ZuCSpan		flagsDelim = "|";	// flags delimiter
+  bool			compact = false;
 
   // Borrowed tokens, without whitespace padding.
   ZuCSpan		vecOpen = "[";
@@ -117,7 +124,7 @@ struct ZtVFmt {
     decltype(
       Fmt::Justification_, Fmt::Hex_, Fmt::Upper_, Fmt::Alt_, Fmt::Comma_,
       Fmt::Width_, Fmt::Pad_, Fmt::NDP_, Fmt::Trim_,
-      Fmt::DateScan_(), Fmt::DatePrint_(), Fmt::FlagsDelim(),
+      Fmt::DateScan_(), Fmt::DatePrint_(), Fmt::FlagsDelim(), Fmt::Compact_,
       Fmt::VecOpen(), Fmt::VecDelim(), Fmt::VecClose(),
       Fmt::UDTOpen(), Fmt::KeyDelim(), Fmt::KVDelim(), Fmt::UDTClose(), int()) = 0>
   ZtVFmt(Fmt fmt) :
@@ -125,6 +132,7 @@ struct ZtVFmt {
     dateScan{Fmt::DateScan_()},
     datePrint{Fmt::DatePrint_()},
     flagsDelim{Fmt::FlagsDelim()},
+    compact{Fmt::Compact_},
     vecOpen{Fmt::VecOpen()},
     vecDelim{Fmt::VecDelim()},
     vecClose{Fmt::VecClose()},

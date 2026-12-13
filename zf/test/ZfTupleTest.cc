@@ -107,7 +107,7 @@ static void typed()
   ZuCheck(allocated->schema == schema && moved.schema == schema);
   ZtString<> text;
   schema->print(text, allocated, ZtVFmt{});
-  ZuCheck(text == "{name:\"source\",id:17}");
+  ZuCheck(text == "{name: \"source\", id: 17}");
   schema->free(allocated);
 
   ZfAnyTuple &base = tuple;
@@ -404,7 +404,7 @@ static void maps()
   ZuCheck(access->get.get<UInt64>(row, 1) == (Access::Read() | Access::Admin()));
   ZtString<> text;
   schema.print(text, row, fmt);
-  ZuCheck(text == "{side:Sell,access:Read+Admin,sides:[],accesses:[]}", log_(text));
+  ZuCheck(text == "{side: Sell, access: Read+Admin, sides: [], accesses: []}", log_(text));
   ZuPtr<ZfAnyTuple> copy{static_cast<ZfAnyTuple *>(schema.alloc())};
   ZuCSpan original = "{side:Sell,access:Read+Admin}";
   ZuCheck(schema.scan(copy.ptr_(), original, fmt) == int(original.length()));
@@ -415,7 +415,7 @@ static void maps()
   accesses->set.scan<UInt64Vec>(row, 3, "[Read+Admin| Write]", accesses, fmt);
   text.null();
   schema.print(text, row, fmt);
-  ZuCheck(text == "{side:Sell,access:Read+Admin,sides:[Buy| Sell],accesses:[Read+Admin| Write]}");
+  ZuCheck(text == "{side: Sell, access: Read+Admin, sides: [Buy| Sell], accesses: [Read+Admin| Write]}");
   ZuCheck(schema.scan(copy.ptr_(), text, fmt) == int(text.length()));
   auto sideValues = sides->get.get<Int32Vec>(copy.ptr_(), 2);
   auto accessValues = accesses->get.get<UInt64Vec>(copy.ptr_(), 3);
@@ -707,8 +707,8 @@ static void ownedChildren()
   ZtString<> rendered;
   parent.print(rendered, dst.ptr_(), fmt);
   ZuCheckRT(rendered ==
-    "<child=<a=7;;b=2;;leaf=<text=\"owned nested payload\">>;;"
-    "children=(<a=7;;b=0;;leaf=<text=\"nested\">>)>");
+    "<child= <a= 7;; b= 2;; leaf= <text= \"owned nested payload\">>;; "
+    "children= (<a= 7;; b= 0;; leaf= <text= \"nested\">>)>");
   dst = ZuPtr<ZfAnyTuple>{};
   ZuCheckRT(ParentHeap::allocs == ParentHeap::frees &&
     ParentHeap::allocated == ParentHeap::freed);

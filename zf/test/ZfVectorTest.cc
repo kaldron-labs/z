@@ -367,7 +367,7 @@ static void childStorage(Row_ &row, Array &items)
   ZuCheckRT(items.length() == 3 && items[2].v == 7 && items[2].kept == 9);
   ZtString<> text;
   field->get.template print<UDTVec>(text, &row, 0, field, SepFmt{});
-  ZuCheckRT(text == "(<v:5,kept:3>; <v:6,kept:5>; <v:7,kept:9>)");
+  ZuCheckRT(text == "(<v: 5, kept: 3>; <v: 6, kept: 5>; <v: 7, kept: 9>)");
 }
 
 struct Body {
@@ -492,7 +492,7 @@ static void udtVectors()
   ZuCheckRT(!ptrRead.writable() && ptrRead.length() == 2 && ptrRead[1].get() == &ptrRow.items[1]);
   ZtString<> ptrText;
   ZfStructPrint::print<SepFmt>(ptrText, ptrRow);
-  ZuCheckRT(ptrText == "<values:(<v:9,kept:18>; <v:10,kept:9>)>");
+  ZuCheckRT(ptrText == "<values: (<v: 9, kept: 18>; <v: 10, kept: 9>)>");
 
   auto fields = ZfVFields<ChildRow>();
   auto whole = fields[1];
@@ -518,7 +518,7 @@ static void udtVectors()
   ZuCheckRT(row.items[0].v == 8);
   ZtString<> text;
   field->get.print<UDTVec>(text, &row, 0, field, {});
-  ZuCheckRT(text == "[{v:8}]");
+    ZuCheckRT(text == "[{v: 8}]");
 }
 
 static void cf()

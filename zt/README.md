@@ -104,10 +104,14 @@ An application-specific runtime format can also supply
 `operator ZtVFmt() const`. Runtime token spans borrow their text, which
 must remain live throughout printing or scanning.
 
-Supply vector separators without padding. The reflection printer appends
-one ASCII space after each vector separator and emits the key and field-pair
-separators verbatim. The default vector scanner accepts both `[1,2]` and
-`[1, 2]`, and the printer emits `[1, 2]`.
+Supply separators without padding. By default, reflection printers append
+one ASCII space after each vector, key and field-pair separator. Use
+`ZtFmt::Compact<>` for a compile-time format, or set `ZtVFmt::compact`
+to `true` at runtime, to omit those spaces. To wrap a custom compile-time
+format, use `ZtFmt::Compact<AppFmt>`.
+
+For example, the default printer emits `{id: 7, items: [1, 2]}` and the
+compact printer emits `{id:7,items:[1,2]}`. The scanner accepts both forms.
 
 Choose separators that do not appear in unquoted values at the same depth.
 For grouped numbers, set the field-pair separator independently of the

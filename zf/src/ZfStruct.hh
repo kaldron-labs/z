@@ -1009,6 +1009,13 @@ struct ZfVField {
 
 namespace ZfStruct_ {
 
+template <typename S>
+inline void printDelim(S &s, ZuCSpan delim, bool compact)
+{
+  s << delim;
+  if (!compact) s << ' ';
+}
+
 // VGet print functions
 template <typename S, typename T>
 inline void ZfVField_printInt_(
@@ -1113,7 +1120,7 @@ VGet::print(
     s << fmt.vecOpen;
     auto vec = get<Code>(o, i);
     for (uint64_t j = 0, n = vec.length(); j < n; ++j) {
-      if (j) s << fmt.vecDelim << ' ';
+      if (j) printDelim(s, fmt.vecDelim, fmt.compact);
       ZfVField_printUDT_(s, vec[j], field->type->info.udt, fmt);
     }
     s << fmt.vecClose;
@@ -1125,7 +1132,7 @@ VGet::print(
     CStringVec vec{get<Code>(o, i)};
     vec.all([&s, &first, &fmt](const char *v) {
       if (!first)
-	s << fmt.vecDelim << ' ';
+	printDelim(s, fmt.vecDelim, fmt.compact);
       else
 	first = false;
       s << Print::EscapedCString{v};
@@ -1137,7 +1144,7 @@ VGet::print(
     StringVec vec{get<Code>(o, i)};
     vec.all([&s, &first, &fmt](ZuCSpan v) {
       if (!first)
-	s << fmt.vecDelim << ' ';
+	printDelim(s, fmt.vecDelim, fmt.compact);
       else
 	first = false;
       s << Print::EscapedString{v};
@@ -1149,7 +1156,7 @@ VGet::print(
     BytesVec vec{get<Code>(o, i)};
     vec.all([&s, &fmt, &first](ZuBSpan v) {
       if (!first)
-	s << fmt.vecDelim << ' ';
+	printDelim(s, fmt.vecDelim, fmt.compact);
       else
 	first = false;
       s << Print::Bytes{v};
@@ -1164,7 +1171,7 @@ VGet::print(
     bool first = true;  \
     vec.all([&s, field, &fmt, &first](ZuBox<int##width##_t> v) {  \
       if (!first) \
-	s << fmt.vecDelim << ' '; \
+	printDelim(s, fmt.vecDelim, fmt.compact); \
       else \
 	first = false; \
       ZfVField_printInt_(s, v, field, fmt);  \
@@ -1177,7 +1184,7 @@ VGet::print(
     bool first = true;  \
     vec.all([&s, field, &fmt, &first](ZuBox<uint##width##_t> v) {  \
       if (!first) \
-	s << fmt.vecDelim << ' '; \
+	printDelim(s, fmt.vecDelim, fmt.compact); \
       else \
 	first = false; \
       ZfVField_printInt_(s, v, field, fmt);  \
@@ -1198,7 +1205,7 @@ VGet::print(
     if (!ZuNull(ndp))
       vec.all([&s, &fmt, ndp, &first](ZuBox<double> v) {
 	if (!first)
-	  s << fmt.vecDelim << ' ';
+	  printDelim(s, fmt.vecDelim, fmt.compact);
 	else
 	  first = false;
 	s << v.vfmt(fmt.scalar).fp(ndp);
@@ -1206,7 +1213,7 @@ VGet::print(
     else
       vec.all([&s, &first, &fmt](ZuBox<double> v) {
 	if (!first)
-	  s << fmt.vecDelim << ' ';
+	  printDelim(s, fmt.vecDelim, fmt.compact);
 	else
 	  first = false;
 	s << v.vfmt(fmt.scalar);
@@ -1220,7 +1227,7 @@ VGet::print(
     if (!ZuNull(ndp))
       vec.all([&s, &fmt, ndp, &first](const ZuFixed &v) {
 	if (!first)
-	  s << fmt.vecDelim << ' ';
+	  printDelim(s, fmt.vecDelim, fmt.compact);
 	else
 	  first = false;
 	s << v.vfmt(fmt.scalar).fp(ndp);
@@ -1228,7 +1235,7 @@ VGet::print(
     else
       vec.all([&s, &first, &fmt](const ZuFixed &v) {
 	if (!first)
-	  s << fmt.vecDelim << ' ';
+	  printDelim(s, fmt.vecDelim, fmt.compact);
 	else
 	  first = false;
 	s << v.vfmt(fmt.scalar);
@@ -1242,7 +1249,7 @@ VGet::print(
     if (!ZuNull(ndp))
       vec.all([&s, &fmt, ndp, &first](const ZuDecimal &v) {
 	if (!first)
-	  s << fmt.vecDelim << ' ';
+	  printDelim(s, fmt.vecDelim, fmt.compact);
 	else
 	  first = false;
 	s << v.vfmt(fmt.scalar).fp(ndp);
@@ -1250,7 +1257,7 @@ VGet::print(
     else
       vec.all([&s, &first, &fmt](const ZuDecimal &v) {
 	if (!first)
-	  s << fmt.vecDelim << ' ';
+	  printDelim(s, fmt.vecDelim, fmt.compact);
 	else
 	  first = false;
 	s << v.vfmt(fmt.scalar);
@@ -1263,7 +1270,7 @@ VGet::print(
     vec.all([&s, &fmt, &first](const ZuTime &v_) {
       ZuDateTime v{v_};
       if (!first)
-	s << fmt.vecDelim << ' ';
+	printDelim(s, fmt.vecDelim, fmt.compact);
       else
 	first = false;
       s << v.fmt(fmt.datePrint);
@@ -1275,7 +1282,7 @@ VGet::print(
     DateTimeVec vec{get<Code>(o, i)};
     vec.all([&s, &fmt, &first](const ZuDateTime &v) {
       if (!first)
-	s << fmt.vecDelim << ' ';
+	printDelim(s, fmt.vecDelim, fmt.compact);
       else
 	first = false;
       s << v.fmt(fmt.datePrint);
@@ -2851,7 +2858,7 @@ struct ZfFieldType_CStringVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	s << ZfStruct_::Print::EscapedCString{print.vec[i]};
@@ -2937,7 +2944,7 @@ struct ZfFieldType_StringVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	s << ZfStruct_::Print::EscapedString{print.vec[i]};
@@ -3023,7 +3030,7 @@ struct ZfFieldType_BytesVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	s << ZfStruct_::Print::Bytes{print.vec[i]};
@@ -3112,7 +3119,7 @@ struct ZfFieldType_##Code_##Vec : public ZfFieldType_<Props_> { \
       bool first = true; \
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) { \
 	if (!first) \
-	  s << Fmt::VecDelim() << ' '; \
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_); \
 	else \
 	  first = false; \
 	s << ZfFieldPrintInt<Props, Fmt, B>(print.vec[i]); \
@@ -3237,7 +3244,7 @@ struct ZfFieldType_FloatVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	using Elem = ZuDecay<decltype(print.vec[i])>;
@@ -3328,7 +3335,7 @@ struct ZfFieldType_FixedVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	s << print.vec[i].template fmt<Fmt>();
@@ -3414,7 +3421,7 @@ struct ZfFieldType_DecimalVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	s << print.vec[i].template fmt<Fmt>();
@@ -3500,7 +3507,7 @@ struct ZfFieldType_TimeVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	ZuDateTime v{print.vec[i]};
@@ -3587,7 +3594,7 @@ struct ZfFieldType_DateTimeVec : public ZfFieldType_<Props_> {
       bool first = true;
       for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
 	if (!first)
-	  s << Fmt::VecDelim() << ' ';
+	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	else
 	  first = false;
 	ZuDateTime v{print.vec[i]};
@@ -3728,7 +3735,7 @@ struct ZfFieldType_UDTVec : public ZfFieldType_<Props_> {
       s << Fmt::VecOpen();
       if (auto ptr = ZfStruct_::vecAddr(print.vec))
 	for (uint64_t i = 0, n = ZuTraits<Array>::length(*ptr); i < n; ++i) {
-	  if (i) s << Fmt::VecDelim() << ' ';
+	  if (i) ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
 	  s << ElemPrint{(*ptr)[i]};
 	}
       s << Fmt::VecClose();
@@ -3947,7 +3954,9 @@ struct ZfFieldPrint_ {
   const O &o;
   template <typename S>
   friend inline decltype(auto) operator <<(S &s, const ZfFieldPrint_ &print) {
-    return s << Field::id() << Fmt::KeyDelim() << Print{Field::get(print.o)};
+    s << Field::id();
+    ZfStruct_::printDelim(s, Fmt::KeyDelim(), Fmt::Compact_);
+    return s << Print{Field::get(print.o)};
   }
 };
 
@@ -3957,7 +3966,8 @@ void ZfStructPrint::print(S &s, const O &o)
   using Fields = ZuTypeGrep<Print_Filter, ZuActiveFields<O>>;
   s << Fmt::UDTOpen();
   ZuUnroll::all<Fields>([&s, &o]<typename Field>() {
-    if constexpr (ZuTypeIndex<Field, Fields>{}) s << Fmt::KVDelim();
+    if constexpr (ZuTypeIndex<Field, Fields>{})
+      ZfStruct_::printDelim(s, Fmt::KVDelim(), Fmt::Compact_);
     s << ZfFieldPrint_<Field, Fmt>{o};
   });
   s << Fmt::UDTClose();
@@ -4146,10 +4156,11 @@ struct ZfAPI ZfAnySchema {
       auto field = fields[i];
       if (field->props & ZfVFieldProp::Hidden()) continue;
       if (!first)
-	s << fmt.kvDelim;
+	ZfStruct_::printDelim(s, fmt.kvDelim, fmt.compact);
       else
 	first = false;
-      s << field->id << fmt.keyDelim;
+      s << field->id;
+      ZfStruct_::printDelim(s, fmt.keyDelim, fmt.compact);
       ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, o, i, &s, &fmt](auto I) {
 	field->get.print<I>(s, o, i, field, fmt);
       });

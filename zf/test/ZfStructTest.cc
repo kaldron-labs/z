@@ -509,7 +509,7 @@ static void facetProps()
   row.plain = Values::Low;
   ZtString<> text;
   facet->print(text, &row);
-  ZuCheck(text == "{plain:Low}");
+  ZuCheck(text == "{plain: Low}");
   ZuCSpan input = "{plain:High}";
   ZuCheck(facet->scan(&row, input) == int(input.length()));
   ZuCheck(row.plain == Values::High);
@@ -576,7 +576,7 @@ static void schemas()
   ZuCheck(child.fields[1]->get.get<UInt128>(nested, 1) == 56);
   ZtString<> text;
   parent.print(text, row, ZtVFmt{});
-  ZuCheck(text == "{a:12,b:34,child:{name:\"test\",id:56}}");
+  ZuCheck(text == "{a: 12, b: 34, child: {name: \"test\", id: 56}}");
   parent.free(row);
 }
 
@@ -695,8 +695,9 @@ static void records()
 {
   ZuTestScope(records);
   Record src{7, {{1}, {2}}};
-  constexpr char deflt[] = "{id:7,items:[{v:1}, {v:2}]}";
-  constexpr char app[] = "<id=7;items=(<v=1>; <v=2>)>";
+  constexpr char deflt[] = "{id: 7, items: [{v: 1}, {v: 2}]}";
+  constexpr char compact[] = "{id:7,items:[{v:1},{v:2}]}";
+  constexpr char app[] = "<id= 7; items= (<v= 1>; <v= 2>)>";
   const RuntimeFmt runtime{"(", ")", "=>", ";;", "[", "]", "|"};
   const RuntimeFmt multi{"<{", "}>", "::", "&&", "<<", ">>", "**"};
 
@@ -704,23 +705,30 @@ static void records()
   ZfStructPrint::print<AppFmt>(direct, src);
   ZuCheck(direct == app);
   direct.null();
+  ZfStructPrint::print<ZtFmt::Compact<>>(direct, src);
+  ZuCheck(direct == compact);
+  direct.null();
   direct << src;
   ZuCheck(direct == deflt);
   direct.null();
   ZfStructPrint::print<CustomFmt>(direct, CustomRecord{});
-  ZuCheck(direct == "<body=<+>>");
+  ZuCheck(direct == "<body= <+>>");
 
   ZuTestCall(recordRoundTrip, src, AppFmt{}, app);
-  ZuTestCall(recordRoundTrip, src, runtime, "(id=>7;;items=>[(v=>1)| (v=>2)])");
-  ZuTestCall(recordRoundTrip, src, multi, "<{id::7&&items::<<<{v::1}>** <{v::2}>>>}>");
+  ZuTestCall(recordRoundTrip, src, runtime, "(id=> 7;; items=> [(v=> 1)| (v=> 2)])");
+  ZuTestCall(recordRoundTrip, src, multi, "<{id:: 7&& items:: <<<{v:: 1}>** <{v:: 2}>>>}>");
   ZuTestCall(recordRoundTrip, src, ZtVFmt{}, deflt);
+  ZuTestCall(recordRoundTrip, src, ZtFmt::Compact<>{}, compact);
+  ZtVFmt compactRuntime = runtime;
+  compactRuntime.compact = true;
+  ZuTestCall(recordRoundTrip, src, compactRuntime, "(id=>7;;items=>[(v=>1)|(v=>2)])");
 
   auto schema = ZfSchema<RecordText>::instance();
   RecordText quoted{src, "é,=>;;\"\\[)}", 47};
   ZtString<> out;
   schema->print(out, &quoted, runtime);
-  ZuCheck(out == "(record=>(id=>7;;items=>[(v=>1)| (v=>2)]);;"
-    "text=>\"é,=>;;\\\"\\\\[)}\")");
+  ZuCheck(out == "(record=> (id=> 7;; items=> [(v=> 1)| (v=> 2)]);; "
+    "text=> \"é,=>;;\\\"\\\\[)}\")");
 
   ZtString<> joined;
   joined << " \t" << out << out;
@@ -757,7 +765,7 @@ static void records()
   GroupedRecord grouped{1234567, 2}, groupCopy;
   out.null();
   groupSchema->print(out, &grouped, GroupedFmt{});
-  ZuCheck(out == "{id:1,234,567;count:2}");
+  ZuCheck(out == "{id: 1,234,567; count: 2}");
   ZuCheck(groupSchema->scan(&groupCopy, out, GroupedFmt{}) == int(out.length()));
   ZuCheck(groupCopy.id == grouped.id && groupCopy.count == grouped.count);
 }
@@ -1148,10 +1156,10 @@ int main(int argc, char **argv)
 
     ZtString<> out;
     out << foo;
-    ZuCheck(out == "{string:\"\",bytes:,id:\"\xf0\x9f\x90\x84\",int_:0,"
-      "int_ranged:42,hex:deadbeef,enum_:Normal,daFlags:Bit1,float_:nan,"
-      "float_ranged:0.42,fixed:nan,decimal:nan,time_:,"
-      "nested:{i1:0,i2:0},bytesVec:[eHh4, eXl5eQ==, enp6eno=]}");
+    ZuCheck(out == "{string: \"\", bytes: , id: \"\xf0\x9f\x90\x84\", int_: 0, "
+      "int_ranged: 42, hex: deadbeef, enum_: Normal, daFlags: Bit1, float_: nan, "
+      "float_ranged: 0.42, fixed: nan, decimal: nan, time_: , "
+      "nested: {i1: 0, i2: 0}, bytesVec: [eHh4, eXl5eQ==, enp6eno=]}");
   }
 
   {
