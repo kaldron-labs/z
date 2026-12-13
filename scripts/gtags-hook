@@ -6,6 +6,7 @@ const sourceSuffix = /\.(?:h|hh|c|cc|fbs|sql)$/;
 const SKIPPED_DIRECTORIES = new Set([
   'arc', 'build', 'cmake', 'deps', 'docs', 'logs', 'node_modules',
   'packages', 'packaging', 'review_context', 'scripts', 'skills', 'tools',
+  '.zverify'
 ]);
 
 function listSources(directory) {
