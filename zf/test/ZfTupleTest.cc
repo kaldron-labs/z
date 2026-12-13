@@ -52,8 +52,8 @@ struct Assignable<From, decltype(ZuDeclVal<ZfAnyTuple &>() = ZuDeclVal<From>(), 
 
 ZuAssert((!ZuIsConstructible<const ZfAnyTuple &, ZfAnyTuple>{}));
 ZuAssert((!ZuIsConstructible<ZfAnyTuple &&, ZfAnyTuple>{}));
-ZuAssert(!Assignable<const ZfAnyTuple &>{});
-ZuAssert(!Assignable<ZfAnyTuple &&>{});
+ZuAssert(Assignable<const ZfAnyTuple &>{});
+ZuAssert(Assignable<ZfAnyTuple &&>{});
 
 struct Row {
   int32_t	id;
@@ -109,9 +109,86 @@ static void typed()
   schema->print(text, allocated, ZtVFmt{});
   ZuCheck(text == "{name:\"source\",id:17}");
   schema->free(allocated);
+
+  ZfAnyTuple &base = tuple;
+  auto erasedCopy = base.copy();
+  ZuCheck(erasedCopy && erasedCopy->schema == schema);
+  auto erasedMove = erasedCopy->move();
+  ZuCheck(erasedMove && erasedMove->schema == schema && erasedCopy->schema == schema);
+  *erasedCopy = base;
+  base = ZuMv(*erasedMove);
+  ZuCheck(tuple.p<0>() == "original" && tuple.p<1>() == 42);
+  ZuCheck(static_cast<Tuple *>(erasedCopy.ptr_())->p<0>() == "original");
 }
 
 using SummaryTuple = ZfTuple<Row, ZuFacet::Summary>;
+
+struct alignas(64) ScratchRow {
+  static inline unsigned finals = 0;
+
+  ZtString<>	name;
+
+  ScratchRow() = default;
+  ScratchRow(const ScratchRow &) = default;
+  ScratchRow(ScratchRow &&) = default;
+  ScratchRow &operator =(const ScratchRow &) = delete;
+  ScratchRow &operator =(ScratchRow &&) = delete;
+  ~ScratchRow() { ++finals; }
+};
+ZfStruct(, ScratchRow, (name,, String));
+
+static void scratch()
+{
+  ZuTestScope(scratch);
+  auto native = ZfSchema<ScratchRow>::instance();
+  auto value = ZfScratch(native);
+  ScratchRow *row = value;
+  ZuCheck(!(reinterpret_cast<uintptr_t>(row) % alignof(ScratchRow)));
+  value->name = "overaligned native row";
+  auto copied = ZfScratchCp(native, value);
+  auto moved = ZfScratchMv(native, copied);
+  auto heapCopy = native->copy(value);
+  auto heapMove = native->move(heapCopy);
+  ZuCheck((*moved).name == row->name);
+  ZuCheck(static_cast<ScratchRow *>(heapMove)->name == row->name);
+  native->free(heapCopy);
+  native->free(heapMove);
+
+  auto finals = ScratchRow::finals;
+  auto guarded = [native, finals] {
+    ZfAnySchema *erased = native;
+    auto src = ZfScratch(erased);
+    void *p = src;
+    static_cast<ScratchRow *>(p)->name = "guarded scratch value";
+    auto copy = ZfScratchCp(native, src);
+    auto move = ZfScratchMv(native, copy);
+    return ScratchRow::finals == finals && move->name == "guarded scratch value";
+  };
+  ZuCheck(guarded());
+  ZuCheck(ScratchRow::finals == finals + 3);
+
+  auto typed = ZfSchema<SummaryTuple>::instance();
+  SummaryTuple tuple{"typed value", 42};
+  auto typedCopy = ZfScratchCp(typed, &tuple);
+  auto typedStorage = ZfScratchMv(typed, typedCopy.ptr());
+  ZuCheck(typedStorage->schema == typed && typedStorage->p<0>() == "typed value");
+  ZuCheck((*typedStorage).p<1>() == 42);
+
+  ZfTupleSchema runtime;
+  runtime.addField(runtime.addType(String), "name");
+  runtime.finish();
+  auto schema = &runtime;
+  auto field = schema->fields[0];
+  auto src = ZfScratch(schema);
+  ZuCheck(src->schema == schema && &*src == src.ptr());
+  field->set.set<String>(src, 0, "runtime field with owned storage");
+  auto cp = ZfScratchCp(schema, src.ptr());
+  auto mv = ZfScratchMv(schema, cp.ptr());
+  ZuCheck(!field->get.get<String>(cp.ptr(), 0));
+  ZuCheck(field->get.get<String>(mv.ptr(), 0) == field->get.get<String>(src.ptr(), 0));
+  ZuCheck(field->get.get<String>(mv.ptr(), 0).data() !=
+    field->get.get<String>(src.ptr(), 0).data());
+}
 
 struct Envelope {
   bool		enabled;
@@ -586,8 +663,21 @@ static void ownedChildren()
   ZuCheckRT(value(first, 0) == 11 && ChildHeap::allocs == allocated + 5);
 
   vector->set.set<UDTVec>(dst.ptr_(), 1, ro);
+  auto clone = src->copy();
+  *dst = *clone;
   auto destView = vector->get.get<UDTVec>(dst.ptr_(), 1);
   ZuCheckRT(destView.length() == 5 && destView[0] != first);
+  auto beforeMove = ChildHeap::allocs;
+  auto movedChild = static_cast<const void *>(destView[0]);
+  auto moved = dst->move();
+  ZuCheckRT(dst->schema == &parent && moved->schema == &parent);
+  ZuCheckRT(!vector->get.get<UDTVec>(dst.ptr_(), 1).length());
+  *dst = ZuMv(*moved);
+  destView = vector->get.get<UDTVec>(dst.ptr_(), 1);
+  ZuCheckRT(destView[0] == movedChild && ChildHeap::allocs == beforeMove);
+  ZuCheckRT(!vector->get.get<UDTVec>(moved.ptr_(), 1).length());
+  moved = nullptr;
+  clone = nullptr;
   src = ZuPtr<ZfAnyTuple>{};
   ZuCheckRT(value(destView[0], 0) == 11 && value(destView[4], 0) == 5);
   auto copiedLeaf = child.fields[3]->get.get<UDT>(static_cast<const void *>(destView[0]), 3);
@@ -617,7 +707,8 @@ static void ownedChildren()
   ZtString<> rendered;
   parent.print(rendered, dst.ptr_(), fmt);
   ZuCheckRT(rendered ==
-    "<child=<a=0;;b=0;;leaf=<text=\"\">>;;children=(<a=7;;b=0;;leaf=<text=\"nested\">>)>");
+    "<child=<a=7;;b=2;;leaf=<text=\"owned nested payload\">>;;"
+    "children=(<a=7;;b=0;;leaf=<text=\"nested\">>)>");
   dst = ZuPtr<ZfAnyTuple>{};
   ZuCheckRT(ParentHeap::allocs == ParentHeap::frees &&
     ParentHeap::allocated == ParentHeap::freed);
@@ -672,7 +763,7 @@ static constexpr const char *abortModes[] = {
   "--absent-udt", "--absent-udt-vec", "--absent-enum", "--absent-flags", "--both-maps",
   "--noninteger-enum", "--noninteger-flags", "--udt-conflict", "--merged-conflict",
   "--merged-noninteger", "--merged-absent", "--field-absent-udt-vec", "--null-child",
-  "--foreign-child"
+  "--foreign-child", "--foreign-copy", "--foreign-move", "--foreign-scratch"
 };
 
 static int abortCase(ZuCSpan mode)
@@ -704,6 +795,18 @@ static int abortCase(ZuCSpan mode)
   } else if (mode == "--field-absent-udt-vec") {
     ZfVFieldType type{UDTVec, 0, {.udt = nullptr}};
     schema.addField(&type, "no-child");
+  } else if (mode == "--foreign-copy" || mode == "--foreign-move" ||
+      mode == "--foreign-scratch") {
+    ZfTupleSchema other;
+    schema.finish();
+    other.finish();
+    ZuPtr<ZfAnyTuple> dst{static_cast<ZfAnyTuple *>(schema.alloc())};
+    ZuPtr<ZfAnyTuple> src{static_cast<ZfAnyTuple *>(other.alloc())};
+    if (mode == "--foreign-copy") *dst = *src;
+    else if (mode == "--foreign-move") *dst = ZuMv(*src);
+    else {
+      auto copy = ZfScratchCp(&schema, src.ptr_());
+    }
   } else {
     ZfTupleSchema child, foreign;
     child.finish();
@@ -763,6 +866,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(TupleTest::typed);
+  ZuTestCall(TupleTest::scratch);
   ZuTestCall(TupleTest::typedNested);
   ZuTestCall(TupleTest::scalarUpdate);
   ZuTestCall(TupleTest::typedLifetime);

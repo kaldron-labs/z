@@ -122,6 +122,33 @@ tuple through `schema.free()` or let its `ZuPtr<ZfAnyTuple>` release it.
 The parent destroys inline children in place and releases owned children
 through their allocating schema.
 
+Copy and move assignment through `ZfAnyTuple` require both objects to
+have the same schema. Use `tuple.copy()` or `tuple.move()` to obtain a new
+owning tuple with storage sized by its schema. Runtime copies own
+independent values. Moves transfer owned values and leave the source
+valid with the same schema. Concrete `ZfTuple<T>` supports ordinary C++
+construction and assignment on the stack and heap.
+
+`schema->copy(src)` and `schema->move(src)` allocate and construct a
+complete object. Release that object with `schema->free(p)`.
+The two-argument overloads construct in uninitialized, correctly aligned
+storage supplied by the caller. They leave that storage uninitialized if
+construction throws.
+
+The scratch macros default-, copy-, and move-construct objects in the
+caller's stack storage. Use a stable schema expression. The scratch owner
+finalizes the object on scope exit. With a concrete `ZfSchema<T> *` or
+`ZfTupleSchema *`, the owner supports `*`, `->`, and implicit pointer
+conversion. An erased `ZfAnySchema *` gives a `void *` view.
+`ptr()` returns the pointer explicitly. Keep the owner in the scope that
+invokes the macro.
+
+```cpp
+auto value = ZfScratch(schema);
+auto copy = ZfScratchCp(schema, value);
+auto moved = ZfScratchMv(schema, copy);
+```
+
 | Row | Scalar UDT | UDTVec |
 | --- | --- | --- |
 | Native object or typed tuple | C++ field value | Contiguous C++ elements |

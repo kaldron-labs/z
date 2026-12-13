@@ -38,7 +38,7 @@
 
 #include <zof/ZfStruct.hh>
 
-// A tuple borrows its schema. Only tuples returned by alloc() go to free().
+// A tuple borrows its schema. Only heap tuples go to free().
 struct ZfTupleSchema;
 
 struct ZfAPI ZfAnyTuple {
@@ -50,9 +50,13 @@ template <typename, typename> friend struct ZfTuple;
 
   ZfAnyTuple(const ZfAnyTuple &) = delete;
   ZfAnyTuple(ZfAnyTuple &&) = delete;
-  ZfAnyTuple &operator =(const ZfAnyTuple &) = delete;
-  ZfAnyTuple &operator =(ZfAnyTuple &&) = delete;
-  ~ZfAnyTuple() { schema->final(this); }
+  ZfAnyTuple &operator =(const ZfAnyTuple &);
+  ZfAnyTuple &operator =(ZfAnyTuple &&);
+  ~ZfAnyTuple() { if (schema->finalTuple) schema->finalTuple(this); }
+
+  // The schema supplies the storage for the complete tuple.
+  ZuPtr<ZfAnyTuple> copy() const;
+  ZuPtr<ZfAnyTuple> move();
 
   void operator delete(ZfAnyTuple *o, std::destroying_delete_t) noexcept {
     o->schema->free(o);
@@ -238,6 +242,7 @@ friend struct ZfAnyTuple;
 friend struct ZfTupleTest;
 template <unsigned, typename, typename> friend struct ZfTupleField;
 
+  using Object = ZfAnyTuple;
   using AllocFn_ = void *(*)(size_t);
   using FreeFn_ = void (*)(const void *, size_t);
   using Heap = ZmVHeap<"ZfTuple">;
@@ -310,11 +315,18 @@ private:
   static void init(void *p, const ZfVFieldType *type);
   static void finalField(void *p, const ZfVFieldType *type);
   void finalFields(ZfAnyTuple *o, unsigned n) const;
+  template <typename Init>
+  void *construct(void *dst, Init &&init);
+  template <bool Construct, typename Src>
+  static void transferField(void *dst, Src *src, const ZfVFieldType *type);
+  template <bool Construct, typename Src>
+  static void *transfer(const ZfAnySchema *, void *dst, Src *src);
 
   static ZfTupleSchema *childSchema_(const ZfVFieldType *type) {
     return static_cast<UDT *>(type->info.udt)->schema;
   }
   static ZuPtr<ZfAnyTuple> clone(ZfTupleSchema *child, const void *src);
+  static Owners copyVec(ZfTupleSchema *, ZfStruct_::UDTVec);
   static void *growUDT(void *o, unsigned field, uint64_t i);
   static ZfStruct_::UDTVec getVec(const void *o, unsigned i, bool writable);
   static void setVec(void *o, unsigned i, ZfStruct_::UDTVec);

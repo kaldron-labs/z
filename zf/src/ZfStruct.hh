@@ -122,6 +122,7 @@
 #include <limits.h>
 #include <string.h>
 
+#include <new>
 #include <typeinfo>
 
 #include <zof/ZuDerive.hh>
@@ -147,6 +148,7 @@
 
 #include <zof/ZmAssert.hh>
 #include <zof/ZmScratch.hh>
+#include <zof/ZmStackAvail.hh>
 #include <zof/ZmSingleton.hh>
 #include <zof/ZmHeap.hh>
 
@@ -2710,7 +2712,7 @@ struct ZfField_UDT :
   }
   static constexpr decltype(auto) deflt() {
     return ZfFieldDeflt<Props, [] {
-      if constexpr (__is_constructible(T)) return T{};
+      if constexpr (ZuIsDefltConstructible<T>{}) return T{};
     }>();
   }
   static ZfVFieldGet constantFn() {
@@ -4067,21 +4069,45 @@ namespace ZfFieldFilter {
 
 // Compiled schemas borrow all metadata from the field factories.
 struct ZfAPI ZfAnySchema {
-  using AllocFn = void *(*)(ZfAnySchema *);
+  using Object = void;
+  using AllocFn = void *(*)(ZfAnySchema *, void *);
   using FreeFn = void (*)(void *);
   using FinalFn = void (*)(void *);
+  // A null destination requests a new object. Unsupported operations return null.
+  using CopyFn = void *(*)(const ZfAnySchema *, void *, const void *);
+  using MoveFn = void *(*)(const ZfAnySchema *, void *, void *);
   using MatchFn = int (*)(const ZfAnySchema *, ZuCSpan);
 
   AllocFn		allocFn = nullptr;
   FreeFn		freeFn = nullptr;
   FinalFn		final = nullptr;
+  FinalFn		finalTuple = nullptr; // runtime tuple payload destruction
+  CopyFn		copyFn = nullptr;
+  MoveFn		moveFn = nullptr;
+  CopyFn		copyAssignFn = nullptr;
+  MoveFn		moveAssignFn = nullptr;
   MatchFn		matcher = nullptr;
   ZfVFieldSpan		fields;
   ZfVKeyFieldSpan	keyFields;
   size_t		size = 0;
+  size_t		alignment = 1;
 
-  void *alloc() { return allocFn(this); }
+  void *alloc() { return allocFn(this, nullptr); }
   void free(void *o) const { if (o) freeFn(o); }
+  void *copy(const void *o) const { return copy(nullptr, o); }
+  void *move(void *o) const { return move(nullptr, o); }
+  void *copy(void *l, const void *r) const { return copyFn(this, l, r); }
+  void *move(void *l, void *r) const { return moveFn(this, l, r); }
+
+  size_t scratchSize() const {
+    size_t limit = ZmStackAvail()>>1;
+    ZmAssert_(size && size <= limit && alignment - 1 <= limit - size);
+    return size + alignment - 1;
+  }
+  void *scratchPtr(void *p) const {
+    auto addr = (reinterpret_cast<uintptr_t>(p) + alignment - 1) & ~(alignment - 1);
+    return reinterpret_cast<void *>(addr);
+  }
   int lookup(ZuCSpan id) const { return matcher ? matcher(this, id) : -1; }
 
   template <typename S>
@@ -4107,21 +4133,104 @@ struct ZfAPI ZfAnySchema {
   void scanBody(void *, ZuCSpan, const ZtVFmt &) const;
 };
 
+// Owns the lifetime of an object constructed in the caller's stack storage.
+template <typename Schema>
+class ZfScratch_ {
+  using Object = Schema::Object;
+
+  struct Finalize {
+    const ZfAnySchema	*schema;
+    void		*o;
+
+    void operator ()() const { if (o) schema->final(o); }
+  };
+
+public:
+  ZfScratch_(Schema *s, void *storage) :
+    m_guard{Finalize{s, s->allocFn(s, s->scratchPtr(storage))}} { }
+  ZfScratch_(const Schema *s, void *storage, const void *r) :
+    m_guard{Finalize{s, s->copy(s->scratchPtr(storage), r)}} { }
+  ZfScratch_(const Schema *s, void *storage, void *r) :
+    m_guard{Finalize{s, s->move(s->scratchPtr(storage), r)}} { }
+
+  ZfScratch_(const ZfScratch_ &) = delete;
+  ZfScratch_ &operator =(const ZfScratch_ &) = delete;
+  ZfScratch_(ZfScratch_ &&) = delete;
+  ZfScratch_ &operator =(ZfScratch_ &&) = delete;
+
+  Object *ptr() const & { return static_cast<Object *>(m_guard.fn.o); }
+  Object *ptr() const && = delete;
+  operator Object *() const & { return ptr(); }
+  operator Object *() const && = delete;
+
+  template <typename T = Object, ZuIfT<ZuIsSame<T, Object>{} && !ZuIsSame<T, void>{}, int> = 0>
+  T &operator *() const & { return *ptr(); }
+  template <typename T = Object, ZuIfT<ZuIsSame<T, Object>{} && !ZuIsSame<T, void>{}, int> = 0>
+  T &operator *() const && = delete;
+
+  template <typename T = Object, ZuIfT<ZuIsSame<T, Object>{} && !ZuIsSame<T, void>{}, int> = 0>
+  T *operator ->() const & { return ptr(); }
+  template <typename T = Object, ZuIfT<ZuIsSame<T, Object>{} && !ZuIsSame<T, void>{}, int> = 0>
+  T *operator ->() const && = delete;
+
+private:
+  ZuGuard<Finalize>	m_guard;
+};
+
+// Use a stable schema expression, as it is evaluated for sizing and construction.
+#define ZfScratchMem_(s) ZuAlloca((s)->scratchSize(), alignof(void *))
+#define ZfScratch(s) ZfScratch_{(s), ZfScratchMem_(s)}
+#define ZfScratchCp(s, r) ZfScratch_{(s), ZfScratchMem_(s), static_cast<const void *>(r)}
+#define ZfScratchMv(s, r) ZfScratch_{(s), ZfScratchMem_(s), static_cast<void *>(r)}
+
 template <typename O, typename Facet>
 struct ZfSchema : public ZfAnySchema {
+  using Object = O;
+
   ZfSchema() : ZfAnySchema{
-    [](ZfAnySchema *) -> void * {
-      if constexpr (__is_constructible(O)) return new O();
+    .allocFn = [](ZfAnySchema *, void *dst) -> void * {
+      if constexpr (ZuIsDefltConstructible<O>{}) return dst ? ::new (dst) O() : new O();
       return nullptr;
     },
-    [](void *o) { delete static_cast<O *>(o); },
-    [](void *) { },
-    [](const ZfAnySchema *, ZuCSpan id) -> int {
+    .freeFn = [](void *o) { delete static_cast<O *>(o); },
+    .final = [](void *o) { static_cast<O *>(o)->~O(); },
+    .copyFn = [](const ZfAnySchema *, void *dst, const void *src) -> void * {
+      ZmAssert_(dst != src);
+      if constexpr (ZuIsConstructible<const O &, O>{}) {
+	const auto &value = *static_cast<const O *>(src);
+	return dst ? ::new (dst) O(value) : new O(value);
+      }
+      return nullptr;
+    },
+    .moveFn = [](const ZfAnySchema *, void *dst, void *src) -> void * {
+      ZmAssert_(dst != src);
+      if constexpr (ZuIsConstructible<O &&, O>{}) {
+	auto &value = *static_cast<O *>(src);
+	return dst ? ::new (dst) O(ZuMv(value)) : new O(ZuMv(value));
+      }
+      return nullptr;
+    },
+    .copyAssignFn = [](const ZfAnySchema *, void *dst, const void *src) -> void * {
+      if constexpr (ZuIsAssignable<const O &, O &>{}) {
+	if (dst != src) *static_cast<O *>(dst) = *static_cast<const O *>(src);
+	return dst;
+      }
+      return nullptr;
+    },
+    .moveAssignFn = [](const ZfAnySchema *, void *dst, void *src) -> void * {
+      if constexpr (ZuIsAssignable<O &&, O &>{}) {
+	if (dst != src) *static_cast<O *>(dst) = ZuMv(*static_cast<O *>(src));
+	return dst;
+      }
+      return nullptr;
+    },
+    .matcher = [](const ZfAnySchema *, ZuCSpan id) -> int {
       return ZuMatcher<ZfFieldMatcher<O, Facet>>().exact(id);
     },
-    ZfVFields<O, ZfVField, Facet>(),
-    ZfVKeyFields<O, ZfVField, Facet>(),
-    sizeof(O)} { }
+    .fields = ZfVFields<O, ZfVField, Facet>(),
+    .keyFields = ZfVKeyFields<O, ZfVField, Facet>(),
+    .size = sizeof(O),
+    .alignment = alignof(O)} { }
 
   static ZfSchema *instance() { return ZmSingleton<ZfSchema>::instance(); }
 };
@@ -4187,7 +4296,7 @@ void ZfStruct_::VecScan::loadUDT(
       udt->scan([](void *p, unsigned, const void *v) {
 	static_cast<Elems *>(p)->push(*static_cast<const Elem *>(v));
       }, static_cast<Elems *>(&elems), 0, body, fmt);
-    } else if constexpr (__is_constructible(Elem)) {
+    } else if constexpr (ZuIsDefltConstructible<Elem>{}) {
       if (!schema) return false;
       auto elem = elems.push(Elem{});
       schema->scanBody(elem, body, fmt);

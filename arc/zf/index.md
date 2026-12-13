@@ -21,3 +21,4 @@
 - [018 · Nested typed tuples](018_typed_tuple_nesting/index.md) · 2026-12-12
 - [019 · Direct field metadata access](019_field_type_info/index.md) · 2026-12-12
 - [020 · UDT vectors and reusable field metadata](020_udt_vec/index.md) · 2026-12-13
+- [021 · Tuple copy and move](021_tuple_copy_move/index.md) · 2026-12-13

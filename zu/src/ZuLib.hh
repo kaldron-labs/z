@@ -600,6 +600,22 @@ using ZuConstructible = ZuIfT<ZuIsConstructible<From, To>{}, R>;
 template <typename From, typename To, typename R = void>
 using ZuNotConstructible = ZuIfT<!ZuIsConstructible<From, To>{}, R>;
 
+template <typename T, typename = void>
+struct ZuIsDefltConstructible : public ZuFalse { };
+template <typename T>
+struct ZuIsDefltConstructible<T, decltype(::new T(), void())> : public ZuTrue { };
+
+template <typename T, typename R = void>
+using ZuDefltConstructible = ZuIfT<ZuIsDefltConstructible<T>{}, R>;
+template <typename T, typename R = void>
+using ZuNotDefltConstructible = ZuIfT<!ZuIsDefltConstructible<T>{}, R>;
+
+template <typename From, typename To, typename = void>
+struct ZuIsAssignable : public ZuFalse { };
+template <typename From, typename To>
+struct ZuIsAssignable<From, To,
+  decltype(ZuDeclVal<To>() = ZuDeclVal<From>(), void())> : public ZuTrue { };
+
 // alternatives to std::is_no_throw_*_v
 template <typename T, typename = void>
 struct ZuNXConstruct : public ZuTrue { };
