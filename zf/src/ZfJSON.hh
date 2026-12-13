@@ -70,7 +70,6 @@ struct TimeFmt {
 
 namespace ZuFieldProp::JSON {
 
-template <ZuString ID_> struct ID { }; // defaults to field ID
 template <uint8_t I> struct BytesFmt { };
 template <typename Fmt> struct NumberFmt { using T = Fmt; };
 template <typename Fmt> struct TimeFmt { using T = Fmt; };

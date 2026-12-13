@@ -64,7 +64,7 @@ ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
 
 ZfVField *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
 {
-  if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N || ids.find(id))
+  if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N || !id || ids.find(id))
     return nullptr;
   props |= type->props | ZfVFieldProp::Mutable();
   props &= ~ZfVFieldProp::Synthetic();

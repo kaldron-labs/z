@@ -93,6 +93,7 @@
 // ZfVField provides:
 //   type	- ZfVFieldType * instance
 //   id		- ZfField::id()
+//   jsonID	- JSON::ID for this facet, defaults to id
 //   props	- ZfVFieldProp properties bitfield
 //   keys	- ZfField::keys()
 //   get	- ZfVFieldGet
@@ -322,6 +323,10 @@ inline unsigned sizeof_(unsigned i) {
 
 // extended compile-time field property list (see ZuFieldProp)
 namespace ZuFieldProp {
+  namespace JSON {
+    template <ZuString ID_> struct ID { };
+  }
+
   // group key IDs
   template <unsigned ...KeyIDs> struct Group { };
   // descending key IDs
@@ -906,12 +911,14 @@ struct ZfVField {
 
   ZfVFieldType		*type;
   ZuCSpan		id;
+  ZuCSpan		jsonID = id;
   ZfVFieldProp::T	props;
+  int16_t		ctor;	// -1 if not a constructor parameter
+  int8_t		ndp;	// defaults to sentinel null
+  bool			writable = true;
   uint64_t		keys;
   uint64_t		group;
   uint64_t		descend;
-  int16_t		ctor;	// -1 if not a constructor parameter
-  int8_t		ndp;	// defaults to sentinel null
 
   ZfVFieldGet		get;
   ZfVFieldSet		set;
@@ -921,7 +928,6 @@ struct ZfVField {
   GrowUDT		growUDT = nullptr;
   ChildSchema		childSchema = nullptr;
   LoadUDT		loadUDT = nullptr;
-  bool			writable = true;
 
   template <typename Field, typename = void>
   struct UDTBindings {
@@ -947,23 +953,28 @@ struct ZfVField {
 
   ZfVField() = default;
   ZfVField(ZfVFieldType *type_, ZuCSpan id_, ZfVFieldProp::T props_) :
-    type{type_}, id{id_}, props{props_}, keys{}, group{}, descend{},
-    ctor{-1}, ndp{ZuCmp<int8_t>::null()}, get{}, set{}, constant{} { }
+    type{type_}, id{id_}, props{props_}, ctor{-1}, ndp{ZuCmp<int8_t>::null()},
+    keys{}, group{}, descend{}, get{}, set{}, constant{} { }
 
   template <typename Field>
   ZfVField(Field) :
     type{Field::Type::vtype()},
     id{Field::id()},
     props{Field::vprops()},
+    ctor{ZfVFieldProp::GetCtor<typename Field::Props>{}},
+    ndp{ZfVFieldProp::GetNDP<typename Field::Props>{}},
+    writable{!Field::ReadOnly},
     keys{ZuSeqBitmap<ZuFieldProp::GetKeys<typename Field::Props>>()},
     group{ZuSeqBitmap<ZuFieldProp::GetGroup<typename Field::Props>>()},
     descend{ZuSeqBitmap<ZuFieldProp::GetDescend<typename Field::Props>>()},
-    ctor{ZfVFieldProp::GetCtor<typename Field::Props>{}},
-    ndp{ZfVFieldProp::GetNDP<typename Field::Props>{}},
     get{Field::getFn()},
     set{Field::setFn()},
-    constant{Field::constantFn()},
-    writable{!Field::ReadOnly} {
+    constant{Field::constantFn()} {
+    using Props = Field::Props;
+    if constexpr (ZuFieldProp::HasValue<Props, ZuFieldProp::JSON::ID>{}) {
+      constexpr auto name = ZuFieldProp::GetValue<Props, ZuFieldProp::JSON::ID>{}().cspan();
+      if constexpr (name.length()) jsonID = name;
+    }
     UDTBindings<Field>::bind(*this);
     UDTVecBindings<Field>::bind(*this);
   }

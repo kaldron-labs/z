@@ -109,7 +109,8 @@ ZtEnumImplNS(Values);
 ZtEnumImplNS(Flags);
 
 ZuStructFacet(FieldFlags);
-ZfStructRender(, Attrs, FieldFlags, (plain, Enum<Values::Map>), (required, Hidden));
+ZfStructRender(, Attrs, FieldFlags,
+  (plain, Enum<Values::Map>, JSON::ID<"label">), (required, Hidden));
 ZfStructImpl(Attrs, FieldFlags);
 
 ZuStructFacet(Bah);
@@ -496,6 +497,11 @@ static void facetProps()
   ZuTestScope(facetProps);
   auto native = ZfSchema<Attrs>::instance();
   auto facet = ZfSchema<Attrs, ZuFacet::FieldFlags>::instance();
+  auto plain = native->fields[ZfFieldIndex(Attrs, plain)];
+  ZuCheck(plain->jsonID == "plain" && plain->jsonID.data() == plain->id.data());
+  ZuCheck(native->fields[ZfFieldIndex(Attrs, readProps)]->jsonID == "readFn");
+  ZuCheck(facet->fields[0]->id == "plain" && facet->fields[0]->jsonID == "label");
+  ZuCheck(facet->lookup("plain") == 0 && facet->lookup("label") == -1);
   auto coreRequired = native->fields[ZfFieldIndex(Attrs, required)];
   ZuCheck(facet->fields[1]->props == (coreRequired->props | ZfVFieldProp::Hidden()));
   ZuCheck(facet->fields[0]->props & ZfVFieldProp::Enum());
@@ -529,9 +535,13 @@ static void schemas()
   ZuCheck(tuple.p<i>() == 7);
 
   ZfFactory child;
-  child.addField(child.addType(String), "name");
+  auto nameType = child.addType(String);
+  ZuCheck(!child.addField(nameType, {}));
+  child.addField(nameType, "name");
   child.addField(child.addType(UInt128), "id");
   child.finish();
+  ZuCheck(child.fields[0]->jsonID == "name");
+  ZuCheck(child.fields[0]->jsonID.data() == child.fields[0]->id.data());
   ZfFactory parent;
   parent.addField(parent.addType(Int32), "a")->keys = 1;
   parent.addField(native->fields[i]->type, "b")->keys = 1 | (uint64_t(1)<<63);
