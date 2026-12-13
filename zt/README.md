@@ -82,6 +82,54 @@ adapters. Use [iconv](test/ZtIconvTest.cc), [quoting](test/ZtQuoteTest.cc) and
 `ZtScanBool` parses boolean text; `ZtEnum` macros define enum names and maps
 used by configuration and diagnostics.
 
+### Record and vector delimiters
+
+`ZtFmt::Default` and a default-constructed `ZtVFmt` use the same tokens.
+`ZtVFmt{AppFmt{}}` projects the compile-time accessors into runtime settings,
+including the number, date and flags settings.
+
+| Compile-time accessor | Runtime member | Default | Use |
+| --- | --- | --- | --- |
+| `VecOpen()` | `vecOpen` | `[` | Open a vector |
+| `VecDelim()` | `vecDelim` | `,` | Separate elements |
+| `VecClose()` | `vecClose` | `]` | Close a vector |
+| `UDTOpen()` | `udtOpen` | `{` | Open a record or UDT |
+| `KeyDelim()` | `keyDelim` | `:` | Separate a field name from its value |
+| `KVDelim()` | `kvDelim` | `,` | Separate field pairs in a record |
+| `UDTClose()` | `udtClose` | `}` | Close a record or UDT |
+
+Derive a format type from `ZtFmt::Default` to override individual accessors.
+Set the corresponding members of a `ZtVFmt` to select tokens at runtime.
+An application-specific runtime format can also supply
+`operator ZtVFmt() const`. Runtime token spans borrow their text, which
+must remain live throughout printing or scanning.
+
+Supply vector separators without padding. The reflection printer appends
+one ASCII space after each vector separator and emits the key and field-pair
+separators verbatim. The default vector scanner accepts both `[1,2]` and
+`[1, 2]`, and the printer emits `[1, 2]`.
+
+Choose separators that do not appear in unquoted values at the same depth.
+For grouped numbers, set the field-pair separator independently of the
+grouping comma.
+
+```cpp
+struct GroupedFmt : public ZtFmt::Comma<> {
+  static constexpr ZuCSpan KVDelim() { return ";"; }
+};
+
+ZtVFmt grouped{ZtFmt::Comma<>{}};
+grouped.kvDelim = ";";
+```
+
+Either format can handle `{id:1,234,567;count:2}`. In a flags vector,
+set `flagsDelim = "+"` and `vecDelim = "|"` to print and scan
+`[Read+Admin| Write]` as two masks. A token can serve different roles
+at different nesting depths.
+
+[Schema printing and scanning](../zf/README.md#printing-and-scanning-records)
+describes the reflection entry points.
+
 ## Bitmaps and moving windows
 
 `ZtBitmap` provides dynamically allocated bit storage. `ZtWindow` is a

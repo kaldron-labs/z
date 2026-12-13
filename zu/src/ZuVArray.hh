@@ -23,6 +23,47 @@
 
 namespace ZuVArray_ {
 
+struct View { };
+
+template <typename A, typename E, typename = void>
+struct CanGrow : public ZuFalse { };
+template <typename A, typename E>
+struct CanGrow<A, E, decltype(
+  ZuDeclVal<A &>().push(ZuDeclVal<E>()),
+  ZuDeclVal<A &>().length(uint64_t{}), void())> : public ZuTrue { };
+
+template <typename A, typename = void>
+struct InitLength : public ZuFalse { };
+template <typename A>
+struct InitLength<A, decltype(
+  ZuDeclVal<A &>().length(uint64_t{}, true), void())> : public ZuTrue { };
+
+// Convert the input before calling this function, since growth can relocate
+// the backing elements.
+template <typename A, typename E>
+uint64_t write(A &array, uint64_t i, E &&elem) {
+  uint64_t n = ZuTraits<A>::length(array);
+  if (i < n) {
+    array[i] = ZuFwd<E>(elem);
+  } else if constexpr (CanGrow<A, E>{}) {
+    using Size = decltype(array.length());
+    // Dynamic arrays reserve the top bit of their 64-bit length.
+    constexpr uint64_t limit = sizeof(Size) >= sizeof(uint64_t) ?
+      (uint64_t(-1) >> 1)/sizeof(typename ZuTraits<A>::Elem) : static_cast<Size>(-1);
+    if (i >= limit) return n;
+    if (i == n) {
+      array.push(ZuFwd<E>(elem));
+    } else {
+      if constexpr (InitLength<A>{})
+	array.length(i + 1, true);
+      else
+	array.length(static_cast<Size>(i + 1));
+      if (i < array.length()) array[i] = ZuFwd<E>(elem);
+    }
+  }
+  return ZuTraits<A>::length(array);
+}
+
 template <typename Array_>
 class Elem {
 public:
@@ -35,9 +76,10 @@ public:
   Elem() = delete;
   Elem(Array &array_, uint64_t i_) : m_array{array_}, m_i{i_} { }
   Elem(const Elem &) = default;
-  Elem &operator =(const Elem &) = default;
+  Elem &operator =(ZuIf<Mutable, const Elem &, View> r) {
+    return operator =(T(r.get()));
+  }
   Elem(Elem &&) = default;
-  Elem &operator =(Elem &&) = default;
 
   R get() const;
 
@@ -45,8 +87,8 @@ public:
   template <typename _ = T, ZuNotSame<U, _, int> = 0>
   operator U() const { return get(); }
 
-  template <bool _ = Mutable, ZuIfT<_, int> = 0>
-  Elem & operator =(T v);
+  template <typename A = Array, ZuIfT<Mutable && ZuIsSame<A, Array>{}, int> = 0>
+  Elem &operator =(T v);
 
   bool equals(const Elem &r) const { return get() == r.get(); }
   int cmp(const Elem &r) const { return ZuCmp<T>::cmp(get(), r.get()); }
@@ -76,15 +118,18 @@ private:
 
 template <typename T, bool Mutable>
 struct Array_SetFn {
-  using SetFn = void (*)(void *, uint64_t, T);
+  using SetFn = uint64_t (*)(void *, uint64_t, T);
+  using BoundSetFn = uint64_t (*)(void *, uint64_t, T, const void *);
 
-  SetFn		m_setFn = nullptr;
+  SetFn		setFn = nullptr;
+  BoundSetFn	boundSetFn = nullptr;
+  const void	*context = nullptr;
 };
 template <typename T>
 struct Array_SetFn<T, false> { };
 
 template <typename T_, bool Mutable_ = true, typename R_ = T_>
-class Array : private Array_SetFn<T_, Mutable_> {
+class Array : public View, private Array_SetFn<T_, Mutable_> {
 public:
   using T = T_;
   static constexpr bool Mutable = Mutable_;
@@ -93,19 +138,24 @@ public:
   using Elem = ZuVArray_::Elem<Array>;
 
 friend Elem;
+template <typename, bool, typename> friend class Array;
 
-  template <typename Array_>
+  template <typename Array_, ZuIfT<!ZuIs_<Array_, View>{}, int> = 0>
   Array(const Array_ &array) noexcept :
-    m_ptr{const_cast<Array_ *>(&array)},
+    m_ptr{readPtr(&array)},
     m_length{ZuTraits<Array_>::length(array)},
     m_getFn{[](const void *ptr, uint64_t i) -> R {
       return (*static_cast<const Array_ *>(ptr))[i];
     }} { }
 
-  template <typename Array_, typename Elem_ = ZuTraits<Array_>::Elem>
+  template <
+    typename Array_,
+    ZuIfT<
+      Mutable && !ZuIsConst<Array_>{} && !ZuIs_<Array_, View>{}, int> = 0>
   Array(Array_ &array) noexcept :
-    SetFn_{[](void *ptr, uint64_t i, T elem) {
-      (*static_cast<Array_ *>(ptr))[i] = Elem_(ZuMv(elem));
+    SetFn_{[](void *ptr, uint64_t i, T elem) -> uint64_t {
+      using E = ZuTraits<Array_>::Elem;
+      return write(*static_cast<Array_ *>(ptr), i, E(ZuMv(elem)));
     }},
     m_ptr{&array},
     m_length{ZuTraits<Array_>::length(array)},
@@ -115,27 +165,48 @@ friend Elem;
 
   template <typename Array_, typename GetFn_>
   Array(Array_ &array, uint64_t length, GetFn_ getFn) noexcept :
-    m_ptr{&array},
+    m_ptr{readPtr(&array)},
     m_length{length},
     m_getFn{getFn} { }
 
   template <
     typename Array_, typename GetFn_, typename SetFn__,
-    bool _ = Mutable, ZuIfT<_, int> = 0>
+    ZuIfT<Mutable && !ZuIsConst<Array_>{}, int> = 0>
   Array(Array_ &array, uint64_t length, GetFn_ getFn, SetFn__ setFn) noexcept :
     SetFn_{setFn},
     m_ptr{&array},
     m_length{length},
     m_getFn{getFn} { }
 
+  template <
+    typename Array_, typename GetFn_, typename SetFn__,
+    ZuIfT<Mutable && !ZuIsConst<Array_>{}, int> = 0>
+  Array(
+    Array_ &array, uint64_t length, GetFn_ getFn, SetFn__ setFn,
+    const void *context) noexcept :
+    SetFn_{nullptr, setFn, context},
+    m_ptr{&array},
+    m_length{length},
+    m_getFn{getFn} { }
+
   Array() = default;
   Array(const Array &) = default;
+  template <bool M, ZuIfT<M != Mutable, int> = 0>
+  Array(const Array<T, M, R> &view) noexcept :
+    m_ptr{readPtr(view.m_ptr)}, m_length{view.m_length}, m_getFn{view.m_getFn} { }
   Array &operator =(const Array &) = default;
   Array(Array &&) = default;
   Array &operator =(Array &&) = default;
   ~Array() = default;
 
   uint64_t length() const { return m_length; }
+  bool writable() const {
+    if constexpr (Mutable) return SetFn_::setFn || SetFn_::boundSetFn;
+    return false;
+  }
+  void readOnly() {
+    if constexpr (Mutable) static_cast<SetFn_ &>(*this) = {};
+  }
 
   const Elem operator[](uint64_t i) const {
     return {const_cast<Array &>(*this), i};
@@ -210,11 +281,24 @@ friend Elem;
 
 private:
   R get(uint64_t i) const { return (*m_getFn)(m_ptr, i); }
-  void set(uint64_t i, T &&v) { (*SetFn_::m_setFn)(m_ptr, i, ZuMv(v)); }
+  void set(uint64_t i, T &&v) {
+    if (SetFn_::setFn)
+      m_length = SetFn_::setFn(m_ptr, i, ZuMv(v));
+    else if (SetFn_::boundSetFn)
+      m_length = SetFn_::boundSetFn(m_ptr, i, ZuMv(v), SetFn_::context);
+  }
 
+  using Ptr = ZuIf<Mutable, void *, const void *>;
   using GetFn = R (*)(const void *, uint64_t);
 
-  void		*m_ptr = nullptr;
+  static Ptr readPtr(const void *ptr) {
+    if constexpr (Mutable)
+      return const_cast<void *>(ptr);
+    else
+      return ptr;
+  }
+
+  Ptr		m_ptr = nullptr;
   uint64_t	m_length = 0;
   GetFn		m_getFn = nullptr;
 };
@@ -225,7 +309,7 @@ inline Array::R Elem<Array>::get() const {
 }
 
 template <typename Array>
-template <bool Mutable_, ZuIfT<Mutable_, int>>
+template <typename A, ZuIfT<Elem<Array>::Mutable && ZuIsSame<A, Array>{}, int>>
 inline Elem<Array> &
 Elem<Array>::operator =(Array::T v) {
   m_array.set(m_i, ZuMv(v));

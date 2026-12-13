@@ -4,7 +4,10 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <limits.h>
+
 #include <zof/ZuID.hh>
+#include <zof/ZuSwitch.hh>
 #include <zof/ZuUnroll.hh>
 #include <zof/ZuTestUtil.hh>
 
@@ -510,7 +513,7 @@ static void schemas()
   ZfTupleSchema parent;
   parent.addField(parent.addType(Int32), "a")->keys = 1;
   parent.addField(native->fields[i]->type, "b")->keys = 1 | (uint64_t(1)<<63);
-  parent.addField(parent.addUDT(&child), "child");
+  parent.addField(parent.addType(UDT, 0, {.udt = parent.addUDT(&child)}), "child");
   // Grow the type array after fields have captured both owned and compiled types.
   for (unsigned j = 0; j < 64; ++j) parent.addType(UInt64);
   ZuCheck(!parent.fields.length());
@@ -545,11 +548,373 @@ static void schemas()
   parent.free(row);
 }
 
+struct RecordItem {
+  int v = 0;
+  friend ZfStructPrint ZuPrintType(RecordItem *);
+};
+ZfStruct(, RecordItem, (v,, Int32));
+ZfStructImpl(RecordItem);
+
+struct Record {
+  int			id = 0;
+  ZtArray<RecordItem>	items;
+  friend ZfStructPrint ZuPrintType(Record *);
+};
+ZfStruct(, Record,
+  (id,,			Int32),
+  (items, (Mutable),	UDTVec));
+ZfStructImpl(Record);
+
+struct RecordText {
+  Record	record;
+  ZtString<>	text;
+  int		hidden = -1;
+  friend ZfStructPrint ZuPrintType(RecordText *);
+};
+ZfStruct(, RecordText,
+  (record,,		UDT),
+  (text,,		String),
+  (hidden, (Hidden),	Int32));
+ZfStructImpl(RecordText);
+
+struct AppFmt : public ZtFmt::Default {
+  static constexpr ZuCSpan UDTOpen() { return "<"; }
+  static constexpr ZuCSpan UDTClose() { return ">"; }
+  static constexpr ZuCSpan KeyDelim() { return "="; }
+  static constexpr ZuCSpan KVDelim() { return ";"; }
+  static constexpr ZuCSpan VecOpen() { return "("; }
+  static constexpr ZuCSpan VecClose() { return ")"; }
+  static constexpr ZuCSpan VecDelim() { return ";"; }
+};
+
+struct RuntimeFmt {
+  ZuCSpan	udtOpen;
+  ZuCSpan	udtClose;
+  ZuCSpan	keyDelim;
+  ZuCSpan	kvDelim;
+  ZuCSpan	vecOpen;
+  ZuCSpan	vecClose;
+  ZuCSpan	vecDelim;
+
+  operator ZtVFmt() const {
+    ZtVFmt fmt;
+    fmt.udtOpen = udtOpen;
+    fmt.udtClose = udtClose;
+    fmt.keyDelim = keyDelim;
+    fmt.kvDelim = kvDelim;
+    fmt.vecOpen = vecOpen;
+    fmt.vecClose = vecClose;
+    fmt.vecDelim = vecDelim;
+    return fmt;
+  }
+};
+
+struct GroupedFmt : public ZtFmt::Comma<> {
+  static constexpr ZuCSpan KVDelim() { return ";"; }
+};
+
+struct GroupedRecord { int id = 0, count = 0; };
+ZfStruct(, GroupedRecord,
+  (id,,		Int32),
+  (count,,	Int32));
+ZfStructImpl(GroupedRecord);
+
+struct CustomBody {
+  template <typename Fmt> ZuCSpan fmt() const { return Fmt::FlagsDelim(); }
+
+  template <typename S>
+  friend decltype(auto) operator <<(S &s, const CustomBody &v) {
+    return s << v.fmt<ZtFmt::Default>();
+  }
+};
+
+struct CustomRecord { CustomBody body; };
+ZfStruct(, CustomRecord, (body,, UDT));
+ZfStructImpl(CustomRecord);
+
+struct CustomFmt : public AppFmt {
+  static constexpr ZuCSpan FlagsDelim() { return "+"; }
+};
+
+static bool checkRecord(const Record &row)
+{
+  return row.id == 7 && row.items.length() == 2 &&
+    row.items[0].v == 1 && row.items[1].v == 2;
+}
+
+template <typename Fmt>
+static void recordRoundTrip(const Record &src, const Fmt &fmt, ZuCSpan expected)
+{
+  ZuTestScope(recordRoundTrip);
+  auto schema = ZfSchema<Record>::instance();
+  ZtString<> out;
+  schema->print(out, &src, fmt);
+  ZuCheck(out == expected);
+
+  Record dst;
+  ZuCheck(schema->scan(&dst, out, fmt) == int(out.length()));
+  ZuCheck(checkRecord(dst));
+  ZtString<> again;
+  schema->print(again, &dst, fmt);
+  ZuCheck(again == expected);
+}
+
+static void records()
+{
+  ZuTestScope(records);
+  Record src{7, {{1}, {2}}};
+  constexpr char deflt[] = "{id:7,items:[{v:1}, {v:2}]}";
+  constexpr char app[] = "<id=7;items=(<v=1>; <v=2>)>";
+  const RuntimeFmt runtime{"(", ")", "=>", ";;", "[", "]", "|"};
+  const RuntimeFmt multi{"<{", "}>", "::", "&&", "<<", ">>", "**"};
+
+  ZtString<> direct;
+  ZfStructPrint::print<AppFmt>(direct, src);
+  ZuCheck(direct == app);
+  direct.null();
+  direct << src;
+  ZuCheck(direct == deflt);
+  direct.null();
+  ZfStructPrint::print<CustomFmt>(direct, CustomRecord{});
+  ZuCheck(direct == "<body=<+>>");
+
+  ZuTestCall(recordRoundTrip, src, AppFmt{}, app);
+  ZuTestCall(recordRoundTrip, src, runtime, "(id=>7;;items=>[(v=>1)| (v=>2)])");
+  ZuTestCall(recordRoundTrip, src, multi, "<{id::7&&items::<<<{v::1}>** <{v::2}>>>}>");
+  ZuTestCall(recordRoundTrip, src, ZtVFmt{}, deflt);
+
+  auto schema = ZfSchema<RecordText>::instance();
+  RecordText quoted{src, "é,=>;;\"\\[)}", 47};
+  ZtString<> out;
+  schema->print(out, &quoted, runtime);
+  ZuCheck(out == "(record=>(id=>7;;items=>[(v=>1)| (v=>2)]);;"
+    "text=>\"é,=>;;\\\"\\\\[)}\")");
+
+  ZtString<> joined;
+  joined << " \t" << out << out;
+  RecordText dst;
+  int n = schema->scan(&dst, joined, runtime);
+  ZuCheck(n == int(out.length() + 2));
+  ZuCheck(checkRecord(dst.record));
+  ZuCheck(dst.text == quoted.text && dst.hidden == -1);
+  ZuCSpan remaining{joined};
+  remaining.offset(out.length() + 2);
+  RecordText second;
+  ZuCheck(schema->scan(&second, remaining, runtime) == int(out.length()));
+  ZuCheck(checkRecord(second.record));
+  ZuCheck(second.text == quoted.text);
+  ZtString<> again;
+  schema->print(again, &dst, runtime);
+  ZuCheck(again == out);
+
+  auto record = ZfSchema<Record>::instance();
+  Record next;
+  ZuCheck(record->scan(&next, "  {id:7}{id:8}", ZtVFmt{}) == 8);
+  ZuCheck(next.id == 7);
+  ZuCheck(record->scan(&next, "{id:1}", AppFmt{}) < 0 && next.id == 7);
+  ZuCheck(record->scan(&next, "id:1", ZtVFmt{}) < 0 && next.id == 7);
+
+  auto emptySchema = ZfSchema<Empty>::instance();
+  Empty empty;
+  out.null();
+  emptySchema->print(out, &empty, multi);
+  ZuCheck(out == "<{}>");
+  ZuCheck(emptySchema->scan(&empty, out, multi) == 4);
+
+  auto groupSchema = ZfSchema<GroupedRecord>::instance();
+  GroupedRecord grouped{1234567, 2}, groupCopy;
+  out.null();
+  groupSchema->print(out, &grouped, GroupedFmt{});
+  ZuCheck(out == "{id:1,234,567;count:2}");
+  ZuCheck(groupSchema->scan(&groupCopy, out, GroupedFmt{}) == int(out.length()));
+  ZuCheck(groupCopy.id == grouped.id && groupCopy.count == grouped.count);
+}
+
+static void recordScopes()
+{
+  ZuTestScopeRT(recordScopes);
+  auto schema = ZfSchema<Record>::instance();
+  const RuntimeFmt fmt{"<{", "}>", "::", "&&", "<<", ">>", "**"};
+  constexpr char text[] = "<{id::7}>trailing";
+  ZuAssert(ZfStruct_::Scan::recordLimit(INT_MAX) == INT_MAX);
+  ZuAssert(ZfStruct_::Scan::recordLimit(uint64_t{INT_MAX} + 1) == INT_MAX);
+
+  Record dst;
+  enum { end = sizeof("<{id::7}>") - 1 };
+  ZuCheckRT(schema->scan(&dst, {text, end}, fmt) == end && dst.id == 7);
+  dst.id = 2;
+  ZuCheckRT(schema->scan(&dst, {text, end - 1}, fmt) < 0 && dst.id == 2);
+  for (auto malformed : {"{id:7,unknown:{{]}}}", "{id:7,unknown:{[{}}}}",
+      "{id:7,items:[{v:1}, {v:2}]"})
+    ZuCheckRT(schema->scan(&dst, malformed, ZtVFmt{}) < 0 &&
+      dst.id == 2 && !dst.items.length());
+
+  constexpr char escaped[] = "{unknown:\\[\\}\\\",id:7}";
+  ZuCheckRT(schema->scan(&dst, escaped, ZtVFmt{}) == int(sizeof(escaped) - 1));
+  ZuCheckRT(dst.id == 7);
+  dst.id = 2;
+
+  for (bool mixed : {false, true}) {
+    for (unsigned depth : {128U, 129U}) {
+      ZtString<> nested{"{id:7,unknown:"};
+      for (unsigned i = 1; i < depth; ++i) nested << (mixed && (i & 1) ? '[' : '{');
+      for (unsigned i = depth - 1; i; --i) nested << (mixed && (i & 1) ? ']' : '}');
+      nested << '}';
+      int n = schema->scan(&dst, nested, ZtVFmt{});
+      if (depth == 128)
+	ZuCheckRT(n == int(nested.length()) && dst.id == 7);
+      else
+	ZuCheckRT(n < 0 && dst.id == 2);
+      dst.id = 2;
+    }
+  }
+
+  ZtString<> siblings{"{unknown:\""};
+  for (unsigned i = 0; i < 129; ++i) siblings << "{[";
+  siblings << "\",items:[";
+  for (unsigned i = 0; i < 129; ++i) {
+    if (i) siblings << ',';
+    siblings << "{v:" << i << '}';
+  }
+  siblings << "],id:7}";
+  ZuCheckRT(schema->scan(&dst, siblings, ZtVFmt{}) == int(siblings.length()));
+  ZuCheckRT(dst.id == 7 && dst.items.length() == 129);
+  if (dst.items.length() == 129)
+    for (unsigned i = 0; i < 129; ++i) ZuCheckRT(dst.items[i].v == int(i));
+}
+
+struct ScanChild {
+  int		a_ = 1, b_ = 2;
+  int		hidden = 3;
+  int		aWrites = 0, bWrites = 0;
+  inline static unsigned copies = 0;
+
+  ScanChild() = default;
+  ScanChild(const ScanChild &v) { *this = v; }
+  ScanChild &operator =(const ScanChild &v) {
+    ++copies;
+    a_ = v.a_;
+    b_ = v.b_;
+    hidden = v.hidden;
+    aWrites = v.aWrites;
+    bWrites = v.bWrites;
+    return *this;
+  }
+  int a() const { return a_; }
+  void a(int v) { a_ = v; ++aWrites; }
+  int b() const { return b_; }
+  void b(int v) { b_ = v; ++bWrites; }
+
+  friend ZfStructPrint ZuPrintType(ScanChild *);
+};
+ZfStruct(, ScanChild,
+  ((a, Fn),,		Int32),
+  ((b, Fn),,		Int32),
+  (hidden, (Hidden),	Int32));
+ZfStructImpl(ScanChild);
+
+struct ScanParent {
+  ScanChild	child_;
+  ScanChild	readonly;
+  ScanChild	value_;
+  unsigned	wholeWrites = 0;
+
+  const ScanChild &child() const { return child_; }
+  void child(const ScanChild &v) { child_ = v; ++wholeWrites; }
+  ScanChild value() const { return value_; }
+  void value(const ScanChild &v) { value_ = v; ++wholeWrites; }
+};
+ZfStruct(, ScanParent,
+  ((child, Fn),,		UDT),
+  ((readonly, Rd),,		UDT),
+  ((value, Fn),,		UDT));
+ZfStructImpl(ScanParent);
+
+static void scanInPlace()
+{
+  ZuTestScope(scanInPlace);
+  ScanParent dst;
+  auto schema = ZfSchema<ScanParent>::instance();
+  auto child = schema->fields[0];
+  auto address = child->get.get<ZfFieldTC::UDT>(&dst, 0);
+  ZuCheck(address == &dst.child_);
+
+  ScanChild::copies = 0;
+  ZuCSpan partial = "{child:{a:7},readonly:{a:8},value:{a:9}}";
+  ZuCheck(schema->scan(&dst, partial, ZtVFmt{}) == int(partial.length()));
+  ZuCheck(child->get.get<ZfFieldTC::UDT>(&dst, 0) == address);
+  ZuCheck(dst.child_.a() == 7 && dst.child_.b() == 2 && dst.child_.hidden == 3);
+  ZuCheck(dst.child_.aWrites == 1 && dst.child_.bWrites == 0);
+  ZuCheck(dst.readonly.a() == 1 && dst.readonly.aWrites == 0);
+  ZuCheck(dst.value_.a() == 1 && dst.value_.aWrites == 0);
+  ZuCheck(dst.wholeWrites == 0 && ScanChild::copies == 0);
+
+  ZuCSpan empty = "{child:{}}";
+  ZuCheck(schema->scan(&dst, empty, ZtVFmt{}) == int(empty.length()));
+  ZuCheck(dst.child_.a() == 7 && dst.child_.b() == 2 && dst.child_.hidden == 3);
+  ZuCheck(dst.child_.aWrites == 1 && dst.child_.bWrites == 0);
+  ZuCheck(dst.wholeWrites == 0 && ScanChild::copies == 0);
+}
+
+static void codeLayout()
+{
+  ZuTestScopeRT(codeLayout);
+  using namespace ZfFieldTC;
+  constexpr unsigned codes[] = {
+    CString, String, Bytes, Bool, Int8, UInt8, Int16, UInt16, Int32, UInt32,
+    Int64, UInt64, Int128, UInt128, Float, Fixed, Decimal, Time, DateTime, UDT,
+    CStringVec, StringVec, BytesVec, Int8Vec, UInt8Vec, Int16Vec, UInt16Vec,
+    Int32Vec, UInt32Vec, Int64Vec, UInt64Vec, Int128Vec, UInt128Vec, FloatVec,
+    FixedVec, DecimalVec, TimeVec, DateTimeVec, UDTVec};
+  ZuAssert(sizeof(codes) / sizeof(*codes) == N);
+  ZuAssert(UDTVec == DateTimeVec + 1);
+  ZuAssert(Elem<UDTVec>{} == UDT);
+
+  ZfTupleSchema child, row;
+  child.finish();
+  ZfVFieldType::Info udt{.udt = row.addUDT(&child)};
+  for (unsigned i = 0; i < N; ++i) {
+    ZuCheckRT(codes[i] == i);
+    auto type = i == UDT || i == UDTVec ? row.addType(i, 0, udt) : row.addType(i);
+    ZtString<> id;
+    id << i;
+    auto field = row.addField(type, id);
+    ZuCheckRT(field);
+    if (!field) return;
+  }
+  row.finish();
+  auto tuple = static_cast<ZfAnyTuple *>(row.alloc());
+  for (unsigned i = 0; i < N; ++i) {
+    auto field = row.fields[i];
+    ZuSwitch::dispatch<N>(i, [field](auto code) {
+      auto value = field->constant.get<code>(ZfVField::cget(ZfVFieldConstant::Deflt), 0);
+      if constexpr (IsVec<code>{})
+	ZuCheckRT(!value.length());
+      else
+	static_cast<void>(value);
+    });
+    if (i == UDT) {
+      ZuCheckRT(!sizeof_(i) && !alignof_(i));
+    } else {
+      auto align = alignof_(i);
+      ZuCheckRT(align && sizeof_(i));
+      if (align) ZuCheckRT(!(reinterpret_cast<uintptr_t>(row.ptr(tuple, i)) % align));
+    }
+  }
+  ZuCheckRT(sizeof_(UDTVec) == sizeof(VType<UDTVec>));
+  ZuCheckRT(alignof_(UDTVec) == alignof(VType<UDTVec>));
+  row.free(tuple);
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(schemas);
+  ZuTestCall(records);
+  ZuTestCall(recordScopes);
+  ZuTestCall(scanInPlace);
+  ZuTestCall(codeLayout);
   {
     ZtString json;
     ZfJSON::AsObject::Handler<FieldBase, ZuFacet::NoFields>::save<ZfFieldFilter::Save>(
@@ -753,7 +1118,7 @@ int main(int argc, char **argv)
     ZuCheck(out == "{string:\"\",bytes:,id:\"\xf0\x9f\x90\x84\",int_:0,"
       "int_ranged:42,hex:deadbeef,enum_:Normal,daFlags:Bit1,float_:nan,"
       "float_ranged:0.42,fixed:nan,decimal:nan,time_:,"
-      "nested:{i1:0,i2:0},bytesVec:[eHh4,eXl5eQ==,enp6eno=]}");
+      "nested:{i1:0,i2:0},bytesVec:[eHh4, eXl5eQ==, enp6eno=]}");
   }
 
   {

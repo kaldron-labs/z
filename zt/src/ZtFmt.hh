@@ -35,9 +35,15 @@ struct Default : public ZuFmt::Default {
   static constexpr ZuCSpan FlagsDelim() { return "|"; }
 
   // vector formatting
-  static constexpr ZuCSpan VecPrefix() { return "["; }
+  static constexpr ZuCSpan VecOpen() { return "["; }
   static constexpr ZuCSpan VecDelim() { return ","; }
-  static constexpr ZuCSpan VecSuffix() { return "]"; }
+  static constexpr ZuCSpan VecClose() { return "]"; }
+
+  // UDT formatting
+  static constexpr ZuCSpan UDTOpen() { return "{"; }
+  static constexpr ZuCSpan KeyDelim() { return ":"; }
+  static constexpr ZuCSpan KVDelim() { return ","; }
+  static constexpr ZuCSpan UDTClose() { return "}"; }
 };
 
 // Scalar directives retain the extended defaults unless a base is supplied.
@@ -79,38 +85,53 @@ struct Flags : public NTP {
 };
 
 // NTP - vector formatting (none of these should have leading white space)
-template <auto Prefix, auto Delim, auto Suffix, typename NTP = Default>
+template <auto Open, auto Delim, auto Close, typename NTP = Default>
 struct Vec : public NTP {
-  static constexpr auto VecPrefix = Prefix;
+  static constexpr auto VecOpen = Open;
   static constexpr auto VecDelim = Delim;
-  static constexpr auto VecSuffix = Suffix;
+  static constexpr auto VecClose = Close;
 };
 
 } // ZtFmt
 
 // run-time dynamic polymorphic
 struct ZtVFmt {
-  ZuVFmt		scalar;			// scalar format (print only)
+  ZuVFmt		scalar;			// scalar format
   ZuDateTimeScan::Any	dateScan;		// date/time scan format
   ZuDateTimeFmt::Any	datePrint;		// date/time print format
   ZuCSpan		flagsDelim = "|";	// flags delimiter
 
-  // none of these should have leading white space
-  ZuCSpan		vecPrefix = "[";	// vector prefix
-  ZuCSpan		vecDelim = ", ";	// vector delimiter
-  ZuCSpan		vecSuffix = "]";	// vector suffix
+  // Borrowed tokens, without whitespace padding.
+  ZuCSpan		vecOpen = "[";
+  ZuCSpan		vecDelim = ",";
+  ZuCSpan		vecClose = "]";
+  ZuCSpan		udtOpen = "{";
+  ZuCSpan		keyDelim = ":";
+  ZuCSpan		kvDelim = ",";
+  ZuCSpan		udtClose = "}";
 
   ZtVFmt() = default;
 
-  template <typename Fmt>
+  template <
+    typename Fmt,
+    decltype(
+      Fmt::Justification_, Fmt::Hex_, Fmt::Upper_, Fmt::Alt_, Fmt::Comma_,
+      Fmt::Width_, Fmt::Pad_, Fmt::NDP_, Fmt::Trim_,
+      Fmt::DateScan_(), Fmt::DatePrint_(), Fmt::FlagsDelim(),
+      Fmt::VecOpen(), Fmt::VecDelim(), Fmt::VecClose(),
+      Fmt::UDTOpen(), Fmt::KeyDelim(), Fmt::KVDelim(), Fmt::UDTClose(), int()) = 0>
   ZtVFmt(Fmt fmt) :
     scalar{fmt},
     dateScan{Fmt::DateScan_()},
     datePrint{Fmt::DatePrint_()},
     flagsDelim{Fmt::FlagsDelim()},
-    vecPrefix{Fmt::VecPrefix()},
+    vecOpen{Fmt::VecOpen()},
     vecDelim{Fmt::VecDelim()},
-    vecSuffix{Fmt::VecSuffix()} { }
+    vecClose{Fmt::VecClose()},
+    udtOpen{Fmt::UDTOpen()},
+    keyDelim{Fmt::KeyDelim()},
+    kvDelim{Fmt::KVDelim()},
+    udtClose{Fmt::UDTClose()} { }
 
   ZtVFmt(const ZtVFmt &) = default;
   ZtVFmt &operator =(const ZtVFmt &) = default;

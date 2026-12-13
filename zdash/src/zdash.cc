@@ -252,6 +252,16 @@ ZfStruct(, (Options, CLI),
   (noBrowser, (CLI::Long<"no-browser">),		Bool),
   (help, (CLI::Flag<'h'>, CLI::Long<"help">),		Bool));
 
+struct CellFmt : public ZtFmt::Comma<> {
+  static constexpr ZuCSpan UDTOpen() { return {}; }
+  static constexpr ZuCSpan UDTClose() { return {}; }
+};
+
+template <typename Field>
+using CellPrint = Field::Type::template Print<ZuIf<
+  Field::Code == ZfFieldTC::UDT && ZuIsSame<ZuStructured<typename Field::T>, void>{},
+  CellFmt, ZtFmt::Comma<>>>;
+
 namespace Telemetry {
 using TypeList = ZuTypeList<
   Ztc::HeapTelemetry, Ztc::HashTelemetry, Ztc::ThreadTelemetry,
@@ -294,10 +304,8 @@ template <typename Data> struct Item__ {
 	s << value;
       else if constexpr (ZuIsSame<Data, Ztc::ThreadTelemetry>{})
 	s << ZuBoxed(value);
-      else {
-	using Print = Field::Type::template Print<ZtFmt::Comma<>>;
-	s << Print{value};
-      }
+      else
+	s << CellPrint<Field>{value};
     }
   }
   static int rag(const Data &data) { return data.rag(); }
@@ -1140,10 +1148,8 @@ public:
 	m_value << raw;
       else if constexpr (Field::Code == ZfFieldTC::Bool)
 	m_value << (raw ? "true" : "false");
-      else {
-	using Print = Field::Type::template Print<ZtFmt::Comma<>>;
-	m_value << Print{raw};
-      }
+      else
+	m_value << CellPrint<Field>{raw};
       value->set_static_string(m_value);
     });
     if (!found && target >= index) {

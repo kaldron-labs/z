@@ -11,6 +11,16 @@
 
 using namespace ZuTestUtil;
 
+template <typename View, typename = void>
+struct CanSet : public ZuFalse { };
+
+template <typename View>
+struct CanSet<View, decltype(ZuDeclVal<View &>()[0] = 1, void())> :
+  public ZuTrue { };
+
+ZuAssert(CanSet<ZuVArray<int>>{});
+ZuAssert((!CanSet<ZuVArray<int, false>>{}));
+
 struct ScaledArray : public ZuMArray<ScaledArray, ZuArray<int, 8>, int> {
   using Base = ZuMArray<ScaledArray, ZuArray<int, 8>, int>;
   using Base::Base;
@@ -102,6 +112,78 @@ void testFindStarts()
   ZuCheck(!v.match(mismatch));
 }
 
+void testViewGrowth()
+{
+  ZuTestScope(testViewGrowth);
+
+  using Array = ZuArray<int, 4>;
+  Array raw;
+  raw << 1;
+
+  ZuVArray<int> view{raw};
+  ZuCheck(view.writable());
+  view[0] = 2;
+  view[1] = view[0];
+  ZuCheck(raw.length() == 2 && view.length() == 2);
+  ZuCheck(raw[0] == 2 && raw[1] == 2);
+  view[3] = 4;
+  ZuCheck(raw.length() == 4 && view.length() == 4 && raw[3] == 4);
+  view[2] = 3;
+
+  view[4] = 9;
+  view[6] = 10;
+  view[uint64_t(-1)] = 11;
+  ZuCheck(raw.length() == 4 && view.length() == 4 && raw[3] == 4);
+
+  const auto &constRaw = raw;
+  ZuVArray<int> getterOnly{constRaw};
+  ZuCheck(!getterOnly.writable());
+  getterOnly[0] = 9;
+  getterOnly[4] = 9;
+  ZuCheck(raw[0] == 2 && getterOnly.length() == raw.length());
+
+  ZuVArray<int, false> readOnly{raw};
+  ZuCheck(!readOnly.writable() && readOnly[2] == 3);
+  auto copiedReadOnly = [&constRaw] {
+    ZuVArray<int, false> local{constRaw, constRaw.length(),
+      [](const void *ptr, uint64_t i) { return (*static_cast<const Array *>(ptr))[i]; }};
+    auto copy = local;
+    return copy;
+  }();
+  ZuCheck(copiedReadOnly.length() == 4 && copiedReadOnly[2] == 3);
+  int sum = 0;
+  for (auto e : copiedReadOnly) sum += int(e);
+  ZuCheck(sum == 11);
+}
+
+void testCopiedWriter()
+{
+  ZuTestScope(testCopiedWriter);
+
+  using Array = ZuArray<int, 4>;
+  Array raw;
+  raw << 4;
+  const int bias = 3;
+  auto copied = [&raw, &bias] {
+    ZuVArray<int> local{raw, raw.length(),
+      [](const void *ptr, uint64_t i) { return (*static_cast<const Array *>(ptr))[i]; },
+      [](void *ptr, uint64_t i, int v, const void *ctx) -> uint64_t {
+	auto &array = *static_cast<Array *>(ptr);
+	if (i == array.length())
+	  array.push(v + *static_cast<const int *>(ctx));
+	return array.length();
+      }, &bias};
+    auto copy = local;
+    return copy;
+  }();
+  ZuCheck(copied.writable());
+  copied[1] = 5;
+  ZuCheck(raw.length() == 2 && copied.length() == 2 && copied[1] == 8);
+  int sum = 0;
+  for (auto e : copied) sum += int(e);
+  ZuCheck(sum == 12);
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -109,5 +191,7 @@ int main(int argc, char **argv)
   ZuTestCall(testCRTPGetSetAndIteration);
   ZuTestCall(testIteratorArithmetic);
   ZuTestCall(testFindStarts);
+  ZuTestCall(testViewGrowth);
+  ZuTestCall(testCopiedWriter);
   return 0;
 }

@@ -75,17 +75,102 @@ field descriptor pointers. `ZfVKeyFields<Type>()` returns a `ZfVKeyFieldSpan`
 with one field span per key. Both views borrow their storage. Field access
 uses type codes and function pointers.
 
+Two reflection operations obtain writable storage through a getter.
+Both require a writable object and access to the actual field.
+
+* For a writable scalar UDT, apply `const_cast<void *>` to the child
+  pointer returned by `field->get.get<ZfFieldTC::UDT>(o, i)`. Updating
+  that child in place preserves omitted fields. A by-value getter
+  exposes a thread-local copy and cannot serve this purpose.
+* For a vector marked `Mutable`, the getter can cast away const on the
+  stored array to bind the returned `ZuVArray`'s `setFn`. Writing index
+  `i` assigns an existing element, calls `push` at the current length,
+  or grows the array to `i + 1` before assigning beyond the end. Gaps
+  follow the backing array's initialization rules. Each gap in a runtime
+  UDT vector contains an independent default child. The writing view
+  tracks the new length.
+
+Use the whole-field setter to replace a child or to replace or clear a
+vector. Const objects, read-only fields and constants never supply
+mutation targets.
+
+### Tuple schemas and vector ownership
+
 `ZfSchema<Config>::instance()` exposes the schema of `Config` at runtime.
 Its `alloc()` default-constructs a `Config`.
-
 Include [ZfTuple.hh](src/ZfTuple.hh) and use `ZfTuple<Config>` to store a
 writable value for every active field, including read-only and computed fields.
 If the field list itself is determined at runtime, use
 `ZfTupleSchema` to add types and fields, then call `finish()` before `alloc()`.
-Both schema forms expose the `ZfAnySchema` interface. A `ZfAnyTuple` borrows
-its schema through its `schema` pointer.
-Keep the schema alive for the lifetime of its tuples and use `free()` for
-objects returned by `alloc()`.
+
+Register enum maps, flags maps and finished child tuple schemas with
+`addEnum(map)`, `addFlags(map)` and `addUDT(childSchema)`. Each call returns
+a stable metadata pointer without creating a field type. Pass that pointer
+in the appropriate `ZfVFieldType::Info` member to
+`addType(code, props, info)`. Register once to reuse metadata across scalar
+and vector types. For enum and flags maps, supply the matching property on
+an integer scalar or vector element type. Missing required metadata and
+conflicting properties abort in all build modes, including conflicts
+introduced when adding a field. Use type and field pointers immediately
+while building, and publish their views after `finish()`.
+
+Both schema forms expose `ZfAnySchema`. Each tuple borrows its schema,
+and each parent schema borrows any registered child schemas. Keep the
+child schema alive for the lifetime of its parent schema, and the tuple's
+schema alive for the lifetime of the tuple. Release an allocated runtime
+tuple through `schema.free()` or let its `ZuPtr<ZfAnyTuple>` release it.
+The parent destroys inline children in place and releases owned children
+through their allocating schema.
+
+| Row | Scalar UDT | UDTVec |
+| --- | --- | --- |
+| Native object or typed tuple | C++ field value | Contiguous C++ elements |
+| Runtime tuple | Child tuple inline in the parent | Array of owners, each holding a separately allocated child tuple |
+
+All three row forms expose a `UDTVec` as `ZuVArray<const void *>`.
+The view borrows existing element addresses without copying or allocating.
+Use the field's UDT metadata to interpret those addresses. After indexed
+growth, obtain fresh element addresses and reacquire any other views.
+Reacquire every view after replacing the vector.
+
+A whole-vector setter copies all input values before replacing the
+field. Supply pointers to the declared C++ element type or to non-null
+runtime tuples belonging to the registered child schema. The destination
+owns independent copies, even when the input view comes from the
+destination itself. Pass an empty view to clear the field.
+
+```cpp
+// field describes a writable UDTVec at fieldIndex.
+field->set.set<ZfFieldTC::UDTVec>(row, fieldIndex, inputView);
+field->set.set<ZfFieldTC::UDTVec>(row, fieldIndex, {});
+```
+
+### Printing and scanning records
+
+Use the same format for `schema.print(out, &src, fmt)` and
+`schema.scan(&dst, text, fmt)`. Pass a compile-time format object such as
+`AppFmt{}` or a runtime format such as a configured `ZtVFmt`. For direct
+typed printing, use `ZfStructPrint::print<AppFmt>(out, src)`.
+The selected tokens apply to the outer record, nested scalar UDTs
+and UDT vector elements. [Record and vector delimiters](../zt/README.md#record-and-vector-delimiters)
+
+The scanner reads the schema printer's field syntax. It applies recognized
+writable fields in input order and preserves omitted fields. An in-place
+update like `{child:{a:7}}` updates `a` and preserves the other child fields.
+A successful scan returns an `int` byte count that includes leading
+whitespace and the complete outer close. The following bytes remain available
+for the next scan. The limit is `INT_MAX` bytes per record and 128
+simultaneously open record or vector scopes, including the outer record.
+Missing or mismatched scope delimiters, excess depth and a record exceeding
+the byte limit return a negative result before field writes.
+
+Scanning a mutable vector updates its completed elements starting at
+index zero. Scanning `[1,2]` into `[2,3,4]` yields `[1,2,4]`.
+Scanning `[]`, input without an opener, or a vector whose element has no
+scanner leaves the field untouched. If standalone input ends early, the
+completed prefix can still update the vector. A mismatched close or excess
+depth prevents every write. Use the whole-vector setter to replace,
+shrink or clear the field.
 
 Format-wide tuning follows the facet through nested values. Declare a facet
 and bind its configuration at global scope; the macro places the hook in the

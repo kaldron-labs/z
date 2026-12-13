@@ -12,15 +12,30 @@
 using namespace ZuTestUtil;
 
 static constexpr ZuCSpan customFlagsDelim() { return "/"; }
-static constexpr ZuCSpan customVecPrefix() { return "<"; }
+static constexpr ZuCSpan customVecOpen() { return "<"; }
 static constexpr ZuCSpan customVecDelim() { return ";"; }
-static constexpr ZuCSpan customVecSuffix() { return ">"; }
+static constexpr ZuCSpan customVecClose() { return ">"; }
 
 using CustomFmt = ZtFmt::Vec<
-  customVecPrefix,
+  customVecOpen,
   customVecDelim,
-  customVecSuffix,
+  customVecClose,
   ZtFmt::Flags<customFlagsDelim>>;
+
+struct RecordFmt : CustomFmt {
+  static constexpr ZuCSpan UDTOpen() { return "{{"; }
+  static constexpr ZuCSpan UDTClose() { return "}}"; }
+  static constexpr ZuCSpan KeyDelim() { return "=>"; }
+  static constexpr ZuCSpan KVDelim() { return ";;"; }
+};
+
+struct KeyFmt : ZtFmt::Default {
+  static constexpr ZuCSpan KeyDelim() { return "="; }
+};
+
+struct PairFmt : ZtFmt::Default {
+  static constexpr ZuCSpan KVDelim() { return ";"; }
+};
 
 void testRuntimeDefaults()
 {
@@ -28,26 +43,55 @@ void testRuntimeDefaults()
 
   ZtVFmt v;
   ZuCheck(v.flagsDelim == "|");
-  ZuCheck(v.vecPrefix == "[");
-  ZuCheck(v.vecDelim == ", ");
-  ZuCheck(v.vecSuffix == "]");
+  ZuCheck(v.vecOpen == "[");
+  ZuCheck(v.vecDelim == ",");
+  ZuCheck(v.vecClose == "]");
+  ZuCheck(v.udtOpen == "{" && v.udtClose == "}");
+  ZuCheck(v.keyDelim == ":" && v.kvDelim == ",");
 
   ZtVFmt vFromFmt{ZtFmt::Default{}};
   ZuCheck(vFromFmt.flagsDelim == "|");
-  ZuCheck(vFromFmt.vecPrefix == "[");
+  ZuCheck(vFromFmt.vecOpen == "[");
   ZuCheck(vFromFmt.vecDelim == ",");
-  ZuCheck(vFromFmt.vecSuffix == "]");
+  ZuCheck(vFromFmt.vecClose == "]");
+  ZuCheck(vFromFmt.udtOpen == v.udtOpen && vFromFmt.udtClose == v.udtClose);
+  ZuCheck(vFromFmt.keyDelim == v.keyDelim && vFromFmt.kvDelim == v.kvDelim);
 }
 
 void testCustomFmtProjection()
 {
   ZuTestScope(testCustomFmtProjection);
 
-  ZtVFmt v{CustomFmt{}};
+  ZtVFmt v{RecordFmt{}};
   ZuCheck(v.flagsDelim == "/");
-  ZuCheck(v.vecPrefix == "<");
+  ZuCheck(v.vecOpen == "<");
   ZuCheck(v.vecDelim == ";");
-  ZuCheck(v.vecSuffix == ">");
+  ZuCheck(v.vecClose == ">");
+  ZuCheck(v.udtOpen == "{{" && v.udtClose == "}}");
+  ZuCheck(v.keyDelim == "=>" && v.kvDelim == ";;");
+  ZtVFmt key{KeyFmt{}};
+  ZuCheck(key.keyDelim == "=" && key.kvDelim == "," && key.vecDelim == ",");
+  ZtVFmt pair{PairFmt{}};
+  ZuCheck(pair.keyDelim == ":" && pair.kvDelim == ";" && pair.vecDelim == ",");
+}
+
+void testRuntimeConversion()
+{
+  ZuTestScope(testRuntimeConversion);
+  struct RuntimeFmt {
+    ZtString<>	key = "=>";
+    ZtString<>	pairs = ";;";
+
+    operator ZtVFmt() const {
+      ZtVFmt fmt;
+      fmt.keyDelim = key;
+      fmt.kvDelim = pairs;
+      return fmt;
+    }
+  } custom;
+  ZtVFmt v = custom;
+  ZuCheck(v.keyDelim == "=>" && v.keyDelim.data() == custom.key.data());
+  ZuCheck(v.kvDelim == ";;" && v.kvDelim.data() == custom.pairs.data());
 }
 
 template <typename Fmt> void checkScalarDefaults()
@@ -55,7 +99,7 @@ template <typename Fmt> void checkScalarDefaults()
   ZuTestScope(checkScalarDefaults);
   ZtVFmt v{Fmt{}};
   ZuCheck(v.flagsDelim == "|");
-  ZuCheck(v.vecPrefix == "[" && v.vecDelim == "," && v.vecSuffix == "]");
+  ZuCheck(v.vecOpen == "[" && v.vecDelim == "," && v.vecClose == "]");
   ZtString<> text;
   text << ZuDateTime{2026, 10, 1, 12, 34, 56, 123456789}.fmt(Fmt::DatePrint_());
   ZuCheck(text == "2026/10/01 12:34:56.123456789");
@@ -77,8 +121,8 @@ void testScalarDefaults()
   const ZtVFmt custom{ZtFmt::Right<20, ' ', ZtFmt::Comma<';', CustomFmt>>{}};
   ZuCheck(custom.scalar.width() == 20 && custom.scalar.pad() == ' ' &&
     custom.scalar.comma() == ';');
-  ZuCheck(custom.flagsDelim == "/" && custom.vecPrefix == "<" &&
-    custom.vecDelim == ";" && custom.vecSuffix == ">");
+  ZuCheck(custom.flagsDelim == "/" && custom.vecOpen == "<" &&
+    custom.vecDelim == ";" && custom.vecClose == ">");
   ZtString<> text;
   text << ZuBox<int64_t>{1234567}.fmt<ZtFmt::Comma<>>();
   ZuCheck(text == "1,234,567");
@@ -93,6 +137,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(testRuntimeDefaults);
   ZuTestCall(testCustomFmtProjection);
+  ZuTestCall(testRuntimeConversion);
   ZuTestCall(testScalarDefaults);
   return 0;
 }

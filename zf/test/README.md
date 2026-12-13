@@ -4,16 +4,48 @@
 `ZfSkipTest` covers the shared accessor contract across formats. FlatBuffers
 codec, reflection, and pooled I/O tests live in `../../zi/test`.
 
-## Tuple schemas
+## Reflection, tuple ownership and record round trips
 
-`ZfTupleTest` checks typed tuples and facets, runtime scalar fields, enum and
-flags maps, empty schemas and invalid builder calls. For typed tuples it checks
-that a nested facet tuple lives inline and receives an independent copy through
-the reflected setter. For runtime tuples it checks inline nesting, copy
-ownership and buffer cleanup when the outer tuple is freed.
+`ZfTupleTest` checks typed and runtime tuples, metadata reuse, inline nested
+tuples and owned runtime vector elements. Counting heaps track parent and
+child blocks independently across allocation, copy, clearing and teardown.
+Invalid metadata and invalid runtime child pointers are exercised in isolated
+subprocesses. Each expected abort must be observed by the parent test.
 
-Run `cmake --build build/clang-debug --target ZfTupleTest` followed by
-`build/clang-debug/bin/ZfTupleTest` for this test alone.
+`ZfVectorTest` exercises indexed assignment, append, gaps, read-only views,
+whole-vector replacement and partial scans. Native and typed UDT fixtures
+exercise contiguous element addresses and owned copies. `ZfStructTest`
+checks whole-record round trips with default, compile-time and runtime
+format settings, including nested values, delimiter matching and byte counts.
+`ZtFmtTest` covers format projection and `ZfCSVTest` covers CSV syntax.
+
+Run the focused checks from the checkout root, using the current configured
+build directory in place of `build/clang-debug` as needed. Regenerate the
+default target selection after using a Make entry point that selects a
+subset of targets.
+
+```sh
+cmake -S . -B build/clang-debug
+cmake --build build/clang-debug --target \
+  ZuMArrayIterTest ZtFmtTest ZfStructTest ZfTupleTest ZfVectorTest ZfCSVTest
+for test in ZuMArrayIterTest ZtFmtTest ZfStructTest ZfTupleTest ZfVectorTest ZfCSVTest; do
+  zprove -- "build/clang-debug/bin/$test" || exit
+done
+make -C zf test
+```
+
+Run Memcheck on the three reflection executables with full leak checking.
+The tuple test checks the expected abort subprocesses in the parent.
+Keep Memcheck output in per-process logs and let the abort subprocesses
+run natively after exec.
+
+```sh
+for test in ZfStructTest ZfTupleTest ZfVectorTest; do
+  valgrind --error-exitcode=99 --leak-check=full --trace-children=no \
+    --errors-for-leak-kinds=definite,indirect \
+    --log-file="$test.%p.memcheck.log" "build/clang-debug/bin/$test" || exit
+done
+```
 
 ## XML adapter
 

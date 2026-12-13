@@ -225,9 +225,9 @@ struct Fmt : public ZtFmt::Default {
   static constexpr ZuCSpan FlagsDelim() { return "|"; }
 
   // vector formatting
-  static constexpr ZuCSpan VecPrefix() { return "={"; }
+  static constexpr ZuCSpan VecOpen() { return "={"; }
   static constexpr ZuCSpan VecDelim() { return ";"; }
-  static constexpr ZuCSpan VecSuffix() { return "}"; }
+  static constexpr ZuCSpan VecClose() { return "}"; }
 };
 
 namespace Quote {
@@ -442,12 +442,12 @@ inline void saveValue(S &s, const T_ &v)
   } else {
     unsigned n = ZuTraits<T>::length(v);
     enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
-    s << Fmt::VecPrefix();
+    s << Fmt::VecOpen();
     for (unsigned i = 0; i < n; i++) {
       if (i) s << Fmt::VecDelim();
       saveValue_<ElemCode, Props>(s, v[i]);
     }
-    s << Fmt::VecSuffix();
+    s << Fmt::VecClose();
   }
 }
 
