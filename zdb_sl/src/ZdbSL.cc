@@ -236,12 +236,12 @@ static unsigned resolveType(const ZfVField *field, R::FieldView fbField)
         case ZfFieldTC::Time: return Type::Time;
         case ZfFieldTC::DateTime: return Type::DateTime;
         case ZfFieldTC::UDT:
-	  if (ftype->info.udt()->id == "Bitmap") return Type::Bitmap;
+	  if (ftype->info.udt->id == "Bitmap") return Type::Bitmap;
 	  break;
       }
       break;
     case R::BaseType::Union:
-      if (code == ZfFieldTC::UDT && ftype->info.udt()->id == "IP")
+      if (code == ZfFieldTC::UDT && ftype->info.udt->id == "IP")
         return Type::IP;
       break;
     case R::BaseType::Vector:

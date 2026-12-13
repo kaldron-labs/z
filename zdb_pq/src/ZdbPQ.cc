@@ -1178,12 +1178,12 @@ static unsigned resolveType(R::FieldView fbField, const ZfVField *field)
 	  type = Value::Index<DateTime>{};
 	  break;
 	case ZfFieldTC::UDT:
-	  if (ftype->info.udt()->id == "Bitmap") type = Value::Index<Bitmap>{};
+	  if (ftype->info.udt->id == "Bitmap") type = Value::Index<Bitmap>{};
 	  break;
       }
     } break;
     case R::BaseType::Union:
-      if (ftype->code == ZfFieldTC::UDT && ftype->info.udt()->id == "IP")
+      if (ftype->code == ZfFieldTC::UDT && ftype->info.udt->id == "IP")
 	type = Value::Index<IP>{};
       break;
     case R::BaseType::Vector:
@@ -1641,7 +1641,7 @@ void StoreTbl::mkTable_rcvd(PGresult *res)
 	s << " field[" << i << "]={id=" << field->id
 	  << " typeCode=" << ZfFieldTC::name(field->type->code);
 	if (ftype->code == ZfFieldTC::UDT) {
-	  auto udtInfo = ftype->info.udt();
+	  auto udtInfo = ftype->info.udt;
 	  s << " typeID=" << udtInfo->id
 	    << " typeName=" << ZmDemangle_{udtInfo->info->name()};
 	}

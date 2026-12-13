@@ -286,13 +286,13 @@ inline XField xField(
 	  type = Value::Index<ZuDateTime>{};
 	  break;
 	case ZfFieldTC::UDT:
-	  if (ftype->info.udt()->id == "Bitmap") type = Value::Index<ZtBitmap>{};
+	  if (ftype->info.udt->id == "Bitmap") type = Value::Index<ZtBitmap>{};
 	  break;
       }
     } break;
     case R::BaseType::Union:
       if (code == ZfFieldTC::UDT &&
-	  ftype->info.udt()->id == "IP")
+	  ftype->info.udt->id == "IP")
 	type = Value::Index<ZiIP>{};
       break;
     case R::BaseType::Vector:

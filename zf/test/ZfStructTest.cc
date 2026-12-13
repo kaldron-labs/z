@@ -702,11 +702,11 @@ int main(int argc, char **argv)
       auto type = fields[i]->type;
       std::cerr << ' ' << ZfFieldTC::name(type->code);
       if (type->code == ZfFieldTC::UDT) {
-	std::cerr << " udt=" << ZmDemangle_{type->info.udt()->info->name()};
+	std::cerr << " udt=" << ZmDemangle_{type->info.udt->info->name()};
       } else if (type->props & ZfVFieldProp::Enum()) {
-	std::cerr << " enum=" << type->info.enum_()->id();
+	std::cerr << " enum=" << type->info.enum_->id();
       } else if (type->props & ZfVFieldProp::Flags()) {
-	std::cerr << " flags=" << type->info.flags()->id();
+	std::cerr << " flags=" << type->info.flags->id();
       }
       std::cerr << " deflt=";
       vprint(std::cerr, i, ZfVFieldConstant::Deflt);

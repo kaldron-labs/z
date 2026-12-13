@@ -605,17 +605,11 @@ struct ZfVFieldType {
   int			code;		// ZfFieldTC
   ZfVFieldProp::T	props;		// ZfVFieldProp
 
-  struct Info {
-    union {
-      void		*null;
-      ZfVFieldEnum	*enumPtr;
-      ZfVFieldFlags	*flagsPtr;
-      ZfVFieldUDT	*udtPtr;
-    };
-
-    ZfVFieldEnum *enum_() const { return enumPtr; }
-    ZfVFieldFlags *flags() const { return flagsPtr; }
-    ZfVFieldUDT *udt() const { return udtPtr; }
+  union Info {
+    void		  *null;
+    ZfVFieldEnum	  *enum_;
+    ZfVFieldFlags	  *flags;
+    ZfVFieldUDT		  *udt;
   }			info;
 };
 
@@ -909,12 +903,12 @@ inline void ZfVField_printInt_(
   S &s, const T &v, const ZfVField *field, const ZtVFmt &fmt)
 {
   if (ZuUnlikely(field->props & ZfVFieldProp::Enum())) {
-    s << field->type->info.enum_()->print(v);
+    s << field->type->info.enum_->print(v);
     return;
   }
   if (ZuUnlikely(field->props & ZfVFieldProp::Flags())) {
     ZuVStream s_{s};
-    field->type->info.flags()->print(v, s_, fmt);
+    field->type->info.flags->print(v, s_, fmt);
     return;
   }
   if (field->props & ZfVFieldProp::Hex()) {
@@ -992,7 +986,7 @@ VGet::print(
     s << v.fmt(fmt.datePrint);
   } else if constexpr (Code == ZfFieldTC::UDT) {
     ZuVStream stream{s};
-    if (auto print = field->type->info.udt()->print)
+    if (auto print = field->type->info.udt->print)
       if (auto v = get_.udt(o, i)) print(v, stream, fmt);
   // ZuVArray::all visits the elements synchronously.
   // @z{push; disable: escaping_callback_borrow}
@@ -1188,9 +1182,9 @@ template <typename T>
 T ZfVField_scanInt_(ZuCSpan s, const ZfVField *field, const ZtVFmt &fmt)
 {
   if (ZuUnlikely(field->props & ZfVFieldProp::Enum()))
-    return field->type->info.enum_()->scan(s);
+    return field->type->info.enum_->scan(s);
   if (ZuUnlikely(field->props & ZfVFieldProp::Flags()))
-    return field->type->info.flags()->scan(s, fmt);
+    return field->type->info.flags->scan(s, fmt);
   if (field->props & ZfVFieldProp::Hex())
     return ZuBox<T>{ZuFmt::Hex<>{}, s};
   return ZuBox<T>{s};
@@ -1215,14 +1209,14 @@ int ZfVField_scanIntVec_(
 {
   if (ZuUnlikely(field->props & ZfVFieldProp::Enum())) {
     auto s_ = ZfVField_scanVecElem(s, fmt);
-    auto v_ = field->type->info.enum_()->scan(s_);
+    auto v_ = field->type->info.enum_->scan(s_);
     v = v_;
     if (v_ < 0) return -1;
     return int(s_.length());
   }
   if (ZuUnlikely(field->props & ZfVFieldProp::Flags())) {
     auto s_ = ZfVField_scanVecElem(s, fmt);
-    auto v_ = field->type->info.flags()->scan(s_, fmt);
+    auto v_ = field->type->info.flags->scan(s_, fmt);
     v = v_;
     if (!v_) return -1;
     return int(s_.length());
@@ -1293,7 +1287,7 @@ VSet::scan(
   } else if constexpr (Code == ZfFieldTC::DateTime) {
     set_.dateTime(o, i, ZuDateTime{fmt.dateScan, s});
   } else if constexpr (Code == ZfFieldTC::UDT) {
-    if (auto scan = field->type->info.udt()->scan) scan(set_.udt, o, i, s, fmt);
+    if (auto scan = field->type->info.udt->scan) scan(set_.udt, o, i, s, fmt);
   } else if constexpr (ZfFieldTC::IsVec<Code>{}) {
     enum { ElemCode = ZfFieldTC::Elem<Code>{} };
     using Elem = ZfFieldTC::Type<ElemCode>;
@@ -1891,9 +1885,7 @@ struct ZfVFieldType_##Code_<T, Props, true, false> : public ZfVFieldType { \
   ZfVFieldType_##Code_() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.enumPtr = []() -> ZfVFieldEnum * { \
-      return ZfVFieldEnum_<ZuFieldProp::GetEnum<Props>>::instance(); \
-    }()} \
+    .info = {.enum_ = ZfVFieldEnum_<ZuFieldProp::GetEnum<Props>>::instance()} \
   } { } \
 }; \
 template <typename T, typename Props> \
@@ -1901,9 +1893,7 @@ struct ZfVFieldType_##Code_<T, Props, false, true> : public ZfVFieldType { \
   ZfVFieldType_##Code_() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.flagsPtr = []() -> ZfVFieldFlags * { \
-      return ZfVFieldFlags_<ZuFieldProp::GetFlags<Props>>::instance(); \
-    }()} \
+    .info = {.flags = ZfVFieldFlags_<ZuFieldProp::GetFlags<Props>>::instance()} \
   } { } \
 }; \
 template <typename T, typename Props> \
@@ -2480,7 +2470,7 @@ struct ZfVFieldType_UDT : public ZfVFieldType {
   ZfVFieldType_UDT() : ZfVFieldType{
     .code = ZfFieldTC::UDT,
     .props = ZfVFieldProp::Value<Props>{},
-    .info = {.udtPtr = []() -> ZfVFieldUDT * {
+    .info = {.udt = []() -> ZfVFieldUDT * {
       static ZfVFieldUDT info{
 	.id = ZfVFieldTypeID(static_cast<T *>(nullptr)),
 	.info = &typeid(T),
@@ -2892,9 +2882,7 @@ struct ZfVFieldType_##Code_##Vec<T, Props, true, false> : \
   ZfVFieldType_##Code_##Vec() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_##Vec, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.enumPtr = []() -> ZfVFieldEnum * { \
-      return ZfVFieldEnum_<ZuFieldProp::GetEnum<Props>>::instance(); \
-    }()} \
+    .info = {.enum_ = ZfVFieldEnum_<ZuFieldProp::GetEnum<Props>>::instance()} \
   } { } \
 }; \
 template <typename T, typename Props> \
@@ -2904,9 +2892,7 @@ struct ZfVFieldType_##Code_##Vec<T, Props, false, true> : \
   ZfVFieldType_##Code_##Vec() : ZfVFieldType{ \
     .code = ZfFieldTC::Code_##Vec, \
     .props = ZfVFieldProp::Value<Props>{}, \
-    .info = {.flagsPtr = []() -> ZfVFieldFlags * { \
-      return ZfVFieldFlags_<ZuFieldProp::GetFlags<Props>>::instance(); \
-    }()} \
+    .info = {.flags = ZfVFieldFlags_<ZuFieldProp::GetFlags<Props>>::instance()} \
   } { } \
 }; \
 template <typename T, typename Props> \

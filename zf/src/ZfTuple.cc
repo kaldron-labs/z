@@ -31,7 +31,7 @@ ZfVFieldType *ZfTupleSchema::addEnum(int code, ZfVFieldEnum map, ZfVFieldProp::T
 {
   auto type = addType(code, props & ~ZfVFieldProp::Enum());
   if (!type) return nullptr;
-  type->info.enumPtr = enums.push(ZuMv(map));
+  type->info.enum_ = enums.push(ZuMv(map));
   type->props |= ZfVFieldProp::Enum();
   return type;
 }
@@ -40,7 +40,7 @@ ZfVFieldType *ZfTupleSchema::addFlags(int code, ZfVFieldFlags map, ZfVFieldProp:
 {
   auto type = addType(code, props & ~ZfVFieldProp::Flags());
   if (!type) return nullptr;
-  type->info.flagsPtr = flags.push(ZuMv(map));
+  type->info.flags = flags.push(ZuMv(map));
   type->props |= ZfVFieldProp::Flags();
   return type;
 }
@@ -49,7 +49,7 @@ ZfVFieldType *ZfTupleSchema::addUDT(ZfTupleSchema *schema, ZfVFieldProp::T props
 {
   ZmAssert_(schema && schema->allocFn);
   if (allocFn) return nullptr;
-  return pushType({ZfFieldTC::UDT, props, {.udtPtr = udts.push(schema)}});
+  return pushType({ZfFieldTC::UDT, props, {.udt = udts.push(schema)}});
 }
 
 ZfVField *ZfTupleSchema::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
@@ -58,7 +58,7 @@ ZfVField *ZfTupleSchema::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::
     return nullptr;
   size_t width = 0, alignment = 0;
   if (type->code == ZfFieldTC::UDT) {
-    auto udt = type->info.udt();
+    auto udt = type->info.udt;
     if (!udt || udt->print != UDT::print) return nullptr;
     // The child size includes padding for its own aligned payload.
     width = static_cast<UDT *>(udt)->schema->size;
@@ -172,7 +172,7 @@ void ZfTupleSchema::init(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT)
-      static_cast<UDT *>(type->info.udt())->schema->construct(p);
+      static_cast<UDT *>(type->info.udt)->schema->construct(p);
     else
       ::new (p) ZfFieldTC::VType<I>{};
   });
@@ -182,7 +182,7 @@ void ZfTupleSchema::final(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
-      auto child = static_cast<UDT *>(type->info.udt())->schema;
+      auto child = static_cast<UDT *>(type->info.udt)->schema;
       child->destroy(static_cast<ZfAnyTuple *>(p), child->fields.length());
     } else {
       using V = ZfFieldTC::VType<I>;
