@@ -108,6 +108,10 @@ namespace Flags {
 ZtEnumImplNS(Values);
 ZtEnumImplNS(Flags);
 
+ZuStructFacet(FieldFlags);
+ZfStructRender(, Attrs, FieldFlags, (plain, Enum<Values::Map>), (required, Hidden));
+ZfStructImpl(Attrs, FieldFlags);
+
 ZuStructFacet(Bah);
 
 struct Price : public ZmHeap<Price>, public ZmObject {
@@ -486,6 +490,24 @@ struct JSONValueVec : public ZtArray<JSONValue> {
 };
 struct JSONValueReply { JSONValueVec items; };
 ZfStruct(, (JSONValueReply, JSON), (items, (Required), UDT));
+
+static void facetProps()
+{
+  ZuTestScope(facetProps);
+  auto native = ZfSchema<Attrs>::instance();
+  auto facet = ZfSchema<Attrs, ZuFacet::FieldFlags>::instance();
+  auto coreRequired = native->fields[ZfFieldIndex(Attrs, required)];
+  ZuCheck(facet->fields[1]->props == (coreRequired->props | ZfVFieldProp::Hidden()));
+  ZuCheck(facet->fields[0]->props & ZfVFieldProp::Enum());
+  Attrs row;
+  row.plain = Values::Low;
+  ZtString<> text;
+  facet->print(text, &row);
+  ZuCheck(text == "{plain:Low}");
+  ZuCSpan input = "{plain:High}";
+  ZuCheck(facet->scan(&row, input) == int(input.length()));
+  ZuCheck(row.plain == Values::High);
+}
 
 static void schemas()
 {
@@ -910,6 +932,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(facetProps);
   ZuTestCall(schemas);
   ZuTestCall(records);
   ZuTestCall(recordScopes);

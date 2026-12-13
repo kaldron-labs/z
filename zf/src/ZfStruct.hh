@@ -509,7 +509,7 @@ namespace ZfVFieldProp {
 // type is keyed on type-code, underlying type, type properties
 template <typename Props>
 struct ZfFieldType_ {
-  static constexpr ZfVFieldProp::T mprops() {
+  static constexpr ZfVFieldProp::T vprops() {
     return ZfVFieldProp::Value<Props>{};
   }
 };
@@ -954,7 +954,7 @@ struct ZfVField {
   ZfVField(Field) :
     type{Field::Type::vtype()},
     id{Field::id()},
-    props{Field::mprops()},
+    props{Field::vprops()},
     keys{ZuSeqBitmap<ZuFieldProp::GetKeys<typename Field::Props>>()},
     group{ZuSeqBitmap<ZuFieldProp::GetGroup<typename Field::Props>>()},
     descend{ZuSeqBitmap<ZuFieldProp::GetDescend<typename Field::Props>>()},
@@ -1536,7 +1536,7 @@ struct ZfField_ : public Base_ {
   using O = Base::O;
   using T = Base::T;
   using Props = Base::Props;
-  static constexpr ZfVFieldProp::T mprops() {
+  static constexpr ZfVFieldProp::T vprops() {
     return ZfVFieldProp::Value<Props>{};
   }
 };
@@ -3878,13 +3878,30 @@ struct ZfFieldMatcher {
 // render fields to a facet (ZfStruct layer)
 // - optionally extends selected fields with additional properties
 // - ZfStructRender(API, Object, Facet[, (FieldID[, Property...])...])
-#define ZfField_RenderDecl__(O, ID, ...) \
-  using Props_ = ZfField(O, ID)::Props; \
-  using Props = Props_::template Push<ZuField_Props_(__VA_ARGS__)>;
-#define ZfField_RenderDecl_(O, Facet, ID, ...) \
-  struct ZfField(O##_##Facet, ID) : public ZfField(O, ID) { \
-    __VA_OPT__(ZfField_RenderDecl__(O, ID, __VA_ARGS__)) \
+template <typename Field, typename AddedProps = ZuTypeList<>>
+struct ZfFieldRender_ {
+  template <typename Base>
+  struct Adapter : public Base {
+    using Props = Base::Props::template Push<AddedProps>;
   };
+
+  struct Rendered : public Field::template Adapt<Adapter> {
+    // Keep the original field identity for key and shim adapters.
+    using Orig = Field::Orig;
+    template <template <typename> class Override>
+    using Adapt = Field::template Adapt<Override>;
+
+    static constexpr ZfVFieldProp::T vprops() {
+      return Field::vprops() | ZfVFieldProp::Value<AddedProps>{};
+    }
+  };
+};
+template <typename Field>
+struct ZfFieldRender_<Field, ZuTypeList<>> { using Rendered = Field; };
+
+#define ZfField_RenderDecl_(O, Facet, ID, ...) \
+  struct ZfField(O##_##Facet, ID) : public ZfFieldRender_< \
+    ZfField(O, ID) __VA_OPT__(, ZuField_Props_(__VA_ARGS__))>::Rendered { };
 #define ZfField_RenderDecl(O_Facet, Args) \
   ZuPP_Defer(ZfField_RenderDecl_)(ZuPP_Strip(O_Facet), ZuPP_Strip(Args))
 
