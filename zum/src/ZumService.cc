@@ -122,9 +122,9 @@ struct SETSubject {
 };
 ZfStruct(, (SETSubject, JSON),
   (format,		(Required),				String),
-  (issuerURL,	(JSON::ID<"iss">, Required),			String),
-  (familyID,		(JSON::ID<"family_id">, Required),	String),
-  (expires,		(JSON::ID<"exp">, Required),		Int64));
+  (issuerURL,	(Name<"iss">, Required),			String),
+  (familyID,		(Name<"family_id">, Required),		String),
+  (expires,		(Name<"exp">, Required),		Int64));
 
 struct SETEvent {
   SETSubject subject;
@@ -137,7 +137,7 @@ struct SETEvents {
 };
 ZfStruct(, (SETEvents, JSON),
   (revoked,
-    (JSON::ID<"urn:zum:events:refresh-token-revoked">, Required),	UDT));
+    (Name<"urn:zum:events:refresh-token-revoked">, Required),		UDT));
 
 struct SETClaims {
   String issuerURL;
@@ -147,10 +147,10 @@ struct SETClaims {
   SETEvents events;
 };
 ZfStruct(, (SETClaims, JSON),
-  (issuerURL,	(JSON::ID<"iss">, Required),		String),
-  (audience,		(JSON::ID<"aud">, Required),	String),
-  (id,		(JSON::ID<"jti">, Required),		String),
-  (issued,		(JSON::ID<"iat">, Required),	Int64),
+  (issuerURL,	(Name<"iss">, Required),		String),
+  (audience,		(Name<"aud">, Required),	String),
+  (id,		(Name<"jti">, Required),		String),
+  (issued,		(Name<"iat">, Required),	Int64),
   (events,		(Required),			UDT));
 
 struct Introspection {
@@ -169,25 +169,25 @@ struct Introspection {
 };
 ZfStruct(, (Introspection, JSON),
   (active,		(Required),						Bool),
-  (issuerURL,	(JSON::ID<"iss">, JSON::Opt),					String),
-  (subject,		(JSON::ID<"sub">, JSON::Opt),				String),
-  (clientID,		(JSON::ID<"client_id">, JSON::Opt),			String),
-  (audience,		(JSON::ID<"aud">, JSON::Opt),				String),
+  (issuerURL,	(Name<"iss">, JSON::Opt),					String),
+  (subject,		(Name<"sub">, JSON::Opt),				String),
+  (clientID,		(Name<"client_id">, JSON::Opt),				String),
+  (audience,		(Name<"aud">, JSON::Opt),				String),
   (jti,		(JSON::Opt),							String),
   (scope,		(JSON::Opt),						String),
   (actions,		(JSON::Opt),						StringVec),
-  (appID,		(JSON::ID<"zum_app_id">, JSON::String<>, JSON::Opt),	UInt64),
-  (expires,		(JSON::ID<"exp">, JSON::Opt),				Int64),
+  (appID,		(Name<"zum_app_id">, JSON::String<>, JSON::Opt),	UInt64),
+  (expires,		(Name<"exp">, JSON::Opt),				Int64),
   (amr,		(JSON::Opt),							StringVec),
-  (grantType,		(JSON::ID<"grant_type">, JSON::Opt),			String));
+  (grantType,		(Name<"grant_type">, JSON::Opt),			String));
 
 struct Token {
   String accessToken;
   uint64_t expiresIn = 0;
 };
 ZfStruct(, (Token, JSON),
-  (accessToken,	(JSON::ID<"access_token">, Required),		String),
-  (expiresIn,	(JSON::ID<"expires_in">, Required),		UInt64));
+  (accessToken,	(Name<"access_token">, Required),		String),
+  (expiresIn,	(Name<"expires_in">, Required),			UInt64));
 
 struct Discovery {
   String issuerURL;
@@ -195,9 +195,9 @@ struct Discovery {
   String jwksURI;
 };
 ZfStruct(, (Discovery, JSON),
-  (issuerURL,	(JSON::ID<"issuer">, Required),				String),
-  (tokenEndpoint,	(JSON::ID<"token_endpoint">, Required),		String),
-  (jwksURI,		(JSON::ID<"jwks_uri">, Required),		String));
+  (issuerURL,	(Name<"issuer">, Required),				String),
+  (tokenEndpoint,	(Name<"token_endpoint">, Required),		String),
+  (jwksURI,		(Name<"jwks_uri">, Required),			String));
 
 struct JWK {
   String alg;

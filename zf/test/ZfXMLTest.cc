@@ -289,7 +289,7 @@ struct Party : public ZmObject {
   unsigned	id = 0;
 
   using Props = ZfProps<
-    ZuFieldProp::XML::Opt, ZuFieldProp::JSON::ID<"ignored">,
+    ZuFieldProp::XML::Opt, ZuFieldProp::Name<"ignored">,
     ZuFieldProp::XML::Index<2>, ZuFieldProp::XML::KeyAttr<"ignored">>;
   friend Props ZfStruct_Props(Party *);
   friend ZfXML::AsTag<"party", "urn:party"> ZfXML_Fmt(Party *);
@@ -869,9 +869,9 @@ ZfStruct(, (Payload, XML),
   (owned,	(Mutable),	String),
   (number,	,		UInt32));
 ZfStructRender(, Payload, XMLCustom,
-  (borrowed,	JSON::ID<"bar">),
-  (owned,	JSON::ID<"text">),
-  (number,	JSON::ID<"baz">));
+  (borrowed,	Name<"bar">),
+  (owned,	Name<"text">),
+  (number,	Name<"baz">));
 
 struct EscapedJSON {
   Payload	payload;

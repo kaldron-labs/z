@@ -124,7 +124,7 @@ struct AdminError {
 ZfStruct(, (AdminError, JSON),
   (error,		(Required),					String),
   (message,		(Required),					String),
-  (correlationID,	(JSON::ID<"correlation_id">, Required),		String));
+  (correlationID,	(Name<"correlation_id">, Required),		String));
 struct AdminETagItem { String etag; };
 ZfStruct(, (AdminETagItem, JSON),
   (etag,		(Required),	String));
@@ -137,8 +137,8 @@ struct AdminAssignmentItem {
   String etag;
 };
 ZfStruct(, (AdminAssignmentItem, JSON),
-  (appID,		(JSON::ID<"app_id">, JSON::String<>, Required),		UInt64),
-  (userID,		(JSON::ID<"user_id">, JSON::String<>, Required),	UInt64),
+  (appID,		(Name<"app_id">, JSON::String<>, Required),		UInt64),
+  (userID,		(Name<"user_id">, JSON::String<>, Required),		UInt64),
   (etag,		(Required),						String));
 struct AdminAssignmentReply { AdminAssignmentItem item; };
 ZfStruct(, (AdminAssignmentReply, JSON),
@@ -170,9 +170,9 @@ struct AdminEnrollItem {
   String etag;
 };
 ZfStruct(, (AdminEnrollItem, JSON),
-  (appID,		(JSON::ID<"app_id">, JSON::String<>, Required),		UInt64),
-  (clientID,		(JSON::ID<"client_id">, Required),			String),
-  (clientSecret,	(JSON::ID<"client_secret">, JSON::Opt),			String),
+  (appID,		(Name<"app_id">, JSON::String<>, Required),		UInt64),
+  (clientID,		(Name<"client_id">, Required),				String),
+  (clientSecret,	(Name<"client_secret">, JSON::Opt),			String),
   (issuer,		(Required),						String),
   (etag,		(Required),						String));
 struct AdminEnrollReply { AdminEnrollItem item; };
@@ -194,10 +194,10 @@ struct AdminItemsReply {
 };
 ZfStruct(, (AdminItemsReply, JSON),
   (items,		(Required),				UDT),
-  (nextCursor,	(JSON::ID<"next_cursor">, JSON::Opt),		String));
+  (nextCursor,	(Name<"next_cursor">, JSON::Opt),		String));
 struct AdminCatalogItem { AppID appID = 0; uint64_t revision = 0; String etag; };
 ZfStruct(, (AdminCatalogItem, JSON),
-  (appID,		(JSON::ID<"app_id">, JSON::String<>, Required),		UInt64),
+  (appID,		(Name<"app_id">, JSON::String<>, Required),		UInt64),
   (revision,		(JSON::String<>, Required),				UInt64),
   (etag,		(Required),						String));
 struct AdminCatalogReply { AdminCatalogItem item; };
@@ -211,9 +211,9 @@ struct AdminIssuerItem {
 };
 ZfStruct(, (AdminIssuerItem, JSON),
   (id,		(Required),							String),
-  (schemaVersion,	(JSON::ID<"schema_version">, Required),			UInt32),
-  (coreAppID,	(JSON::ID<"core_app_id">, JSON::String<>, Required),		UInt64),
-  (bootstrapPhase,	(JSON::ID<"bootstrap_phase">, Required),		String));
+  (schemaVersion,	(Name<"schema_version">, Required),			UInt32),
+  (coreAppID,	(Name<"core_app_id">, JSON::String<>, Required),		UInt64),
+  (bootstrapPhase,	(Name<"bootstrap_phase">, Required),			String));
 ZuDerive(AdminIssuerArray, (ZtArray<AdminIssuerItem,
   ZtArrayHeapID<"Zum.Admin.Issuers">>));
 struct AdminIssuerVec : public AdminIssuerArray {
@@ -248,11 +248,11 @@ struct AdminOperationsReply {
 };
 ZfStruct(, (AdminOperationsReply, JSON),
   (items,		(Required),				UDT),
-  (nextCursor,	(JSON::ID<"next_cursor">, JSON::Opt),		String));
+  (nextCursor,	(Name<"next_cursor">, JSON::Opt),		String));
 struct AdminRecoveryItem { UserID id = 0; String recoveryURL; };
 ZfStruct(, (AdminRecoveryItem, JSON),
   (id,		(JSON::String<>, Required),			UInt64),
-  (recoveryURL,	(JSON::ID<"recovery_url">, Required),		String));
+  (recoveryURL,	(Name<"recovery_url">, Required),		String));
 struct AdminRecoveryReply { AdminRecoveryItem item; };
 ZfStruct(, (AdminRecoveryReply, JSON),
   (item,		(Required),	UDT));
@@ -262,9 +262,9 @@ struct AdminIdem {
   StringVec resultIDs;
 };
 ZfStruct(, (AdminIdem, JSON),
-  (operationID,	(JSON::ID<"operation_id">, Required),		String),
+  (operationID,	(Name<"operation_id">, Required),		String),
   (status,		(Required),				String),
-  (resultIDs,	(JSON::ID<"result_ids">, JSON::Opt),		StringVec));
+  (resultIDs,	(Name<"result_ids">, JSON::Opt),		StringVec));
 struct StateInput { String state; };
 ZfStruct(, (StateInput, JSON),
   (state,		(Required),	String));
@@ -388,8 +388,8 @@ struct AppInput {
 ZfStruct(, (AppInput, JSON),
   (name,		(Required),					String),
   (label,		(JSON::Opt),					String),
-  (clientType,	(JSON::ID<"client_type">, JSON::Opt),			String),
-  (redirectURIs,	(JSON::ID<"redirect_uris">, JSON::Opt),		StringVec),
+  (clientType,	(Name<"client_type">, JSON::Opt),			String),
+  (redirectURIs,	(Name<"redirect_uris">, JSON::Opt),		StringVec),
   (audience,	(JSON::Opt),						String));
 
 struct AssignmentInput {
@@ -397,26 +397,26 @@ struct AssignmentInput {
   IDVec roleIDs;
 };
 ZfStruct(, (AssignmentInput, JSON),
-  (userID,	(JSON::ID<"user_id">, Required, JSON::String<>),	UInt64),
-  (roleIDs,	(JSON::ID<"role_ids">, JSON::Opt, JSON::String<>),	UInt64Vec));
+  (userID,	(Name<"user_id">, Required, JSON::String<>),		UInt64),
+  (roleIDs,	(Name<"role_ids">, JSON::Opt, JSON::String<>),		UInt64Vec));
 
 struct RolesInput {
   IDVec roleIDs;
 };
 ZfStruct(, (RolesInput, JSON),
-  (roleIDs,	(JSON::ID<"role_ids">, Required, JSON::String<>),	UInt64Vec));
+  (roleIDs,	(Name<"role_ids">, Required, JSON::String<>),		UInt64Vec));
 
 struct ActionsInput {
   ActionIDVec actionIDs;
 };
 ZfStruct(, (ActionsInput, JSON),
-  (actionIDs,	(JSON::ID<"action_ids">, Required),		UInt32Vec));
+  (actionIDs,	(Name<"action_ids">, Required),			UInt32Vec));
 
 struct RotateInput {
   uint32_t overlapSeconds = 0;
 };
 ZfStruct(, (RotateInput, JSON),
-  (overlapSeconds,	(JSON::ID<"overlap_seconds">, JSON::Opt),	UInt32));
+  (overlapSeconds,	(Name<"overlap_seconds">, JSON::Opt),		UInt32));
 
 struct ClientInput {
   String id;
@@ -430,14 +430,14 @@ struct ClientInput {
 };
 ZfStruct(, (ClientInput, JSON),
   (id,			(JSON::Opt),					String),
-  (appID,		(JSON::ID<"app_id">, Required, JSON::String<>),	UInt64),
+  (appID,		(Name<"app_id">, Required, JSON::String<>),	UInt64),
   (label,		(JSON::Opt),					String),
   (profile,		(Required),					String),
-  (redirectURIs,	(JSON::ID<"redirect_uris">, JSON::Opt),		StringVec),
+  (redirectURIs,	(Name<"redirect_uris">, JSON::Opt),		StringVec),
   (grants,		(Flags<ClientGrant::Map>,
     JSON::String<ClientGrant::Fmt>, JSON::Opt),				UInt8),
-  (refreshAllowed,	(JSON::ID<"refresh_allowed">, JSON::Opt),	Bool),
-  (identityScopes,	(JSON::ID<"identity_scopes">, JSON::Opt),	StringVec));
+  (refreshAllowed,	(Name<"refresh_allowed">, JSON::Opt),		Bool),
+  (identityScopes,	(Name<"identity_scopes">, JSON::Opt),		StringVec));
 
 struct ClientUpdateInput {
   String label;
@@ -450,24 +450,24 @@ struct ClientUpdateFields {
 };
 ZfStruct(, (ClientUpdateInput, JSON),
   (label,		(JSON::Opt),					String),
-  (redirectURIs,	(JSON::ID<"redirect_uris">, JSON::Opt),		StringVec),
+  (redirectURIs,	(Name<"redirect_uris">, JSON::Opt),		StringVec),
   (grants,		(Flags<ClientGrant::Map>,
     JSON::String<ClientGrant::Fmt>, JSON::Opt),				UInt8),
-  (identityScopes,	(JSON::ID<"identity_scopes">, JSON::Opt),	StringVec));
+  (identityScopes,	(Name<"identity_scopes">, JSON::Opt),		StringVec));
 
 struct ClientAccessInput {
   IDVec roleIDs;
 };
 ZfStruct(, (ClientAccessInput, JSON),
-  (roleIDs,		(JSON::ID<"role_ids">, Required, JSON::String<>),	UInt64Vec));
+  (roleIDs,		(Name<"role_ids">, Required, JSON::String<>),		UInt64Vec));
 
 struct AdminAccessInput {
   ActionIDVec operationIDs;
   IDVec roleIDs;
 };
 ZfStruct(, (AdminAccessInput, JSON),
-  (operationIDs,	(JSON::ID<"operation_ids">, Required),			UInt32Vec),
-  (roleIDs,		(JSON::ID<"role_ids">, Required, JSON::String<>),	UInt64Vec));
+  (operationIDs,	(Name<"operation_ids">, Required),			UInt32Vec),
+  (roleIDs,		(Name<"role_ids">, Required, JSON::String<>),		UInt64Vec));
 
 struct ProviderInput {
   String name;
@@ -481,11 +481,11 @@ struct ProviderInput {
 ZfStruct(, (ProviderInput, JSON),
   (name,		(Required),					String),
   (issuer,		(Required),					String),
-  (clientID,		(JSON::ID<"client_id">, Required),		String),
-  (clientSecret,	(JSON::ID<"client_secret">, JSON::Opt),		String),
+  (clientID,		(Name<"client_id">, Required),			String),
+  (clientSecret,	(Name<"client_secret">, JSON::Opt),		String),
   (scopes,		(Required),					StringVec),
-  (roleClaim,	(JSON::ID<"role_claim">, Required),			String),
-  (claimSource,	(JSON::ID<"claim_source">, Required),			String));
+  (roleClaim,	(Name<"role_claim">, Required),				String),
+  (claimSource,	(Name<"claim_source">, Required),			String));
 
 struct ProviderUpdateInput {
   String issuer;
@@ -501,11 +501,11 @@ struct ProviderUpdateFields {
 };
 ZfStruct(, (ProviderUpdateInput, JSON),
   (issuer,		(JSON::Opt),					String),
-  (clientID,		(JSON::ID<"client_id">, JSON::Opt),		String),
-  (clientSecret,	(JSON::ID<"client_secret">, JSON::Opt),		String),
+  (clientID,		(Name<"client_id">, JSON::Opt),				String),
+  (clientSecret,	(Name<"client_secret">, JSON::Opt),		String),
   (scopes,		(JSON::Opt),					StringVec),
-  (roleClaim,	(JSON::ID<"role_claim">, JSON::Opt),			String),
-  (claimSource,	(JSON::ID<"claim_source">, JSON::Opt),			String));
+  (roleClaim,	(Name<"role_claim">, JSON::Opt),			String),
+  (claimSource,	(Name<"claim_source">, JSON::Opt),			String));
 
 struct AuthPolicyInput {
   ProviderID providerID = 0;
@@ -521,28 +521,28 @@ struct AuthPolicyInput {
   String state;
 };
 ZfStruct(, (AuthPolicyInput, JSON),
-  (providerID,		(JSON::ID<"provider_id">, JSON::Opt, JSON::String<>),	UInt64),
-  (localFirst,		(JSON::ID<"local_first">, Required),			Bool),
-  (eligibilityMode,	(JSON::ID<"eligibility_mode">, Required),		String),
-  (eligibilityClaim,	(JSON::ID<"eligibility_claim">, JSON::Opt),		String),
-  (eligibilityValues,	(JSON::ID<"eligibility_values">, JSON::Opt),		StringVec),
-  (assignmentMaxAge,	(JSON::ID<"assignment_max_age">, Required),		UInt32),
-  (sessionIdle,		(JSON::ID<"session_idle">, Required),			UInt32),
-  (sessionAbsolute,	(JSON::ID<"session_absolute">, Required),		UInt32),
-  (tokenLifetime,	(JSON::ID<"token_lifetime">, Required),			UInt32),
-  (consentPolicy,	(JSON::ID<"consent_policy">, Required),			String),
+  (providerID,		(Name<"provider_id">, JSON::Opt, JSON::String<>),	UInt64),
+  (localFirst,		(Name<"local_first">, Required),			Bool),
+  (eligibilityMode,	(Name<"eligibility_mode">, Required),			String),
+  (eligibilityClaim,	(Name<"eligibility_claim">, JSON::Opt),			String),
+  (eligibilityValues,	(Name<"eligibility_values">, JSON::Opt),		StringVec),
+  (assignmentMaxAge,	(Name<"assignment_max_age">, Required),			UInt32),
+  (sessionIdle,		(Name<"session_idle">, Required),			UInt32),
+  (sessionAbsolute,	(Name<"session_absolute">, Required),			UInt32),
+  (tokenLifetime,	(Name<"token_lifetime">, Required),			UInt32),
+  (consentPolicy,	(Name<"consent_policy">, Required),			String),
   (state,		(JSON::Opt),						String));
 
 struct RoleMapInput { RoleID roleID = 0; };
 ZfStruct(, (RoleMapInput, JSON),
-  (roleID,		(JSON::ID<"role_id">, Required, JSON::String<>),	UInt64));
+  (roleID,		(Name<"role_id">, Required, JSON::String<>),		UInt64));
 
 struct SessionSelector {
   UserID userID = 0;
   uint32_t limit = 0;
 };
 ZfStruct(, (SessionSelector, JSON),
-  (userID,		(JSON::ID<"user_id">, Required, JSON::String<>),	UInt64),
+  (userID,		(Name<"user_id">, Required, JSON::String<>),		UInt64),
   (limit,		(Required),						UInt32));
 
 struct ConsentSelector {
@@ -552,9 +552,9 @@ struct ConsentSelector {
   uint32_t limit = 0;
 };
 ZfStruct(, (ConsentSelector, JSON),
-  (userID,		(JSON::ID<"user_id">, Required, JSON::String<>),	UInt64),
-  (clientID,		(JSON::ID<"client_id">, JSON::Opt),			String),
-  (appID,		(JSON::ID<"app_id">, JSON::Opt, JSON::String<>),	UInt64),
+  (userID,		(Name<"user_id">, Required, JSON::String<>),		UInt64),
+  (clientID,		(Name<"client_id">, JSON::Opt),				String),
+  (appID,		(Name<"app_id">, JSON::Opt, JSON::String<>),		UInt64),
   (limit,		(Required),						UInt32));
 
 struct GrantSelector {
@@ -565,8 +565,8 @@ struct GrantSelector {
 };
 ZfStruct(, (GrantSelector, JSON),
   (id,		(JSON::Opt),						String),
-  (userID,	(JSON::ID<"user_id">, JSON::Opt, JSON::String<>),	UInt64),
-  (appID,	(JSON::ID<"app_id">, JSON::Opt, JSON::String<>),	UInt64),
+  (userID,	(Name<"user_id">, JSON::Opt, JSON::String<>),		UInt64),
+  (appID,	(Name<"app_id">, JSON::Opt, JSON::String<>),		UInt64),
   (limit,	(Required),						UInt32));
 
 struct CleanupInput {
@@ -587,17 +587,17 @@ struct SignKeyInput {
   int64_t notBefore = 0;
 };
 ZfStruct(, (SignKeyInput, JSON),
-  (appID,		(JSON::ID<"app_id">, JSON::String<>, Required),		UInt64),
+  (appID,		(Name<"app_id">, JSON::String<>, Required),		UInt64),
   (id,		(Required),							String),
   (algorithm,	(Required),							String),
-  (providerRef,	(JSON::ID<"provider_ref">, JSON::Opt),				String),
-  (publicJwk,	(JSON::ID<"public_jwk">, Required),				String),
-  (privateMaterial,	(JSON::ID<"private_material">, JSON::Opt),		String),
-  (notBefore,	(JSON::ID<"not_before">, Required),				Int64));
+  (providerRef,	(Name<"provider_ref">, JSON::Opt),				String),
+  (publicJwk,	(Name<"public_jwk">, Required),					String),
+  (privateMaterial,	(Name<"private_material">, JSON::Opt),			String),
+  (notBefore,	(Name<"not_before">, Required),					Int64));
 
 struct RetireInput { int64_t retireAfter = 0; };
 ZfStruct(, (RetireInput, JSON),
-  (retireAfter,	(JSON::ID<"retire_after">, Required),		Int64));
+  (retireAfter,	(Name<"retire_after">, Required),		Int64));
 
 struct CatalogInput {
   CatalogData catalog;

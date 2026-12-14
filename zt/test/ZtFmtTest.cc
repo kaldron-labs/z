@@ -43,6 +43,7 @@ void testRuntimeDefaults()
 
   ZtVFmt v;
   ZuCheck(!v.compact);
+  ZuCheck(!v.quoteKeys);
   ZuCheck(v.flagsDelim == "|");
   ZuCheck(v.vecOpen == "[");
   ZuCheck(v.vecDelim == ",");
@@ -52,6 +53,7 @@ void testRuntimeDefaults()
 
   ZtVFmt vFromFmt{ZtFmt::Default{}};
   ZuCheck(!vFromFmt.compact);
+  ZuCheck(!vFromFmt.quoteKeys);
   ZuCheck(vFromFmt.flagsDelim == "|");
   ZuCheck(vFromFmt.vecOpen == "[");
   ZuCheck(vFromFmt.vecDelim == ",");
@@ -59,8 +61,8 @@ void testRuntimeDefaults()
   ZuCheck(vFromFmt.udtOpen == v.udtOpen && vFromFmt.udtClose == v.udtClose);
   ZuCheck(vFromFmt.keyDelim == v.keyDelim && vFromFmt.kvDelim == v.kvDelim);
 
-  ZtVFmt compact{ZtFmt::Compact<CustomFmt>{}};
-  ZuCheck(compact.compact && compact.vecDelim == ";");
+  ZtVFmt compact{ZtFmt::QuoteKeys<ZtFmt::Compact<CustomFmt>>{}};
+  ZuCheck(compact.compact && compact.quoteKeys && compact.vecDelim == ";");
 }
 
 void testCustomFmtProjection()

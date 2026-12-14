@@ -70,11 +70,11 @@ ZfStruct(, (CatalogClient, JSON),
   (id,		(Required),						String),
   (label,		(JSON::Opt),					String),
   (profile,		(Required),					String),
-  (redirectURIs,	(JSON::ID<"redirect_uris">, JSON::Opt),		StringVec),
+  (redirectURIs,	(Name<"redirect_uris">, JSON::Opt),		StringVec),
   (grants,		(Flags<ClientGrant::Map>,
     JSON::String<ClientGrant::Fmt>, JSON::Opt),			UInt8),
-  (refreshAllowed,	(JSON::ID<"refresh_allowed">, JSON::Opt),	Bool),
-  (identityScopes,	(JSON::ID<"identity_scopes">, JSON::Opt),	StringVec),
+  (refreshAllowed,	(Name<"refresh_allowed">, JSON::Opt),		Bool),
+  (identityScopes,	(Name<"identity_scopes">, JSON::Opt),		StringVec),
   (roles,		(JSON::Opt),					StringVec));
 ZuDerive(CatalogClientArray, (ZtArray<CatalogClient,
   ZtArrayHeapID<"Zum.Catalog.Clients">>));
@@ -100,16 +100,16 @@ struct SSFRegistration {
   uint32_t expiresIn = 300;
 };
 ZfStruct(, (SSFRegistration, JSON),
-  (receiverID, (JSON::ID<"receiver_id">, Required),		String),
-  (deliveryURL, (JSON::ID<"delivery_url">, Required),		String),
-  (callbackAuth, (JSON::ID<"callback_auth">, Required),		String),
-  (expiresIn, (JSON::ID<"expires_in">),			UInt32));
+  (receiverID, (Name<"receiver_id">, Required),			String),
+  (deliveryURL, (Name<"delivery_url">, Required),		String),
+  (callbackAuth, (Name<"callback_auth">, Required),		String),
+  (expiresIn, (Name<"expires_in">),			UInt32));
 struct SSFLease {
   uint32_t expiresIn = 0;
   int64_t expires = 0;
 };
 ZfStruct(, (SSFLease, JSON),
-  (expiresIn, (JSON::ID<"expires_in">),		UInt32),
+  (expiresIn, (Name<"expires_in">),		UInt32),
   (expires,,					Int64));
 
 // One operation per remote management call. These values

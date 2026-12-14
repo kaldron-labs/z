@@ -172,10 +172,10 @@ friend inline ZuStringT<"zrest.OAuthTokenRes"> ZmHeapID(OAuthTokenRes *);
 };
 
 ZfStruct(, (OAuthTokenRes, JSON),
-  (accessToken, (JSON::ID<"access_token">, Required),		String),
-  (tokenType, (JSON::ID<"token_type">, Required),		String),
-  (expiresIn, (JSON::ID<"expires_in">, Required),		UInt64),
-  (refreshToken, (JSON::ID<"refresh_token">, JSON::Opt),	String),
+  (accessToken, (Name<"access_token">, Required),		String),
+  (tokenType, (Name<"token_type">, Required),			String),
+  (expiresIn, (Name<"expires_in">, Required),			UInt64),
+  (refreshToken, (Name<"refresh_token">, JSON::Opt),		String),
   (scope, (Required),						String));
 
 struct OAuthError : public ZmHeap<OAuthError>, public ZmObject {
@@ -188,7 +188,7 @@ friend inline ZuStringT<"zrest.OAuthError"> ZmHeapID(OAuthError *);
 ZfStruct(, (OAuthError, JSON),
   (error, (Required),					String),
   (errorDescription,
-    (JSON::ID<"error_description">, JSON::Opt),		String));
+    (Name<"error_description">, JSON::Opt),		String));
 
 struct OAuthMetadata : public ZmHeap<OAuthMetadata>, public ZmObject {
 friend inline ZuStringT<"zrest.OAuthMetadata"> ZmHeapID(OAuthMetadata *);
@@ -207,25 +207,25 @@ friend inline ZuStringT<"zrest.OAuthMetadata"> ZmHeapID(OAuthMetadata *);
 };
 
 ZfStruct(, (OAuthMetadata, JSON),
-  (issuerURL, (JSON::ID<"issuer">, Required),					String),
+  (issuerURL, (Name<"issuer">, Required),					String),
   (authorizationEndpoint,
-    (JSON::ID<"authorization_endpoint">, Required),				String),
+    (Name<"authorization_endpoint">, Required),					String),
   (tokenEndpoint,
-    (JSON::ID<"token_endpoint">, Required),					String),
+    (Name<"token_endpoint">, Required),						String),
   (revocationEndpoint,
-    (JSON::ID<"revocation_endpoint">, Required),				String),
-  (jwksURI, (JSON::ID<"jwks_uri">, Required),					String),
+    (Name<"revocation_endpoint">, Required),					String),
+  (jwksURI, (Name<"jwks_uri">, Required),					String),
   (responseTypes,
-    (JSON::ID<"response_types_supported">, Required),				StringVec),
+    (Name<"response_types_supported">, Required),				StringVec),
   (grantTypes,
-    (JSON::ID<"grant_types_supported">, Required),				StringVec),
+    (Name<"grant_types_supported">, Required),					StringVec),
   (codeChallengeMethods,
-    (JSON::ID<"code_challenge_methods_supported">, Required),			StringVec),
-  (scopes, (JSON::ID<"scopes_supported">, Required),				StringVec),
+    (Name<"code_challenge_methods_supported">, Required),			StringVec),
+  (scopes, (Name<"scopes_supported">, Required),				StringVec),
   (tokenAuthMethods,
-    (JSON::ID<"token_endpoint_auth_methods_supported">, Required),		StringVec),
+    (Name<"token_endpoint_auth_methods_supported">, Required),			StringVec),
   (revokeAuthMethods,
-    (JSON::ID<"revocation_endpoint_auth_methods_supported">, Required),		StringVec));
+    (Name<"revocation_endpoint_auth_methods_supported">, Required),		StringVec));
 
 struct OAuthAccessClaims {
   OAuthString issuerURL;
@@ -239,15 +239,15 @@ struct OAuthAccessClaims {
   OAuthString tokenID;
 };
 ZfStruct(, (OAuthAccessClaims, JSON),
-  (issuerURL, (JSON::ID<"iss">, Required),		String),
-  (audience, (JSON::ID<"aud">, Required),		String),
-  (subject, (JSON::ID<"sub">, Required),		String),
-  (clientID, (JSON::ID<"client_id">, Required),		String),
+  (issuerURL, (Name<"iss">, Required),			String),
+  (audience, (Name<"aud">, Required),			String),
+  (subject, (Name<"sub">, Required),			String),
+  (clientID, (Name<"client_id">, Required),		String),
   (scope, (Required),					String),
-  (issuedAt, (JSON::ID<"iat">, Required),		Int64),
-  (notBefore, (JSON::ID<"nbf">, Required),		Int64),
-  (expiry, (JSON::ID<"exp">, Required),			Int64),
-  (tokenID, (JSON::ID<"jti">, Required),		String));
+  (issuedAt, (Name<"iat">, Required),			Int64),
+  (notBefore, (Name<"nbf">, Required),			Int64),
+  (expiry, (Name<"exp">, Required),			Int64),
+  (tokenID, (Name<"jti">, Required),			String));
 
 struct OAuthJWK {
   OAuthString keyID;
@@ -259,11 +259,11 @@ struct OAuthJWK {
   OAuthString y;
 };
 ZfStruct(, (OAuthJWK, JSON),
-  (keyID, (JSON::ID<"kid">, Required),		String),
-  (keyType, (JSON::ID<"kty">, Required),	String),
-  (curve, (JSON::ID<"crv">, Required),		String),
+  (keyID, (Name<"kid">, Required),		String),
+  (keyType, (Name<"kty">, Required),		String),
+  (curve, (Name<"crv">, Required),		String),
   (use, (Required),				String),
-  (algorithm, (JSON::ID<"alg">, Required),	String),
+  (algorithm, (Name<"alg">, Required),		String),
   (x, (Required),				String),
   (y, (Required),				String));
 ZuDerive(OAuthJWKArray, (ZtArray<OAuthJWK,

@@ -91,31 +91,31 @@ ZfStruct(, (JWTHeaderJSON, JSON),
   (kid,		(Required),		String));
 
 ZfStruct(, (AccessClaims, JSON),
-  (issuerURL,	(JSON::ID<"iss">, Required),					String),
-  (subject,		(JSON::ID<"sub">, Required),				String),
-  (audience,		(JSON::ID<"aud">, Required),				String),
-  (clientID,		(JSON::ID<"client_id">, Required),			String),
-  (appID,		(JSON::ID<"zum_app_id">, JSON::String<>, Required),	UInt64),
+  (issuerURL,	(Name<"iss">, Required),					String),
+  (subject,		(Name<"sub">, Required),				String),
+  (audience,		(Name<"aud">, Required),				String),
+  (clientID,		(Name<"client_id">, Required),				String),
+  (appID,		(Name<"zum_app_id">, JSON::String<>, Required),		UInt64),
   (iat,		(Required),							Int64),
   (nbf,		(Required),							Int64),
   (exp,		(Required),							Int64),
   (jti,		(Required),							String),
   (scope,		(Required),						String),
   (actions,		(Required),						StringVec),
-  (authTime,		(JSON::ID<"auth_time">, JSON::Opt),			Int64),
+  (authTime,		(Name<"auth_time">, JSON::Opt),				Int64),
   (amr,		(JSON::Opt),							StringVec));
 
 ZfStruct(, (IDClaims, JSON),
-  (issuerURL,	(JSON::ID<"iss">, Required),				String),
-  (subject,		(JSON::ID<"sub">, Required),			String),
-  (audience,		(JSON::ID<"aud">, Required),			String),
+  (issuerURL,	(Name<"iss">, Required),				String),
+  (subject,		(Name<"sub">, Required),			String),
+  (audience,		(Name<"aud">, Required),			String),
   (iat,		(Required),						Int64),
   (exp,		(Required),						Int64),
-  (authTime,		(JSON::ID<"auth_time">, Required),		Int64),
+  (authTime,		(Name<"auth_time">, Required),			Int64),
   (amr,		(Required),						StringVec),
   (nonce,		(JSON::Opt),					String),
   (name,		(JSON::Opt),					String),
-  (preferredUserName, (JSON::ID<"preferred_username">, JSON::Opt),	String),
+  (preferredUserName, (Name<"preferred_username">, JSON::Opt),		String),
   (email,		(JSON::Opt),					String));
 
 struct UserInfo {
@@ -125,9 +125,9 @@ struct UserInfo {
   String email;
 };
 ZfStruct(, (UserInfo, JSON),
-  (subject,		(JSON::ID<"sub">, Required),			String),
+  (subject,		(Name<"sub">, Required),			String),
   (name,		(JSON::Opt),					String),
-  (preferredUserName, (JSON::ID<"preferred_username">, JSON::Opt),	String),
+  (preferredUserName, (Name<"preferred_username">, JSON::Opt),		String),
   (email,		(JSON::Opt),					String));
 
 bool scopeContains(ZuCSpan scopes, ZuCSpan name)

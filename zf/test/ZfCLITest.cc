@@ -152,7 +152,7 @@ struct CLIEmbedded {
 };
 
 ZfStruct(, (CLIEmbedded, Bah),
-  (value, (Ctor<0>, JSON::ID<"facetValue">),	Int32));
+  (value, (Ctor<0>, Name<"facetValue">),	Int32));
 
 struct CLIEmbeddedArgs {
   CLIEmbedded	payload, optional;

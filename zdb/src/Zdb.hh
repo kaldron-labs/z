@@ -1938,7 +1938,7 @@ struct DBCf {
 
 ZfStruct(ZdbAPI, (DBCf, Cf),
   (thread,		(Mutable, Required),				String),
-  (nShards,		(Mutable, Cf::ID<"shards">, (Range<1U, 64U>)),	UInt32),
+  (nShards,		(Mutable, Name<"shards">, (Range<1U, 64U>)),	UInt32),
   (threads,		(Mutable),					StringVec),
   (hostID,		(Mutable),					String),
   (nAccepts,		(Mutable, (Range<1U, INT_MAX>)),		UInt32),

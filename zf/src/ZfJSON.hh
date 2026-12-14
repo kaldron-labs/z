@@ -45,35 +45,12 @@
 ZuStructFacet(JSON); // canonical JSON facet, others can be defined
 
 namespace ZfJSON {
-
-// bytes format
-using namespace ZtBytesFmt;
-
-// number format
-template <bool String_, typename Fmt_ = ZtFmt::Default>
-struct NumberFmt {
-  static constexpr bool String = String_;	// "1.234" instead of 1.234
-  using Fmt = Fmt_;				// ZuFmt
-};
-
-// date/time format
-enum { ISO = 0, FIX, CSV, Unix };
-enum { Sec = 0, MSec, USec, NSec };
-template <unsigned Fmt_, unsigned Unit_, int NDP_>
-struct TimeFmt {
-  static constexpr unsigned Fmt = Fmt_;	  // ISO | FIX | CSV | Unix
-  static constexpr unsigned Unit = Unit_; // Sec | MSec | USec | NSec (Unix)
-  static constexpr int NDP = NDP_;        // decimal places (FIX, Unix)
-};
-
-} // ZfJSON
+using namespace ZfFieldFmt;
+}
 
 namespace ZuFieldProp::JSON {
 
-template <uint8_t I> struct BytesFmt { };
-template <typename Fmt> struct NumberFmt { using T = Fmt; };
-template <typename Fmt> struct TimeFmt { using T = Fmt; };
-template <bool> struct Optional { };
+using namespace ZuFieldProp;
 
 // shorthand
 using Base64 = BytesFmt<ZfJSON::Base64>;
@@ -96,83 +73,13 @@ using CSV = TimeFmt<ZfJSON::TimeFmt<ZfJSON::CSV, Scale, NDP>>;
 template <uint8_t Scale, int8_t NDP>
 using Unix = TimeFmt<ZfJSON::TimeFmt<ZfJSON::Unix, Scale, NDP>>;
 
-// shorthand for Optional<true>
-using Opt = Optional<true>;
-
-// GetID<Field> - ZuStringT
-// - gets the JSON-specific ID for the field
-// - the Field is passed because the value defaults to Field::id()
-template <
-  typename Field,
-  bool = HasValue<typename Field::Props, ID>{}>
-struct GetID_ {
-  using T = ZuStringT<Field::id()>;
-};
 template <typename Field>
-struct GetID_<Field, true> {
-  using T = GetValue<typename Field::Props, ID>;
-};
-template <typename Field>
-using GetID = GetID_<Field>::T;
+using GetID = GetName<Field>;
 
-// obtain a consteval typelist of field IDs suitable for use with ZuMatcher_<>
-template <typename> struct GetIDs_;
-template <typename ...Field>
-struct GetIDs_<ZuTypeList<Field...>> {
-  using T = ZuTypeList<GetID<Field>...>;
-};
-template <typename O>
-struct GetIDs_ : public GetIDs_<ZuActiveFields<O>> { };
 template <typename U>
-using GetIDs = GetIDs_<U>::T;
+using GetIDs = GetNames<U>;
 template <typename Fields>
 struct FieldIDs { using Keys = GetIDs<Fields>; };
-
-// GetBytesFmt - ZuConstant<uint8_t>
-template <typename Props, bool = HasValue<Props, BytesFmt>{}>
-struct GetBytesFmt_ {
-  using T = ZuConstant<uint8_t, ZfJSON::Base64>; // default
-};
-template <typename Props>
-struct GetBytesFmt_<Props, true> {
-  using T = GetValue<Props, BytesFmt>;
-};
-template <typename Props>
-using GetBytesFmt = GetBytesFmt_<Props>::T;
-
-// GetNumberFmt - ZuFmt
-template <typename Props, bool = HasType<Props, NumberFmt>{}>
-struct GetNumberFmt_ {
-  using T = ZfJSON::NumberFmt<false, ZtFmt::Default>; // default
-};
-template <typename Props>
-struct GetNumberFmt_<Props, true> {
-  using T = GetType<Props, NumberFmt>;
-};
-template <typename Props>
-using GetNumberFmt = GetNumberFmt_<Props>::T;
-
-// GetTimeFmt - ZfJSON::TimeFmt::{Fmt,Scale,NDP}
-template <typename Props, bool = HasType<Props, TimeFmt>{}>
-struct GetTimeFmt_ { using T = ZfJSON::TimeFmt<ZfJSON::ISO, 0, 3>; };
-template <typename Props>
-struct GetTimeFmt_<Props, true> { using T = GetType<Props, TimeFmt>; };
-template <typename Props>
-using GetTimeFmt = GetTimeFmt_<Props>::T;
-
-// GetOptional
-template <
-  typename Props,
-  bool = HasValue<Props, Optional>{}>
-struct GetOptional_ {
-  using T = ZuFalse; // default
-};
-template <typename Props>
-struct GetOptional_<Props, true> {
-  using T = GetValue<Props, Optional>;
-};
-template <typename Props>
-using GetOptional = GetOptional_<Props>::T;
 
 } // ZuFieldProp::JSON
 
@@ -1216,47 +1123,9 @@ inline bool saveField(S &s, const O &o, bool first)
     return true;
   };
   if constexpr (ZuFieldProp::JSON::GetOptional<OptProps>{}) {
-    if constexpr (
-	TypeCode == ZfFieldTC::CString ||
-	TypeCode == ZfFieldTC::String) {
-      ZuCSpan v = Field::get(o);
-      if (!v) return false;
-      return save(v);
-    } else if constexpr (
-	TypeCode == ZfFieldTC::Bytes) {
-      ZuBSpan v = Field::get(o);
-      if (!v) return false;
-      return save(v);
-    } else if constexpr (
-	TypeCode == ZfFieldTC::Int8 ||
-	TypeCode == ZfFieldTC::Int16 ||
-	TypeCode == ZfFieldTC::Int32 ||
-	TypeCode == ZfFieldTC::Int64 ||
-	TypeCode == ZfFieldTC::Int128 ||
-	TypeCode == ZfFieldTC::UInt8 ||
-	TypeCode == ZfFieldTC::UInt16 ||
-	TypeCode == ZfFieldTC::UInt32 ||
-	TypeCode == ZfFieldTC::UInt64 ||
-	TypeCode == ZfFieldTC::UInt128) {
-      auto &&v = Field::get(o);
-      if constexpr (ZuFieldProp::HasEnum<Props>{}) {
-	if (v < 0) return false;
-      } else {
-	if (ZuNull(v)) return false;
-      }
-      return save(v);
-    } else if constexpr (
-	TypeCode == ZfFieldTC::Float ||
-	TypeCode == ZfFieldTC::Fixed ||
-	TypeCode == ZfFieldTC::Decimal ||
-	TypeCode == ZfFieldTC::Time ||
-	TypeCode == ZfFieldTC::DateTime ||
-	TypeCode == ZfFieldTC::UDT) {
-      auto &&v = Field::get(o);
-      if (ZuNull(v)) return false;
-      return save(v);
-    } else
-      return save(Field::get(o));
+    auto &&v = Field::get(o);
+    if (ZfStruct_::omitField<TypeCode, Props>(v)) return false;
+    return save(v);
   } else
     return save(Field::get(o));
 }

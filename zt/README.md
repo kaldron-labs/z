@@ -112,6 +112,9 @@ format, use `ZtFmt::Compact<AppFmt>`.
 
 For example, the default printer emits `{id: 7, items: [1, 2]}` and the
 compact printer emits `{id:7,items:[1,2]}`. The scanner accepts both forms.
+Use `ZtFmt::QuoteKeys<>` or set `ZtVFmt::quoteKeys` to `true` to quote and
+escape record keys. The default is unquoted. The scanner accepts quoted keys
+regardless of this output setting.
 
 Choose separators that do not appear in unquoted values at the same depth.
 For grouped numbers, set the field-pair separator independently of the

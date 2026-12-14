@@ -35,7 +35,7 @@ namespace ZfJSON {
 
 namespace ZuFieldProp {
   namespace JSON {
-    template <ZuString ID_> struct ID { }; // defaults to field ID
+    template <ZuString ID_> struct Name { }; // defaults to field ID
     template <uint8_t I> struct BytesFmt { };
     template <typename> struct NumberFmt { };
     template <typename> struct TimeFmt { };
@@ -60,13 +60,13 @@ namespace ZuFieldProp {
     // - the Field is passed because the value defaults to Field::id()
     template <
       typename Field,
-      bool = HasValue<typename Field::Props, ID>{}>
+      bool = HasValue<typename Field::Props, Name>{}>
     struct GetID_ {
       using T = ZuStringT<Field::id()>;
     };
     template <typename Field>
     struct GetID_<Field, true> {
-      using T = GetValue<typename Field::Props, ID>;
+      using T = GetValue<typename Field::Props, Name>;
     };
     template <typename Field>
     using GetID = GetID_<Field>::T;
@@ -130,11 +130,11 @@ namespace Foo {
       ((k, LambdaRd, ([](const B &b) { return b.k; }))));
 
   ZuStructRender(B, JSON,
-    (i, JSON::ID<"i-JSON">),
-    (j, JSON::ID<"j-JSON">, JSON::Base64),
+    (i, JSON::Name<"i-JSON">),
+    (j, JSON::Name<"j-JSON">, JSON::Base64),
     k);
   ZuStructRender(B, Foo,
-    (i, JSON::ID<"i-Foo">),
+    (i, JSON::Name<"i-Foo">),
     (j, JSON::Base32, (Keys<1>)),
     k);
 }

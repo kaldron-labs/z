@@ -178,7 +178,7 @@ struct HubdCf {
 
 ZfStruct(, (HubdCf, Cf),
   (listeners,		(Mutable, Required),					UDT),
-  (issuerURL,		(Mutable, JSON::ID<"issuer">, Required),		String),
+  (issuerURL,		(Mutable, Name<"issuer">, Required),			String),
   (audience,		(Mutable, Required),					String),
   (managementIssuer,	(Mutable, Required),					String),
 	(managementURL,	(Mutable, Required),					String),

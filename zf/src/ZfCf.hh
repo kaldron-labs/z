@@ -43,12 +43,6 @@ ZuStructFacet(Cf); // canonical Cf facet, others can be defined
 
 namespace ZfCf { using namespace ZfJSON; }
 
-namespace ZuFieldProp::Cf {
-
-using namespace ZuFieldProp::JSON;
-
-} // ZuFieldProp::Cf
-
 namespace ZfCf {
 
 // --- input functions
@@ -369,13 +363,13 @@ auto handler_(const AnyNode *);
 
 struct CfPolicy {
   template <typename Fields>
-  using GetIDs = ZuFieldProp::Cf::GetIDs<Fields>;
+  using GetIDs = ZuFieldProp::GetNames<Fields>;
   template <typename Props>
-  using GetBytesFmt = ZuFieldProp::Cf::GetBytesFmt<Props>;
+  using GetBytesFmt = ZuFieldProp::GetBytesFmt<Props>;
   template <typename Props>
-  using GetNumberFmt = ZuFieldProp::Cf::GetNumberFmt<Props>;
+  using GetNumberFmt = ZuFieldProp::GetNumberFmt<Props>;
   template <typename Props>
-  using GetTimeFmt = ZuFieldProp::Cf::GetTimeFmt<Props>;
+  using GetTimeFmt = ZuFieldProp::GetTimeFmt<Props>;
   template <typename O, typename Facet>
   using Handler = As<O>::template Handler<O, Facet>;
   template <typename O>
@@ -572,12 +566,12 @@ bool saveField(S &s, const O &o, bool first)
     ZfValueProps<ObjType<T>, Props>, Props>;
   auto save = [&s, first](const auto &v) {
     if (!first) s << ',';
-    ZfJSON::quote(s, ZuFieldProp::Cf::GetID<Field>{}().cspan());
+    ZfJSON::quote(s, ZuFieldProp::GetName<Field>{}().cspan());
     s << ':';
     saveValue<Facet, Filter, TypeCode, Props>(s, v);
     return true;
   };
-  if constexpr (ZuFieldProp::Cf::GetOptional<ValueProps>{}) {
+  if constexpr (ZuFieldProp::GetOptional<ValueProps>{}) {
     if constexpr (
 	TypeCode == ZfFieldTC::CString || TypeCode == ZfFieldTC::String) {
       ZuCSpan v = Field::get(o);

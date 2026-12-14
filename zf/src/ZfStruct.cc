@@ -8,9 +8,131 @@
 // ZfStruct
 
 #include <zof/ZfStruct.hh>
+#include <zof/ZuBase64URL.hh>
 
 ZtEnumImplNS(ZfFieldTC);
 ZtEnumImplNS(ZfVFieldProp);
+
+namespace ZfStruct_ {
+
+void printBytes(ZuVStream &s, ZuBSpan v, unsigned fmt)
+{
+  switch (fmt) {
+    case ZtBytesFmt::Base32: s << Print::Base32{v}; break;
+    case ZtBytesFmt::Hex: s << Print::Hex{v}; break;
+    case ZtBytesFmt::Raw: s << Print::EscapedString{ZuCSpan{v}}; break;
+    case ZtBytesFmt::Base64URL: {
+      auto n = ZuBase64URL::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
+      buf.length(n);
+      buf.length(ZuBase64URL::encode(buf, v));
+      s << ZuCSpan{buf};
+      break;
+    }
+    default: s << Print::Base64{v}; break;
+  }
+}
+
+uint64_t scanBytes(ZuSpan<uint8_t> dst, ZuCSpan s, unsigned fmt)
+{
+  s.trim();
+  switch (fmt) {
+    case ZtBytesFmt::Base32: return ZuBase32::decode(dst, ZuBSpan{s});
+    case ZtBytesFmt::Hex: return ZuHex::decode(dst, ZuBSpan{s});
+    case ZtBytesFmt::Raw:
+      return Scan::string({reinterpret_cast<char *>(dst.data()), dst.length()}, s);
+    case ZtBytesFmt::Base64URL: return ZuBase64URL::decode(dst, ZuBSpan{s});
+    default: return ZuBase64::decode(dst, ZuBSpan{s});
+  }
+}
+
+static unsigned unixWidth(unsigned unit)
+{
+  switch (unit) {
+    case ZfFieldFmt::Sec: return 9;
+    case ZfFieldFmt::MSec: return 6;
+    case ZfFieldFmt::USec: return 3;
+    default: return 0;
+  }
+}
+
+static void printTimeFraction(ZuVStream &s, int64_t fraction, unsigned width, int ndp)
+{
+  unsigned n = ndp < 0 ? -int64_t(ndp) : ndp;
+  if (n > width) n = width;
+  char digits[9];
+  auto factor = ZuDecimalFn::pow10_64(width);
+  for (unsigned i = 0; i < n; ++i) {
+    factor /= 10;
+    digits[i] = '0' + fraction / factor;
+    fraction %= factor;
+  }
+  if (ndp < 0)
+    while (n && digits[n - 1] == '0') --n;
+  if (n) s << '.' << ZuCSpan{digits, n};
+}
+
+void printTime(ZuVStream &s, const ZuDateTime &v, const ZfVFieldFmt &fmt)
+{
+  if (!*v) return;
+  switch (fmt.timeFmt) {
+    case ZfFieldFmt::ISO: s << v.fmt(ZmTLS<ZuDateTimeFmt::ISO>()); break;
+    case ZfFieldFmt::CSV: s << v.fmt(ZmTLS<ZuDateTimeFmt::CSV>()); break;
+    case ZfFieldFmt::FIX:
+      s << v.fmt(ZmTLS<ZuDateTimeFmt::FIX<0>>());
+      printTimeFraction(s, v.nsec(), 9, fmt.timeNDP);
+      break;
+    case ZfFieldFmt::Unix: {
+      auto ns = int128_t(v.as_time_t()) * 1000000000 + v.nsec();
+      if (ns < 0) { s << '-'; ns = -ns; }
+      unsigned width = unixWidth(fmt.timeUnit);
+      auto factor = ZuDecimalFn::pow10_64(width);
+      s << ZuBoxed(ns / factor);
+      printTimeFraction(s, ns % factor, width, fmt.timeNDP);
+      break;
+    }
+  }
+}
+
+int scanTime(ZuDateTime &v, ZuCSpan s, const ZfVFieldFmt &fmt)
+{
+  switch (fmt.timeFmt) {
+    case ZfFieldFmt::ISO: return v.scan(ZmTLS<ZuDateTimeScan::ISO>(), s);
+    case ZfFieldFmt::CSV: return v.scan(ZmTLS<ZuDateTimeScan::CSV>(), s);
+    case ZfFieldFmt::FIX: return v.scan(ZmTLS<ZuDateTimeScan::FIX>(), s);
+    case ZfFieldFmt::Unix: {
+      bool negative = s && s[0] == '-';
+      unsigned start = negative || (s && s[0] == '+');
+      unsigned n = start;
+      int128_t ns = 0;
+      while (n < s.length() && s[n] >= '0' && s[n] <= '9') {
+	if (n - start == 28) return -1;
+	ns = ns * 10 + s[n++] - '0';
+      }
+      if (n == start) return -1;
+      auto factor = ZuDecimalFn::pow10_64(unixWidth(fmt.timeUnit));
+      ns *= factor;
+      if (n < s.length() && s[n] == '.') {
+	++n;
+	while (n < s.length() && s[n] >= '0' && s[n] <= '9') {
+	  if ((factor /= 10)) ns += factor * (s[n] - '0');
+	  ++n;
+	}
+      }
+      if (negative) ns = -ns;
+      auto sec = ns / 1000000000;
+      auto frac = ns % 1000000000;
+      if (frac < 0) { --sec; frac += 1000000000; }
+      if (sec < int128_t(ZuCmp<int64_t>::minimum()) ||
+	  sec > int128_t(ZuCmp<int64_t>::maximum())) return -1;
+      v = ZuDateTime{ZuTime{int64_t(sec), int64_t(frac)}};
+      return *v ? int(n) : -1;
+    }
+    default: return -1;
+  }
+}
+
+} // ZfStruct_
 
 namespace ZfStruct_::Scan {
 
@@ -213,7 +335,14 @@ static bool scanFields(
     auto end = boundary(body, fmt, Body, fmt.kvDelim);
     if (end.token != End && end.token != Delim) return false;
     if (o) {
-      int i = schema->lookup(id);
+      int i;
+      if (id.length() >= 2 && id[0] == '"' && id[id.length() - 1] == '"') {
+	auto buf = ZmScratch(char, unsigned(id.length())); // scan bounded by INT_MAX
+	buf.length(id.length());
+	buf.length(string(buf, id));
+	i = schema->lookupName(buf);
+      } else
+	i = schema->lookupName(id);
       if (i >= 0) {
 	auto field = schema->fields[i];
 	if (field->writable) {

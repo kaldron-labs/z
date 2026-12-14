@@ -68,13 +68,12 @@ boundaries and lifetimes follow those interfaces. [CSV](../zf/src/ZfCSV.hh) · [
   Preserve the caller's facet through nested conversions. Runtime clients
   can use the existing virtual-field metadata; the typed codec can dispatch
   from compile-time fields directly. [Metadata and examples](../zf/README.md#zfstruct-and-its-format-bindings)
-- Keep wire-specific properties in `ZuFieldProp::<Format>`. A property
-  template encodes a value or type, a short alias names a common choice,
-  and a trait such as `GetID<Field>` or `GetBytesFmt<Props>` resolves an
-  override or default. JSON falls back to the field ID for names and Base64
-  for bytes. YAML, TOML, and Cf reuse compatible JSON properties. Use shared
-  field properties for constructor positions, mutability, keys, ranges,
-  defaults, enums, flags, and decimal precision. [JSON](../zf/src/ZfJSON.hh) · [YAML](../zf/src/ZfYAML.hh) · [Metadata](../zf/src/ZfStruct.hh)
+- Keep wire-specific properties in `ZuFieldProp::<Format>`. JSON, YAML,
+  TOML, and Cf use core properties for serialized names, byte, number,
+  and time formats, and optionality. `GetName<Field>` falls back to the
+  field ID, and `GetBytesFmt<Props>` defaults to Base64. Use shared field
+  properties for constructor positions, mutability, keys, ranges, defaults,
+  enums, flags, and decimal precision. [JSON](../zf/src/ZfJSON.hh) · [YAML](../zf/src/ZfYAML.hh) · [Metadata](../zf/src/ZfStruct.hh)
 - Select a user-defined type's representation with an ADL hook such as
   `ZfJSON_Fmt(T *)`. Its return type supplies the nested
   `Handler<T, Facet>`. A hidden friend can declare the hook on the type.
@@ -123,11 +122,11 @@ filters belong to the enclosing schema.
 
 | Adapter | Supported defaults and roles |
 | --- | --- |
-| JSON | `JSON::Optional<bool>` controls omission of a null UDT in a named member. Standalone values and positional entries keep their ordinary null representation. |
+| JSON | `Optional<bool>` controls omission of a null UDT in a named member. Standalone values and positional entries keep their ordinary null representation. |
 | CBOR | `CBOR::Tag<N>` describes the semantic tag of the mapped value, including standalone values, members, and typed collection entries. `CBOR::Optional<bool>` controls omission in an object map. `CBOR::Type<T>` and the `Simple` marker apply to compatible field and item conversions. `CBOR::ElemType<T>` selects an array's element conversion. |
-| TOML | `TOML::InlineTable<bool>` controls layout of table-valued members, map values, and array items. `TOML::Inline` selects true. An inline table's descendants follow TOML's inline layout constraints. `TOML::ScalarFmt` controls the spelling of string-mapped values in the document. `JSON::Optional<bool>` applies to eligible named members. |
-| YAML | `YAML::ScalarFmt` controls the spelling of string-mapped values, including standalone, member, and typed collection output. `JSON::Optional<bool>` applies to eligible named members. |
-| Cf | `JSON::Optional<bool>` controls omission of eligible UDT members in Cf objects. |
+| TOML | `TOML::InlineTable<bool>` controls layout of table-valued members, map values, and array items. `TOML::Inline` selects true. An inline table's descendants follow TOML's inline layout constraints. `TOML::ScalarFmt` controls the spelling of string-mapped values in the document. `Optional<bool>` applies to eligible named members. |
+| YAML | `YAML::ScalarFmt` controls the spelling of string-mapped values, including standalone, member, and typed collection output. `Optional<bool>` applies to eligible named members. |
+| Cf | `Optional<bool>` controls omission of eligible UDT members in Cf objects. |
 | ASN.1 | `ASN1::Type<T>` and the tag component of `ASN1::Fmt` describe the identifier of standalone values, members, and typed elements. A position-only `Fmt` inherits the type tag. An explicit `tagU()` selects the natural universal tag. The containing schema supplies field positions and grouping. `ASN1::ElemType<T>` selects an array's element type. |
 | D-Bus | `DBUS::ElemType<T>` selects the element wire type for typed arrays, including nested array values. `DBUS::Type<T>` selects the wire type in string conversions. Signature generation, save, and load use the same selection. |
 | XML | `Tag`, `Attr`, `Nested`, `In`, `NS`, `Text`, `List`, and `Optional` apply to compatible member mappings. `CDATA` applies to embedded JSON elements. The bytes, boolean, number, and time families apply to compatible lexical values. Root and collection names come from their declared formats. Occurrence indices and field key attributes belong to the enclosing schema. |

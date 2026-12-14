@@ -49,9 +49,9 @@ struct SSFSubject {
 };
 ZfStruct(, (SSFSubject, JSON),
   (format, (Required),					String),
-  (issuer, (JSON::ID<"iss">, Required),			String),
-  (familyID, (JSON::ID<"family_id">, Required),		String),
-  (expires, (JSON::ID<"exp">, Required),		Int64));
+  (issuer, (Name<"iss">, Required),			String),
+  (familyID, (Name<"family_id">, Required),		String),
+  (expires, (Name<"exp">, Required),			Int64));
 
 struct SSFEvent {
   SSFSubject subject;
@@ -62,7 +62,7 @@ struct SSFEvents {
   SSFEvent revoked;
 };
 ZfStruct(, (SSFEvents, JSON),
-  (revoked, (JSON::ID<"urn:zum:events:refresh-token-revoked">, Required),	UDT));
+  (revoked, (Name<"urn:zum:events:refresh-token-revoked">, Required),		UDT));
 struct SSFClaims {
   String issuer;
   String audience;
@@ -71,10 +71,10 @@ struct SSFClaims {
   SSFEvents events;
 };
 ZfStruct(, (SSFClaims, JSON),
-  (issuer, (JSON::ID<"iss">, Required),		String),
-  (audience, (JSON::ID<"aud">, Required),	String),
-  (id, (JSON::ID<"jti">, Required),		String),
-  (issued, (JSON::ID<"iat">, Required),		Int64),
+  (issuer, (Name<"iss">, Required),		String),
+  (audience, (Name<"aud">, Required),		String),
+  (id, (Name<"jti">, Required),			String),
+  (issued, (Name<"iat">, Required),		Int64),
   (events, (Required),				UDT));
 
 struct SSFHeader {
@@ -83,9 +83,9 @@ struct SSFHeader {
   String keyID;
 };
 ZfStruct(, (SSFHeader, JSON),
-  (algorithm, (JSON::ID<"alg">, Required),	String),
-  (type, (JSON::ID<"typ">, Required),		String),
-  (keyID, (JSON::ID<"kid">, Required),		String));
+  (algorithm, (Name<"alg">, Required),		String),
+  (type, (Name<"typ">, Required),		String),
+  (keyID, (Name<"kid">, Required),		String));
 
 inline void makeSSF(
     const SignKey &key, ZuCSpan audience, const RefreshID &refreshID,

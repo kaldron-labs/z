@@ -23,8 +23,9 @@ namespace YAMLFlags { ZtFlags(, Flags, uint8_t, Bit0, Bit1, Bit2); }
 ZtEnumImplNS(YAMLValues);
 ZtEnumImplNS(YAMLFlags);
 
-namespace ZuFieldProp::YAML {
-  using Unix9 = Unix<ZfYAML::Sec, 9>;
+namespace ZuFieldProp {
+  using YAMLUnix9 = TimeFmt<
+    ZfFieldFmt::TimeFmt<ZfFieldFmt::Unix, ZfFieldFmt::Sec, 9>>;
 }
 
 struct YAMLNested { int value = 0; };
@@ -210,7 +211,7 @@ ZfStruct(, (YAMLNumbers, YAML),
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Fixed),
   (decimal, (Ctor<6>,
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Decimal),
-  (time, (Ctor<7>, YAML::Unix9),			Time),
+  (time, (Ctor<7>, YAMLUnix9),				Time),
   (ints, (Ctor<8>),					Int32Vec));
 
 struct YAMLBytes {
@@ -221,11 +222,11 @@ struct YAMLBytes {
   ZtArray<uint8_t>	raw;
 };
 ZfStruct(, (YAMLBytes, YAML),
-  (base64, (Ctor<0>, YAML::Base64),		Bytes),
-  (base64URL, (Ctor<1>, YAML::Base64URL),	Bytes),
-  (base32, (Ctor<2>, YAML::Base32),		Bytes),
-  (hex, (Ctor<3>, YAML::Hex),			Bytes),
-  (raw, (Ctor<4>, YAML::Raw),			Bytes));
+  (base64, (Ctor<0>, BytesFmt<ZfFieldFmt::Base64>),	Bytes),
+  (base64URL, (Ctor<1>, BytesFmt<ZfFieldFmt::Base64URL>),	Bytes),
+  (base32, (Ctor<2>, BytesFmt<ZfFieldFmt::Base32>),	Bytes),
+  (hex, (Ctor<3>, BytesFmt<ZfFieldFmt::Hex>),		Bytes),
+  (raw, (Ctor<4>, BytesFmt<ZfFieldFmt::Raw>),		Bytes));
 
 struct YAMLReq { int required; int optional; };
 ZfStruct(, (YAMLReq, YAML),
@@ -254,9 +255,9 @@ struct YAMLFacet { int value = 0; };
 ZfStruct(, YAMLFacet,
   (value, (Ctor<0>),		Int32));
 ZfStructRender(, YAMLFacet, JSON,
-  (value, JSON::ID<"json-value">));
+  (value, Name<"json-value">));
 ZfStructRender(, YAMLFacet, YAML,
-  (value, YAML::ID<"yaml-value">, YAML::DoubleQuoted));
+  (value, Name<"yaml-value">, YAML::DoubleQuoted));
 
 static const ZfYAML::AnyNode *field(
     const ZfYAML::AnyNode *node, ZuCSpan id)

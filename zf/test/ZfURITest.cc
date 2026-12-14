@@ -95,7 +95,7 @@ struct URIEmbedded {
 ZfStruct(, (URIEmbedded, Bah),
   (omitted, (Ctor<0>),				UDT),
   (retained, (Ctor<1>, JSON::Optional<false>),	UDT),
-  (value, (Ctor<2>, JSON::ID<"facetValue">),	Int32));
+  (value, (Ctor<2>, Name<"facetValue">),	Int32));
 
 struct URIEmbeddedQuery {
   URIEmbedded payload;

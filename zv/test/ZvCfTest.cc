@@ -35,14 +35,14 @@ ZfStruct(, (FileCf, Cf),
 struct FileOptText : public ZtString<> {
   FileOptText() = default;
   FileOptText(ZuCSpan text) : ZtString<>{text} { }
-  using Props = ZfProps<ZuFieldProp::Cf::Opt>;
+  using Props = ZfProps<ZuFieldProp::Opt>;
   friend Props ZfStruct_Props(FileOptText *);
   friend ZfCf::AsString ZfCf_Fmt(FileOptText *);
 };
 struct FileOptTexts { FileOptText primary, backup; };
 ZfStruct(, (FileOptTexts, Cf),
   (primary, (Ctor<0>),				UDT),
-  (backup, (Ctor<1>, Cf::Optional<false>),	UDT));
+  (backup, (Ctor<1>, Optional<false>),		UDT));
 
 static Zi::Path testDir;
 

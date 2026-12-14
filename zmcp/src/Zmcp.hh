@@ -289,7 +289,7 @@ struct ServerMeta {
 };
 ZfStruct(ZmcpAPI, (ServerMeta, JSON),
   (serverInfo,
-    (Mutable, JSON::ID<"io.modelcontextprotocol/serverInfo">),	UDT));
+    (Mutable, Name<"io.modelcontextprotocol/serverInfo">),	UDT));
 
 using ServerMetaOpt = ZfJSON::Union<ServerMeta>;
 
@@ -347,7 +347,7 @@ struct CallResultShape {
   bool isError = false;
 };
 ZfStruct(ZmcpAPI, (CallResultShape, JSON),
-  (meta, (Mutable, JSON::Opt, JSON::ID<"_meta">),	UDT),
+  (meta, (Mutable, JSON::Opt, Name<"_meta">),		UDT),
   (resultType, (Mutable, JSON::Opt),			String),
   (content, (Mutable),					UDT),
   (structuredContent, (Mutable),			UDT),
@@ -624,17 +624,17 @@ struct ClientMeta {
 ZfStruct(ZmcpAPI, (ClientMeta, JSON),
   (protocolVersion,
     (Mutable, JSON::Opt,
-      JSON::ID<"io.modelcontextprotocol/protocolVersion">),	String),
+      Name<"io.modelcontextprotocol/protocolVersion">),		String),
   (clientCapabilities,
     (Mutable, JSON::Opt,
-      JSON::ID<"io.modelcontextprotocol/clientCapabilities">),	UDT),
+      Name<"io.modelcontextprotocol/clientCapabilities">),	UDT),
   (clientInfo,
     (Mutable, JSON::Opt,
-      JSON::ID<"io.modelcontextprotocol/clientInfo">),		UDT),
+      Name<"io.modelcontextprotocol/clientInfo">),		UDT),
   (progressToken, (Mutable, JSON::Opt),				UDT),
   (logLevel,
     (Mutable, JSON::Opt,
-      JSON::ID<"io.modelcontextprotocol/logLevel">),		String));
+      Name<"io.modelcontextprotocol/logLevel">),		String));
 
 using ClientMetaOpt = ZfJSON::Union<ClientMeta>;
 
@@ -660,7 +660,7 @@ struct MetaParams {
   ClientMetaOpt meta;
 };
 ZfStruct(ZmcpAPI, (MetaParams, JSON),
-  (meta, (Mutable, JSON::Opt, JSON::ID<"_meta">),	UDT));
+  (meta, (Mutable, JSON::Opt, Name<"_meta">),		UDT));
 
 struct InitializeParams {
   ZuCSpan protocolVersion;
@@ -684,9 +684,9 @@ struct CancelledParams {
   ClientMetaOpt meta;
 };
 ZfStruct(ZmcpAPI, (CancelledParams, JSON),
-  (requestID, (Mutable, JSON::ID<"requestId">),		UDT),
+  (requestID, (Mutable, Name<"requestId">),		UDT),
   (reason, (Mutable, JSON::Opt),			String),
-  (meta, (Mutable, JSON::Opt, JSON::ID<"_meta">),	UDT));
+  (meta, (Mutable, JSON::Opt, Name<"_meta">),		UDT));
 
 struct ProgressParams {
   Zjrpc::ID token;
@@ -695,7 +695,7 @@ struct ProgressParams {
   ZuCSpan message;
 };
 ZfStruct(ZmcpAPI, (ProgressParams, JSON),
-  (token, (Mutable, JSON::ID<"progressToken">),		UDT),
+  (token, (Mutable, Name<"progressToken">),		UDT),
   (progress, (Mutable),					Float),
   (total, (Mutable, JSON::Opt),				Float),
   (message, (Mutable, JSON::Opt),			String));
@@ -726,7 +726,7 @@ struct ToolsCallShape {
 ZfStruct(ZmcpAPI, (ToolsCallShape, JSON),
   (name, (Mutable),					String),
   (arguments, (Mutable),				UDT),
-  (meta, (Mutable, JSON::Opt, JSON::ID<"_meta">),	UDT));
+  (meta, (Mutable, JSON::Opt, Name<"_meta">),		UDT));
 
 template <typename Reqs_>
 struct ToolsCallParams :
@@ -950,11 +950,11 @@ struct ScalarShape {
 };
 ZfStruct(ZmcpAPI, (ScalarShape, JSON),
   (type, (Mutable),							String),
-  (enum_, (Mutable, JSON::Opt, JSON::ID<"enum">),			UDT),
+  (enum_, (Mutable, JSON::Opt, Name<"enum">),				UDT),
   (minimum, (Mutable, JSON::Opt),					UDT),
   (maximum, (Mutable, JSON::Opt),					UDT),
-  (deflt, (Mutable, JSON::Opt, JSON::ID<"default">),			UDT),
-  (mcpHeader, (Mutable, JSON::Opt, JSON::ID<"x-mcp-header">),		String));
+  (deflt, (Mutable, JSON::Opt, Name<"default">),			UDT),
+  (mcpHeader, (Mutable, JSON::Opt, Name<"x-mcp-header">),		String));
 
 template <typename Desc>
 struct Scalar : public ZuStructShim<Scalar<Desc>, ScalarShape> {
@@ -1191,7 +1191,7 @@ struct ConstShape {
   int value;
 };
 ZfStruct(ZmcpAPI, (ConstShape, JSON),
-  (value, (Mutable, JSON::ID<"const">),		Int32));
+  (value, (Mutable, Name<"const">),		Int32));
 
 template <typename Res>
 struct Const : public ZuStructShim<Const<Res>, ConstShape> {
@@ -1327,7 +1327,7 @@ struct OperationMeta {
 };
 ZfStruct(ZmcpAPI, (OperationMeta, JSON),
   (operationID,
-    (Mutable, JSON::ID<"operationId">),		String));
+    (Mutable, Name<"operationId">),		String));
 
 template <typename Req>
 struct AnnotationsFmt {
@@ -1365,7 +1365,7 @@ ZfStruct(ZmcpAPI, (ToolShape, JSON),
   (annotations, (Mutable, JSON::Opt),		UDT),
   (inputSchema, (Mutable),			UDT),
   (outputSchema, (Mutable),			UDT),
-  (meta, (Mutable, JSON::ID<"_meta">),		UDT));
+  (meta, (Mutable, Name<"_meta">),		UDT));
 
 template <typename Req>
 struct Tool : public ZuStructShim<Tool<Req>, ToolShape> {
@@ -1421,7 +1421,7 @@ struct ToolsResultShape {
 };
 ZfStruct(ZmcpAPI, (ToolsResultShape, JSON),
   (tools, (Mutable),					UDT),
-  (meta, (Mutable, JSON::Opt, JSON::ID<"_meta">),	UDT),
+  (meta, (Mutable, JSON::Opt, Name<"_meta">),		UDT),
   (resultType, (Mutable, JSON::Opt),			String),
   (cacheScope, (Mutable, JSON::Opt),			String),
   (ttlMs, (Mutable, JSON::Opt),				UInt64));
@@ -1635,7 +1635,7 @@ struct EmptyResult {
   ZuCSpan resultType;
 };
 ZfStruct(ZmcpAPI, (EmptyResult, JSON),
-  (meta, (Mutable, JSON::Opt, JSON::ID<"_meta">),	UDT),
+  (meta, (Mutable, JSON::Opt, Name<"_meta">),		UDT),
   (resultType, (Mutable, JSON::Opt),			String));
 
 inline EmptyResult emptyResult(int era)
@@ -1703,7 +1703,7 @@ struct DiscoverResult {
 ZfStruct(ZmcpAPI, (DiscoverResult, JSON),
   (supportedVersions, (Mutable),		UDT),
   (capabilities, (Mutable),			UDT),
-  (meta, (Mutable, JSON::ID<"_meta">),		UDT),
+  (meta, (Mutable, Name<"_meta">),		UDT),
   (resultType, (Mutable),			String),
   (cacheScope, (Mutable),			String),
   (ttlMs, (Mutable),				Int32));

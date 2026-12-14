@@ -76,7 +76,7 @@ ZfStruct(, (Attrs, JSON),
   (required, (Ctor<0>, Required, (Keys<0, 1>)),			Int32),
   ((fn, Fn),,							Int32),
   ((read, RdFn),,						Int32),
-  ((readProps, RdFn), (Ctor<1>, JSON::ID<"readFn">),		Int32),
+  ((readProps, RdFn), (Ctor<1>, Name<"readFn">),		Int32),
   ((alias, Alias, value),,					Int32),
   ((aliasRd, AliasRd, value),,					Int32),
   ((aliasFn, AliasFn, fn, fn),,					Int32),
@@ -110,7 +110,7 @@ ZtEnumImplNS(Flags);
 
 ZuStructFacet(FieldFlags);
 ZfStructRender(, Attrs, FieldFlags,
-  (plain, Enum<Values::Map>, JSON::ID<"label">), (required, Hidden));
+  (plain, Enum<Values::Map>, Name<"label">), (required, Hidden));
 ZfStructImpl(Attrs, FieldFlags);
 
 ZuStructFacet(Bah);
@@ -126,7 +126,7 @@ struct Price : public ZmHeap<Price>, public ZmObject {
   explicit Price(int value_) : value{value_} { }
 };
 ZfStruct(, (Price, JSON), (value, (Ctor<0>, Mutable), Int32));
-ZfStructRender(, Price, Bah, (value, JSON::ID<"cents">));
+ZfStructRender(, Price, Bah, (value, Name<"cents">));
 
 struct OldPrice : public Price { };
 struct NewPrice : public Price {
@@ -176,7 +176,7 @@ struct QuoteArrays {
 };
 ZfStruct(, (QuoteArrays, JSON),
   (prices,,				UDT),
-  (hex,	(JSON::ID<"codes">),		UDT));
+  (hex,	(Name<"codes">),		UDT));
 
 using BidProps = ZfValueProps<Price, ZfField(Invoice_Bah, bid)::Props>;
 using AskProps = ZfValueProps<Price, ZfField(Invoice_Bah, ask)::Props>;
@@ -253,13 +253,13 @@ ZfStruct(, (Foo, JSON),
 
 ZfStructRender(, Foo, Bah,
   string,
-  (bytes,	JSON::ID<"bytes-BAH">, JSON::Raw),
+  (bytes,	Name<"bytes-BAH">, JSON::Raw),
   id,
-  (int_,	JSON::ID<"int-BAH">, JSON::Number<ZuFmt::Right<9>>),
+  (int_,	Name<"int-BAH">, JSON::Number<ZuFmt::Right<9>>),
   int_ranged, hex,
-  (enum_,	JSON::ID<"enum-BAH">),
+  (enum_,	Name<"enum-BAH">),
   daFlags,
-  (float_,	JSON::ID<"float-BAH">, JSON::Number<ZuFmt::FP<4>>),
+  (float_,	Name<"float-BAH">, JSON::Number<ZuFmt::FP<4>>),
   float_ranged, fixed, decimal, time_, nested, bytesVec);
 
 ZfStructImpl(Nested);
@@ -492,15 +492,83 @@ struct JSONValueVec : public ZtArray<JSONValue> {
 struct JSONValueReply { JSONValueVec items; };
 ZfStruct(, (JSONValueReply, JSON), (items, (Required), UDT));
 
+struct FormatFields {
+  ZtArray<uint8_t>	bytes;
+  ZtArray<ZuBox<int>>	values;
+  ZuTime		time;
+  uint32_t		flags = Flags::Bit1();
+};
+
+static constexpr ZuCSpan flagsPlus() { return "+"; }
+
+ZfStruct(, (FormatFields, JSON),
+  (bytes, (Name<"data">, BytesFmt<ZfFieldFmt::Base64URL>, Opt),		Bytes),
+  (values, (JSON::String<ZuFmt::Right<9>>),				Int32Vec),
+  (time, ((JSON::Unix<ZfJSON::MSec, 2>)),				Time),
+  (flags, (Flags<Flags::Map>, JSON::Number<ZtFmt::Flags<flagsPlus>>),	UInt32));
+
+static void fieldFormats()
+{
+  ZuTestScope(fieldFormats);
+  const auto fields = ZfVFields<FormatFields>();
+  FormatFields row;
+  auto bytes = fields[0];
+  ZuCheck(bytes->id == "bytes" && bytes->name == "data");
+  ZuCheck(bytes->fmt->bytesFmt == ZfFieldFmt::Base64URL && bytes->optional);
+  ZuCheck(bytes->fmt->omit && bytes->fmt->omit(&row));
+  row.bytes.push(0);
+  ZuCheck(!bytes->fmt->omit(&row));
+  auto values = fields[1];
+  ZuCheck(values->boxed && !values->optional && values->fmt->numberString);
+  ZuCheck(values->fmt->number.width() == 9);
+  auto time = fields[2];
+  ZuCheck(time->fmt->timeFmt == ZfFieldFmt::Unix);
+  ZuCheck(time->fmt->timeUnit == ZfFieldFmt::MSec && time->fmt->timeNDP == 2);
+  ZuCheck(fields[3]->fmt->flagsDelim == "+");
+
+  auto plain = ZfVFields<Attrs>();
+  ZuCheck(plain[0]->fmt == plain[1]->fmt);
+  ZuCheck(plain[0]->save && !plain[ZfFieldIndex(Attrs, read)]->save);
+  ZuCheck(plain[ZfFieldIndex(Attrs, readProps)]->save);
+  auto invoice = ZfVFields<Invoice>();
+  Invoice empty;
+  ZuCheck(invoice[0]->optional && invoice[0]->fmt->omit(&empty));
+  ZuCheck(!invoice[1]->optional && !invoice[1]->fmt->omit);
+
+  using Fmt = ZtFmt::QuoteKeys<ZtFmt::Compact<ZtFmt::Flags<flagsPlus>>>;
+  auto schema = ZfSchema<FormatFields>::instance();
+  row.bytes[0] = 0xff;
+  row.values.push(42);
+  row.time = ZuTime{-1, 998750000};
+  row.flags |= Flags::Bit2();
+  ZtString<> text, typed;
+  schema->print(text, &row, Fmt{});
+  ZfStructPrint::print<Fmt>(typed, row);
+  ZuCheck(text == typed);
+  ZuCheck(text == "{\"data\":_w,\"values\":[\"000000042\"],"
+    "\"time\":-1.25,\"flags\":Bit1+Bit2}", log_(text));
+  FormatFields restored;
+  ZtVFmt scanFmt;
+  scanFmt.flagsDelim = "+";
+  ZuCheck(schema->scan(&restored, text, scanFmt) == int(text.length()));
+  ZuCheck(restored.bytes == row.bytes && restored.values == row.values);
+  ZuCheck(restored.time == row.time, log_(restored.time));
+  ZuCheck(restored.flags == row.flags, log_(restored.flags));
+  row.bytes.length(0);
+  text.null();
+  schema->print(text, &row, Fmt{});
+  ZuCheck(!ZuCSpan{text}.match("{\"data\""));
+}
+
 static void facetProps()
 {
   ZuTestScope(facetProps);
   auto native = ZfSchema<Attrs>::instance();
   auto facet = ZfSchema<Attrs, ZuFacet::FieldFlags>::instance();
   auto plain = native->fields[ZfFieldIndex(Attrs, plain)];
-  ZuCheck(plain->jsonID == "plain" && plain->jsonID.data() == plain->id.data());
-  ZuCheck(native->fields[ZfFieldIndex(Attrs, readProps)]->jsonID == "readFn");
-  ZuCheck(facet->fields[0]->id == "plain" && facet->fields[0]->jsonID == "label");
+  ZuCheck(plain->name == "plain" && plain->name.data() == plain->id.data());
+  ZuCheck(native->fields[ZfFieldIndex(Attrs, readProps)]->name == "readFn");
+  ZuCheck(facet->fields[0]->id == "plain" && facet->fields[0]->name == "label");
   ZuCheck(facet->lookup("plain") == 0 && facet->lookup("label") == -1);
   auto coreRequired = native->fields[ZfFieldIndex(Attrs, required)];
   ZuCheck(facet->fields[1]->props == (coreRequired->props | ZfVFieldProp::Hidden()));
@@ -509,7 +577,7 @@ static void facetProps()
   row.plain = Values::Low;
   ZtString<> text;
   facet->print(text, &row);
-  ZuCheck(text == "{plain: Low}");
+  ZuCheck(text == "{label: Low}");
   ZuCSpan input = "{plain:High}";
   ZuCheck(facet->scan(&row, input) == int(input.length()));
   ZuCheck(row.plain == Values::High);
@@ -540,8 +608,8 @@ static void schemas()
   child.addField(nameType, "name");
   child.addField(child.addType(UInt128), "id");
   child.finish();
-  ZuCheck(child.fields[0]->jsonID == "name");
-  ZuCheck(child.fields[0]->jsonID.data() == child.fields[0]->id.data());
+  ZuCheck(child.fields[0]->name == "name");
+  ZuCheck(child.fields[0]->name.data() == child.fields[0]->id.data());
   ZfFactory parent;
   parent.addField(parent.addType(Int32), "a")->keys = 1;
   parent.addField(native->fields[i]->type, "b")->keys = 1 | (uint64_t(1)<<63);
@@ -950,6 +1018,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(fieldFormats);
   ZuTestCall(facetProps);
   ZuTestCall(schemas);
   ZuTestCall(records);

@@ -226,9 +226,9 @@ struct JWTHeader {
   OAuthString keyID;
 };
 ZfStruct(, (JWTHeader, JSON),
-  (type, (JSON::ID<"typ">, Required),		String),
-  (algorithm, (JSON::ID<"alg">, Required),	String),
-  (keyID, (JSON::ID<"kid">, Required),		String));
+  (type, (Name<"typ">, Required),		String),
+  (algorithm, (Name<"alg">, Required),		String),
+  (keyID, (Name<"kid">, Required),		String));
 
 class App;
 struct Application;

@@ -75,8 +75,6 @@ enum {
 
 namespace ZuFieldProp::TOML {
 
-using namespace ZuFieldProp::JSON;
-
 template <uint8_t I> struct ScalarFmt { };
 
 using Native = ScalarFmt<ZfTOML::NativeScalar>;
@@ -350,13 +348,13 @@ auto handler_(const AnyNode *);
 
 struct ZfAPI TOMLPolicy {
   template <typename Fields>
-  using GetIDs = ZuFieldProp::TOML::GetIDs<Fields>;
+  using GetIDs = ZuFieldProp::GetNames<Fields>;
   template <typename Props>
-  using GetBytesFmt = ZuFieldProp::TOML::GetBytesFmt<Props>;
+  using GetBytesFmt = ZuFieldProp::GetBytesFmt<Props>;
   template <typename Props>
-  using GetNumberFmt = ZuFieldProp::TOML::GetNumberFmt<Props>;
+  using GetNumberFmt = ZuFieldProp::GetNumberFmt<Props>;
   template <typename Props>
-  using GetTimeFmt = ZuFieldProp::TOML::GetTimeFmt<Props>;
+  using GetTimeFmt = ZuFieldProp::GetTimeFmt<Props>;
   template <typename O, typename Facet>
   using Handler = As<O>::template Handler<O, Facet>;
   template <typename O>
@@ -637,7 +635,7 @@ void saveUnquoted(S &s, const T &v)
 template <unsigned TypeCode, typename Props, typename T>
 bool scalarPresent(const T &v_)
 {
-  if constexpr (ZuFieldProp::TOML::GetOptional<Props>{}) {
+  if constexpr (ZuFieldProp::GetOptional<Props>{}) {
     return true;
   } else if constexpr (
       TypeCode >= ZfFieldTC::Int8 && TypeCode <= ZfFieldTC::UInt128) {
@@ -658,7 +656,7 @@ bool scalarPresent(const T &v_)
     return bool(*v_);
   } else if constexpr (
       TypeCode == ZfFieldTC::Time || TypeCode == ZfFieldTC::DateTime) {
-    using Fmt = ZuFieldProp::TOML::GetTimeFmt<Props>;
+    using Fmt = ZuFieldProp::GetTimeFmt<Props>;
     if constexpr (Fmt::Fmt == ZfJSON::Unix) return bool(*ZuTime{v_});
     else return bool(*ZuDateTime{v_});
   } else {
@@ -678,11 +676,11 @@ consteval bool scalarFmtValid()
       (TypeCode >= ZfFieldTC::Int8 && TypeCode <= ZfFieldTC::UInt128) ||
       TypeCode == ZfFieldTC::Float || TypeCode == ZfFieldTC::Fixed ||
       TypeCode == ZfFieldTC::Decimal) {
-    return ZuFieldProp::TOML::GetNumberFmt<Props>::String ||
+    return ZuFieldProp::GetNumberFmt<Props>::String ||
       ZuFieldProp::HasEnum<Props>{} || ZuFieldProp::HasFlags<Props>{};
   } else if constexpr (
       TypeCode == ZfFieldTC::Time || TypeCode == ZfFieldTC::DateTime) {
-    using Fmt = ZuFieldProp::TOML::GetTimeFmt<Props>;
+    using Fmt = ZuFieldProp::GetTimeFmt<Props>;
     return Fmt::Fmt != ZfJSON::ISO && Fmt::Fmt != ZfJSON::Unix;
   } else {
     return true;
@@ -716,7 +714,7 @@ void saveScalar(S &s, const T &v, ZuCSpan key = {})
     }
   } else {
     if constexpr (TypeCode == ZfFieldTC::Float) {
-      using Fmt = ZuFieldProp::TOML::GetNumberFmt<Props>;
+      using Fmt = ZuFieldProp::GetNumberFmt<Props>;
       if constexpr (!Fmt::String) {
 	double f = v;
 	if (f != f) { s << "nan"; return; }
@@ -734,7 +732,7 @@ void saveScalar(S &s, const T &v, ZuCSpan key = {})
     constexpr bool Date =
       TypeCode == ZfFieldTC::Time || TypeCode == ZfFieldTC::DateTime;
     if constexpr (Number) {
-      using Fmt = ZuFieldProp::TOML::GetNumberFmt<Props>;
+      using Fmt = ZuFieldProp::GetNumberFmt<Props>;
       constexpr bool Text = Fmt::String ||
         ZuFieldProp::HasEnum<Props>{} || ZuFieldProp::HasFlags<Props>{};
       if constexpr (Text) {
@@ -753,7 +751,7 @@ void saveScalar(S &s, const T &v, ZuCSpan key = {})
 	ZfJSON::saveValue<Facet, Filter, TypeCode, Props>(s, v);
       }
     } else if constexpr (Date) {
-      using Fmt = ZuFieldProp::TOML::GetTimeFmt<Props>;
+      using Fmt = ZuFieldProp::GetTimeFmt<Props>;
       if constexpr (Fmt::Fmt == ZfJSON::ISO || Fmt::Fmt == ZfJSON::Unix) {
 	saveUnquoted<Facet, Filter, TypeCode, Props>(s, v);
       } else if constexpr (Style == NativeScalar || Style == BasicScalar) {
@@ -876,7 +874,7 @@ bool fieldPresent(const O &o)
   enum { TypeCode = Field::Type::Code };
   using Props = ValueProps<TypeCode, typename Field::Props,
     decltype(Field::get(o))>;
-  if constexpr (!ZuFieldProp::TOML::GetOptional<Props>{}) {
+  if constexpr (!ZuFieldProp::GetOptional<Props>{}) {
     return true;
   } else if constexpr (TypeCode == ZfFieldTC::CString ||
       TypeCode == ZfFieldTC::String) {
@@ -1010,7 +1008,7 @@ bool saveField(
   enum { TypeCode = Field::Type::Code };
   using Props = Field::Props;
   return saveEntry<Facet, Filter, TypeCode, Props>(s,
-    ZuFieldProp::TOML::GetID<Field>{}().cspan(), Field::get(o),
+    ZuFieldProp::GetName<Field>{}().cspan(), Field::get(o),
     ctx, pass, first);
 }
 

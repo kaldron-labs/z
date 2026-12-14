@@ -69,7 +69,7 @@ struct AssertionCredential {
   String type;
 };
 ZfStruct(, (AssertionCredential, JSON),
-  (rawID,	(JSON::ID<"rawId">, Required),	String),
+  (rawID,	(Name<"rawId">, Required),	String),
   (response,	(Required),			UDT),
   (type,	(Required),			String));
 
@@ -79,7 +79,7 @@ struct RegistrationCredential {
   String type;
 };
 ZfStruct(, (RegistrationCredential, JSON),
-  (rawID,	(JSON::ID<"rawId">, Required),	String),
+  (rawID,	(Name<"rawId">, Required),	String),
   (response,	(Required),			UDT),
   (type,	(Required),			String));
 
@@ -159,7 +159,7 @@ struct AssertionPublicKey {
 };
 ZfStruct(, (AssertionPublicKey, JSON),
   (challenge,		(Required),			String),
-  (rpID,		(JSON::ID<"rpId">, Required),	String),
+  (rpID,		(Name<"rpId">, Required),	String),
   (timeout,		(Required),			UInt64),
   (userVerification,	(Required),			String));
 

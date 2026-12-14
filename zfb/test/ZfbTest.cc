@@ -522,7 +522,7 @@ ZfStruct(, (Row, FB),
   (name,			(Required, Keys<0>),	String),
   (point,,						UDT),
   (values,			(FB::Align<32>),	UInt64Vec));
-ZfStructRender(, Row, JSON, seq, (name, JSON::ID<"label">), point, values);
+ZfStructRender(, Row, JSON, seq, (name, Name<"label">), point, values);
 Zfb::AsTable<"test.Row"> ZfbFmt(Row *);
 
 struct Scalars {

@@ -25,7 +25,7 @@ namespace Zum {
 
 struct HTTPRedirect { String redirectURI; };
 ZfStruct(, (HTTPRedirect, JSON),
-  (redirectURI,	(JSON::ID<"redirect_uri">, Required),		String));
+  (redirectURI,	(Name<"redirect_uri">, Required),		String));
 struct HTTPStatus { String status; };
 ZfStruct(, (HTTPStatus, JSON),
   (status,		(Required),	String));

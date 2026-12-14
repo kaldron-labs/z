@@ -78,10 +78,10 @@ struct TokenWire {
   String tokenType;
 };
 ZfStruct(, (TokenWire, JSON),
-  (accessToken,	(JSON::ID<"access_token">, Required),			String),
-  (refreshToken,	(JSON::ID<"refresh_token">, JSON::Opt),		String),
+  (accessToken,	(Name<"access_token">, Required),			String),
+  (refreshToken,	(Name<"refresh_token">, JSON::Opt),		String),
   (scope,		(JSON::Opt),					String),
-  (tokenType,	(JSON::ID<"token_type">, Required),			String));
+  (tokenType,	(Name<"token_type">, Required),				String));
 
 static void clearTokens(ZumVaultClient::Credential &tokens)
 {
@@ -145,18 +145,18 @@ struct MetadataWire {
   StringVec codeChallengeMethods;
 };
 ZfStruct(, (MetadataWire, JSON),
-  (issuerURL,	(JSON::ID<"issuer">, JSON::Opt),		String),
+  (issuerURL,	(Name<"issuer">, JSON::Opt),			String),
   (authorizationEndpoint,
-    (JSON::ID<"authorization_endpoint">, JSON::Opt),		String),
+    (Name<"authorization_endpoint">, JSON::Opt),		String),
   (tokenEndpoint,
-    (JSON::ID<"token_endpoint">, JSON::Opt),			String),
-  (jwksURI,		(JSON::ID<"jwks_uri">, JSON::Opt),	String),
+    (Name<"token_endpoint">, JSON::Opt),			String),
+  (jwksURI,		(Name<"jwks_uri">, JSON::Opt),		String),
   (responseTypesSupported,
-    (JSON::ID<"response_types_supported">, JSON::Opt),		StringVec),
+    (Name<"response_types_supported">, JSON::Opt),		StringVec),
   (grantTypesSupported,
-    (JSON::ID<"grant_types_supported">, JSON::Opt),		StringVec),
+    (Name<"grant_types_supported">, JSON::Opt),			StringVec),
   (codeChallengeMethods,
-    (JSON::ID<"code_challenge_methods_supported">, JSON::Opt),	StringVec));
+    (Name<"code_challenge_methods_supported">, JSON::Opt),	StringVec));
 
 template <typename Fn>
 static bool formEach(ZuCSpan form, Fn &&fn)

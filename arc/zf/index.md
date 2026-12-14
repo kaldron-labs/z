@@ -23,3 +23,4 @@
 - [020 · UDT vectors and reusable field metadata](020_udt_vec/index.md) · 2026-12-13
 - [021 · Tuple copy and move](021_tuple_copy_move/index.md) · 2026-12-13
 - [022 · Runtime tuple factory name](022_factory_name/index.md) · 2026-12-13
+- [023 · Core field formatting](023_core_field_format/index.md) · 2026-12-13

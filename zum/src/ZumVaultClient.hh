@@ -36,7 +36,7 @@ struct Credential {
   Text scope;
 };
 ZfStruct(, (Credential, JSON),
-  (issuerURL, (JSON::ID<"issuer">, Required),		String),
+  (issuerURL, (Name<"issuer">, Required),		String),
   (audience, (Required),				String),
   (clientID, (Required),				String),
   (accessToken, (Required),				String),

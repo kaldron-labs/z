@@ -165,7 +165,7 @@ struct LegacyParams {
 ZfStruct(, (LegacyParams, JSON),
   (name, (Mutable), String),
   (arguments, (Mutable), UDT),
-  (meta, (Mutable, JSON::Opt, JSON::ID<"_meta">), UDT));
+  (meta, (Mutable, JSON::Opt, Name<"_meta">), UDT));
 struct LegacyCall : public Zjrpc::Request {
   using Method = ZuStringT<"tools/call">;
   using Object = LegacyParams;

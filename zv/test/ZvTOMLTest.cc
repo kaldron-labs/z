@@ -37,9 +37,12 @@ namespace TOMLFlags {
 ZtEnumImplNS(TOMLValues);
 ZtEnumImplNS(TOMLFlags);
 
-namespace ZuFieldProp::TOML {
-  using Unix9 = Unix<ZfTOML::Sec, 9>;
-  using CSV9 = CSV<ZfTOML::Sec, 9>;
+namespace ZuFieldProp {
+  using TOMLUnix9 = TimeFmt<
+    ZfFieldFmt::TimeFmt<ZfFieldFmt::Unix, ZfFieldFmt::Sec, 9>>;
+  using TOMLCSV9 = TimeFmt<
+    ZfFieldFmt::TimeFmt<ZfFieldFmt::CSV, ZfFieldFmt::Sec, 9>>;
+  using TOMLString = NumberFmt<ZfFieldFmt::NumberFmt<true>>;
 }
 
 ZuAssert((ZuIs_<ZfTOML::AnyNode, ZfTree::AnyNode>{}));
@@ -59,39 +62,41 @@ ZuAssert((ZuFieldProp::TOML::GetScalarFmt<
 ZuAssert((ZuFieldProp::TOML::GetScalarFmt<
   ZuTypeList<ZuFieldProp::TOML::MultilineLiteral>>{} ==
     ZfTOML::MultilineLiteralScalar));
-ZuAssert((ZuFieldProp::TOML::GetBytesFmt<ZuTypeList<>>{} ==
+ZuAssert((ZuFieldProp::GetBytesFmt<ZuTypeList<>>{} ==
   ZfTOML::Base64));
-ZuAssert((ZuFieldProp::TOML::GetBytesFmt<
-  ZuTypeList<ZuFieldProp::TOML::Base64URL>>{} == ZfTOML::Base64URL));
-ZuAssert((ZuFieldProp::TOML::GetBytesFmt<
-  ZuTypeList<ZuFieldProp::TOML::Base32>>{} == ZfTOML::Base32));
-ZuAssert((ZuFieldProp::TOML::GetBytesFmt<
-  ZuTypeList<ZuFieldProp::TOML::Hex>>{} == ZfTOML::Hex));
-ZuAssert((ZuFieldProp::TOML::GetBytesFmt<
-  ZuTypeList<ZuFieldProp::TOML::Raw>>{} == ZfTOML::Raw));
-ZuAssert((!ZuFieldProp::TOML::GetNumberFmt<ZuTypeList<>>::String));
-ZuAssert((ZuFieldProp::TOML::GetNumberFmt<
-  ZuTypeList<ZuFieldProp::TOML::String<>>>::String));
-ZuAssert((ZuFieldProp::TOML::GetTimeFmt<ZuTypeList<>>::Fmt == ZfTOML::ISO));
-ZuAssert((ZuFieldProp::TOML::GetTimeFmt<
-  ZuTypeList<ZuFieldProp::TOML::Unix<ZfTOML::Sec, 9>>>::Fmt ==
+ZuAssert((ZuFieldProp::GetBytesFmt<
+  ZuTypeList<ZuFieldProp::BytesFmt<ZfFieldFmt::Base64URL>>>{} ==
+    ZfTOML::Base64URL));
+ZuAssert((ZuFieldProp::GetBytesFmt<
+  ZuTypeList<ZuFieldProp::BytesFmt<ZfFieldFmt::Base32>>>{} == ZfTOML::Base32));
+ZuAssert((ZuFieldProp::GetBytesFmt<
+  ZuTypeList<ZuFieldProp::BytesFmt<ZfFieldFmt::Hex>>>{} == ZfTOML::Hex));
+ZuAssert((ZuFieldProp::GetBytesFmt<
+  ZuTypeList<ZuFieldProp::BytesFmt<ZfFieldFmt::Raw>>>{} == ZfTOML::Raw));
+ZuAssert((!ZuFieldProp::GetNumberFmt<ZuTypeList<>>::String));
+ZuAssert((ZuFieldProp::GetNumberFmt<
+  ZuTypeList<ZuFieldProp::TOMLString>>::String));
+ZuAssert((ZuFieldProp::GetTimeFmt<ZuTypeList<>>::Fmt == ZfTOML::ISO));
+ZuAssert((ZuFieldProp::GetTimeFmt<
+  ZuTypeList<ZuFieldProp::TOMLUnix9>>::Fmt ==
     ZfTOML::Unix));
-ZuAssert((!ZuFieldProp::TOML::GetOptional<ZuTypeList<>>{}));
-ZuAssert((ZuFieldProp::TOML::GetOptional<
-  ZuTypeList<ZuFieldProp::TOML::Opt>>{}));
+ZuAssert((!ZuFieldProp::GetOptional<ZuTypeList<>>{}));
+ZuAssert((ZuFieldProp::GetOptional<
+  ZuTypeList<ZuFieldProp::Opt>>{}));
 ZuAssert((!ZfTOML::ScalarFmtValid<ZfFieldTC::Bool,
   ZuTypeList<ZuFieldProp::TOML::Basic>>{}));
 ZuAssert((!ZfTOML::ScalarFmtValid<ZfFieldTC::Int32,
   ZuTypeList<ZuFieldProp::TOML::Basic>>{}));
 ZuAssert((ZfTOML::ScalarFmtValid<ZfFieldTC::Int32,
-  ZuTypeList<ZuFieldProp::TOML::String<>, ZuFieldProp::TOML::Basic>>{}));
+  ZuTypeList<ZuFieldProp::TOMLString, ZuFieldProp::TOML::Basic>>{}));
 ZuAssert((ZfTOML::ScalarFmtValid<ZfFieldTC::Int32,
   ZuTypeList<ZuFieldProp::Enum<TOMLValues::Map>,
     ZuFieldProp::TOML::Basic>>{}));
 ZuAssert((!ZfTOML::ScalarFmtValid<ZfFieldTC::DateTime,
   ZuTypeList<ZuFieldProp::TOML::Basic>>{}));
 ZuAssert((ZfTOML::ScalarFmtValid<ZfFieldTC::DateTime,
-  ZuTypeList<ZuFieldProp::TOML::CSV<ZfTOML::Sec, 3>,
+  ZuTypeList<
+    ZuFieldProp::TimeFmt<ZfFieldFmt::TimeFmt<ZfFieldFmt::CSV, ZfFieldFmt::Sec, 3>>,
     ZuFieldProp::TOML::Basic>>{}));
 
 template <typename Style>
@@ -244,7 +249,7 @@ struct TOMLPtrHolder {
 ZfStruct(, (TOMLPtrHolder, TOML),
   (object, (Mutable),			UDT),
   (objects, (Mutable),			UDT),
-  (text, (Mutable, TOML::Opt),		UDT));
+  (text, (Mutable, Opt),		UDT));
 
 struct TOMLPtrInlineHolder { TOMLPtrHolder value; };
 ZfStruct(, (TOMLPtrInlineHolder, TOML),
@@ -381,30 +386,33 @@ ZfStruct(, (TOMLSiblingTables, TOML),
   (tools, (Ctor<0>),		UDT),
   (supplies, (Ctor<1>),		UDT));
 
-using TOMLHex8 = ZuFmt::Hex<false, ZuFmt::Right<8>>;
+namespace ZuFieldProp {
+  using TOMLHex8 = NumberFmt<
+    ZfFieldFmt::NumberFmt<false, ZuFmt::Hex<false, ZuFmt::Right<8>>>>;
+}
 struct TOMLFormats { unsigned hex = 0; const char *optional = nullptr; };
 ZfStruct(, (TOMLFormats, TOML),
-  (hex, (Ctor<0>, Hex, TOML::Number<TOMLHex8>),		UInt32),
-  (optional, (Ctor<1>, TOML::Opt),			CString));
+  (hex, (Ctor<0>, Hex, TOMLHex8),		UInt32),
+  (optional, (Ctor<1>, Opt),			CString));
 
 struct TOMLFacet { unsigned value = 0; };
 ZfStruct(, TOMLFacet,
   (value, (Ctor<0>),		UInt32));
 ZfStructRender(, TOMLFacet, JSON,
-  (value, JSON::ID<"json-value">));
+  (value, Name<"json-value">));
 ZfStructRender(, TOMLFacet, TOML,
-  (value, TOML::ID<"toml.value">, Hex, TOML::Number<TOMLHex8>));
+  (value, Name<"toml.value">, Hex, TOMLHex8));
 using TOMLFacetFields = ZuFields<TOMLFacet, ZuFacet::TOML>;
 using TOMLFacetField = ZuType<0, TOMLFacetFields>;
 using JSONFacetField = ZuType<0, ZuFields<TOMLFacet, ZuFacet::JSON>>;
 ZuAssert((!ZuIs_<TOMLFacetField::Props,
   JSONFacetField::Props>{}));
-ZuAssert((ZuIs_<ZuFieldProp::TOML::GetID<TOMLFacetField>,
+ZuAssert((ZuIs_<ZuFieldProp::GetName<TOMLFacetField>,
   ZuStringT<"toml.value">>{}));
-ZuAssert((ZuIs_<ZuFieldProp::TOML::GetIDs<TOMLFacetFields>,
+ZuAssert((ZuIs_<ZuFieldProp::GetNames<TOMLFacetFields>,
   ZuTypeList<ZuStringT<"toml.value">>>{}));
 using TOMLDataField = ZuType<0, ZuFields<TOMLData, ZuFacet::TOML>>;
-ZuAssert((ZuIs_<ZuFieldProp::TOML::GetID<TOMLDataField>,
+ZuAssert((ZuIs_<ZuFieldProp::GetName<TOMLDataField>,
   ZuStringT<"name">>{}));
 
 struct TOMLChild { ZtString<> name; };
@@ -451,10 +459,10 @@ ZfStruct(, (TOMLNestedTables, TOML),
 struct TOMLTableGroup { ZtString<> id; TOMLParents parents; };
 ZfStruct(, (TOMLTableGroup, TOML),
   (id, (Ctor<0>),					String),
-  (parents, (Ctor<1>, TOML::ID<"child group">),		UDT));
+  (parents, (Ctor<1>, Name<"child group">),		UDT));
 struct TOMLGroupedTables { TOMLTableGroup group; };
 ZfStruct(, (TOMLGroupedTables, TOML),
-  (group, (Ctor<0>, TOML::ID<"unsafe.group">),		UDT));
+  (group, (Ctor<0>, Name<"unsafe.group">),		UDT));
 
 struct TOMLScalarTable {
   ZtString<> native;
@@ -484,11 +492,16 @@ struct TOMLBytes {
   ZtArray<ZtArray<uint8_t>> vec;
 };
 ZfStruct(, (TOMLBytes, TOML),
-  (base64, (Ctor<0>, TOML::Base64, TOML::Native),		Bytes),
-  (base64URL, (Ctor<1>, TOML::Base64URL, TOML::Basic),		Bytes),
-  (base32, (Ctor<2>, TOML::Base32, TOML::Literal),		Bytes),
-  (hex, (Ctor<3>, TOML::Hex, TOML::MultilineBasic),		Bytes),
-  (raw, (Ctor<4>, TOML::Raw, TOML::MultilineLiteral),		Bytes),
+  (base64,
+    (Ctor<0>, BytesFmt<ZfFieldFmt::Base64>, TOML::Native),	Bytes),
+  (base64URL,
+    (Ctor<1>, BytesFmt<ZfFieldFmt::Base64URL>, TOML::Basic),	Bytes),
+  (base32,
+    (Ctor<2>, BytesFmt<ZfFieldFmt::Base32>, TOML::Literal),	Bytes),
+  (hex,
+    (Ctor<3>, BytesFmt<ZfFieldFmt::Hex>, TOML::MultilineBasic),	Bytes),
+  (raw,
+    (Ctor<4>, BytesFmt<ZfFieldFmt::Raw>, TOML::MultilineLiteral),	Bytes),
   (vec, (Ctor<5>),						BytesVec));
 
 struct TOMLStringNumbers {
@@ -499,13 +512,13 @@ struct TOMLStringNumbers {
   int multiLiteral = 0;
 };
 ZfStruct(, (TOMLStringNumbers, TOML),
-  (native, (Ctor<0>, TOML::String<>, TOML::Native),		Int32),
-  (basic, (Ctor<1>, TOML::String<>, TOML::Basic),		Int32),
-  (literal, (Ctor<2>, TOML::String<>, TOML::Literal),		Int32),
+  (native, (Ctor<0>, TOMLString, TOML::Native),			Int32),
+  (basic, (Ctor<1>, TOMLString, TOML::Basic),			Int32),
+  (literal, (Ctor<2>, TOMLString, TOML::Literal),		Int32),
   (multiBasic,
-    (Ctor<3>, TOML::String<>, TOML::MultilineBasic),		Int32),
+    (Ctor<3>, TOMLString, TOML::MultilineBasic),		Int32),
   (multiLiteral,
-    (Ctor<4>, TOML::String<>, TOML::MultilineLiteral),		Int32));
+    (Ctor<4>, TOMLString, TOML::MultilineLiteral),		Int32));
 
 struct TOMLText {
   ZtString<> value;
@@ -551,7 +564,7 @@ ZfStruct(, (TOMLNumbers, TOML),
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Fixed),
   (decimal, (Ctor<6>,
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Decimal),
-  (time, (Ctor<7>, TOML::Unix9),			Time),
+  (time, (Ctor<7>, TOMLUnix9),				Time),
   (ints, (Ctor<8>),					Int32Vec));
 
 struct TOMLOptional {
@@ -560,7 +573,7 @@ struct TOMLOptional {
   const char *tail = "tail";
 };
 ZfStruct(, (TOMLOptional, TOML),
-  (head, (Ctor<0>, TOML::Opt),		CString),
+  (head, (Ctor<0>, Opt),		CString),
   (req, (Ctor<1>),			CString),
   (tail, (Ctor<2>),			CString));
 
@@ -589,13 +602,13 @@ struct TOMLStringDates {
   ZuDateTime native, basic, literal, multiBasic, multiLiteral;
 };
 ZfStruct(, (TOMLStringDates, TOML),
-  (native, (Ctor<0>, TOML::CSV9, TOML::Native),		DateTime),
-  (basic, (Ctor<1>, TOML::CSV9, TOML::Basic),		DateTime),
-  (literal, (Ctor<2>, TOML::CSV9, TOML::Literal),	DateTime),
+  (native, (Ctor<0>, TOMLCSV9, TOML::Native),			DateTime),
+  (basic, (Ctor<1>, TOMLCSV9, TOML::Basic),			DateTime),
+  (literal, (Ctor<2>, TOMLCSV9, TOML::Literal),			DateTime),
   (multiBasic,
-    (Ctor<3>, TOML::CSV9, TOML::MultilineBasic),	DateTime),
+    (Ctor<3>, TOMLCSV9, TOML::MultilineBasic),			DateTime),
   (multiLiteral,
-    (Ctor<4>, TOML::CSV9, TOML::MultilineLiteral),	DateTime));
+    (Ctor<4>, TOMLCSV9, TOML::MultilineLiteral),		DateTime));
 
 struct TOMLFloats { double finite = 0; double inf = 0; double nan = 0; };
 ZfStruct(, (TOMLFloats, TOML),
@@ -616,12 +629,12 @@ struct TOMLKeys {
   int unicode = 0;
 };
 ZfStruct(, (TOMLKeys, TOML),
-  (safe, (Ctor<0>, TOML::ID<"AZaz-09_">),		Int32),
-  (numeric, (Ctor<1>, TOML::ID<"123">),			Int32),
-  (dot, (Ctor<2>, TOML::ID<"a.b">),			Int32),
-  (space, (Ctor<3>, TOML::ID<"space key">),		Int32),
-  (control, (Ctor<4>, TOML::ID<"\x01">),		Int32),
-  (unicode, (Ctor<5>, TOML::ID<"\xe2\x98\xba">),	Int32));
+  (safe, (Ctor<0>, Name<"AZaz-09_">),			Int32),
+  (numeric, (Ctor<1>, Name<"123">),			Int32),
+  (dot, (Ctor<2>, Name<"a.b">),				Int32),
+  (space, (Ctor<3>, Name<"space key">),			Int32),
+  (control, (Ctor<4>, Name<"\x01">),			Int32),
+  (unicode, (Ctor<5>, Name<"\xe2\x98\xba">),		Int32));
 
 static const ZfTOML::AnyNode *field(
     const ZfTOML::AnyNode *node, ZuCSpan id)

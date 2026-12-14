@@ -17,19 +17,19 @@ using namespace ZuTestUtil;
 ZuStructFacet(JSON);
 
 namespace ZuFieldProp::JSON {
-template <ZuString> struct ID { };
+template <ZuString> struct Name { };
 // GetID<Field> - ZuStringT
 // - gets the JSON-specific ID for the field
 // - the Field is passed because the value defaults to Field::id()
 template <
   typename Field,
-  bool = HasValue<typename Field::Props, ID>{}>
+  bool = HasValue<typename Field::Props, Name>{}>
 struct GetID_ {
   using T = ZuStringT<Field::id()>;
 };
 template <typename Field>
 struct GetID_<Field, true> {
-  using T = GetValue<typename Field::Props, ID>;
+  using T = GetValue<typename Field::Props, Name>;
 };
 template <typename Field>
 using GetID = GetID_<Field>::T;
@@ -56,8 +56,8 @@ namespace Foo {
   };
 
   ZuStruct((B, JSON),
-      ((i, Rd), (Keys<0>, JSON::ID<"i-JSON">)),
-      ((j, RdFn), (Keys<0>, JSON::ID<"j-JSON">)),
+      ((i, Rd), (Keys<0>, JSON::Name<"i-JSON">)),
+      ((j, RdFn), (Keys<0>, JSON::Name<"j-JSON">)),
       ((k, LambdaRd, ([](const B &b) { return b.k; }))));
 }
 
@@ -110,7 +110,7 @@ int main(int argc, char **argv)
   {
     constexpr ZuString L("l");
     // constexpr ZuString R("r");
-    using LR = ZuFieldProp::JSON::ID<L + "r"_z>;
+    using LR = ZuFieldProp::JSON::Name<L + "r"_z>;
     (void)sizeof(LR);
     ZuCHECK(((L + "r"_z) == "lr"));
   }

@@ -27,8 +27,9 @@ namespace CfFlags {
 ZtEnumImplNS(CfValues);
 ZtEnumImplNS(CfFlags);
 
-namespace ZuFieldProp::Cf {
-  using Unix9 = Unix<ZfCf::Sec, 9>;
+namespace ZuFieldProp {
+  using CfUnix9 = TimeFmt<
+    ZfFieldFmt::TimeFmt<ZfFieldFmt::Unix, ZfFieldFmt::Sec, 9>>;
 }
 
 struct CfNested {
@@ -180,11 +181,11 @@ struct CfBytes {
 };
 
 ZfStruct(, (CfBytes, Cf),
-  (base64,	(Ctor<0>, Cf::Base64),			Bytes),
-  (base64URL,	(Ctor<1>, Cf::Base64URL),		Bytes),
-  (base32,	(Ctor<2>, Cf::Base32),			Bytes),
-  (hex,		(Ctor<3>, Cf::Hex),			Bytes),
-  (raw,		(Ctor<4>, Cf::Raw),			Bytes),
+  (base64,	(Ctor<0>, BytesFmt<ZfFieldFmt::Base64>),	Bytes),
+  (base64URL,	(Ctor<1>, BytesFmt<ZfFieldFmt::Base64URL>),	Bytes),
+  (base32,	(Ctor<2>, BytesFmt<ZfFieldFmt::Base32>),	Bytes),
+  (hex,		(Ctor<3>, BytesFmt<ZfFieldFmt::Hex>),	Bytes),
+  (raw,		(Ctor<4>, BytesFmt<ZfFieldFmt::Raw>),	Bytes),
   (vec,		(Ctor<5>),				BytesVec));
 
 struct CfNumbers {
@@ -209,7 +210,7 @@ ZfStruct(, (CfNumbers, Cf),
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),		Fixed),
   (decimal,		(Ctor<6>,
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),		Decimal),
-  (time,		(Ctor<7>, Cf::Unix9),			Time),
+  (time,		(Ctor<7>, CfUnix9),		Time),
   (ints,		(Ctor<8>),				Int32Vec));
 
 struct CfOptional {
@@ -219,14 +220,14 @@ struct CfOptional {
 };
 
 ZfStruct(, (CfOptional, Cf),
-  (head, (Ctor<0>, Cf::Opt),		CString),
+  (head, (Ctor<0>, Opt),		CString),
   (req,  (Ctor<1>),			CString),
   (tail, (Ctor<2>),			CString));
 
 struct CfOptText : public ZtString<> {
   CfOptText() = default;
   CfOptText(ZuCSpan text) : ZtString<>{text} { }
-  using Props = ZfProps<ZuFieldProp::Cf::Opt>;
+  using Props = ZfProps<ZuFieldProp::Opt>;
   friend Props ZfStruct_Props(CfOptText *);
   friend ZfCf::AsString ZfCf_Fmt(CfOptText *);
 };
@@ -240,7 +241,7 @@ struct CfTypeOptional {
 };
 ZfStruct(, (CfTypeOptional, Cf),
   (primary, (Ctor<0>, Mutable),				UDT),
-  (backup, (Ctor<1>, Mutable, Cf::Optional<false>),	UDT),
+  (backup, (Ctor<1>, Mutable, Optional<false>),		UDT),
   (items, (Ctor<2>),					UDT));
 
 struct CfRange {
@@ -262,9 +263,12 @@ ZfStruct(, (CfRequired, Cf),
 struct CfFormatInt {
   unsigned value = 0;
 };
-using CfIntFormat = ZuFmt::Hex<false, ZuFmt::Right<8>>;
+namespace ZuFieldProp {
+  using CfIntFormat = NumberFmt<
+    ZfFieldFmt::NumberFmt<false, ZuFmt::Hex<false, ZuFmt::Right<8>>>>;
+}
 ZfStruct(, (CfFormatInt, Cf),
-  (value, (Ctor<0>, Cf::Number<CfIntFormat>),		UInt32));
+  (value, (Ctor<0>, CfIntFormat),		UInt32));
 
 static const ZfCf::AnyNode *field(
     const ZfCf::AnyNode *node, ZuCSpan id) {

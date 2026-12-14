@@ -60,7 +60,7 @@ header and render a facet explicitly:
 
 ZfStructRender(, Config, JSON,
   value,
-  (role, (JSON::ID<"mode">)));
+  (role, (Name<"mode">)));
 ```
 
 Canonical format APIs default to their named facet, such as `ZuFacet::JSON`.
@@ -300,7 +300,17 @@ loaded borrowed spans refer to it. The tree owns nodes, not the underlying
 input text. Owning destination strings/arrays can copy values when independent
 lifetimes are needed.
 
-Use `JSON::ID`, `Opt`, byte encodings (`Base64`, `Base64URL`, `Base32`, `Hex`,
+Use core `Name<"...">` to override a field's serialized name in a facet.
+`ZfVField::name` exposes it at runtime and defaults to the reflected `id`.
+The descriptor also exposes the resolved formatting properties through `fmt`,
+along with optionality, numeric boxing and membership in the save filter.
+Fields with the same format settings can share one format descriptor.
+Reflection print and scan use the field's bytes, number and time settings
+for scalar values and vector elements. An omitted optional field leaves
+its destination unchanged on scan. Select record and vector tokens, flags
+delimiters, spacing and key quoting through `ZtFmt` or `ZtVFmt`.
+
+For JSON, use `Opt`, byte encodings (`Base64`, `Base64URL`, `Base32`, `Hex`,
 `Raw`), and number/time formatting properties to control fields. UDTs with
 fields default to object formatting; other UDTs default to strings. ADL
 `ZfJSON_Fmt(T *)` selects `AsArray<typecode>`, `AsMap<typecode>`, `AsString`,

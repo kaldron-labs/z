@@ -48,8 +48,6 @@ enum { Plain, SingleQuoted, DoubleQuoted, BlockLiteral, BlockFolded };
 
 namespace ZuFieldProp::YAML {
 
-using namespace ZuFieldProp::JSON;
-
 template <uint8_t I> struct ScalarFmt { };
 
 using Plain = ScalarFmt<ZfYAML::Plain>;
@@ -347,13 +345,13 @@ auto handler_(const AnyNode *);
 
 struct ZfAPI YAMLPolicy {
   template <typename Fields>
-  using GetIDs = ZuFieldProp::YAML::GetIDs<Fields>;
+  using GetIDs = ZuFieldProp::GetNames<Fields>;
   template <typename Props>
-  using GetBytesFmt = ZuFieldProp::YAML::GetBytesFmt<Props>;
+  using GetBytesFmt = ZuFieldProp::GetBytesFmt<Props>;
   template <typename Props>
-  using GetNumberFmt = ZuFieldProp::YAML::GetNumberFmt<Props>;
+  using GetNumberFmt = ZuFieldProp::GetNumberFmt<Props>;
   template <typename Props>
-  using GetTimeFmt = ZuFieldProp::YAML::GetTimeFmt<Props>;
+  using GetTimeFmt = ZuFieldProp::GetTimeFmt<Props>;
   template <typename O, typename Facet>
   using Handler = As<O>::template Handler<O, Facet>;
   template <typename O>
@@ -731,12 +729,12 @@ bool saveField(S &s, const O &o, unsigned indent_, bool first)
   auto save = [&s, indent_, first](const auto &v) {
     if (!first) s << '\n';
     indent(s, indent_);
-    saveKey(s, ZuFieldProp::YAML::GetID<Field>{}().cspan());
+    saveKey(s, ZuFieldProp::GetName<Field>{}().cspan());
     s << ':';
     saveFieldValue<Facet, Filter, TypeCode, Props>(s, v, indent_ + 2);
     return true;
   };
-  if constexpr (ZuFieldProp::YAML::GetOptional<ValueProps>{}) {
+  if constexpr (ZuFieldProp::GetOptional<ValueProps>{}) {
     if constexpr (
 	TypeCode == ZfFieldTC::CString ||
 	TypeCode == ZfFieldTC::String) {
