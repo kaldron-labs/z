@@ -14,6 +14,25 @@
 
 #include <zof/ZmAssert.hh>
 
+ZfFactory::UDT::UDT(ZfFactory *s) :
+  ZfVFieldUDT{
+    .id = "ZfAnyTuple",
+    .info = &typeid(ZfAnyTuple),
+    .schemaFn = [](const ZfVField *field) -> const ZfVSchema * {
+      return childSchema_(field->type);
+    },
+    .vecFn = ZfFactory::vecFn,
+    .print = UDT::print,
+    .scan = [](void (*)(void *, unsigned, const void *),
+      void *o, unsigned i, ZuCSpan body, const ZtVFmt &fmt) {
+      auto tuple = static_cast<ZfAnyTuple *>(o);
+      auto field = tuple->schema->fields[i];
+      auto child = const_cast<void *>(field->get.get<ZfFieldTC::UDT>(o, i));
+      childSchema_(field->type)->scanBody(child, body, fmt);
+    },
+    .nativeScan = false},
+  schema{s} { }
+
 void ZfFactory::UDT::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
 {
   auto o = static_cast<const ZfAnyTuple *>(o_);
@@ -88,19 +107,6 @@ ZfVField *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T pr
       width = sizeof(V);
       alignment = alignof(V);
     }
-    if constexpr (I == ZfFieldTC::UDT) {
-      field->scanUDT = [](void *o, unsigned i, ZuCSpan body, const ZtVFmt &fmt) {
-	auto tuple = static_cast<ZfAnyTuple *>(o);
-	auto field = tuple->schema->fields[i];
-	auto child = const_cast<void *>(field->get.get<ZfFieldTC::UDT>(o, i));
-	childSchema_(field->type)->scanBody(child, body, fmt);
-      };
-    } else if constexpr (I == ZfFieldTC::UDTVec) {
-      field->growUDT = growUDT;
-      field->childSchema = [](const ZfVField *field) -> const ZfAnySchema * {
-	return childSchema_(field->type);
-      };
-    }
   });
   if (alignment > align) align = alignment;
   offset = (offset + alignment - 1) & ~(alignment - 1);
@@ -130,11 +136,11 @@ void ZfFactory::finish()
   size = sizeof(ZfAnyTuple) + offset;
   if (align > alignof(ZfAnyTuple)) size += align - alignof(ZfAnyTuple);
   alignment = alignof(ZfAnyTuple);
-  matcher = [](const ZfAnySchema *schema, ZuCSpan id) -> int {
+  matcher = [](const ZfVSchema *schema, ZuCSpan id) -> int {
     auto entry = static_cast<const ZfFactory *>(schema)->ids.find(id);
     return entry ? int(entry->val()) : -1;
   };
-  allocFn = [](ZfAnySchema *schema, void *dst) -> void * {
+  allocFn = [](ZfVSchema *schema, void *dst) -> void * {
     return static_cast<ZfFactory *>(schema)->construct(dst, init);
   };
   freeFn = [](void *obj) {
@@ -289,7 +295,7 @@ ZfFactory::Owners ZfFactory::copyVec(ZfFactory *child, ZfStruct_::UDTVec view)
   return copy;
 }
 
-void *ZfFactory::growUDT(void *o_, unsigned field, uint64_t i)
+void *ZfFactory::vecFn(void *o_, unsigned field, uint64_t i)
 {
   auto o = static_cast<ZfAnyTuple *>(o_);
   auto schema = static_cast<ZfFactory *>(o->schema);
@@ -336,7 +342,7 @@ void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
 }
 
 template <typename Src>
-void *ZfFactory::transfer(const ZfAnySchema *expected, void *dst, Src *src_)
+void *ZfFactory::transfer(const ZfVSchema *expected, void *dst, Src *src_)
 {
   using Tuple = ZuIf<ZuIsConst<Src>{}, const ZfAnyTuple, ZfAnyTuple>;
   auto src = static_cast<Tuple *>(src_);

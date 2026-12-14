@@ -26,3 +26,6 @@
 - [023 · Core field formatting](023_core_field_format/index.md) · 2026-12-13
 - [024 · Scratch heap fallback](024_scratch_heap_fallback/index.md) · 2026-12-14
 - [025 · Local schema objects](025_local_schema_objects/index.md) · 2026-12-14
+- [026 · Runtime schema interface name](026_runtime_schema_interface_name/index.md) · 2026-12-14
+- [027 · Field descriptor member order](027_field_descriptor_member_order/index.md) · 2026-12-14
+- [028 · UDT scan metadata](028_udt_scan_metadata/index.md) · 2026-12-14

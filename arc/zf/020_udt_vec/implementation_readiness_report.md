@@ -64,12 +64,12 @@ addresses from const native and tuple rows in step 5.
 [Step 4, lines 708–717 and 731–734](plan.md#4-round-trip-complete-records-with-the-selected-format)
 · codebase-details-1-2
 
-[`ZfAnySchema`](../../../zf/src/ZfStruct.hh#L3652-L3669) currently has no
+[`ZfVSchema`](../../../zf/src/ZfStruct.hh#L3652-L3669) currently has no
 export annotation. [The build](../../../cmake/ZTargets.cmake#L41) hides
 symbols by default on Linux. Moving the public scan implementation to
 `ZfStruct.cc` without exporting it would leave consumers unable to link.
 
-Export the entire struct as [`struct ZfAPI ZfAnySchema`](../../../zf/src/ZfLib.hh).
+Export the entire struct as [`struct ZfAPI ZfVSchema`](../../../zf/src/ZfLib.hh).
 Use [`ZfExtern`](../../../zf/src/ZfStruct.hh#L642-L646) for standalone
 functions that public templates call across the shared library boundary.
 Require a separate executable such as `ZfStructTest` to link and call both

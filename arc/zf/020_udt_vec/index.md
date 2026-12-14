@@ -21,7 +21,7 @@ versions and CPU masks in their existing text form. [Dashboard renderer](../../.
 [ZfFactory](../../../zf/src/ZfTuple.hh) separates metadata
 registration from type creation. The [tuple lifetime rules](plan.md#destruction-and-failed-construction)
 keep runtime headers in place while typed tuples copy or move their
-values. The exported `ZfAnySchema` supports whole-record scanning with
+values. The exported `ZfVSchema` supports whole-record scanning with
 [configurable delimiters](plan.md#formatting-and-scope-matching),
 a 128-scope limit and an `int` byte count.
 

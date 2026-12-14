@@ -114,7 +114,7 @@ conflicting properties abort in all build modes, including conflicts
 introduced when adding a field. Use type and field pointers immediately
 while building, and publish their views after `finish()`.
 
-Both schema forms expose `ZfAnySchema`. Each tuple borrows its schema,
+Both schema forms expose `ZfVSchema`. Each tuple borrows its schema,
 and each parent schema borrows any registered child schemas. Keep the
 child schema alive for the lifetime of its parent schema, and the tuple's
 schema alive for the lifetime of the tuple. Release an allocated runtime
@@ -140,7 +140,7 @@ caller's stack storage when sufficient stack space is available. They
 fall back to the schema's heap. Use a stable schema expression. The owner
 releases the object on scope exit. With a concrete `ZfSchema<T> *` or
 `ZfFactory *`, the owner supports `*`, `->`, and implicit pointer
-conversion. An erased `ZfAnySchema *` gives a `void *` view.
+conversion. An erased `ZfVSchema *` gives a `void *` view.
 `ptr()` returns the pointer explicitly. Keep the owner in the scope that
 invokes the macro.
 
@@ -192,8 +192,9 @@ simultaneously open record or vector scopes, including the outer record.
 Missing or mismatched scope delimiters, excess depth and a record exceeding
 the byte limit return a negative result before field writes.
 
-Scanning a mutable vector updates its completed elements starting at
-index zero. Scanning `[1,2]` into `[2,3,4]` yields `[1,2,4]`.
+Scanning a `UDTVec` field requires `Mutable`. Scanning a mutable vector
+updates its completed elements starting at index zero. Scanning `[1,2]`
+into `[2,3,4]` yields `[1,2,4]`.
 Scanning `[]`, input without an opener, or a vector whose element has no
 scanner leaves the field untouched. If standalone input ends early, the
 completed prefix can still update the vector. A mismatched close or excess

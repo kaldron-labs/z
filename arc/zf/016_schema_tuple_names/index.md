@@ -1,7 +1,7 @@
 # Schema and tuple type names
 
 [ZfStruct.hh](../../../zf/src/ZfStruct.hh) exposes `ZfSchema<O, Facet>`
-through the shared `ZfAnySchema` interface. [ZfTuple.hh](../../../zf/src/ZfTuple.hh)
+through the shared `ZfVSchema` interface. [ZfTuple.hh](../../../zf/src/ZfTuple.hh)
 defines `ZfTuple<O, Facet>` and its `ZfAnyTuple` base. The base now provides
 runtime field addressing and nested tuple assignment. The `ZfTuple_` helper
 selects storage for typed tuples.

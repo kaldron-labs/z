@@ -1,6 +1,6 @@
 # Tuple copy and move
 
-`ZfAnySchema` dispatches copying and moving through its `CopyFn` and
+`ZfVSchema` dispatches copying and moving through its `CopyFn` and
 `MoveFn` callbacks. Compiled schemas use the concrete C++ operations.
 Runtime schemas copy owned values and transfer ownership on moves.
 Assignment through the erased tuple interface requires matching schemas.

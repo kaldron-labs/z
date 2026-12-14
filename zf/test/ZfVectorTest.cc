@@ -500,10 +500,9 @@ static void udtVectors()
   ZuCheckRT(!read.writable());
   auto deflt = whole->constant.get<UDTVec>(ZfVField::cget(ZfVFieldConstant::Deflt), 1);
   ZuCheckRT(!deflt.writable() && !deflt.length());
+  native.whole.push(Child{5, 6});
   whole->set.scan<UDTVec>(&native, 1, "[{v:3},{v:4}]", whole, {});
-  ZuCheckRT(native.whole.length() == 2 && native.whole[0].v == 3 && native.whole[1].v == 4);
-  whole->set.scan<UDTVec>(&native, 1, "[{v:5}]", whole, {});
-  ZuCheckRT(native.whole.length() == 1 && native.whole[0].v == 5);
+  ZuCheckRT(native.whole.length() == 1 && native.whole[0].v == 5 && native.whole[0].kept == 6);
 
   ReadOnlyChildRow row;
   auto field = ZfVFields<ReadOnlyChildRow>()[0];

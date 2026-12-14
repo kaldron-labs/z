@@ -57,7 +57,7 @@ element addresses through const native, typed and runtime rows.
 
 **Rationale** [Hidden visibility](../../../cmake/ZTargets.cmake#L41) prevents consumer executables from resolving undecorated definitions.
 
-**Applied by author instruction.** Declare `struct ZfAPI ZfAnySchema`
+**Applied by author instruction.** Declare `struct ZfAPI ZfVSchema`
 and keep the member declarations undecorated. Use `ZfExtern` for
 exported standalone functions, as in the [scanner declarations](../../../zf/src/ZfStruct.hh#L642-L646).
 Step 4 requires a separately linked consumer to exercise the public API.

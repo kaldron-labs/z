@@ -46,7 +46,7 @@ friend struct ZfFactory;
 friend struct ZfTupleTest;
 template <typename, typename> friend struct ZfTuple;
 
-  ZfAnySchema	*schema;
+  ZfVSchema	*schema;
 
   ZfAnyTuple(const ZfAnyTuple &) = delete;
   ZfAnyTuple(ZfAnyTuple &&) = delete;
@@ -69,7 +69,7 @@ template <typename, typename> friend struct ZfTuple;
   static void assign(void *, const void *);
 
 private:
-  explicit ZfAnyTuple(ZfAnySchema *s) : schema{s} { }
+  explicit ZfAnyTuple(ZfVSchema *s) : schema{s} { }
   template <typename Init>
   ZfAnyTuple(ZfFactory *s, Init &&init);
 };
@@ -240,7 +240,7 @@ friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTuple *);
 
 // Registered metadata stays at a stable address. Consume type and field
 // pointers immediately and publish views after finish().
-struct ZfAPI ZfFactory : public ZfAnySchema {
+struct ZfAPI ZfFactory : public ZfVSchema {
 friend struct ZfAnyTuple;
 friend struct ZfTupleTest;
 template <unsigned, typename, typename> friend struct ZfTupleField;
@@ -257,10 +257,7 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
   struct ZfAPI UDT : public ZfVFieldUDT {
     ZfFactory	*schema;
 
-    explicit UDT(ZfFactory *s) :
-      ZfVFieldUDT{
-	.id = "ZfAnyTuple", .info = &typeid(ZfAnyTuple),
-	.print = UDT::print, .scan = nullptr, .nativeScan = false}, schema{s} { }
+    explicit UDT(ZfFactory *);
 
     static void print(const void *o, ZuVStream &out, const ZtVFmt &fmt);
   };
@@ -323,14 +320,14 @@ private:
   template <typename Src>
   static void transferField(void *dst, Src *src, const ZfVFieldType *type);
   template <typename Src>
-  static void *transfer(const ZfAnySchema *, void *dst, Src *src);
+  static void *transfer(const ZfVSchema *, void *dst, Src *src);
 
   static ZfFactory *childSchema_(const ZfVFieldType *type) {
     return static_cast<UDT *>(type->info.udt)->schema;
   }
   static ZuPtr<ZfAnyTuple> clone(ZfFactory *child, const void *src);
   static Owners copyVec(ZfFactory *, ZfStruct_::UDTVec);
-  static void *growUDT(void *o, unsigned field, uint64_t i);
+  static void *vecFn(void *o, unsigned field, uint64_t i);
   static ZfStruct_::UDTVec getVec(const void *o, unsigned i, bool writable);
   static void setVec(void *o, unsigned i, ZfStruct_::UDTVec);
 };

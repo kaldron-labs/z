@@ -284,22 +284,19 @@ unsigned strElem(
 void ZfStruct_::VecScan::scanUDT(
   void *o, unsigned i, ZuCSpan s, const ZfVField *field, const ZtVFmt &fmt)
 {
+  if (!(field->props & ZfVFieldProp::Mutable())) return;
   auto udt = field->type->info.udt;
   auto native = udt->nativeScan ? udt->scan : nullptr;
-  auto schema = !native && field->childSchema ? field->childSchema(field) : nullptr;
+  auto schema = !native && udt->vecFn && udt->schemaFn ? udt->schemaFn(field) : nullptr;
   if (!native && !schema) return;
-  if (!(field->props & ZfVFieldProp::Mutable())) {
-    if (field->loadUDT) field->loadUDT(o, i, s, field, fmt);
-    return;
-  }
 
   auto view = field->get.get<ZfFieldTC::UDTVec>(o, i);
-  if (!view.writable() || (!native && !field->growUDT)) return;
+  if (!view.writable()) return;
   struct Indexed {
     UDTVec	&view;
     uint64_t	index = 0;
   } indexed{view};
-  scan<true>(s, fmt, [o, i, field, native, schema, &fmt, &indexed](ZuCSpan &s) {
+  scan<true>(s, fmt, [o, i, udt, native, schema, &fmt, &indexed](ZuCSpan &s) {
     ZuCSpan body;
     if (!Scan::udt(s, fmt, body)) return false;
     if (native) {
@@ -308,7 +305,7 @@ void ZfStruct_::VecScan::scanUDT(
 	indexed.view[indexed.index] = v;
       }, &indexed, i, body, fmt);
     } else {
-      auto child = field->growUDT(o, i, indexed.index);
+      auto child = udt->vecFn(o, i, indexed.index);
       if (!child) return false;
       schema->scanBody(child, body, fmt);
     }
@@ -318,7 +315,7 @@ void ZfStruct_::VecScan::scanUDT(
 }
 
 static bool scanFields(
-  const ZfAnySchema *schema, void *o, ZuCSpan body, const ZtVFmt &fmt)
+  const ZfVSchema *schema, void *o, ZuCSpan body, const ZtVFmt &fmt)
 {
   using namespace ZfStruct_::Scan;
   body.trim();
@@ -362,12 +359,12 @@ static bool scanFields(
   return true;
 }
 
-void ZfAnySchema::scanBody(void *o, ZuCSpan body, const ZtVFmt &fmt) const
+void ZfVSchema::scanBody(void *o, ZuCSpan body, const ZtVFmt &fmt) const
 {
   if (scanFields(this, nullptr, body, fmt)) scanFields(this, o, body, fmt);
 }
 
-int ZfAnySchema::scan(void *o, ZuCSpan s, const ZtVFmt &fmt) const
+int ZfVSchema::scan(void *o, ZuCSpan s, const ZtVFmt &fmt) const
 {
   using namespace ZfStruct_::Scan;
   s.trunc(recordLimit(s.length()));

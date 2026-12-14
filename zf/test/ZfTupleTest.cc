@@ -158,7 +158,7 @@ static void scratch()
 
   auto finals = ScratchRow::finals;
   auto guarded = [native, finals] {
-    ZfAnySchema *erased = native;
+    ZfVSchema *erased = native;
     auto src = ZfLocal(erased);
     void *p = src;
     static_cast<ScratchRow *>(p)->name = "guarded scratch value";
@@ -267,7 +267,7 @@ static void scalarUpdate()
 {
   ZuTestScopeRT(scalarUpdate);
   auto verify = [](auto &obj) {
-    ZfAnySchema *schema = ZfSchema<ZuDecay<decltype(obj)>>::instance();
+    ZfVSchema *schema = ZfSchema<ZuDecay<decltype(obj)>>::instance();
     auto field = schema->fields[0];
     auto child = static_cast<const ScalarChild *>(field->get.get<UDT>(&obj, 0));
     auto copies = ScalarChild::copies;
@@ -522,7 +522,7 @@ static void scratchFallback()
   {
     auto value = ZfLocal(schema);
     field->set.set<String>(value, 0, "heap scratch value");
-    const ZfAnySchema *erased = schema;
+    const ZfVSchema *erased = schema;
     auto copy = ZfLocalCp(erased, value.ptr());
     auto move = ZfLocalMv(erased, copy.ptr());
     ZuCheck(field->get.get<String>(move.ptr(), 0) == "heap scratch value");

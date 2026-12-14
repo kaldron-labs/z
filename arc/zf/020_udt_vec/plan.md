@@ -60,7 +60,7 @@ key/value pairs to `,`.
   operations. Scan each complete element into its index in a mutable
   vector. Preserve the remaining elements. A missing opener, an empty
   input vector or an unsupported scanner leaves the vector unchanged.
-* Add `ZfAnySchema::scan()` as the counterpart to `print()`. With the
+* Add `ZfVSchema::scan()` as the counterpart to `print()`. With the
   same format, scan a printed record back into its writable fields.
   Use the configured UDT pair for the outer record, nested scalar UDTs
   and UDT vector elements.
@@ -171,7 +171,7 @@ resets to the default format.
 ### Formatting and scope matching
 
 [`VSet::scan`](../../../zf/src/ZfStruct.hh#L1231-L1234) receives one
-field value. The new `ZfAnySchema::scan()` receives a whole record.
+field value. The new `ZfVSchema::scan()` receives a whole record.
 For example, [ZfTupleTest](../../../zf/test/ZfTupleTest.cc#L182-L190)
 scans `Sell` and `Read+Admin` separately today. The new entry point
 accepts the complete printed `{side:Sell,access:Read+Admin}` with
@@ -281,7 +281,7 @@ Replace the literal braces in
 `Fmt::UDTOpen()` and `Fmt::UDTClose()`. Emit `Fmt::KVDelim()` between
 visible fields and `Fmt::KeyDelim()` after each name in
 [`ZfFieldPrint_`](../../../zf/src/ZfStruct.hh#L3493-L3501).
-In `ZfAnySchema::print()`, use `fmt.udtOpen`, `fmt.kvDelim`,
+In `ZfVSchema::print()`, use `fmt.udtOpen`, `fmt.kvDelim`,
 `fmt.keyDelim` and `fmt.udtClose` in the corresponding positions.
 Preserve field order and hidden-field filtering. Forward the same
 settings through nested calls.
@@ -310,11 +310,11 @@ The runtime [native UDT printer](../../../zf/src/ZfStruct.hh#L2431-L2437)
 currently ignores its format argument. Route reflected children through
 their schema with the supplied format so this test covers nested values.
 
-Export `struct ZfAPI ZfAnySchema` in
+Export `struct ZfAPI ZfVSchema` in
 [ZfStruct.hh](../../../zf/src/ZfStruct.hh#L3652-L3686). Declare `scan()`
 beside `print()` and implement the record reader in
 [ZfStruct.cc](../../../zf/src/ZfStruct.cc) with the signature
-`int ZfAnySchema::scan(void *, ZuCSpan, const ZtVFmt &) const`.
+`int ZfVSchema::scan(void *, ZuCSpan, const ZtVFmt &) const`.
 It takes a destination object, an input span and the same format as
 the printer. The schema supplies field names, type codes and setters.
 Measure the result from the original span through the outer close.
@@ -802,7 +802,7 @@ unchanged and repeated `finish()` preserves published views.
 ### 3. Establish tuple lifetime rules before adding child owners
 
 * [zf/src/ZfStruct.hh](../../../zf/src/ZfStruct.hh) — Add `final` to
-  `ZfAnySchema` using the existing function-pointer dispatch pattern.
+  `ZfVSchema` using the existing function-pointer dispatch pattern.
   Update the `ZfSchema<T>` initializer with a no-op finalizer. Preserve
   concrete typed allocation and deletion.
 * [zf/src/ZfTuple.hh](../../../zf/src/ZfTuple.hh) — Give `ZfAnyTuple`
@@ -866,9 +866,9 @@ field-buffer count.
   printers and scanner token references. Add padding only between vector
   elements. Replace the literal colon in `ZfFieldPrint_` with
   `Fmt::KeyDelim()` and the comma in `ZfStructPrint` with `Fmt::KVDelim()`.
-  Use `fmt.keyDelim` and `fmt.kvDelim` in `ZfAnySchema::print()`.
+  Use `fmt.keyDelim` and `fmt.kvDelim` in `ZfVSchema::print()`.
   Pass the selected format through all UDT adapters and nested printers.
-  Declare `struct ZfAPI ZfAnySchema` with the member
+  Declare `struct ZfAPI ZfVSchema` with the member
   `int scan(void *, ZuCSpan, const ZtVFmt &) const`. Use `ZfExtern` for
   exported standalone functions, including out-of-line helpers called
   by public templates. Keep helpers used only in `ZfStruct.cc` file-local.
