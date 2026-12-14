@@ -143,12 +143,12 @@ static void scratch()
 {
   ZuTestScope(scratch);
   auto native = ZfSchema<ScratchRow>::instance();
-  auto value = ZfScratch(native);
+  auto value = ZfLocal(native);
   ScratchRow *row = value;
   ZuCheck(!(reinterpret_cast<uintptr_t>(row) % alignof(ScratchRow)));
   value->name = "overaligned native row";
-  auto copied = ZfScratchCp(native, value);
-  auto moved = ZfScratchMv(native, copied);
+  auto copied = ZfLocalCp(native, value);
+  auto moved = ZfLocalMv(native, copied);
   auto heapCopy = native->copy(value);
   auto heapMove = native->move(heapCopy);
   ZuCheck((*moved).name == row->name);
@@ -159,11 +159,11 @@ static void scratch()
   auto finals = ScratchRow::finals;
   auto guarded = [native, finals] {
     ZfAnySchema *erased = native;
-    auto src = ZfScratch(erased);
+    auto src = ZfLocal(erased);
     void *p = src;
     static_cast<ScratchRow *>(p)->name = "guarded scratch value";
-    auto copy = ZfScratchCp(native, src);
-    auto move = ZfScratchMv(native, copy);
+    auto copy = ZfLocalCp(native, src);
+    auto move = ZfLocalMv(native, copy);
     return ScratchRow::finals == finals && move->name == "guarded scratch value";
   };
   ZuCheck(guarded());
@@ -171,8 +171,8 @@ static void scratch()
 
   auto typed = ZfSchema<SummaryTuple>::instance();
   SummaryTuple tuple{"typed value", 42};
-  auto typedCopy = ZfScratchCp(typed, &tuple);
-  auto typedStorage = ZfScratchMv(typed, typedCopy.ptr());
+  auto typedCopy = ZfLocalCp(typed, &tuple);
+  auto typedStorage = ZfLocalMv(typed, typedCopy.ptr());
   ZuCheck(typedStorage->schema == typed && typedStorage->p<0>() == "typed value");
   ZuCheck((*typedStorage).p<1>() == 42);
 
@@ -181,11 +181,11 @@ static void scratch()
   runtime.finish();
   auto schema = &runtime;
   auto field = schema->fields[0];
-  auto src = ZfScratch(schema);
+  auto src = ZfLocal(schema);
   ZuCheck(src->schema == schema && &*src == src.ptr());
   field->set.set<String>(src, 0, "runtime field with owned storage");
-  auto cp = ZfScratchCp(schema, src.ptr());
-  auto mv = ZfScratchMv(schema, cp.ptr());
+  auto cp = ZfLocalCp(schema, src.ptr());
+  auto mv = ZfLocalMv(schema, cp.ptr());
   ZuCheck(!field->get.get<String>(cp.ptr(), 0));
   ZuCheck(field->get.get<String>(mv.ptr(), 0) == field->get.get<String>(src.ptr(), 0));
   ZuCheck(field->get.get<String>(mv.ptr(), 0).data() !=
@@ -513,18 +513,18 @@ static void scratchFallback()
   schema->finish();
   auto field = schema->fields[0];
   {
-    auto value = ZfScratch(schema);
+    auto value = ZfLocal(schema);
     ZuCheck(value->schema == schema && !ScratchHeap::allocs);
   }
 
   // Add trailing storage so the tuple exceeds the stack budget.
   schema->size += ZmStackAvail()>>1;
   {
-    auto value = ZfScratch(schema);
+    auto value = ZfLocal(schema);
     field->set.set<String>(value, 0, "heap scratch value");
     const ZfAnySchema *erased = schema;
-    auto copy = ZfScratchCp(erased, value.ptr());
-    auto move = ZfScratchMv(erased, copy.ptr());
+    auto copy = ZfLocalCp(erased, value.ptr());
+    auto move = ZfLocalMv(erased, copy.ptr());
     ZuCheck(field->get.get<String>(move.ptr(), 0) == "heap scratch value");
     ZuCheck(!field->get.get<String>(copy.ptr(), 0));
     ZuCheck(ScratchHeap::allocs == 3 && ScratchHeap::allocated == 3 * schema->size);
@@ -837,7 +837,7 @@ static int abortCase(ZuCSpan mode)
     if (mode == "--foreign-copy") *dst = *src;
     else if (mode == "--foreign-move") *dst = ZuMv(*src);
     else {
-      auto copy = ZfScratchCp(&schema, src.ptr_());
+      auto copy = ZfLocalCp(&schema, src.ptr_());
     }
   } else {
     ZfFactory child, foreign;

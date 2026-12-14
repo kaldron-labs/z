@@ -8,7 +8,7 @@ Compiled schema callbacks use Zu traits to select supported construction
 and assignment operations. [Zu type traits](../../../zu/src/ZuLib.hh)
 
 The schema's `copy()` and `move()` overloads construct in fresh heap or
-caller-provided storage. `ZfScratch`, `ZfScratchCp`, and `ZfScratchMv`
+caller-provided storage. `ZfLocal`, `ZfLocalCp`, and `ZfLocalMv`
 construct in aligned stack storage. The scratch handle's destructor
 finalizes the object through its schema at scope exit. Concrete schema
 types give the handle pointer access to their objects. Inline children

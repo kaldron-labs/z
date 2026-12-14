@@ -1,6 +1,6 @@
 # Scratch heap fallback
 
-`ZfScratch`, `ZfScratchCp`, and `ZfScratchMv` use the schema's size and
+`ZfLocal`, `ZfLocalCp`, and `ZfLocalMv` use the schema's size and
 alignment to select storage. If the aligned buffer fits within half of
 the remaining stack, the scratch handle constructs in the caller's stack
 frame and invokes the schema destructor at scope exit. Otherwise it uses

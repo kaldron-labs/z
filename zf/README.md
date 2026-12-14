@@ -135,18 +135,19 @@ The two-argument overloads construct in uninitialized, correctly aligned
 storage supplied by the caller. They leave that storage uninitialized if
 construction throws.
 
-The scratch macros default-, copy-, and move-construct objects in the
-caller's stack storage. Use a stable schema expression. The scratch owner
-finalizes the object on scope exit. With a concrete `ZfSchema<T> *` or
+The `ZfLocal` macros default-, copy-, and move-construct objects in the
+caller's stack storage when sufficient stack space is available. They
+fall back to the schema's heap. Use a stable schema expression. The owner
+releases the object on scope exit. With a concrete `ZfSchema<T> *` or
 `ZfFactory *`, the owner supports `*`, `->`, and implicit pointer
 conversion. An erased `ZfAnySchema *` gives a `void *` view.
 `ptr()` returns the pointer explicitly. Keep the owner in the scope that
 invokes the macro.
 
 ```cpp
-auto value = ZfScratch(schema);
-auto copy = ZfScratchCp(schema, value);
-auto moved = ZfScratchMv(schema, copy);
+auto value = ZfLocal(schema);
+auto copy = ZfLocalCp(schema, value);
+auto moved = ZfLocalMv(schema, copy);
 ```
 
 | Row | Scalar UDT | UDTVec |

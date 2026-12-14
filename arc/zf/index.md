@@ -25,3 +25,4 @@
 - [022 · Runtime tuple factory name](022_factory_name/index.md) · 2026-12-13
 - [023 · Core field formatting](023_core_field_format/index.md) · 2026-12-13
 - [024 · Scratch heap fallback](024_scratch_heap_fallback/index.md) · 2026-12-14
+- [025 · Local schema objects](025_local_schema_objects/index.md) · 2026-12-14

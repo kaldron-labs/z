@@ -4486,27 +4486,27 @@ struct ZfAPI ZfAnySchema {
 
 // Owns an object constructed in the caller's stack storage or on the schema's heap.
 template <typename Schema>
-class ZfScratch_ {
+class ZfLocal_ {
   using Object = Schema::Object;
 
 public:
-  ZfScratch_(Schema *s, void *storage) :
+  ZfLocal_(Schema *s, void *storage) :
     m_schema{s}, m_object{s->allocFn(s, s->scratchPtr(storage))}, m_stack{bool(storage)} { }
-  ZfScratch_(const Schema *s, void *storage, const void *r) :
+  ZfLocal_(const Schema *s, void *storage, const void *r) :
     m_schema{s}, m_object{s->copy(s->scratchPtr(storage), r)}, m_stack{bool(storage)} { }
-  ZfScratch_(const Schema *s, void *storage, void *r) :
+  ZfLocal_(const Schema *s, void *storage, void *r) :
     m_schema{s}, m_object{s->move(s->scratchPtr(storage), r)}, m_stack{bool(storage)} { }
 
-  ~ZfScratch_() {
+  ~ZfLocal_() {
     if (!m_object) return;
     if (m_stack) m_schema->dtorFn(m_object);
     else m_schema->freeFn(m_object);
   }
 
-  ZfScratch_(const ZfScratch_ &) = delete;
-  ZfScratch_ &operator =(const ZfScratch_ &) = delete;
-  ZfScratch_(ZfScratch_ &&) = delete;
-  ZfScratch_ &operator =(ZfScratch_ &&) = delete;
+  ZfLocal_(const ZfLocal_ &) = delete;
+  ZfLocal_ &operator =(const ZfLocal_ &) = delete;
+  ZfLocal_(ZfLocal_ &&) = delete;
+  ZfLocal_ &operator =(ZfLocal_ &&) = delete;
 
   Object *ptr() const & { return static_cast<Object *>(m_object); }
   Object *ptr() const && = delete;
@@ -4529,17 +4529,17 @@ private:
   bool			m_stack;
 };
 
-inline bool ZfScratchFits_(const ZfAnySchema *s) {
+inline bool ZfLocalFits_(const ZfAnySchema *s) {
   size_t limit = ZmStackAvail()>>1;
   return s->size && s->size <= limit && s->alignment - 1 <= limit - s->size;
 }
 
 // Use a stable schema expression, as it is evaluated for sizing and construction.
-#define ZfScratchMem_(s) \
-  (ZfScratchFits_(s) ? ZuAlloca((s)->size + (s)->alignment - 1, alignof(void *)) : nullptr)
-#define ZfScratch(s) ZfScratch_{(s), ZfScratchMem_(s)}
-#define ZfScratchCp(s, r) ZfScratch_{(s), ZfScratchMem_(s), static_cast<const void *>(r)}
-#define ZfScratchMv(s, r) ZfScratch_{(s), ZfScratchMem_(s), static_cast<void *>(r)}
+#define ZfLocalMem_(s) \
+  (ZfLocalFits_(s) ? ZuAlloca((s)->size + (s)->alignment - 1, alignof(void *)) : nullptr)
+#define ZfLocal(s) ZfLocal_{(s), ZfLocalMem_(s)}
+#define ZfLocalCp(s, r) ZfLocal_{(s), ZfLocalMem_(s), static_cast<const void *>(r)}
+#define ZfLocalMv(s, r) ZfLocal_{(s), ZfLocalMem_(s), static_cast<void *>(r)}
 
 template <typename O, typename Facet>
 struct ZfSchema : public ZfAnySchema {
