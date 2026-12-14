@@ -4445,12 +4445,8 @@ struct ZfAPI ZfAnySchema {
   void *copy(void *l, const void *r) const { return copyFn(this, l, r); }
   void *move(void *l, void *r) const { return moveFn(this, l, r); }
 
-  size_t scratchSize() const {
-    size_t limit = ZmStackAvail()>>1;
-    ZmAssert_(size && size <= limit && alignment - 1 <= limit - size);
-    return size + alignment - 1;
-  }
   void *scratchPtr(void *p) const {
+    if (!p) return nullptr;
     auto addr = (reinterpret_cast<uintptr_t>(p) + alignment - 1) & ~(alignment - 1);
     return reinterpret_cast<void *>(addr);
   }
@@ -4488,21 +4484,24 @@ struct ZfAPI ZfAnySchema {
   void scanBody(void *, ZuCSpan, const ZtVFmt &) const;
 };
 
-// Owns the lifetime of an `ZfAnySchema`-described object constructed
-// in the caller's stack storage.
+// Owns an object constructed in the caller's stack storage or on the schema's heap.
 template <typename Schema>
 class ZfScratch_ {
   using Object = Schema::Object;
 
 public:
   ZfScratch_(Schema *s, void *storage) :
-    m_schema{s}, m_object{s->allocFn(s, s->scratchPtr(storage))} { }
+    m_schema{s}, m_object{s->allocFn(s, s->scratchPtr(storage))}, m_stack{bool(storage)} { }
   ZfScratch_(const Schema *s, void *storage, const void *r) :
-    m_schema{s}, m_object{s->copy(s->scratchPtr(storage), r)} { }
+    m_schema{s}, m_object{s->copy(s->scratchPtr(storage), r)}, m_stack{bool(storage)} { }
   ZfScratch_(const Schema *s, void *storage, void *r) :
-    m_schema{s}, m_object{s->move(s->scratchPtr(storage), r)} { }
+    m_schema{s}, m_object{s->move(s->scratchPtr(storage), r)}, m_stack{bool(storage)} { }
 
-  ~ZfScratch_() { if (m_object) m_schema->dtorFn(m_object); }
+  ~ZfScratch_() {
+    if (!m_object) return;
+    if (m_stack) m_schema->dtorFn(m_object);
+    else m_schema->freeFn(m_object);
+  }
 
   ZfScratch_(const ZfScratch_ &) = delete;
   ZfScratch_ &operator =(const ZfScratch_ &) = delete;
@@ -4527,10 +4526,17 @@ public:
 private:
   const ZfAnySchema	*m_schema;
   void			*m_object;
+  bool			m_stack;
 };
 
+inline bool ZfScratchFits_(const ZfAnySchema *s) {
+  size_t limit = ZmStackAvail()>>1;
+  return s->size && s->size <= limit && s->alignment - 1 <= limit - s->size;
+}
+
 // Use a stable schema expression, as it is evaluated for sizing and construction.
-#define ZfScratchMem_(s) ZuAlloca((s)->scratchSize(), alignof(void *))
+#define ZfScratchMem_(s) \
+  (ZfScratchFits_(s) ? ZuAlloca((s)->size + (s)->alignment - 1, alignof(void *)) : nullptr)
 #define ZfScratch(s) ZfScratch_{(s), ZfScratchMem_(s)}
 #define ZfScratchCp(s, r) ZfScratch_{(s), ZfScratchMem_(s), static_cast<const void *>(r)}
 #define ZfScratchMv(s, r) ZfScratch_{(s), ZfScratchMem_(s), static_cast<void *>(r)}

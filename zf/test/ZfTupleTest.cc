@@ -19,6 +19,7 @@
 #include <zof/ZuString.hh>
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZmStackAvail.hh>
 #include <zof/ZmVHeap.hh>
 #include <zof/ZtcHeap.hh>
 
@@ -502,6 +503,36 @@ struct Heap {
 using ParentHeap = Heap<"ZfTupleTest.Parent">;
 using ChildHeap = Heap<"ZfTupleTest.Child">;
 
+static void scratchFallback()
+{
+  ZuTestScope(scratchFallback);
+  using ScratchHeap = Heap<"ZfTupleTest.Scratch">;
+  ZfFactory runtime{static_cast<ScratchHeap *>(nullptr)};
+  auto schema = &runtime;
+  schema->addField(schema->addType(String), "name");
+  schema->finish();
+  auto field = schema->fields[0];
+  {
+    auto value = ZfScratch(schema);
+    ZuCheck(value->schema == schema && !ScratchHeap::allocs);
+  }
+
+  // Add trailing storage so the tuple exceeds the stack budget.
+  schema->size += ZmStackAvail()>>1;
+  {
+    auto value = ZfScratch(schema);
+    field->set.set<String>(value, 0, "heap scratch value");
+    const ZfAnySchema *erased = schema;
+    auto copy = ZfScratchCp(erased, value.ptr());
+    auto move = ZfScratchMv(erased, copy.ptr());
+    ZuCheck(field->get.get<String>(move.ptr(), 0) == "heap scratch value");
+    ZuCheck(!field->get.get<String>(copy.ptr(), 0));
+    ZuCheck(ScratchHeap::allocs == 3 && ScratchHeap::allocated == 3 * schema->size);
+    ZuCheck(!ScratchHeap::frees);
+  }
+  ZuCheck(ScratchHeap::frees == 3 && ScratchHeap::freed == ScratchHeap::allocated);
+}
+
 static uint64_t fieldBuffers(bool total = false)
 {
   uint64_t count = 0;
@@ -868,6 +899,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(TupleTest::typed);
   ZuTestCall(TupleTest::scratch);
+  ZuTestCall(TupleTest::scratchFallback);
   ZuTestCall(TupleTest::typedNested);
   ZuTestCall(TupleTest::scalarUpdate);
   ZuTestCall(TupleTest::typedLifetime);

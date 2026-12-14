@@ -24,3 +24,4 @@
 - [021 · Tuple copy and move](021_tuple_copy_move/index.md) · 2026-12-13
 - [022 · Runtime tuple factory name](022_factory_name/index.md) · 2026-12-13
 - [023 · Core field formatting](023_core_field_format/index.md) · 2026-12-13
+- [024 · Scratch heap fallback](024_scratch_heap_fallback/index.md) · 2026-12-14
