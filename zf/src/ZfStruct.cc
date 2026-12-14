@@ -286,6 +286,10 @@ void ZfStruct_::VecScan::scanUDT(
 {
   if (!(field->props & ZfVFieldProp::Mutable())) return;
   auto udt = field->type->info.udt;
+  if (!udt->vecFn && !udt->nativeScan && udt->scan) {
+    udt->scan(nullptr, o, i, s, fmt);
+    return;
+  }
   auto native = udt->nativeScan ? udt->scan : nullptr;
   auto schema = !native && udt->vecFn && udt->schemaFn ? udt->schemaFn(field) : nullptr;
   if (!native && !schema) return;
@@ -357,6 +361,22 @@ static bool scanFields(
     body.trim();
   }
   return true;
+}
+
+bool ZfVSchema::omit(const void *o, unsigned i) const
+{
+  auto field = fields[i];
+  if (auto omit = field->fmt->omit) return omit(o);
+  // A persisted optional field has no compiled accessor.
+  return ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, o, i](auto code) {
+    if constexpr (code == ZfFieldTC::UDT || ZfFieldTC::IsVec<code>{}) return false;
+    else {
+      auto value = field->get.get<code>(o, i);
+      if constexpr (code >= ZfFieldTC::Int8 && code <= ZfFieldTC::UInt128)
+	if (field->props & ZfVFieldProp::Enum()) return value < 0;
+      return ZfStruct_::omitField<code, ZfProps<>>(value);
+    }
+  });
 }
 
 void ZfVSchema::scanBody(void *o, ZuCSpan body, const ZtVFmt &fmt) const

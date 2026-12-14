@@ -79,8 +79,8 @@ namespace Limit {
 }
 
 struct SignatureDepth {
-  uint8_t arrays = 0;
-  uint8_t structs = 0;
+  uint8_t	arrays = 0;
+  uint8_t	structs = 0;
 };
 
 struct Result {
@@ -129,8 +129,8 @@ ZuDerive(SigScratch, (ZtString<ZtStringSharded<true,
 
 // Compilation-only sink: D-Bus mandates at most 255 signature bytes.
 struct SigConst {
-  char bytes[Limit::Signature + 1] = {};
-  unsigned length = 0;
+  char		bytes[Limit::Signature + 1] = {};
+  unsigned	length = 0;
 
   constexpr SigConst &operator <<(char c) {
     if (length >= Limit::Signature) __builtin_trap();
@@ -289,7 +289,7 @@ struct Reader {
   View		view;
   const uint8_t	*p;
   const uint8_t	*end;
-  Result		result;
+  Result	result;
   uint8_t	depth = 0;
 
   Reader(const View &view_)

@@ -8,6 +8,7 @@
 //
 // - ZfTuple<O, Facet> stores a writable value for each active field in the facet.
 // - ZfFactory builds a tuple schema at runtime. Call finish() before alloc().
+// - ZfMkFactory<O, Facet>() seeds an extensible factory from the typed tuple.
 
 #ifndef ZfTuple_HH
 #define ZfTuple_HH
@@ -19,17 +20,22 @@
 #include <new>
 #include <typeinfo>
 
+#include <zof/ZuAssert.hh>
 #include <zof/ZuDerive.hh>
 #include <zof/ZuPtr.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuStruct.hh>
 #include <zof/ZuTraits.hh>
 #include <zof/ZuTuple.hh>
+#include <zof/ZuUnroll.hh>
 #include <zof/ZuVStream.hh>
 
 #include <zof/ZmHash.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSingleton.hh>
 #include <zof/ZmVHeap.hh>
 
 #include <zof/ZtArray.hh>
@@ -37,6 +43,7 @@
 #include <zof/ZtString.hh>
 
 #include <zof/ZfStruct.hh>
+#include <zof/ZfFactoryData.hh>
 
 // A tuple borrows its schema. Only heap tuples go to free().
 struct ZfFactory;
@@ -164,7 +171,7 @@ struct ZfTuple_<ZuTypeList<Fields...>> {
   using T = ZuTuple<typename ZfTupleValue<Fields>::T...>;
 };
 
-template <typename O_, typename Facet = ZuFacet::Core>
+template <typename O_, typename Facet = ZuDefaultFacet<O_>>
 struct ZfTuple :
     public ZfAnyTuple,
     public ZfTuple_<ZuActiveFields<O_, Facet>>::T,
@@ -214,20 +221,22 @@ friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTuple *);
   };
   template <typename Field> using Map = Render<Field>::T;
   using Fields = ZuTypeMap<Map, Source>;
-  friend Fields ZuFields_(ZfTuple *, ZuFacet::Core *);
-  friend ZfTuple ZuStructured_(ZfTuple *);
+  using Schema = ZfSchema<ZfTuple, Facet>;
+friend Fields ZuFields_(ZfTuple *, Facet *);
+friend Facet ZuDefaultFacet_(ZfTuple *);
+friend ZfTuple ZuStructured_(ZfTuple *);
 
   template <typename ...Args,
     ZuIfT<(sizeof...(Args) != 1) ||
       (!ZuIsSame<ZuDecay<Args>, ZfTuple>{} && ...), int> = 0,
     decltype(Values(ZuDeclVal<Args &&>()...), int()) = 0>
   ZfTuple(Args &&...args) :
-    ZfAnyTuple{ZfSchema<ZfTuple>::instance()}, Values(ZuFwd<Args>(args)...) { }
+    ZfAnyTuple{Schema::instance()}, Values(ZuFwd<Args>(args)...) { }
 
   ZfTuple(const ZfTuple &o) :
-    ZfAnyTuple{ZfSchema<ZfTuple>::instance()}, Values(static_cast<const Values &>(o)) { }
+    ZfAnyTuple{Schema::instance()}, Values(static_cast<const Values &>(o)) { }
   ZfTuple(ZfTuple &&o) :
-    ZfAnyTuple{ZfSchema<ZfTuple>::instance()}, Values(ZuMv(static_cast<Values &>(o))) { }
+    ZfAnyTuple{Schema::instance()}, Values(ZuMv(static_cast<Values &>(o))) { }
   ZfTuple &operator =(const ZfTuple &o) {
     Values::operator =(static_cast<const Values &>(o));
     return *this;
@@ -250,10 +259,10 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
   using FreeFn_ = void (*)(const void *, size_t);
   using Heap = ZmVHeap<"ZfTuple">;
   using Owners = ZfFieldTC::VType<ZfFieldTC::UDTVec>;
-  ZmListDerive(Enums, ZfVFieldEnum,
-    ZmListNode<ZfVFieldEnum, ZmListHeapID<"ZfSchema.Enums">>);
-  ZmListDerive(Flags, ZfVFieldFlags,
-    ZmListNode<ZfVFieldFlags, ZmListHeapID<"ZfSchema.Flags">>);
+  ZmListDerive(Enums, ZfFactoryEnum,
+    ZmListNode<ZfFactoryEnum, ZmListHeapID<"ZfSchema.Enums">>);
+  ZmListDerive(Flags, ZfFactoryFlags,
+    ZmListNode<ZfFactoryFlags, ZmListHeapID<"ZfSchema.Flags">>);
   struct ZfAPI UDT : public ZfVFieldUDT {
     ZfFactory	*schema;
 
@@ -261,25 +270,58 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
 
     static void print(const void *o, ZuVStream &out, const ZtVFmt &fmt);
   };
-  ZmListDerive(UDTs, UDT, ZmListNode<UDT, ZmListHeapID<"ZfSchema.UDTs">>);
   ZuDerive(Types, (ZtArray<ZfVFieldType, ZtArrayHeapID<"ZfSchema.Types">>));
   ZuDerive(ID, (ZtString<ZtStringHeapID<"ZfSchema.ID">>));
+  struct FieldFmt {
+    ID		name;
+    ID		flagsDelim;
+    ZfVFieldFmt	fmt;
+  };
+  ZuDerive(Formats, (ZtArray<FieldFmt, ZtArrayHeapID<"ZfFactory.Formats">>));
+
+  struct Child;
+  struct Format : public UDT, public ZmObject, public ZmHeap<Format> {
+friend inline ZuStringT<"ZfFactory.Format"> ZmHeapID(Format *);
+
+    Formats	fields;
+
+    using UDT::UDT;
+  };
+  // Registrations borrow an existing factory. A loaded entry also retains
+  // the child so several parents can share it and its field formats.
+  struct ZfAPI Nested {
+    ZmRef<Format>	format;
+    ZmRef<Child>	factory;
+
+    Nested() = default;
+    explicit Nested(ZfFactory *);
+    Nested(AllocFn_, FreeFn_);
+  };
+  ZuDerive(UDTs, (ZtArray<Nested, ZtArrayHeapID<"ZfSchema.UDTs">>));
   ZmHashKVDerive(IDs, ZfFactory::ID, unsigned, ZmHashHeapID<"ZfSchema.IDs">);
-  ZuDerive(Fields, (ZtArray<ZfVField, ZtArrayHeapID<"ZfSchema.Fields">>));
-  ZuDerive(Ptrs, (ZtArray<const ZfVField *, ZtArrayHeapID<"ZfSchema.Ptrs">>));
+  struct ZfAPI Field : public ZfVField {
+    using ZfVField::ZfVField;
+    ZuPtr<ZfVFieldConstant::Values> values;
+
+    void constants(const ZfVField &, unsigned);
+    void constants(const ZfFactoryField &);
+  };
+  ZuDerive(Fields, (ZtArray<Field, ZtArrayHeapID<"ZfSchema.Fields">>));
   ZuDerive(KeyFields, (ZtArray<ZfVFieldSpan, ZtArrayHeapID<"ZfSchema.KeyFields">>));
+  ZuDerive(FieldPtrs, (ZtArray<const ZfVField *, ZtArrayHeapID<"ZfSchema.FieldPtrs">>));
   ZuDerive(Offsets, (ZtArray<size_t, ZtArrayHeapID<"ZfSchema.Offsets">>));
 
   AllocFn_	allocFn_;
   FreeFn_	freeFn_;
+  Formats	formats;
   Enums		enums;
   Flags		flags;
   UDTs		udts;
   Types		types;
-  IDs		ids{ZmHashParams{16}};
+  ZuPtr<IDs>	ids{new IDs{ZmHashParams{16}}};
   Fields	fields_;
-  Ptrs		ptrs;
   KeyFields	keyFields_;
+  FieldPtrs	fieldPtrs;
   Offsets	offsets;
   size_t	offset = 0;
   size_t	align = 1;
@@ -287,15 +329,23 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
   template <typename VHeap = Heap>
   explicit ZfFactory(VHeap * = nullptr) :
     allocFn_{VHeap::alloc}, freeFn_{VHeap::free} { }
+  ZfFactory(AllocFn_ alloc, FreeFn_ free) : allocFn_{alloc}, freeFn_{free} { }
 
+  ZfFactory(ZfFactory &&) = default;
+  ZfFactory &operator =(ZfFactory &&);
+
+  ZfFactorySchemas schemas() const;
+  void schemas(ZfFactorySchemas);
+
+  static bool validProps(int, ZfVFieldProp::T);
   ZfVFieldType *addType(
     int code, ZfVFieldProp::T props = 0, ZfVFieldType::Info info = {.null = nullptr});
-  ZfVFieldEnum *addEnum(ZfVFieldEnum map);
-  ZfVFieldFlags *addFlags(ZfVFieldFlags map);
+  ZfFactoryEnum *addEnum(ZfFactoryEnum map);
+  ZfFactoryFlags *addFlags(ZfFactoryFlags map);
   // The finished child schema must outlive the parent schema.
   ZfVFieldUDT *addUDT(ZfFactory *schema);
 
-  ZfVField *addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props = 0);
+  Field *addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props = 0);
 
   void finish();
 
@@ -309,8 +359,6 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
 
 private:
   ZfVFieldType *pushType(ZfVFieldType type);
-
-  void finishFields();
 
   static void init(void *p, const ZfVFieldType *type);
   static void finalField(void *p, const ZfVFieldType *type);
@@ -330,6 +378,76 @@ private:
   static void *vecFn(void *o, unsigned field, uint64_t i);
   static ZfStruct_::UDTVec getVec(const void *o, unsigned i, bool writable);
   static void setVec(void *o, unsigned i, ZfStruct_::UDTVec);
+};
+
+struct ZfFactory::Child : public ZfFactory, public ZmObject, public ZmHeap<Child> {
+friend inline ZuStringT<"ZfFactory.Child"> ZmHeapID(Child *);
+
+  using ZfFactory::ZfFactory;
+};
+
+ZfStruct(ZfAPI, (ZfFactory, JSON), ((schemas, Fn), (Mutable), UDTVec));
+
+template <typename O, typename Facet> struct ZfTupleChild;
+
+// Optional field predicates must read the runtime slot, not the ZuTuple member.
+template <typename Field>
+struct ZfTupleSlot : public Field {
+  using O = ZfAnyTuple;
+  using Value = ZfFieldTC::VType<Field::Code>;
+  static const Value &get(const O &o) {
+    return *static_cast<const Value *>(O::ptr(&o, Field::I));
+  }
+};
+
+template <typename O, typename Facet = ZuFacet::Core>
+ZfFactory ZfMkFactory()
+{
+  using Tuple = ZfTuple<O, Facet>;
+  ZfFactory factory;
+  auto fields = ZfVFields<Tuple>();
+  factory.fields_.size(fields.length());
+  factory.offsets.size(fields.length());
+  ZuUnroll::all<typename Tuple::Fields>([&factory, fields]<typename Field>() {
+    auto src = fields[Field::I];
+    auto type = src->type;
+    enum { Code = Field::Code, Nested = Code == ZfFieldTC::UDT || Code == ZfFieldTC::UDTVec };
+    if constexpr (Nested) {
+      using T = Field::Type::T;
+      using Child = ZuIf<Code == ZfFieldTC::UDT, T, typename ZuTraits<T>::Elem>;
+      auto udt = factory.addUDT(ZfTupleChild<Child, Facet>::instance());
+      type = factory.addType(Code, type->props, {.udt = udt});
+    } else if constexpr (ZuFieldProp::HasEnum<typename Field::Props>{}) {
+      auto map = factory.addEnum(*type->info.enum_);
+      type = factory.addType(Code, type->props, {.enum_ = map});
+    } else if constexpr (ZuFieldProp::HasFlags<typename Field::Props>{}) {
+      auto map = factory.addFlags(*type->info.flags);
+      type = factory.addType(Code, type->props, {.flags = map});
+    }
+    auto field = factory.addField(type, src->id, src->props);
+    field->name = src->name;
+    field->keys = src->keys;
+    field->group = src->group;
+    field->descend = src->descend;
+    field->ctor = src->ctor;
+    field->ndp = src->ndp;
+    field->save = src->save;
+    field->constants(*src, Field::I);
+    if constexpr (Nested)
+      field->optional = src->optional;
+    else
+      field->template bindFormat<ZfTupleSlot<Field>>();
+  });
+  return factory;
+}
+
+// Nested fields borrow a finished child factory shared by type and facet.
+template <typename O, typename Facet>
+struct ZfTupleChild : public ZfFactory {
+  ZuAssert((ZfReflected<O, Facet>{}));
+
+  ZfTupleChild() : ZfFactory{ZfMkFactory<O, Facet>()} { finish(); }
+  static ZfFactory *instance() { return ZmSingleton<ZfTupleChild>::instance(); }
 };
 
 template <>

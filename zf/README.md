@@ -100,8 +100,31 @@ mutation targets.
 Its `alloc()` default-constructs a `Config`.
 Include [ZfTuple.hh](src/ZfTuple.hh) and use `ZfTuple<Config>` to store a
 writable value for every active field, including read-only and computed fields.
+For `using Tuple = ZfTuple<Config, Facet>`, `ZfSchema<Tuple>::instance()`
+uses the selected facet. The tuple's keys use that facet too.
+
+`ZfSchema<Config, Facet>` passes `Facet` to nested records and vector
+elements when printing and scanning. Declare or render the same facet on
+each child type to select its fields. For typed printing, use
+`ZfStructPrint::print<AppFmt, Facet>(out, config)`.
+
 If the field list itself is determined at runtime, use
 `ZfFactory` to add types and fields, then call `finish()` before `alloc()`.
+
+Use `ZfMkFactory<Config, Facet>()` to start with the writable fields of
+`ZfTuple<Config, Facet>` in facet order. The facet defaults to `ZuFacet::Core`.
+Each call returns a fresh factory that accepts more fields until `finish()`.
+
+```cpp
+auto factory = ZfMkFactory<Config>();
+factory.addField(factory.addType(ZfFieldTC::String), "source");
+factory.finish();
+auto row = ZfLocal(&factory);
+```
+
+Nested records and record vector elements must be reflected. They use
+runtime child tuples with the same facet. A factory can move while being
+built. Keep its address stable once a tuple or parent schema borrows it.
 
 Register enum maps, flags maps and finished child tuple schemas with
 `addEnum(map)`, `addFlags(map)` and `addUDT(childSchema)`. Each call returns
@@ -114,8 +137,33 @@ conflicting properties abort in all build modes, including conflicts
 introduced when adding a field. Use type and field pointers immediately
 while building, and publish their views after `finish()`.
 
+Save a factory with `ZfJSON::save` or the native `ZfSchema<ZfFactory>`
+print and scan functions. The destination factory supplies the allocation
+and free functions used for new tuples, including nested tuples.
+
+```cpp
+auto schema = ZfSchema<ZfFactory>::instance();
+ZtString<> text;
+schema->print(text, &factory);
+ZfFactory restored{MyHeap::alloc, MyHeap::free};
+auto consumed = schema->scan(&restored, text);
+```
+
+Check that `consumed` equals the input length. A factory saved before
+`finish()` accepts more fields after loading. A finished factory reloads
+ready to allocate tuples. Load into a factory with no outstanding borrowers.
+
+The saved schemas list children before parents and end with the root.
+Indexes preserve shared child schemas. Each `udts` entry pairs a loaded
+child factory with the formatting metadata for its fields. Parents that
+refer to the same child share both objects. The root keeps its own field
+formats. Enum and flags maps use `UDTVec`
+entries with a name and an ordinal. A flag ordinal is its bit position.
+The factory owns the restored maps, child schemas, explicit defaults and
+range bounds. Loading rebuilds the ID index, layout and field pointer views.
+
 Both schema forms expose `ZfVSchema`. Each tuple borrows its schema,
-and each parent schema borrows any registered child schemas. Keep the
+and each parent schema borrows any manually registered child schemas. Keep the
 child schema alive for the lifetime of its parent schema, and the tuple's
 schema alive for the lifetime of the tuple. Release an allocated runtime
 tuple through `schema.free()` or let its `ZuPtr<ZfAnyTuple>` release it.

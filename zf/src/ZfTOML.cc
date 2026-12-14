@@ -79,9 +79,9 @@ ZmRBTreeDerive(States, TableState,
     ZmRBTreeHeapID<"ZfTOML.TableState">>>);
 
 struct FieldKey {
-  AnyNode *object;
-  unsigned offset;
-  ZuCSpan query;
+  AnyNode	*object;
+  unsigned	offset;
+  ZuCSpan	query;
 
   ZuCSpan id() const {
     if (offset == UINT_MAX) return query;

@@ -3,6 +3,36 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, rules } from './fixture';
 
+test('ZtArray storage needs a heap ID, including ZtBuiltin fallback storage', t => {
+  const f = fixture(t);
+  const file = 'zf/src/ZfFactory.cc';
+  f.write(file, [
+    'struct ZfFactory::Nested : ZmHeap<Nested> {',
+    '  ZtArray<Format>\tformats;',
+    '  ZtArray<ZfFactory>\tchildren;',
+    '};',
+    'using Entries = ZtArray<ZuTuple<int, int>>;',
+    'void load(const ZtArray<int> &input) {',
+    '  ::ZtArray<Field *> fields;',
+    '  ZtBuiltin<ZtArray<Location>, 2> locations;',
+    '  ZtArray<int, ZtArrayHeapID<"Zf.Items">> items;',
+    '  ZtBuiltin<ZtArray<int, ZtArrayHeapID_<ID>>, 2> slots;',
+    '  ZtArray<int> *borrowed = nullptr;',
+    '  auto size = sizeof(ZtArray<int>);',
+    '  ZtArray<int> &view = items;',
+    '  Other::ZtArray<int> foreign;',
+    '}',
+    'ZtArray<int> make();',
+    'using Ref = ZtArray<int> &;'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]), [
+    ['array_heap_id', 2], ['array_heap_id', 3], ['array_heap_id', 5],
+    ['array_heap_id', 7], ['array_heap_id', 8]
+  ]);
+});
+
 test('requires hard tabs and a common member column in the ZgrpcHTTP response', t => {
   const f = fixture(t);
   const file = 'zgrpc/src/ZgrpcHTTP.hh';

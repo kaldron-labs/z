@@ -8,3 +8,4 @@
 - [005 Same-type member access](005_same_type_access/index.md)
 - [006 Member and ZfStruct alignment](006_alignment_targets/index.md)
 - [007 Guarded member alignment](007_guarded_members/index.md)
+- [008 Array heap identification](008_array_heap_id/index.md)

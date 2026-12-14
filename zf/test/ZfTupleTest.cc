@@ -26,6 +26,9 @@
 #include <zof/ZtEnum.hh>
 #include <zof/ZtString.hh>
 
+#include <zof/ZePlatform.hh>
+
+#include <zof/ZfJSON.hh>
 #include <zof/ZfTuple.hh>
 
 using namespace ZuTestUtil;
@@ -72,6 +75,9 @@ static void typed()
 {
   ZuTestScope(typed);
   using Tuple = ZfTuple<Row, ZuFacet::Summary>;
+  ZuAssert((ZuIsSame<ZuFields<Tuple, ZuFacet::Summary>, Tuple::Fields>{}));
+  ZuAssert((!ZuFields<Tuple, ZuFacet::Core>::N));
+  ZuAssert((ZuIsSame<ZfSchema<Tuple>, Tuple::Schema>{}));
   auto core = ZfSchema<Row>::instance();
   auto summary = ZfSchema<Row, ZuFacet::Summary>::instance();
   ZuCheck(core->fields.length() == 3 && core->lookup("name") == 2);
@@ -85,9 +91,11 @@ static void typed()
   ZuCheck(row.id == 17);
   Tuple tuple{fields[0]->get.get<String>(&row, 0), fields[1]->get.get<Int32>(&row, 1)};
   row.name = "changed";
-  auto schema = ZfSchema<Tuple>::instance();
+  auto schema = ZfSchema<Tuple, ZuFacet::Summary>::instance();
   ZuCheck(tuple.schema == schema);
   ZuCheck(schema->fields.length() == 2 && schema->lookup("id") == 1);
+  ZuCheck(schema->keyFields[0][0]->id == "id");
+  ZuCheck(schema->keyFields[0].data() == ZfVFields<ZuStructKeyT<Tuple>>().data());
   ZuCheck(schema->fields[0]->get.get<String>(&tuple, 0) == "source");
   ZuCheck(tuple.p<1>() == 17);
 
@@ -169,7 +177,7 @@ static void scratch()
   ZuCheck(guarded());
   ZuCheck(ScratchRow::finals == finals + 3);
 
-  auto typed = ZfSchema<SummaryTuple>::instance();
+  auto typed = SummaryTuple::Schema::instance();
   SummaryTuple tuple{"typed value", 42};
   auto typedCopy = ZfLocalCp(typed, &tuple);
   auto typedStorage = ZfLocalMv(typed, typedCopy.ptr());
@@ -197,19 +205,22 @@ struct Envelope {
   SummaryTuple	summary;
 };
 
-ZfStruct(, Envelope,
+ZfStruct(, (Envelope, Summary),
   (enabled,,	Bool),
   (summary,,	UDT));
 
 static void typedNested()
 {
   ZuTestScope(typedNested);
-  ZfTuple<Envelope> tuple{true, SummaryTuple{"initial", 17}};
+  ZfTuple<Envelope, ZuFacet::Summary> tuple{true, SummaryTuple{"initial", 17}};
   auto field = tuple.schema->fields[1];
   auto &summary = tuple.p<1>();
   ZuCheck(field->get.get<UDT>(&tuple, 1) == &summary);
-  ZuCheck(summary.schema == ZfSchema<SummaryTuple>::instance());
+  ZuCheck(summary.schema == SummaryTuple::Schema::instance());
   ZuCheck(summary.p<1>() == 17);
+  ZtString<> text;
+  tuple.schema->print(text, &tuple);
+  ZuCheck(text == "{enabled: 1, summary: {name: \"initial\", id: 17}}", log_(text));
 
   SummaryTuple src{"replacement", 42};
   field->set.set<UDT>(&tuple, 1, &src);
@@ -245,6 +256,7 @@ ZfStruct(, ScalarChild,
   ((a, Fn),,		Int32),
   (b,,			Int32),
   (hidden, (Hidden),	Int32));
+ZfStructRender(, ScalarChild, Summary, (b, (Name<"shown">)));
 
 struct ScalarParent {
   static inline unsigned sets = 0;
@@ -255,13 +267,106 @@ struct ScalarParent {
   void child(const ScalarChild &v) { ++sets; value = v; }
 };
 
-ZfStruct(, ScalarParent, ((child, Fn), (Mutable), UDT));
+ZfStruct(, (ScalarParent, Summary), ((child, Fn), (Mutable), UDT));
 
 struct ArrayParent {
   ZtArray<ScalarChild>	children;
 };
 
 ZfStruct(, ArrayParent, (children, (Mutable), UDTVec));
+
+struct Family {
+  ScalarParent		parent;
+  ZtArray<ScalarChild>	children;
+};
+
+ZfStruct(, (Family, Summary),
+  (parent,,			UDT),
+  (children, (Mutable),		UDTVec));
+
+static void nestedFacet()
+{
+  ZuTestScopeRT(nestedFacet);
+  using Facet = ZuFacet::Summary;
+  auto verify = [](auto &obj, auto &parent, auto &children) {
+    auto schema = ZfSchema<ZuDecay<decltype(obj)>, Facet>::instance();
+    auto vector = schema->fields[1];
+    auto child = ZfSchema<ScalarChild, Facet>::instance();
+    ZuCheckRT(vector->type->info.udt->schemaFn(vector) == child);
+    ZuCSpan input = "{parent:{child:{a:9,shown:7}},children:[{a:8,shown:6}]}";
+    ZuCheckRT(schema->scan(&obj, input) == int(input.length()));
+    ZuCheckRT(parent.child().a() == 1 && parent.child().b == 7);
+    ZuCheckRT(children.length() == 1 && children[0].a() == 1 && children[0].b == 6);
+    ZtString<> text, direct;
+    schema->print(text, &obj);
+    ZfStructPrint::print<ZtFmt::Default, Facet>(direct, obj);
+    ZuCheckRT(text == "{parent: {child: {shown: 7}}, children: [{shown: 6}]}", log_(text));
+    ZuCheckRT(direct == text, log_(direct));
+  };
+  Family native;
+  verify(native, native.parent, native.children);
+  ZfTuple<Family, Facet> tuple;
+  verify(tuple, tuple.p<0>(), tuple.p<1>());
+  ZtString<> core;
+  ZfSchema<Family>::instance()->print(core, &native);
+  ZuCheckRT(core == "{parent: {child: {a: 1, b: 7}}, children: [{a: 1, b: 6}]}", log_(core));
+}
+
+struct Item {
+  int32_t	id;
+  ZtString<>	note;
+};
+
+ZfStruct(, Item,
+  (id, (Deflt<23>, (Range<1, 100>)),			Int32),
+  (note, (Opt, Name<"text">, Deflt<"memo"_z>),		String));
+
+static void mkFactory()
+{
+  ZuTestScope(mkFactory);
+  auto core = ZfMkFactory<Item>();
+  core.finish();
+  ZuCheck(core.fields.length() == 2 && core.lookupName("text") == 1);
+  auto deflt = ZfVField::cget(ZfVFieldConstant::Deflt);
+  ZuCheck(core.fields[0]->constant.get<Int32>(deflt, 0) == 23);
+  auto item = ZfLocal(&core);
+  core.fields[0]->set.set<Int32>(item.ptr(), 0, 12);
+  ZtString<> text;
+  core.print(text, item.ptr());
+  ZuCheck(text == "{id: 12}", log_(text));
+  core.fields[1]->set.set<String>(item.ptr(), 1, "ok");
+  text.null();
+  core.print(text, item.ptr());
+  ZuCheck(text == "{id: 12, text: \"ok\"}", log_(text));
+
+  auto seed = ZfMkFactory<Row, ZuFacet::Summary>();
+  auto schema = ZuMv(seed);
+  auto extra = schema.addType(UInt64);
+  ZuCheck(!schema.addField(extra, "id"));
+  ZuCheck(schema.addField(extra, "extra"));
+  schema.finish();
+  ZuCheck(schema.fields.length() == 3 && schema.lookup("extra") == 2);
+  ZuCheck(schema.lookup("name") == 0 && schema.lookup("id") == 1);
+  ZuCheck(schema.lookup("count") == -1);
+  ZuCheck(schema.keyFields.length() == 1 && schema.keyFields[0][0] == schema.fields[1]);
+  auto row = ZfLocal(&schema);
+  schema.fields[0]->set.set<String>(row.ptr(), 0, "test");
+  schema.fields[1]->set.set<Int32>(row.ptr(), 1, 42);
+  schema.fields[2]->set.set<UInt64>(row.ptr(), 2, 17);
+  text.null();
+  schema.print(text, row.ptr());
+  ZuCheck(text == "{name: \"test\", id: 42, extra: 17}", log_(text));
+
+  auto family = ZfMkFactory<Family, ZuFacet::Summary>();
+  family.finish();
+  auto obj = ZfLocal(&family);
+  ZuCSpan input = "{parent:{child:{shown:7}},children:[{shown:6}]}";
+  ZuCheck(family.scan(obj.ptr(), input) == int(input.length()));
+  auto copy = obj->copy();
+  text.null();
+  family.print(text, copy.ptr_());
+  ZuCheck(text == "{parent: {child: {shown: 7}}, children: [{shown: 6}]}", log_(text));
+}
 
 static void scalarUpdate()
 {
@@ -417,7 +522,8 @@ static void maps()
   accesses->set.scan<UInt64Vec>(row, 3, "[Read+Admin| Write]", accesses, fmt);
   text.null();
   schema.print(text, row, fmt);
-  ZuCheck(text == "{side: Sell, access: Read+Admin, sides: [Buy| Sell], accesses: [Read+Admin| Write]}");
+  ZuCheck(text == "{side: Sell, access: Read+Admin, sides: [Buy| Sell], "
+    "accesses: [Read+Admin| Write]}");
   ZuCheck(schema.scan(copy.ptr_(), text, fmt) == int(text.length()));
   auto sideValues = sides->get.get<Int32Vec>(copy.ptr_(), 2);
   auto accessValues = accesses->get.get<UInt64Vec>(copy.ptr_(), 3);
@@ -462,7 +568,7 @@ static void builder()
     ZuCheckRT(!schema.addField(native, "native"));
     ZuCheckRT(schema.types.length() == types && schema.fields_.length() == fieldsBefore);
     ZuCheckRT(schema.offset == offset && schema.offsets.length() == offsets);
-    ZuCheckRT(!schema.ids.find("native") && schema.ids.find("id"));
+    ZuCheckRT(!schema.ids->find("native") && schema.ids->find("id"));
   };
   rejectNative(ZfSchema<Envelope>::instance()->fields[1]->type);
   rejectNative(ZfSchema<ArrayParent>::instance()->fields[0]->type);
@@ -502,6 +608,182 @@ struct Heap {
 
 using ParentHeap = Heap<"ZfTupleTest.Parent">;
 using ChildHeap = Heap<"ZfTupleTest.Child">;
+
+struct Order {
+  int32_t	side;
+  uint64_t	access;
+};
+
+ZfStruct(, Order,
+  (side, (Enum<Side::Map>, Deflt<Side::Sell>),		Int32),
+  (access, (Flags<Access::Map>, Deflt<Access::Read()>),	UInt64));
+
+struct Quote {
+  Order	order;
+};
+
+ZfStruct(, Quote, (order, ((Deflt<Order{Side::Sell, Access::Read()}>)), UDT));
+
+struct Book {
+  Quote	quote;
+};
+
+ZfStruct(, Book, (quote,, UDT));
+
+static void persist()
+{
+  ZuTestScope(persist);
+  using LoadHeap = Heap<"ZfTupleTest.Load">;
+  ZfFactory loaded{LoadHeap::alloc, LoadHeap::free};
+  ZtString<> saved;
+  {
+    auto child = ZfMkFactory<Row, ZuFacet::Summary>();
+    child.finish();
+    auto src = ZfMkFactory<Item>();
+    auto map = src.addEnum(ZfVFieldEnum_<Side::Map>{});
+    auto flags = src.addFlags(ZfVFieldFlags_<Access::Map>{});
+    src.addField(src.addType(Int32, Prop::Enum(), {.enum_ = map}), "side");
+    src.addField(src.addType(UInt64, Prop::Flags(), {.flags = flags}), "access");
+    auto udt = src.addUDT(&child);
+    src.addField(src.addType(UDT, 0, {.udt = udt}), "row")->keys = uint64_t(1)<<63;
+    src.addField(src.addType(UDTVec, 0, {.udt = udt}), "rows");
+    src.finish();
+    ZfJSON::save(saved, src);
+    ZtString<> input{saved};
+    auto parsed = ZfJSON::scan(input);
+    ZuCheck(parsed.p<1>());
+    auto handler = ZfJSON::handler<ZfFactory>((*parsed.p<1>())[0]);
+    ZuCheck(handler.valid);
+    handler.load(loaded);
+  }
+  ZuCheck(loaded.fields.length() == 6 && loaded.lookup("note") == 1);
+  ZuCheck(loaded.lookupName("text") == 1 && loaded.lookup("rows") == 5);
+  ZuCheck(loaded.keyFields.length() == 64 && loaded.keyFields[63][0] == loaded.fields[4]);
+  ZuCheck(loaded.fields[4]->type->info.udt == loaded.fields[5]->type->info.udt);
+  ZtString<> savedAgain;
+  ZfJSON::save(savedAgain, loaded);
+  ZuCheck(saved == savedAgain, log_(savedAgain));
+  {
+    ZuPtr<ZfAnyTuple> obj{static_cast<ZfAnyTuple *>(loaded.alloc())};
+    ZuCSpan input = "{id:8,side:Sell,access:Read|Write,row:{name:\"A\",id:7},"
+      "rows:[{name:\"B\",id:9}]}";
+    ZuCheck(loaded.scan(obj.ptr_(), input) == int(input.length()));
+    ZtString<> text;
+    loaded.print(text, obj.ptr_());
+    ZuCheck(text == "{id: 8, side: Sell, access: Read|Write, row: {name: \"A\", id: 7}, "
+      "rows: [{name: \"B\", id: 9}]}", log_(text));
+  }
+  ZuCheck(LoadHeap::allocs == 2 && LoadHeap::frees == 2);
+  auto meta = ZfSchema<ZfFactory>::instance();
+  ZtString<> printed;
+  meta->print(printed, &loaded);
+  ZfFactory restored;
+  ZuCheck(meta->scan(&restored, printed) == int(printed.length()));
+  ZuCheck(restored.fields.length() == 6);
+  for (auto factory : {&loaded, &restored}) {
+    auto deflt = ZfVField::cget(ZfVFieldConstant::Deflt);
+    ZuCheck(factory->fields[1]->constant.get<String>(deflt, 1) == "memo");
+    auto &value = factory->fields[0]->constant;
+    ZuCheck(value.get<Int32>(ZfVField::cget(ZfVFieldConstant::Deflt), 0) == 23);
+    ZuCheck(value.get<Int32>(ZfVField::cget(ZfVFieldConstant::Minimum), 0) == 1);
+    ZuCheck(value.get<Int32>(ZfVField::cget(ZfVFieldConstant::Maximum), 0) == 100);
+  }
+  ZuCheck(restored.fields[2]->type->info.enum_->scan("Buy") == Side::Buy);
+  ZuCheck(restored.fields[3]->type->info.flags->scan("Admin", ZtVFmt{}) == Access::Admin());
+
+  ZfFactory builder;
+  {
+    auto src = ZfMkFactory<Row>();
+    ZtString<> bytes;
+    meta->print(bytes, &src);
+    ZuCheck(meta->scan(&builder, bytes) == int(bytes.length()));
+  }
+  ZuCheck(!builder.allocFn && builder.fields_.length() == 3);
+  ZuCheck(builder.addField(builder.addType(Bool), "extra"));
+  builder.finish();
+  ZuCheck(builder.lookup("id") == 0 && builder.lookup("extra") == 3);
+  auto bad = builder.schemas();
+  bad[0].fields[0].type = 99;
+  bool rejected = false;
+  try { builder.schemas(ZuMv(bad)); } catch (const ZeException &) { rejected = true; }
+  ZuCheck(rejected && builder.lookup("id") == 0);
+
+  auto order = ZfMkFactory<Order>();
+  order.finish();
+  auto maps = order.schemas();
+  ZuCheck(maps[0].enums.length() == 1 && maps[0].flags.length() == 1);
+  builder.schemas(ZuMv(maps));
+  auto deflt = ZfVField::cget(ZfVFieldConstant::Deflt);
+  ZuCheck(builder.fields[0]->constant.get<Int32>(deflt, 0) == Side::Sell);
+  ZuCheck(builder.fields[1]->constant.get<UInt64>(deflt, 1) == Access::Read());
+  auto badMap = builder.schemas();
+  badMap[0].fields[0].props |= Prop::Flags();
+  rejected = false;
+  try { builder.schemas(ZuMv(badMap)); } catch (const ZeException &) { rejected = true; }
+  ZuCheck(rejected && builder.lookup("side") == 0);
+
+  // Replacing the loaded book destroys Quote's default Order before its schema.
+  auto book = ZfMkFactory<Book>();
+  book.finish();
+  builder.schemas(book.schemas());
+  ZuCheck(builder.lookup("quote") == 0);
+
+  auto quote = ZfMkFactory<Quote>();
+  quote.finish();
+  builder.schemas(quote.schemas());
+  auto child = static_cast<const ZfAnyTuple *>(builder.fields[0]->constant.get<UDT>(deflt, 0));
+  ZuCheck(child && child->schema->fields[0]->get.get<Int32>(child, 0) == Side::Sell);
+  ZuCheck(child && child->schema->fields[1]->get.get<UInt64>(child, 1) == Access::Read());
+  auto vector = quote.schemas();
+  auto &root = vector[vector.length() - 1];
+  root.types[root.fields[0].type].code = UDTVec;
+  root.fields[0].deflt = "[{side: Buy, access: Write}, {side: Sell, access: Read}]";
+  builder.schemas(ZuMv(vector));
+  builder.schemas(builder.schemas());
+  const auto items = builder.fields[0]->constant.get<UDTVec>(deflt, 0);
+  ZuCheck(items.length() == 2);
+  auto first = static_cast<const ZfAnyTuple *>(static_cast<const void *>(items[0]));
+  ZuCheck(first->schema->fields[0]->get.get<Int32>(first, 0) == Side::Buy);
+  builder.schemas(order.schemas());
+  ZuCheck(builder.lookup("side") == 0);
+}
+
+static void sharedChild()
+{
+  ZuTestScope(sharedChild);
+  auto extra = ZfMkFactory<Row>();
+  extra.finish();
+  ZfFactory loaded;
+  {
+    auto leaf = ZfMkFactory<Item>();
+    leaf.finish();
+    ZfFactory branch;
+    auto item = branch.addUDT(&leaf);
+    branch.addField(branch.addType(UDT, 0, {.udt = item}), "item");
+    branch.finish();
+    ZfFactory root;
+    root.addField(root.addType(UDT, 0, {.udt = root.addUDT(&branch)}), "branch");
+    root.addField(root.addType(UDT, 0, {.udt = root.addUDT(&leaf)}), "leaf");
+    loaded.schemas(root.schemas());
+  }
+  ZuCheck(loaded.udts.length() == 2);
+  auto &viaBranch = loaded.udts[0].factory->udts[0];
+  auto &direct = loaded.udts[1];
+  ZuCheck(viaBranch.factory.ptr_() == direct.factory.ptr_());
+  ZuCheck(viaBranch.format.ptr_() == direct.format.ptr_());
+  ZuCheck(direct.factory->fields[1]->fmt == &direct.format->fields[1].fmt);
+  auto meta = direct.format.ptr_();
+  for (unsigned i = 0; i < 64; ++i) loaded.addUDT(&extra);
+  loaded.finish();
+  ZuCheck(loaded.fields[1]->type->info.udt == meta);
+  auto tuple = ZfLocal(&loaded);
+  ZuCSpan input = R"({branch:{item:{id:3,text:"A"}},leaf:{id:5,text:"B"}})";
+  ZuCheck(loaded.scan(tuple.ptr(), input) == int(input.length()));
+  ZtString<> output;
+  loaded.print(output, tuple.ptr());
+  ZuCheck(output == R"({branch: {item: {id: 3, text: "A"}}, leaf: {id: 5, text: "B"}})",
+    log_(output));
+}
 
 static void scratchFallback()
 {
@@ -901,6 +1183,10 @@ int main(int argc, char **argv)
   ZuTestCall(TupleTest::scratch);
   ZuTestCall(TupleTest::scratchFallback);
   ZuTestCall(TupleTest::typedNested);
+  ZuTestCall(TupleTest::nestedFacet);
+  ZuTestCall(TupleTest::mkFactory);
+  ZuTestCall(TupleTest::persist);
+  ZuTestCall(TupleTest::sharedChild);
   ZuTestCall(TupleTest::scalarUpdate);
   ZuTestCall(TupleTest::typedLifetime);
   ZuTestCall(TupleTest::scalars);

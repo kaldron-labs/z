@@ -29,3 +29,8 @@
 - [026 · Runtime schema interface name](026_runtime_schema_interface_name/index.md) · 2026-12-14
 - [027 · Field descriptor member order](027_field_descriptor_member_order/index.md) · 2026-12-14
 - [028 · UDT scan metadata](028_udt_scan_metadata/index.md) · 2026-12-14
+- [029 · Typed tuple facets](029_typed_tuple_facets/index.md) · 2026-12-14
+- [030 · Factories from typed tuples](030_tuple_factory/index.md) · 2026-12-14
+- [031 · Factory persistence](031_factory_persistence/index.md) · 2026-12-14
+- [032 · Source verification](032_source_verification/index.md) · 2026-12-14
+- [033 · Nested factory entries](033_nested_factory_entries/index.md) · 2026-12-14

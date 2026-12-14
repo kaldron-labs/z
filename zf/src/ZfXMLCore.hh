@@ -40,9 +40,9 @@ struct ValueCache : public ZmHeap<ValueCache> {
 friend inline ZuStringT<"ZfXML.ValueCache"> ZmHeapID(ValueCache *);
 
   ZuPtr<ZfJSON::AnyNode>	json;
-  ZuSpan<char>		binary;
-  int			binaryFmt = -1;
-  bool			jsonScanned = false;
+  ZuSpan<char>			binary;
+  int				binaryFmt = -1;
+  bool				jsonScanned = false;
 
   ZfAPI ValueCache();
   ZfAPI ~ValueCache();

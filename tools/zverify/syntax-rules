@@ -69,6 +69,22 @@ function methodDeclarator(d) {
   return !!fn && field(fn, 'declarator')?.kind !== 'parenthesized_declarator';
 }
 
+// Follow the declared storage type, excluding pointers, references and unrelated
+// template arguments. ZtBuiltin uses its first argument for heap fallback.
+function untaggedArray(type, text) {
+  if (type?.kind === 'type_descriptor') {
+    if (field(type, 'declarator')) return;
+    type = field(type, 'type');
+  }
+  if (type?.kind === 'qualified_identifier' && !field(type, 'scope')) type = field(type, 'name');
+  if (type?.kind !== 'template_type' || type.damaged) return;
+  const name = text(field(type, 'name'));
+  if (name !== 'ZtArray' && name !== 'ZtBuiltin') return;
+  const args = field(type, 'arguments').children.filter(n => n.kind !== 'comment');
+  if (name === 'ZtArray' && args.length === 1) return type;
+  if (args.length) return untaggedArray(args[0], text);
+}
+
 export function declarationFacts(file, rows, text, location, guard) {
   const facts = [];
   const records = new Map();
@@ -610,6 +626,11 @@ export function inspectSyntax(context, file, rows, facts) {
   for (const n of nodes) {
     if (inMacro(n.start)) continue;
     switch (n.kind) {
+      case 'alias_declaration': {
+        const array = untaggedArray(field(n, 'type'), text);
+        if (array) report('array_heap_id', array, storage, 'Give this ZtArray a named heap with ZtArrayHeapID');
+        break;
+      }
       case 'type_definition':
         if (!cpp) break;
         for (const d of declarators(n)) {
@@ -627,6 +648,8 @@ export function inspectSyntax(context, file, rows, facts) {
           if (d.kind === 'function_declarator') continue;
           const { type, related } = resolveType(text(field(n, 'type')), n);
           const name = text(id);
+          const array = untaggedArray(field(n, 'type'), text);
+          if (array) report('array_heap_id', id, storage, `Give ${name} a named heap with ZtArrayHeapID`);
           if (/^(?:::)?ZuSpan\s*</.test(type) && n.children.some(c => text(c) === 'constexpr'))
             report('constexpr_span', id, 'docs/cpp.md#constant-literals', `constexpr object ${name} has type ${type}`, related);
           if (/^(?:::)?ZmList\s*<\s*(?:::)?ZmRef\s*</.test(type)) {

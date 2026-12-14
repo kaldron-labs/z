@@ -84,7 +84,7 @@ private:
 
 // CRTP - implementation must conform to the following interface:
 #if 0
-using Underlying = ZtArray<U>; // or std::vector<U>, etc.
+using Underlying = ZtArray<U, ZtArrayHeapID<"Example.Items">>;
 struct Array : public ZuMArray<Array, Underlying, T> {
   using ZuMArray<Array, Underlying, T>::underlying;
   T get(uint64_t i) const & {

@@ -25,6 +25,7 @@ export const cppChecks = [
   'constexpr_span',
   'singleton_lookup',
   'nonnull_heap_check',
+  'array_heap_id',
   'escaping_callback_borrow',
   'runtime_zuaddr',
   'invalidated_handle_use',

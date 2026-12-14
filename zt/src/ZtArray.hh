@@ -1480,14 +1480,18 @@ public:
   }
   T pop() {
     uint64_t n = length();
-    if (!n) return ZuNullRef<T, Cmp>();
-    T v;
-    if (ZuUnlikely(!mutable_())) {
-      v = m_data[--n];
-    } else {
-      v = ZuMv(m_data[--n]);
-      destroyElem(m_data + n);
-    }
+    if (!n) return Cmp::null();
+    // A shadow borrows immutable elements. Only owned elements can move.
+    if constexpr (ZuIsConstructible<const T &, T>{}) {
+      if (ZuUnlikely(!mutable_())) {
+	T v = m_data[--n];
+	length_(n);
+	return v;
+      }
+    } else
+      ZmAssert_(mutable_());
+    T v = ZuMv(m_data[--n]);
+    destroyElem(m_data + n);
     length_(n);
     return v;
   }

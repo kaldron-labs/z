@@ -464,8 +464,13 @@ struct Core { }; // core facet
     ZuPP_Eval_(ZuStruct_Facets(O_Facets)) \
     __VA_OPT__(, __VA_ARGS__)))
 
+// A projected object can nominate its storage facet for key and tuple extraction.
+ZuFacet::Core ZuDefaultFacet_(...);
+template <typename O>
+using ZuDefaultFacet = decltype(ZuDefaultFacet_(ZuDeclVal<O *>()));
+
 // obtain the fields of a ZuStruct
-template <typename O, typename Facet = ZuFacet::Core>
+template <typename O, typename Facet = ZuDefaultFacet<O>>
 using ZuFields =
   decltype(ZuFields_(ZuDeclVal<O *>(), ZuDeclVal<Facet *>()));
 
@@ -476,7 +481,7 @@ struct ZuFieldActive : public ZuTrue { };
 template <typename Field>
 struct ZuFieldActive<Field, decltype(Field::Skip, void())> :
   public ZuBool<!Field::Skip> { };
-template <typename O, typename Facet = ZuFacet::Core>
+template <typename O, typename Facet = ZuDefaultFacet<O>>
 using ZuActiveFields = ZuTypeGrep<ZuFieldActive, ZuFields<O, Facet>>;
 
 // obtain a consteval typelist of field IDs suitable for use with ZuMatcher_<>
@@ -624,6 +629,7 @@ struct ZuStructTuple_ : public Tuple {
   template <typename Facet>
   friend Fields<Facet> ZuFields_(ZuStructTuple_ *, Facet *);
 
+  friend ZuDefaultFacet<O> ZuDefaultFacet_(ZuStructTuple_ *);
   friend ZuStructTuple_ ZuStructured_(ZuStructTuple_ *);
 
   // recursive decay

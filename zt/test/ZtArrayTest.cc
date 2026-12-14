@@ -494,6 +494,30 @@ template <auto &ZuTest_scope>
 void testNonStringArrays()
 {
   {
+    using Items = ZtArray<E, ZtArrayHeapID<"ZtArrayTest.Pop">>;
+    Items owned;
+    new (owned.push()) E{};
+    Items borrowed;
+    borrowed -= owned;
+    auto copied = borrowed.pop();
+    ZuCheck(!borrowed && copied.copied() && owned[0].ptr() == owned.data());
+    auto moved = owned.pop();
+    ZuCheck(!owned && !moved.copied() && moved.moved());
+  }
+  {
+    struct Item {
+      int value = -1;
+
+      Item() = default;
+      explicit Item(int v) : value{v} { }
+      Item(Item &&) = default;
+    };
+    ZtArray<Item, ZtArrayHeapID<"ZtArrayTest.MoveOnly">> items;
+    items.push(Item{42});
+    ZuCheck(items.pop().value == 42 && !items);
+    ZuCheck(items.pop().value == -1);
+  }
+  {
     E e[8];
     ZtArray<E> a;
     a = ZtArray<E>{e, 8, 8, false};

@@ -664,13 +664,14 @@ class ObjectReader {
     !FieldInfo<Field>::key.local.length();
 
   struct RepeatedSlot : Slot {
-    ZtBuiltin<ZtArray<Location>, 2> locations;
+    ZtBuiltin<Node::Array<Location>, 2> locations;
   };
   template <typename Field>
   using FieldSlot = ZuIf<Repeated<Field>, RepeatedSlot, Slot>;
 
-  ZuTypeApply<ZuTuple, ZuTypeMap<FieldSlot, Fields>> m_lookup;
-  bool m_valid;
+  using Lookup = ZuTypeApply<ZuTuple, ZuTypeMap<FieldSlot, Fields>>;
+  Lookup	m_lookup;
+  bool		m_valid;
 
   template <unsigned R>
   struct Names {

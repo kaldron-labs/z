@@ -39,18 +39,22 @@ void ZfFactory::UDT::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
   o->schema->print(out, o, fmt);
 }
 
-static bool validType(int code, ZfVFieldProp::T props, ZfVFieldType::Info info)
+bool ZfFactory::validProps(int code, ZfVFieldProp::T props)
 {
   using namespace ZfFieldTC;
   bool enum_ = props & ZfVFieldProp::Enum();
   bool flags = props & ZfVFieldProp::Flags();
-  if (enum_ || flags) {
-    ZmAssert_(!enum_ || !flags);
-    ZmAssert_((code >= Int8 && code <= UInt128) ||
-      (code >= Int8Vec && code <= UInt128Vec));
-    if (enum_) ZmAssert_(info.enum_);
-    else ZmAssert_(info.flags);
-  }
+  if (!enum_ && !flags) return true;
+  return enum_ != flags && ((code >= Int8 && code <= UInt128) ||
+    (code >= Int8Vec && code <= UInt128Vec));
+}
+
+static bool validType(int code, ZfVFieldProp::T props, ZfVFieldType::Info info)
+{
+  using namespace ZfFieldTC;
+  ZmAssert_(ZfFactory::validProps(code, props));
+  if (props & ZfVFieldProp::Enum()) ZmAssert_(info.enum_);
+  if (props & ZfVFieldProp::Flags()) ZmAssert_(info.flags);
   if (code != UDT && code != UDTVec) return true;
   ZmAssert_(info.udt);
   return info.udt->print == ZfFactory::UDT::print;
@@ -64,26 +68,34 @@ ZfVFieldType *ZfFactory::addType(
   return pushType({code, props, info});
 }
 
-ZfVFieldEnum *ZfFactory::addEnum(ZfVFieldEnum map)
+ZfFactoryEnum *ZfFactory::addEnum(ZfFactoryEnum map)
 {
   return allocFn ? nullptr : enums.push(ZuMv(map));
 }
 
-ZfVFieldFlags *ZfFactory::addFlags(ZfVFieldFlags map)
+ZfFactoryFlags *ZfFactory::addFlags(ZfFactoryFlags map)
 {
   return allocFn ? nullptr : flags.push(ZuMv(map));
+}
+
+ZfFactory::Nested::Nested(ZfFactory *schema) : format{new Format{schema}} { }
+
+ZfFactory::Nested::Nested(AllocFn_ alloc, FreeFn_ free) :
+  factory{new Child{alloc, free}}
+{
+  format = new Format{factory.ptr_()};
 }
 
 ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
 {
   if (allocFn) return nullptr;
   ZmAssert_(schema && schema->allocFn);
-  return udts.push(schema);
+  return udts.push(Nested{schema})->format.ptr_();
 }
 
-ZfVField *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
+ZfFactory::Field *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
 {
-  if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N || !id || ids.find(id))
+  if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N || !id || ids->find(id))
     return nullptr;
   props |= type->props | ZfVFieldProp::Mutable();
   props &= ~ZfVFieldProp::Synthetic();
@@ -95,8 +107,8 @@ ZfVField *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T pr
     alignment = alignof(ZfAnyTuple);
   }
   // Hash nodes keep the ID storage stable across bucket resizes.
-  auto entry = ids.add(ID{id}, unsigned(fields_.length()));
-  auto field = new (fields_.push()) ZfVField{type, entry->key(), props};
+  auto entry = ids->add(ID{id}, unsigned(fields_.length()));
+  auto field = new (fields_.push()) Field{type, entry->key(), props};
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [field, &width, &alignment](auto I) {
     using Access = ZfTupleAccess<I, ZfAnyTuple>;
     field->get = Access::getFn();
@@ -131,13 +143,32 @@ void *ZfFactory::construct(void *dst, Init &&init)
 void ZfFactory::finish()
 {
   if (allocFn) return;
-  finishFields();
+  // One allocation backs the field and key views. Keep gaps in key IDs.
+  uint64_t mask = 0;
+  size_t count = fields_.length();
+  for (auto &field : fields_) {
+    mask |= field.keys;
+    count += Zu_popcnt64(field.keys);
+  }
+  fieldPtrs.size(count);
+  for (auto &field : fields_) fieldPtrs.push(&field);
+  fields = {fieldPtrs.data(), fields_.length()};
+  if (mask) {
+    unsigned n = 64 - ZuIntrin::clz(mask);
+    for (unsigned i = 0; i < n; ++i) {
+      auto start = fieldPtrs.length();
+      for (auto field : fields)
+	if (field->keys & (uint64_t(1)<<i)) fieldPtrs.push(field);
+      keyFields_.push(ZfVFieldSpan{fieldPtrs.data() + start, fieldPtrs.length() - start});
+    }
+    keyFields = keyFields_;
+  }
   // The heap already provides header alignment.
   size = sizeof(ZfAnyTuple) + offset;
   if (align > alignof(ZfAnyTuple)) size += align - alignof(ZfAnyTuple);
   alignment = alignof(ZfAnyTuple);
   matcher = [](const ZfVSchema *schema, ZuCSpan id) -> int {
-    auto entry = static_cast<const ZfFactory *>(schema)->ids.find(id);
+    auto entry = static_cast<const ZfFactory *>(schema)->ids->find(id);
     return entry ? int(entry->val()) : -1;
   };
   allocFn = [](ZfVSchema *schema, void *dst) -> void * {
@@ -176,29 +207,6 @@ ZfVFieldType *ZfFactory::pushType(ZfVFieldType type)
 	field.type = reinterpret_cast<ZfVFieldType *>(next + (addr - base));
     }
   return result;
-}
-
-void ZfFactory::finishFields()
-{
-  // One allocation backs the field and key views. Keep gaps in key IDs.
-  uint64_t mask = 0;
-  size_t count = fields_.length();
-  for (auto &field : fields_) {
-    mask |= field.keys;
-    count += Zu_popcnt64(field.keys);
-  }
-  ptrs.size(count);
-  for (auto &field : fields_) ptrs.push(&field);
-  fields = {ptrs.data(), fields_.length()};
-  if (!mask) return;
-  unsigned n = 64 - ZuIntrin::clz(mask);
-  for (unsigned i = 0; i < n; ++i) {
-    auto start = ptrs.length();
-    for (auto field : fields)
-      if (field->keys & (uint64_t(1)<<i)) ptrs.push(field);
-    keyFields_.push(ZfVFieldSpan{ptrs.data() + start, ptrs.length() - start});
-  }
-  keyFields = keyFields_;
 }
 
 void ZfFactory::init(void *p, const ZfVFieldType *type)

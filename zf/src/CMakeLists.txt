@@ -4,6 +4,7 @@ z_add_library(Zf
     ZfLib.cc
     ZfStruct.cc
     ZfTuple.cc
+    ZfFactoryData.cc
     ZfJSON.cc
     ZfXML.cc
     ZfURI.cc
@@ -18,6 +19,7 @@ z_add_library(Zf
     ZfLib.hh
     ZfStruct.hh
     ZfTuple.hh
+    ZfFactoryData.hh
     ZfJSON.hh
     ZfXML.hh
     ZfXMLCore.hh
