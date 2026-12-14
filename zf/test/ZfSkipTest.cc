@@ -128,7 +128,7 @@ static void metadata()
   ZuCheck(ZuStructKey<0>(Raw{13}).p<0>() == 13);
   auto out = ZtScratch(Text, 0);
   out << row;
-  ZuCheck(out == "{value:11,tail:12}");
+  ZuCheck(out == "{value: 11, tail: 12}");
 }
 
 static void json()
