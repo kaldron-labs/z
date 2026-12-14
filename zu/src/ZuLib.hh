@@ -14,14 +14,13 @@
 
 #include <zof/ZBuildConfig.hh>
 #include <zof/ZVersion.hh>
-#if Z_VMINOR > 99
-#error "Z_VMINOR > 99"
-#endif
-#if Z_VPATCH > 999
-#error "Z_VPATCH > 999"
+#if Z_VMAJOR < 0 || Z_VMAJOR > 0x1fffff || \
+    Z_VMINOR < 0 || Z_VMINOR > 0x1fffff || \
+    Z_VPATCH < 0 || Z_VPATCH > 0x1fffff
+#error "Z version components must be in the range 0..2097151"
 #endif
 #include <zof/ZuPP.hh>
-#define Z_VERSION ((Z_VMAJOR * 100000) + (Z_VMINOR * 1000) + Z_VPATCH)
+#define Z_VERSION (((Z_VMAJOR + 0ULL)<<42) | ((Z_VMINOR + 0ULL)<<21) | Z_VPATCH)
 #define Z_VERNAME ZuPP_Eval( \
   ZuPP_Defer(ZuPP_Q)(Z_VMAJOR) "." \
   ZuPP_Defer(ZuPP_Q)(Z_VMINOR) "." \

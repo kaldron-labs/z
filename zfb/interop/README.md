@@ -892,6 +892,10 @@ table Error {
 
 ### `ztc/src/fbs/ztc_telemetry.fbs`
 
+The snapshot below preserves the original `ztcver:uint32`. The
+[current Ztc mapping](../../ztc/src/ZtcFB.hh) uses `uint64` for the three
+21-bit version components.
+
 ```fbs
 include "zfb_types.fbs";
 include "ztc_types.fbs";

@@ -1167,7 +1167,7 @@ private:
 	Zfb::save(builder, Ztc::AppTelemetry{
 	  .version = "test", .startTime = ZuDateTime{2026, 10, 1, 12, 34,
             phase == 12 ? 57 : 56, 123456789},
-	  .ztcver = ZuSemVer{1234567},
+	  .ztcver = ZuSemVer{12, 34, 567},
 	  .rag = Ztc::RAG::T(rag)});
       auto tel = Ztc::saveTelemetry(builder, id, 0,
 	shutdown ? Ztc::TelemetryBody::Shutdown :

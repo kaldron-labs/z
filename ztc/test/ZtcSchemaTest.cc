@@ -113,7 +113,7 @@ void app()
   data.version = "10.0.0";
   data.role = "telemetry";
   data.startTime = ZuDateTime{2026, 10, 1, 12, 34, 56, 123456789};
-  data.ztcver = ZuSemVer{uint32_t(12034056)};
+  data.ztcver = ZuSemVer{2097151, 123456, 789012};
   data.state = ZmEngineState::Running;
   data.degraded = true;
   data.rag = Ztc::RAG::Amber;

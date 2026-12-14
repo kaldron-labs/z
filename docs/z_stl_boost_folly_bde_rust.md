@@ -2556,7 +2556,7 @@ Relevant counterparts: [standard containers](https://eel.is/c++draft/containers)
   <td>Partial: <a href="https://docs.rs/arrayvec/latest/arrayvec/struct.ArrayString.html"><code>ArrayString</code></a></td>
 </tr>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuSemVer.hh"><code>ZuSemVer</code></a><br>➕ packed compact version value<br>➖ minor ≤ 99, patch ≤ 999; no prerelease/build metadata</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuSemVer.hh"><code>ZuSemVer</code></a><br>➕ 64-bit value with 21 bits each for major, minor and patch (0–2,097,151)<br>➖ no prerelease/build metadata</td>
   <td>N/A</td>
   <td>None: <a href="https://github.com/boostorg/config/blob/master/include/boost/version.hpp"><code>BOOST_VERSION</code></a></td>
   <td>N/A</td>

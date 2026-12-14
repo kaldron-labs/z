@@ -29,13 +29,13 @@
 
 #include <zof/ZiThreadParams.hh>
 
-// SemVer retains the packed uint32 wire representation.
+// Preserve all three 21-bit version components on the wire.
 namespace Ztc {
   struct SemVerMap {
-    using T = uint32_t;
-    enum { Code = ZfFieldTC::UInt32 };
-    static constexpr uint32_t save(ZuSemVer v) { return v.value(); }
-    static constexpr ZuSemVer load(uint32_t v) { return ZuSemVer{v}; }
+    using T = uint64_t;
+    enum { Code = ZfFieldTC::UInt64 };
+    static constexpr T save(ZuSemVer v) { return v.value(); }
+    static constexpr ZuSemVer load(T v) { return ZuSemVer{v}; }
   };
 }
 Ztc::SemVerMap ZfbTransform(ZuSemVer *);

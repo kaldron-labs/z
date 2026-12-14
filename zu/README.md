@@ -262,8 +262,13 @@ use their format/scan adapters for external text. Runtime clocks are in Zm and
 time-zone lookup is in Zt. See [time tests](test/ZuTimeTest.cc).
 
 [`ZuID`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuID.hh) is a bounded by-value name with array length, comparison, hashing and
-printing. [`ZuSemVer`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuSemVer.hh) packs a numeric major/minor/patch value; minor is bounded
-by 99 and patch by 999, and prerelease/build metadata is outside its format.
+printing.
+
+[`ZuSemVer`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuSemVer.hh)
+packs major, minor and patch into bits 62–42, 41–21 and 20–0 of a `uint64_t`.
+Bit 63 is zero. Each component ranges from 0 to 2,097,151. Numeric construction
+keeps the low 21 bits of each component. `scan()` rejects overflow and leaves
+the previous value intact. The format omits prerelease and build metadata.
 
 ## Unicode and binary-text codecs
 

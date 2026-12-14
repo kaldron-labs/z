@@ -221,6 +221,12 @@ by its `ZfStruct` metadata. `Ctor<N>` indexes the physical member order.
 Once the wire schema is stable, new wire fields are append-only and existing
 field IDs stay fixed.
 
+`AppTelemetry.ztcver` carries [`ZuSemVer`](../zu/src/ZuSemVer.hh) as a
+FlatBuffers `ulong`. Major, minor and patch occupy bits 62–42, 41–21 and
+20–0 respectively. Bit 63 is zero. Rebuild publishers, agents, hubs and
+readers together when switching from the earlier 32-bit decimal encoding.
+The separate `version` field still carries the application's version string.
+
 Native clients use the bearer directly in the WSS upgrade. Browsers first
 POST the bearer over TLS to the configured session path and then use the
 returned host-only, Secure, HttpOnly, SameSite cookie for WSS. Refresh-family

@@ -99,7 +99,7 @@ struct SnapshotResult {
   unsigned		linkQueueProtocols = 0, poolQueueProtocols = 0;
   unsigned		mxQueues = 0;
   Ztc::RAG::T		rag = Ztc::RAG::Off;
-  uint32_t		ztcver = 0;
+  uint64_t		ztcver = 0;
   uint64_t		captureNs = 0;
   uint64_t		endCaptureNs = 0;
   uint32_t		endCount = ZuCmp<uint32_t>::null();
