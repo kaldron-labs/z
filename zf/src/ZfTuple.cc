@@ -144,7 +144,7 @@ void ZfFactory::finish()
     o->~ZfAnyTuple();
     s->freeFn_(o, size);
   };
-  final = [](void *obj) {
+  dtorFn = [](void *obj) {
     static_cast<ZfAnyTuple *>(obj)->~ZfAnyTuple();
   };
   finalTuple = [](void *obj) {
@@ -152,10 +152,8 @@ void ZfFactory::finish()
     auto s = static_cast<ZfFactory *>(o->schema);
     s->finalFields(o, s->fields.length());
   };
-  copyFn = transfer<true, const void>;
-  moveFn = transfer<true, void>;
-  copyAssignFn = transfer<false, const void>;
-  moveAssignFn = transfer<false, void>;
+  copyFn = transfer<const void>;
+  moveFn = transfer<void>;
 }
 
 // Fields can also reference externally owned, compiled types.
@@ -306,7 +304,7 @@ void *ZfFactory::growUDT(void *o_, unsigned field, uint64_t i)
   return owners[i].ptr_();
 }
 
-template <bool Construct, typename Src>
+template <typename Src>
 void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
 {
   constexpr bool Copy = ZuIsConst<Src>{};
@@ -314,29 +312,20 @@ void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [l, r, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
       auto &child = *static_cast<Tuple *>(r);
-      if constexpr (Construct) {
-	if constexpr (Copy) child.schema->copy(l, &child);
-	else child.schema->move(l, &child);
-      } else {
-	if constexpr (Copy) *static_cast<ZfAnyTuple *>(l) = child;
-	else
-	  *static_cast<ZfAnyTuple *>(l) = ZuMv(child);
-      }
+      if constexpr (Copy) child.schema->copy(l, &child);
+      else child.schema->move(l, &child);
     } else if constexpr (Copy && I == ZfFieldTC::UDTVec) {
       const auto &owners = *static_cast<const Owners *>(r);
       auto copied = copyVec(childSchema_(type), {owners, owners.length(), ownerAt});
-      if constexpr (Construct) ::new (l) Owners(ZuMv(copied));
-      else *static_cast<Owners *>(l) = ZuMv(copied);
+      ::new (l) Owners(ZuMv(copied));
     } else {
       using V = ZfFieldTC::VType<I>;
       if constexpr (Copy) {
 	const auto &value = *static_cast<const V *>(r);
-	if constexpr (Construct) ::new (l) V(value);
-	else *static_cast<V *>(l) = value;
+	::new (l) V(value);
       } else {
 	auto &value = *static_cast<V *>(r);
-	if constexpr (Construct) ::new (l) V(ZuMv(value));
-	else *static_cast<V *>(l) = ZuMv(value);
+	::new (l) V(ZuMv(value));
 	// Moving Zt storage can leave a borrowed view in the source.
 	if constexpr (I == ZfFieldTC::CString || I == ZfFieldTC::String ||
 	    I == ZfFieldTC::Bytes || ZfFieldTC::IsVec<I>{})
@@ -346,41 +335,38 @@ void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
   });
 }
 
-template <bool Construct, typename Src>
+template <typename Src>
 void *ZfFactory::transfer(const ZfAnySchema *expected, void *dst, Src *src_)
 {
   using Tuple = ZuIf<ZuIsConst<Src>{}, const ZfAnyTuple, ZfAnyTuple>;
   auto src = static_cast<Tuple *>(src_);
   auto schema = static_cast<ZfFactory *>(src->schema);
   ZmAssert_(schema == expected);
-  if constexpr (Construct) {
-    ZmAssert_(dst != src);
-    return schema->construct(dst,
-      [schema, src, i = 0U](void *p, const ZfVFieldType *type) mutable {
-	transferField<true>(p, schema->ptr(src, i++), type);
-      });
-  } else {
-    auto tuple = static_cast<ZfAnyTuple *>(dst);
-    ZmAssert_(tuple->schema == schema);
-    if (tuple != src)
-      for (unsigned i = 0; i < schema->fields.length(); ++i)
-	transferField<false>(schema->ptr(tuple, i), schema->ptr(src, i), schema->fields[i]->type);
-    return tuple;
-  }
+  ZmAssert_(dst != src);
+  return schema->construct(dst,
+    [schema, src, i = 0U](void *p, const ZfVFieldType *type) mutable {
+      transferField(p, schema->ptr(src, i++), type);
+    });
 }
 
 ZfAnyTuple &ZfAnyTuple::operator =(const ZfAnyTuple &src)
 {
-  ZmAssert_(schema == src.schema);
-  if (this != &src) ZmAssert_(schema->copyAssignFn && schema->copyAssignFn(schema, this, &src));
-  return *this;
+  auto s = schema;
+  ZmAssert_(s == src.schema);
+  if (this == &src) return *this;
+  s->dtorFn(this);
+  s->copy(this, &src);
+  return *ZuLaunder(this);
 }
 
 ZfAnyTuple &ZfAnyTuple::operator =(ZfAnyTuple &&src)
 {
-  ZmAssert_(schema == src.schema);
-  if (this != &src) ZmAssert_(schema->moveAssignFn && schema->moveAssignFn(schema, this, &src));
-  return *this;
+  auto s = schema;
+  ZmAssert_(s == src.schema);
+  if (this == &src) return *this;
+  s->dtorFn(this);
+  s->move(this, &src);
+  return *ZuLaunder(this);
 }
 
 ZuPtr<ZfAnyTuple> ZfAnyTuple::copy() const

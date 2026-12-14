@@ -115,7 +115,8 @@ static void typed()
   ZuCheck(erasedCopy && erasedCopy->schema == schema);
   auto erasedMove = erasedCopy->move();
   ZuCheck(erasedMove && erasedMove->schema == schema && erasedCopy->schema == schema);
-  *erasedCopy = base;
+  auto copyDst = ZuMv(erasedCopy).release();
+  erasedCopy = ZuPtr<ZfAnyTuple>{&(*copyDst = base)};
   base = ZuMv(*erasedMove);
   ZuCheck(tuple.p<0>() == "original" && tuple.p<1>() == 42);
   ZuCheck(static_cast<Tuple *>(erasedCopy.ptr_())->p<0>() == "original");

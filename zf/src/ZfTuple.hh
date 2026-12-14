@@ -50,6 +50,9 @@ template <typename, typename> friend struct ZfTuple;
 
   ZfAnyTuple(const ZfAnyTuple &) = delete;
   ZfAnyTuple(ZfAnyTuple &&) = delete;
+  // Assignment reconstructs the destination. A distinct source and its payload
+  // must remain valid after destination destruction. Use the returned reference
+  // to access a replaced typed tuple through its ZfAnyTuple base.
   ZfAnyTuple &operator =(const ZfAnyTuple &);
   ZfAnyTuple &operator =(ZfAnyTuple &&);
   ~ZfAnyTuple() { if (schema->finalTuple) schema->finalTuple(this); }
@@ -317,9 +320,9 @@ private:
   void finalFields(ZfAnyTuple *o, unsigned n) const;
   template <typename Init>
   void *construct(void *dst, Init &&init);
-  template <bool Construct, typename Src>
+  template <typename Src>
   static void transferField(void *dst, Src *src, const ZfVFieldType *type);
-  template <bool Construct, typename Src>
+  template <typename Src>
   static void *transfer(const ZfAnySchema *, void *dst, Src *src);
 
   static ZfFactory *childSchema_(const ZfVFieldType *type) {

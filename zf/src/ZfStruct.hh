@@ -4413,24 +4413,25 @@ inline ZfVKeyFieldSpan ZfVKeyFields() {
 // @z{pop}
 
 // Compiled schemas borrow all metadata from the field factories.
+// Every schema must support default, copy and move construction of its objects.
+// Construction in supplied storage and destruction must complete without
+// throwing. Constructors and destructors may omit noexcept.
 struct ZfAPI ZfAnySchema {
   using Object = void;
   using AllocFn = void *(*)(ZfAnySchema *, void *);
   using FreeFn = void (*)(void *);
   using FinalFn = void (*)(void *);
-  // A null destination requests a new object. Unsupported operations return null.
+  // A destination supplies uninitialized storage. Null requests a new allocation.
   using CopyFn = void *(*)(const ZfAnySchema *, void *, const void *);
   using MoveFn = void *(*)(const ZfAnySchema *, void *, void *);
   using MatchFn = int (*)(const ZfAnySchema *, ZuCSpan);
 
   AllocFn		allocFn = nullptr;
   FreeFn		freeFn = nullptr;
-  FinalFn		final = nullptr;
+  FinalFn		dtorFn = nullptr;
   FinalFn		finalTuple = nullptr; // runtime tuple payload destruction
   CopyFn		copyFn = nullptr;
   MoveFn		moveFn = nullptr;
-  CopyFn		copyAssignFn = nullptr;
-  MoveFn		moveAssignFn = nullptr;
   MatchFn		matcher = nullptr;
   ZfVFieldSpan		fields;
   ZfVKeyFieldSpan	keyFields;
@@ -4501,7 +4502,7 @@ public:
   ZfScratch_(const Schema *s, void *storage, void *r) :
     m_schema{s}, m_object{s->move(s->scratchPtr(storage), r)} { }
 
-  ~ZfScratch_() { if (m_object) m_schema->final(m_object); }
+  ~ZfScratch_() { if (m_object) m_schema->dtorFn(m_object); }
 
   ZfScratch_(const ZfScratch_ &) = delete;
   ZfScratch_ &operator =(const ZfScratch_ &) = delete;
@@ -4540,40 +4541,19 @@ struct ZfSchema : public ZfAnySchema {
 
   ZfSchema() : ZfAnySchema{
     .allocFn = [](ZfAnySchema *, void *dst) -> void * {
-      if constexpr (ZuIsDefltConstructible<O>{}) return dst ? ::new (dst) O() : new O();
-      return nullptr;
+      return dst ? ::new (dst) O() : new O();
     },
     .freeFn = [](void *o) { delete static_cast<O *>(o); },
-    .final = [](void *o) { static_cast<O *>(o)->~O(); },
+    .dtorFn = [](void *o) { static_cast<O *>(o)->~O(); },
     .copyFn = [](const ZfAnySchema *, void *dst, const void *src) -> void * {
       ZmAssert_(dst != src);
-      if constexpr (ZuIsConstructible<const O &, O>{}) {
-	const auto &value = *static_cast<const O *>(src);
-	return dst ? ::new (dst) O(value) : new O(value);
-      }
-      return nullptr;
+      const auto &value = *static_cast<const O *>(src);
+      return dst ? ::new (dst) O(value) : new O(value);
     },
     .moveFn = [](const ZfAnySchema *, void *dst, void *src) -> void * {
       ZmAssert_(dst != src);
-      if constexpr (ZuIsConstructible<O &&, O>{}) {
-	auto &value = *static_cast<O *>(src);
-	return dst ? ::new (dst) O(ZuMv(value)) : new O(ZuMv(value));
-      }
-      return nullptr;
-    },
-    .copyAssignFn = [](const ZfAnySchema *, void *dst, const void *src) -> void * {
-      if constexpr (ZuIsAssignable<const O &, O &>{}) {
-	if (dst != src) *static_cast<O *>(dst) = *static_cast<const O *>(src);
-	return dst;
-      }
-      return nullptr;
-    },
-    .moveAssignFn = [](const ZfAnySchema *, void *dst, void *src) -> void * {
-      if constexpr (ZuIsAssignable<O &&, O &>{}) {
-	if (dst != src) *static_cast<O *>(dst) = ZuMv(*static_cast<O *>(src));
-	return dst;
-      }
-      return nullptr;
+      auto &value = *static_cast<O *>(src);
+      return dst ? ::new (dst) O(ZuMv(value)) : new O(ZuMv(value));
     },
     .matcher = [](const ZfAnySchema *, ZuCSpan id) -> int {
       return ZuMatcher<ZfFieldMatcher<O, Facet>>().exact(id);
