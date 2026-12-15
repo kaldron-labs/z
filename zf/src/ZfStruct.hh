@@ -127,6 +127,7 @@
 #include <new>
 #include <typeinfo>
 
+#include <zof/ZuCmp.hh>
 #include <zof/ZuDerive.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuUnroll.hh>
@@ -149,6 +150,12 @@
 #include <zof/ZuMatcher.hh>
 
 #include <zof/ZmAssert.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRef.hh>
 #include <zof/ZmFn.hh>
 #include <zof/ZmScratch.hh>
 #include <zof/ZmStackAvail.hh>
@@ -4478,11 +4485,262 @@ inline ZfVKeyFieldSpan ZfVKeyFields() {
 
 // @z{pop}
 
+namespace ZuFacet { struct JSON; }
+
+ZuDerive(ZfVSchemaString, (ZtString<ZtStringHeapID<"ZfVSchema.String">>));
+
+struct ZfVSchemaEntry {
+  ZfVSchemaString	name;
+  int			value = 0;
+};
+ZfStruct(ZfAPI, (ZfVSchemaEntry, JSON),
+  (name,,	String),
+  (value,,	Int32));
+
+ZuDerive(ZfVSchemaEntries, (ZtArray<ZfVSchemaEntry, ZtArrayHeapID<"ZfVSchema.Entries">>));
+
+// Only the name-to-ordinal map is serialized. Reverse lookups borrow its keys.
+class ZfAPI ZfVSchemaMap {
+  ZmRBTreeKVDerive(Names, ZfVSchemaString, int, ZmRBTreeHeapID<"ZfVSchema.Names">);
+  ZmRBTreeKVDerive(Values, int, ZuCSpan, ZmRBTreeHeapID<"ZfVSchema.MapValues">);
+
+public:
+  ZfVSchemaMap() = default;
+  ZfVSchemaMap(const ZfVSchemaMap &);
+  ZfVSchemaMap &operator =(const ZfVSchemaMap &);
+  ZfVSchemaMap(ZfVSchemaMap &&) = default;
+  ZfVSchemaMap &operator =(ZfVSchemaMap &&) = default;
+
+  void add(ZuCSpan, int);
+  ZfVSchemaEntries entries() const;
+  void entries(const ZfVSchemaEntries &);
+  auto values() const { return m_values.citer(); }
+  ZuCSpan name(int) const;
+  int value(ZuCSpan) const;
+
+private:
+  Names		m_names;
+  Values	m_values;
+};
+
+template <typename Base>
+struct ZfVSchemaMapT : public Base {
+  ZfVSchemaString	name;
+  ZfVSchemaMap		map;
+
+  ZfVSchemaMapT() = default;
+  explicit ZfVSchemaMapT(ZuCSpan id) : name{id} { }
+  ZfVSchemaMapT(const Base &src) : name{ZuCSpan{src.id()}} {
+    src.all([this](ZuCSpan key, int i) { map.add(key, i); });
+  }
+  const char *id() const final { return name.data(); }
+  void all(const ZfVFieldMap::Fn &fn) const final {
+    auto it = map.values();
+    while (auto node = it()) fn(node->val(), node->key());
+  }
+};
+
+struct ZfVSchemaRecords;
+
+// Compiled schemas borrow their views. Builders and loaded schemas own the
+// backing descriptors and ID index together so that moves preserve addresses.
+struct ZfAPI ZfVSchemaData {
+  struct Enum : public ZfVSchemaMapT<ZfVFieldEnum> {
+    using ZfVSchemaMapT::ZfVSchemaMapT;
+    ZuCSpan print(int i) const final { return map.name(i); }
+    int scan(ZuCSpan s) const final { return map.value(s); }
+  };
+  struct ZfAPI Flags : public ZfVSchemaMapT<ZfVFieldFlags> {
+    using ZfVSchemaMapT::ZfVSchemaMapT;
+    void print(uint128_t, ZuVStream &, const ZtVFmt &) const final;
+    uint128_t scan(ZuCSpan, const ZtVFmt &) const final;
+  };
+
+  // References in a saved schema use positions in the corresponding arrays.
+  struct UDT : public ZfVFieldUDT {
+    unsigned	  schemaIndex = 0;
+
+    UDT() : ZfVFieldUDT{} { }
+    UDT(const ZfVFieldUDT &src, unsigned index) :
+      ZfVFieldUDT{.id = src.id, .bodyPrint = src.bodyPrint, .nativeScan = src.nativeScan},
+      schemaIndex{index} { }
+    explicit UDT(ZfVFieldUDT desc) : ZfVFieldUDT{desc} { }
+  };
+  struct Type : public ZfVFieldType {
+    unsigned	  infoIndex = 0;
+
+    Type() : ZfVFieldType{-1, 0, {}} { }
+    Type(int code, ZfVFieldProp::T props, Info info = {}) :
+      ZfVFieldType{code, props, info} { }
+  };
+
+  struct Text : public ZmHeap<Text>, public ZmObject {
+friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
+
+    using Values = ZfVFieldConstant::Values;
+
+    ZfVSchemaString	  id;
+    ZfVSchemaString	  name;
+    ZfVSchemaString	  deflt;
+    ZfVSchemaString	  minimum;
+    ZfVSchemaString	  maximum;
+    ZuPtr<Values>	  values;
+  };
+  struct ZfAPI Field : public ZfVField {
+    ZmRef<Text>	  text;
+    unsigned	  typeIndex = 0;
+
+    Field() : ZfVField{nullptr, {}, 0}, text{new Text{}} { }
+    Field(ZfVFieldType *type, ZuCSpan key, ZfVFieldProp::T props) :
+      ZfVField{type, {}, props}, text{new Text{}}
+    {
+      fieldID(key);
+      name = id;
+    }
+    Field(const ZfVField &, unsigned typeIndex, unsigned slot);
+
+    void constants(const ZfVField &, unsigned);
+    void constants();
+
+    ZuCSpan fieldID() const { return id; }
+    void fieldID(ZuCSpan s) { text->id = s; id = text->id; }
+    ZuCSpan fieldName() const { return name; }
+    void fieldName(ZuCSpan s) { text->name = s; name = text->name; }
+
+    bool isWritable() const { return writable; }
+    void isWritable(bool v) { writable = v; }
+    bool isSaved() const { return save; }
+    void isSaved(bool v) { save = v; }
+    bool isOptional() const { return optional; }
+    void isOptional(bool v) { optional = v; }
+    bool isBoxed() const { return boxed; }
+    void isBoxed(bool v) { boxed = v; }
+  };
+
+  ZmListDerive(Enums, Enum,
+    ZmListNode<Enum, ZmListHeapID<"ZfSchema.Enums">>);
+  ZmListDerive(FlagMaps, Flags,
+    ZmListNode<Flags, ZmListHeapID<"ZfSchema.Flags">>);
+  ZuDerive(Types, (ZtArray<Type, ZtArrayHeapID<"ZfSchema.Types">>));
+
+  struct Nested : public ZmPolymorph, public UDT {
+    explicit Nested(ZfVFieldUDT desc) : UDT{desc} { }
+  };
+  ZuDerive(UDTs, (ZtArray<ZmRef<Nested>, ZtArrayHeapID<"ZfSchema.UDTs">>));
+  ZmHashKVDerive(IDs, ZuCSpan, unsigned, ZmHashHeapID<"ZfSchema.IDs">);
+  ZuDerive(Fields, (ZtArray<Field, ZtArrayHeapID<"ZfSchema.Fields">>));
+  ZuDerive(KeyFields, (ZtArray<ZfVFieldSpan, ZtArrayHeapID<"ZfSchema.KeyFields">>));
+  ZuDerive(FieldPtrs, (ZtArray<const ZfVField *, ZtArrayHeapID<"ZfSchema.FieldPtrs">>));
+
+  struct ZfAPI Storage : public ZmHeap<Storage> {
+friend inline ZuStringT<"ZfSchema.Storage"> ZmHeapID(Storage *);
+
+    Enums	  enums;
+    FlagMaps	  flags;
+    UDTs	  udts;
+    Types	  types;
+    Fields	  fields;
+    IDs		  ids{ZmHashParams{16}};
+    KeyFields	  keyFields;
+    FieldPtrs	  fieldPtrs;
+    bool	  finished = false;
+
+    static int match(const ZfVSchema *, ZuCSpan);
+  };
+
+  ZuPtr<Storage>	storage;
+  ZfVFieldSpan		fields;
+  ZfVKeyFieldSpan	keyFields;
+
+  ZfVSchemaData() = default;
+  ZfVSchemaData(const ZfVSchemaData &);
+  ZfVSchemaData(ZfVSchemaData &&) = default;
+  ZfVSchemaData &operator =(const ZfVSchemaData &);
+  virtual ~ZfVSchemaData() = default;
+
+  ZfVSchemaRecords schemas() const;
+  virtual void schemas(ZfVSchemaRecords);
+
+  static bool validProps(int, ZfVFieldProp::T);
+  void publish();
+};
+
+// ZfStruct uses unqualified names to form its field declarations.
+using ZfVSchemaEnum = ZfVSchemaData::Enum;
+using ZfVSchemaFlags = ZfVSchemaData::Flags;
+using ZfVSchemaUDT = ZfVSchemaData::UDT;
+using ZfVSchemaType = ZfVSchemaData::Type;
+using ZfVSchemaField = ZfVSchemaData::Field;
+
+ZfStruct(ZfAPI, (ZfVSchemaEnum, JSON),
+  (name, (Name<"id">),					String),
+  ((map, AliasFn, map.entries, map.entries), (Mutable),	UDTVec));
+ZfStruct(ZfAPI, (ZfVSchemaFlags, JSON),
+  (name, (Name<"id">),					String),
+  ((map, AliasFn, map.entries, map.entries), (Mutable),	UDTVec));
+
+ZfStruct(ZfAPI, (ZfVSchemaUDT, JSON),
+  (id,,					String),
+  ((schema, Alias, schemaIndex),,	UInt32),
+  (bodyPrint,,				Bool),
+  (nativeScan,,				Bool));
+
+ZfStruct(ZfAPI, (ZfVSchemaType, JSON),
+  (code,,			Int32),
+  (props,,			UInt16),
+  ((info, Alias, infoIndex),,	UInt32));
+
+ZfStruct(ZfAPI, (ZfVSchemaField, JSON),
+  ((id, AliasFn, fieldID, fieldID),,			String),
+  ((name, AliasFn, fieldName, fieldName),,		String),
+  ((deflt, Alias, text->deflt), (Opt),			String),
+  ((minimum, Alias, text->minimum), (Opt),		String),
+  ((maximum, Alias, text->maximum), (Opt),		String),
+  (keys, (Hex),						UInt64),
+  (group, (Hex),					UInt64),
+  (descend, (Hex),					UInt64),
+  ((type, Alias, typeIndex),,				UInt32),
+  (props,,						UInt16),
+  (ctor,,						Int16),
+  (ndp,,						Int8),
+  ((writable, AliasFn, isWritable, isWritable),,	Bool),
+  ((save, AliasFn, isSaved, isSaved),,			Bool),
+  ((optional, AliasFn, isOptional, isOptional),,	Bool),
+  ((boxed, AliasFn, isBoxed, isBoxed),,			Bool));
+
+struct ZfVSchemaRecord {
+  ZuDerive(Enums, (ZtArray<ZfVSchemaEnum, ZtArrayHeapID<"ZfVSchema.Enums">>));
+  ZuDerive(Flags, (ZtArray<ZfVSchemaFlags, ZtArrayHeapID<"ZfVSchema.Flags">>));
+  ZuDerive(UDTs, (ZtArray<ZfVSchemaUDT, ZtArrayHeapID<"ZfVSchema.UDTs">>));
+  using Types = ZfVSchemaData::Types;
+  using Fields = ZfVSchemaData::Fields;
+
+  Enums		enums;
+  Flags		flags;
+  UDTs		udts;
+  Types		types;
+  Fields	fields;
+  bool		finished = false;
+};
+
+ZfStruct(ZfAPI, (ZfVSchemaRecord, JSON),
+  (enums, (Mutable),	UDTVec),
+  (flags, (Mutable),	UDTVec),
+  (udts, (Mutable),	UDTVec),
+  (types, (Mutable),	UDTVec),
+  (fields, (Mutable),	UDTVec),
+  (finished,,		Bool));
+
+// Each nested schema precedes its uses. The root comes last.
+ZuDerive(ZfVSchemaRecords, (ZtArray<ZfVSchemaRecord, ZtArrayHeapID<"ZfVSchema.Schemas">>));
+
+ZfStruct(ZfAPI, (ZfVSchemaData, JSON), ((schemas, Fn), (Mutable), UDTVec));
+
 // Compiled schemas borrow all metadata from the field factories.
 // A move-only object has no copy callback.
 // Construction in supplied storage and destruction must complete without
 // throwing. Constructors may omit noexcept, but must not throw regardless.
-struct ZfAPI ZfVSchema {
+struct ZfAPI ZfVSchema : public ZfVSchemaData {
   using Object = void;
   using AllocFn = void *(*)(ZfVSchema *, void *);
   using FreeFn = void (*)(void *);
@@ -4499,10 +4757,11 @@ struct ZfAPI ZfVSchema {
   CopyFn		copyFn = nullptr;
   MoveFn		moveFn = nullptr;
   MatchFn		matcher = nullptr;
-  ZfVFieldSpan		fields;
-  ZfVKeyFieldSpan	keyFields;
   size_t		size = 0;
   size_t		alignment = 1;
+
+  using ZfVSchemaData::schemas;
+  void schemas(ZfVSchemaRecords) override;
 
   void *alloc() { return allocFn(this, nullptr); }
   void free(void *o) const { if (o) freeFn(o); }
@@ -4611,13 +4870,13 @@ template <typename O, typename Facet>
 struct ZfSchema : public ZfVSchema {
   using Object = O;
 
-  ZfSchema() : ZfVSchema{
-    .allocFn = [](ZfVSchema *, void *dst) -> void * {
+  ZfSchema() {
+    allocFn = [](ZfVSchema *, void *dst) -> void * {
       return dst ? ::new (dst) O() : new O();
-    },
-    .freeFn = [](void *o) { delete static_cast<O *>(o); },
-    .dtorFn = [](void *o) { static_cast<O *>(o)->~O(); },
-    .copyFn = []() -> CopyFn {
+    };
+    freeFn = [](void *o) { delete static_cast<O *>(o); };
+    dtorFn = [](void *o) { static_cast<O *>(o)->~O(); };
+    copyFn = []() -> CopyFn {
       if constexpr (ZuIsConstructible<const O &, O>{})
 	return [](const ZfVSchema *, void *dst, const void *src) -> void * {
 	  ZmAssert_(dst != src);
@@ -4626,19 +4885,20 @@ struct ZfSchema : public ZfVSchema {
 	};
       else
 	return nullptr;
-    }(),
-    .moveFn = [](const ZfVSchema *, void *dst, void *src) -> void * {
+    }();
+    moveFn = [](const ZfVSchema *, void *dst, void *src) -> void * {
       ZmAssert_(dst != src);
       auto &value = *static_cast<O *>(src);
       return dst ? ::new (dst) O(ZuMv(value)) : new O(ZuMv(value));
-    },
-    .matcher = [](const ZfVSchema *, ZuCSpan id) -> int {
+    };
+    matcher = [](const ZfVSchema *, ZuCSpan id) -> int {
       return ZuMatcher<ZfFieldMatcher<O, Facet>>().exact(id);
-    },
-    .fields = ZfVFields<O, ZfVField, Facet>(),
-    .keyFields = ZfVKeyFields<O, ZfVField, Facet>(),
-    .size = sizeof(O),
-    .alignment = alignof(O)} { }
+    };
+    fields = ZfVFields<O, ZfVField, Facet>();
+    keyFields = ZfVKeyFields<O, ZfVField, Facet>();
+    size = sizeof(O);
+    alignment = alignof(O);
+  }
 
   static ZfSchema *instance() { return ZmSingleton<ZfSchema>::instance(); }
 };

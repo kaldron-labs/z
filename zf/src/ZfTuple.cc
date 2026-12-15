@@ -9,7 +9,6 @@
 
 #include <zof/ZfTuple.hh>
 
-#include <zof/ZuIntrin.hh>
 #include <zof/ZuSwitch.hh>
 #include <zof/ZuUnion.hh>
 
@@ -18,13 +17,14 @@
 
 #include <zof/ZePlatform.hh>
 
-ZfFactory::UDT::UDT(ZfFactory *s) :
-  ZfVFieldUDT{
+ZfVFieldUDT ZfFactory::Borrowed::descriptor(ZfFactory *s)
+{
+  return {
     .id = "ZfAnyTuple",
     .info = &typeid(ZfAnyTuple),
     .schema = s,
     .vecFn = ZfFactory::vecFn,
-    .print = UDT::print,
+    .print = Borrowed::print,
     .scan = [](void (*)(void *, unsigned, const void *),
       void *o, unsigned i, ZuCSpan body, const ZtVFmt &fmt) {
       auto tuple = static_cast<ZfAnyTuple *>(o);
@@ -32,22 +32,13 @@ ZfFactory::UDT::UDT(ZfFactory *s) :
       auto nested = const_cast<void *>(field->get.get<ZfFieldTC::UDT>(o, i));
       field->type->info.udt->schema->scanBody(nested, body, fmt);
     },
-    .nativeScan = false} { }
+    .nativeScan = false};
+}
 
-void ZfFactory::UDT::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
+void ZfFactory::Borrowed::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
 {
   auto o = static_cast<const ZfAnyTuple *>(o_);
   o->schema->print(out, o, fmt);
-}
-
-bool ZfFactory::validProps(int code, ZfVFieldProp::T props)
-{
-  using namespace ZfFieldTC;
-  bool enum_ = props & ZfVFieldProp::Enum();
-  bool flags = props & ZfVFieldProp::Flags();
-  if (!enum_ && !flags) return true;
-  return enum_ != flags && ((code >= Int8 && code <= UInt128) ||
-    (code >= Int8Vec && code <= UInt128Vec));
 }
 
 static bool validType(int code, ZfVFieldProp::T props, ZfVFieldType::Info info)
@@ -58,7 +49,7 @@ static bool validType(int code, ZfVFieldProp::T props, ZfVFieldType::Info info)
   if (props & ZfVFieldProp::Flags()) ZmAssert_(info.flags);
   if (code != UDT && code != UDTVec) return true;
   ZmAssert_(info.udt);
-  return info.udt->print == ZfFactory::UDT::print;
+  return info.udt->print == ZfFactory::Borrowed::print;
 }
 
 ZfVFieldType *ZfFactory::addType(
@@ -69,40 +60,38 @@ ZfVFieldType *ZfFactory::addType(
   return pushType({code, props, info});
 }
 
-ZfFactoryEnum *ZfFactory::addEnum(ZfFactoryEnum map)
+ZfVSchemaEnum *ZfFactory::addEnum(ZfVSchemaEnum map)
 {
-  return allocFn ? nullptr : enums.push(ZuMv(map));
+  return allocFn ? nullptr : storage->enums.push(ZuMv(map));
 }
 
-ZfFactoryFlags *ZfFactory::addFlags(ZfFactoryFlags map)
+ZfVSchemaFlags *ZfFactory::addFlags(ZfVSchemaFlags map)
 {
-  return allocFn ? nullptr : flags.push(ZuMv(map));
-}
-
-ZfFactory::Nested::Nested(ZfFactory *schema) : udt{new UDT{schema}} { }
-
-ZfFactory::Nested::Nested(AllocFn_ alloc, FreeFn_ free) :
-  factory{new NestedSchema{alloc, free}}
-{
-  udt = new UDT{factory.ptr_()};
+  return allocFn ? nullptr : storage->flags.push(ZuMv(map));
 }
 
 ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
 {
   if (allocFn) return nullptr;
   ZmAssert_(schema && schema->allocFn);
-  return udts.push(Nested{schema})->udt.ptr_();
+  return storage->udts.push(ZmRef<Nested>{new Borrowed{schema}})->ptr_();
 }
 
-ZmLHashKVDerive(NestedSchemas, const ZfVSchema *, ZfFactory::Nested, ZmLHashLocal<>);
+ZmRef<ZfFactory::NestedSchema> ZfFactory::newNested() const
+{
+  return new NestedSchema{allocFn_, freeFn_};
+}
+
+ZmLHashKVDerive(NestedSchemas,
+  const ZfVSchema *, ZmRef<ZfFactory::NestedSchema>, ZmLHashLocal<>);
 
 static void mkFactory(
   ZfFactory &factory, ZfVFieldSpan fields, ZuUnion<void, NestedSchemas> &schemas)
 {
   namespace Prop = ZfVFieldProp;
   unsigned n = fields.length();
-  factory.types.size(n);
-  factory.fields_.size(n);
+  factory.storage->types.size(n);
+  factory.storage->fields.size(n);
   factory.offsets.size(n);
   for (unsigned i = 0; i < n; ++i) {
     auto src = fields[i];
@@ -116,16 +105,16 @@ static void mkFactory(
       if (!seen) seen = new (schemas.new_<NestedSchemas>()) NestedSchemas{};
       if (auto found = seen->find(schema)) {
 	auto &nested = found->p<1>();
-	if (!nested.factory->allocFn)
+	if (!nested->factory.allocFn)
 	  throw ZeEXCEPT(Error, "ZfFactory", "recursive nested schema");
-	info.udt = factory.udts.push(nested)->udt.ptr_();
+	info.udt = factory.storage->udts.push(nested)->ptr_();
       } else {
-	ZfFactory::Nested nested{factory.allocFn_, factory.freeFn_};
+	auto nested = factory.newNested();
 	// An unfinished entry marks the current recursion path.
 	seen->add(schema, nested);
-	mkFactory(*nested.factory, schema->fields, schemas);
-	nested.factory->finish();
-	info.udt = factory.udts.push(ZuMv(nested))->udt.ptr_();
+	mkFactory(nested->factory, schema->fields, schemas);
+	nested->factory.finish();
+	info.udt = factory.storage->udts.push(ZuMv(nested))->ptr_();
       }
     } else if (type->props & Prop::Enum())
       info.enum_ = factory.addEnum(*type->info.enum_);
@@ -134,8 +123,7 @@ static void mkFactory(
     auto dst = factory.addType(code, type->props, info);
     auto field = factory.addField(dst, src->id, src->props);
     if (!field) throw ZeEXCEPT(Error, "ZfFactory", "invalid or duplicate field");
-    if (src->name != src->id)
-      field->name = factory.aliases.push(ZfFactory::ID{src->name})->data();
+    if (src->name != src->id) field->fieldName(src->name);
     field->keys = src->keys;
     field->group = src->group;
     field->descend = src->descend;
@@ -148,7 +136,7 @@ static void mkFactory(
   }
 }
 
-ZfFactory ZfMkFactory(ZfVFieldSpan fields)
+ZfFactory ZfFactory::seed(ZfVFieldSpan fields)
 {
   ZfFactory factory;
   ZuUnion<void, NestedSchemas> schemas;
@@ -158,36 +146,44 @@ ZfFactory ZfMkFactory(ZfVFieldSpan fields)
 
 ZfFactory::Field *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
 {
-  if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N || !id || ids->find(id))
+  if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N)
     return nullptr;
   props |= type->props | ZfVFieldProp::Mutable();
   props &= ~ZfVFieldProp::Synthetic();
   if (!validType(type->code, props, type->info)) return nullptr;
-  size_t width = 0, alignment = 0;
+  if (!id || storage->ids.find(id)) return nullptr;
+  auto i = unsigned(storage->fields.length());
+  auto field = storage->fields.push(Field{type, id, props});
+  storage->ids.add(field->id, i);
+  bind(field);
+  return field;
+}
+
+void ZfFactory::bind(Field *field)
+{
+  auto type = field->type;
+  size_t size = 0, alignment = 0;
   if (type->code == ZfFieldTC::UDT) {
     // The nested tuple size includes padding for its own aligned payload.
-    width = type->info.udt->schema->size;
+    size = type->info.udt->schema->size;
     alignment = alignof(ZfAnyTuple);
   }
-  // Hash nodes keep the ID storage stable across bucket resizes.
-  auto entry = ids->add(ID{id}, unsigned(fields_.length()));
-  auto field = new (fields_.push()) Field{type, entry->key(), props};
-  ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [field, &width, &alignment](auto I) {
+  ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [field, &size, &alignment](auto I) {
     using Access = ZfTupleAccess<I, ZfAnyTuple>;
     field->get = Access::getFn();
     field->set = Access::setFn();
     field->constant = Access::constantFn();
     if constexpr (I != ZfFieldTC::UDT) {
       using V = ZfFieldTC::VType<I>;
-      width = sizeof(V);
+      size = sizeof(V);
       alignment = alignof(V);
     }
   });
-  if (alignment > align) align = alignment;
-  offset = (offset + alignment - 1) & ~(alignment - 1);
-  offsets.push(offset);
-  offset += width;
-  return field;
+  // During construction the schema size counts only the tuple payload.
+  if (alignment > this->alignment) this->alignment = alignment;
+  this->size = (this->size + alignment - 1) & ~(alignment - 1);
+  offsets.push(this->size);
+  this->size += size;
 }
 
 template <typename Init>
@@ -206,34 +202,11 @@ void *ZfFactory::construct(void *dst, Init &&init)
 void ZfFactory::finish()
 {
   if (allocFn) return;
-  // One allocation backs the field and key views. Keep gaps in key IDs.
-  uint64_t mask = 0;
-  size_t count = fields_.length();
-  for (auto &field : fields_) {
-    mask |= field.keys;
-    count += Zu_popcnt64(field.keys);
-  }
-  fieldPtrs.size(count);
-  for (auto &field : fields_) fieldPtrs.push(&field);
-  fields = {fieldPtrs.data(), fields_.length()};
-  if (mask) {
-    unsigned n = 64 - ZuIntrin::clz(mask);
-    for (unsigned i = 0; i < n; ++i) {
-      auto start = fieldPtrs.length();
-      for (auto field : fields)
-	if (field->keys & (uint64_t(1)<<i)) fieldPtrs.push(field);
-      keyFields_.push(ZfVFieldSpan{fieldPtrs.data() + start, fieldPtrs.length() - start});
-    }
-    keyFields = keyFields_;
-  }
-  // The heap already provides header alignment.
-  size = sizeof(ZfAnyTuple) + offset;
-  if (align > alignof(ZfAnyTuple)) size += align - alignof(ZfAnyTuple);
-  alignment = alignof(ZfAnyTuple);
-  matcher = [](const ZfVSchema *schema, ZuCSpan id) -> int {
-    auto entry = static_cast<const ZfFactory *>(schema)->ids->find(id);
-    return entry ? int(entry->val()) : -1;
-  };
+  publish();
+  matcher = Storage::match;
+  // A heap or inline header can precede a more strictly aligned payload.
+  if (alignment < alignof(ZfAnyTuple)) alignment = alignof(ZfAnyTuple);
+  size += sizeof(ZfAnyTuple) + alignment - alignof(ZfAnyTuple);
   allocFn = [](ZfVSchema *schema, void *dst) -> void * {
     return static_cast<ZfFactory *>(schema)->construct(dst, init);
   };
@@ -257,14 +230,15 @@ void ZfFactory::finish()
 }
 
 // Fields can also reference externally owned, compiled types.
-ZfVFieldType *ZfFactory::pushType(ZfVFieldType type)
+ZfVFieldType *ZfFactory::pushType(Type type)
 {
+  auto &types = storage->types;
   auto base = reinterpret_cast<uintptr_t>(types.data());
-  auto end = base + types.length() * sizeof(ZfVFieldType);
+  auto end = base + types.length() * sizeof(Type);
   auto result = types.push(type);
   auto next = reinterpret_cast<uintptr_t>(types.data());
   if (base && next != base)
-    for (auto &field : fields_) {
+    for (auto &field : storage->fields) {
       auto addr = reinterpret_cast<uintptr_t>(field.type);
       if (addr >= base && addr < end)
 	field.type = reinterpret_cast<ZfVFieldType *>(next + (addr - base));

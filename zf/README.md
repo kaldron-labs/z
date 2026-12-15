@@ -113,10 +113,9 @@ If the field list itself is determined at runtime, use
 
 Use `ZfMkFactory<Config, Facet>()` to start with the writable fields of
 `ZfTuple<Config, Facet>` in facet order. The facet defaults to `ZuFacet::Core`.
-Use `ZfMkFactory(schema->fields)` to copy a complete runtime field list in
-slot order. Both overloads return a fresh factory that accepts more fields
-until `finish()`. The factory owns its copied metadata and creates
-`ZfAnyTuple` rows. To allocate native records, use the original schema.
+A bare `ZfVFieldSpan` loses the object type and cannot seed a factory.
+The factory owns its metadata, accepts more fields until `finish()` and
+creates `ZfAnyTuple` rows. To allocate native records, use the original schema.
 
 ```cpp
 auto factory = ZfMkFactory<Config>();
@@ -144,12 +143,32 @@ conflicting properties abort in all build modes, including conflicts
 introduced when adding a field. Use type and field pointers immediately
 while building, and publish their views after `finish()`.
 
-Save a factory with `ZfJSON::save` or the native `ZfSchema<ZfFactory>`
-print and scan functions. The destination factory supplies the allocation
-and free functions used for new tuples, including nested tuples.
+`ZfVSchemaData` holds the field and key views shared by native schemas,
+typed tuples and runtime factories. Compiled schemas borrow their descriptors.
+Loaded schemas and factories own their descriptors, maps and nested schemas
+in one place. `ZfVSchema` adds lookup, access to live objects and their
+lifetime operations. A factory adds tuple allocation and field offsets.
+
+Save any live schema through its `ZfVSchemaData` base reference.
 
 ```cpp
-auto schema = ZfSchema<ZfFactory>::instance();
+const ZfVSchemaData &data = *ZfSchema<Config>::instance();
+ZtString<ZtStringHeapID<"App.JSON">> json;
+ZfJSON::save(json, data);
+auto parsed = ZfJSON::scan(json);
+ZfVSchemaData loaded;
+if (auto &doc = parsed.p<1>())
+  ZfJSON::handler<ZfVSchemaData>((*doc)[0]).load(loaded);
+```
+
+Inspect `loaded.fields` and `loaded.keyFields` directly. The standalone
+metadata carries no object layout. Keep using the compiled schema to get
+and set native values. `schemas()` builds the portable records on demand.
+To restore a tuple factory, load directly into the destination factory.
+It supplies the allocation and free functions for root and nested tuples.
+
+```cpp
+auto schema = ZfSchema<ZfVSchemaData>::instance();
 ZtString<ZtStringHeapID<"App.Schema">> text;
 schema->print(text, &factory);
 ZfFactory restored{MyHeap::alloc, MyHeap::free};
@@ -160,8 +179,13 @@ Check that `consumed` equals the input length. A factory saved before
 `finish()` accepts more fields after loading. A finished factory reloads
 ready to allocate tuples. Load into a factory with no outstanding borrowers.
 
-Each saved nested schema precedes all references to it. The root comes
-last. Indexes preserve sharing. Enum and flags maps use `UDTVec` entries
+`ZfVSchema::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the
+corresponding runtime descriptors. `ZfStruct` describes their persistent
+fields. The saved `udts` array now contains objects with `id`, `schema`,
+`bodyPrint` and `nativeScan`. Earlier files with numeric `udts` entries
+need to be regenerated. Each nested schema precedes its uses and the root
+comes last. Two UDTs can refer to the same schema while retaining distinct
+IDs. Enum and flags maps use `UDTVec` entries
 with a name and an ordinal. A flag ordinal is its bit position. The
 factory owns the restored maps, nested schemas, field names, explicit
 defaults and range bounds. Loading rebuilds the ID index, layout and
