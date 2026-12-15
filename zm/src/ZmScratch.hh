@@ -4,12 +4,13 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// safe alloca() array:
-// - stack allocates if requested size is less than 50% of the remaining stack space
-// - falls back to RAII heap
+// safe array allocation on stack, falling back to heap:
+// - uses ZuAlloca if sufficient stack space is available
 // - run-time fixed-size: cannot grow
 //
-// WARNING: ZmScratch(T, N, VHEAP) is a macro that evaluates N multiple times
+// auto v = ZmScratch(Type, N [, VHeap]
+//
+// WARNING: ZmScratch(Type, N, ...) is a macro that evaluates N multiple times
 
 #ifndef ZmScratch_HH
 #define ZmScratch_HH
