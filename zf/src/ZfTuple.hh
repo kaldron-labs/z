@@ -5,7 +5,11 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 // Writable tuples for typed and runtime schemas
-//
+// - ZfVTuple is a generic type-erased tuple with run-time varying size
+//   - use `auto tuple = ZfLocal(schema)` to stack-allocate a value
+//   - use `ZfLocalTupleCp(tuple)` and `ZfLocalTupleMv(tuple)` to stack-allocate
+//     a value that is copied/moved from an existing tuple
+//   - use `schema->alloc`, schema->move`, `schema->copy` for on-heap operations
 // - ZfTuple<O, Facet> stores a writable value for each active field in the facet.
 // - ZfFactory builds a tuple schema at runtime. Call finish() before alloc().
 // - ZfMkFactory<O, Facet>() seeds an extensible factory from the typed tuple.
