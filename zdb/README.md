@@ -217,9 +217,20 @@ accounts->run(shard, [accounts, shard, id, balance]() {
 Allocation reserves payload storage; insertion code must placement-construct the
 payload. Within an update callback, change `row->data()`. Call `row->commit()`
 inside the mutation callback to accept the mutation, or `row->abort()` to abandon
-it. Returning without committing causes the operation wrapper to abort it.
-Do not retain an open mutation/raw callback row and commit later: perform any
-asynchronous preparation before entering the mutation callback.
+it. Returning or throwing before commit also aborts the update. Do not retain
+the raw callback pointer or commit later. Finish any asynchronous preparation
+before entering the callback.
+
+An aborted update invalidates **all retained references to that row**, including
+pinned references. This also applies when Zdb rejects a commit because another
+write consumed the expected update number. The row enters
+`ZdbRowState::Aborted` and rejects further mutations. Its payload may still
+contain abandoned values. Do not read it or unpin it. Return from the callback
+and discard the references.
+
+Zdb evicts the row when the callback exits. Use `find<0>` with the original
+primary key to obtain a new reference from a pending replication buffer or the
+store. A successful commit keeps the row valid.
 
 `commit()` returns a replication I/O buffer reference. Its boolean value indicates
 local commit acceptance. Persistence and replication proceed asynchronously;

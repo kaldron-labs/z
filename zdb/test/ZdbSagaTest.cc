@@ -438,6 +438,165 @@ static ZmSemaphore *active_;
 static ZmSemaphore *down_;
 static unsigned activations;
 
+namespace UpdateCase {
+  enum { Abort, Return, Throw, Reject };
+}
+
+static void ordinaryUpdate(unsigned mode)
+{
+  ZuTestScopeRT(ordinaryUpdate);
+  using namespace UpdateCase;
+  using zdbtest::Order;
+  using Row = ZdbRow<Order>;
+  using Ref = ZdbRowRef<Order>;
+  auto config = cf(true);
+  auto fields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
+  ZiMultiplex mx{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
+  ZmRef<zdbtest::Store> store = new zdbtest::Store{};
+  ZmRef<Zdb> db = new Zdb{};
+  db->init(ZdbCf{fields.zdb.p<const ZfCf::AnyNode *>()}, &mx, {}, store);
+  auto orders = db->initTable<Order>("o");
+  ZuCheckRT(mx.start());
+  ZuCheckRT(db->start());
+
+  unsigned writes = 0, reads = 0;
+  store->writeFn([&writes](ZuCSpan id) { if (id == "o") ++writes; });
+  store->findFn([&reads](ZuCSpan id) { if (id == "o") ++reads; });
+  auto run = [table = orders.ptr()](auto fn) {
+    return ZmBlock<bool>{}([table, &fn](auto done) {
+      table->run(0, [table, &fn, done = ZuMv(done)]() mutable {
+	done(fn(table));
+      });
+    });
+  };
+  // Leave the insert pending so a new lookup must use its replication buffer.
+  store->deferWork(true);
+  Ref retained;
+  bool invalidated = run([mode, &retained](auto *table) {
+    retained = new Row{table, 0};
+    table->insert(retained, [](Row *row) {
+      if (!row) return;
+      new (row->ptr()) Order{
+	"IBM", 1, "FIX0", "original", 1, zdbtest::Side::Buy, {100}, {50}};
+      row->commit();
+    });
+    if (retained->state() != ZdbRowState::Committed) return false;
+    if (mode == Abort) {
+      retained->pin();
+      retained->pin();
+    }
+    auto un = retained->un();
+    auto vn = retained->vn();
+    auto sn = retained->sn();
+    bool called = false, caught = false, ok = true;
+    auto change = [mode, table, &called, &ok](Row *row) {
+      if (!row) return;
+      called = true;
+      row->data().qtys[0] = 100;
+      if (mode == Abort) ok = row->abort() && !row->abort();
+      if (mode == Return || mode == Throw) {
+	row->data().clOrdID = "abandoned";
+	if (mode == Throw)
+	  throw ZeEXCEPT(Error, "ZdbTest", "abandon update");
+      }
+      if (mode == Reject) {
+	// Consume the pending UN before this update tries to commit.
+	Ref other = new Row{table, 0};
+	table->insert(other, [&ok](Row *insert) {
+	  if (!insert) { ok = false; return; }
+	  new (insert->ptr()) Order{
+	    "ABC", 2, "FIX1", "other", 2, zdbtest::Side::Buy, {1}, {1}};
+	  ok = bool(insert->commit());
+	});
+	ok &= !row->commit();
+      }
+    };
+    try {
+      if (mode == Return || mode == Throw)
+	table->template update<ZuSeq<1>>(retained, change);
+      else
+	table->update(retained, change);
+    } catch (ZeException &) { caught = true; }
+    bool noUpdate = false, noDelete = false;
+    table->update(retained, [&noUpdate](Row *row) { noUpdate = !row; });
+    table->del(retained, [&noDelete](Row *row) { noDelete = !row; });
+    return called && ok && caught == (mode == Throw) && noUpdate && noDelete &&
+      retained->state() == ZdbRowState::Aborted && retained->evicted() &&
+      retained->un() == un && retained->vn() == vn && retained->sn() == sn;
+  });
+  store->deferWork(false);
+  unsigned inserts = mode == Reject ? 2 : 1;
+  ZuCheckRT(invalidated && writes == inserts);
+  auto find = [table = orders.ptr()](const char *secondary = nullptr,
+      bool cold = false) {
+    return ZmBlock<Ref>{}([table, secondary, cold](auto done) {
+      table->run(0, [table, secondary, cold, done = ZuMv(done)]() mutable {
+	if (cold) table->evict<0>(0, ZuFwdTuple("IBM", uint64_t(1)));
+	if (secondary)
+	  table->find<1>(0, ZuFwdTuple("FIX0", secondary), ZuMv(done));
+	else
+	  table->find<0>(0, ZuFwdTuple("IBM", uint64_t(1)), ZuMv(done));
+      });
+    });
+  };
+  auto loaded = find();
+  ZuCheckRT(loaded && loaded.ptr() != retained.ptr() &&
+    loaded->state() == ZdbRowState::Committed && loaded->data().qtys[0] == 50);
+  ZuCheckRT(find("original").ptr() == loaded.ptr() && !reads);
+  store->performWork();
+  ZuCheckRT(!find("abandoned"));
+  auto fresh = find(nullptr, true);
+  ZuCheckRT(reads == 2 && fresh && fresh->data().qtys[0] == 50);
+  bool accepted = run([&fresh, mode](auto *table) {
+    if (!fresh) return false;
+    auto vn = fresh->vn();
+    auto un = table->nextUN(0);
+    bool committed = false, caught = false;
+    auto increment = [mode, &committed](Row *row) {
+      if (!row) return;
+      ++row->data().qtys[0];
+      if (mode == Throw) row->data().clOrdID = "accepted";
+      committed = bool(row->commit());
+      if (mode == Throw)
+	throw ZeEXCEPT(Error, "ZdbTest", "after commit");
+    };
+    try {
+      if (mode == Throw)
+	table->template update<ZuSeq<1>>(fresh, increment);
+      else
+	table->update(fresh, increment);
+    } catch (ZeException &) { caught = true; }
+    return committed && caught == (mode == Throw) &&
+      fresh->un() == un && fresh->vn() == vn + 1 && fresh->data().qtys[0] == 51;
+  });
+  ZuCheckRT(accepted && writes == inserts + 1);
+  ZuCheckRT(find().ptr() == fresh.ptr());
+  ZuCheckRT(find(mode == Throw ? "accepted" : "original").ptr() == fresh.ptr());
+  store->sync();
+  // With no pending buffer, eviction must force a store read.
+  bool aborted = run([&fresh](auto *table) {
+    if (!fresh) return false;
+    table->update(fresh, [](Row *row) {
+      if (row) row->data().qtys[0] = 200;
+    });
+    return fresh->state() == ZdbRowState::Aborted && fresh->evicted();
+  });
+  ZuCheckRT(aborted && writes == inserts + 1);
+  auto saved = find();
+  ZuCheckRT(reads == 3 && saved && saved.ptr() != fresh.ptr() &&
+    saved->data().qtys[0] == 51);
+  store->writeFn({});
+  store->findFn({});
+  saved = {};
+  fresh = {};
+  loaded = {};
+  retained = {};
+  ZuCheckRT(db->stop());
+  orders = {};
+  ZuCheckRT(mx.stop());
+  db->final();
+}
+
 static void indexes()
 {
   ZuTestScope(indexes);
@@ -2764,6 +2923,10 @@ int main(int argc, char **argv)
   ZuTestCall(abandonRollback);
   ZuTestCall(admissionDeactivated);
   ZuTestCall(admissionDeactivated, true);
+  ZuTestCall(ordinaryUpdate, UpdateCase::Abort);
+  ZuTestCall(ordinaryUpdate, UpdateCase::Return);
+  ZuTestCall(ordinaryUpdate, UpdateCase::Throw);
+  ZuTestCall(ordinaryUpdate, UpdateCase::Reject);
   ZuTestCall(indexes);
   ZuTestCall(tableIDs);
   ZuTestCall(tableBufPolicies);

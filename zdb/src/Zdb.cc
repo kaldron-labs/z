@@ -2475,6 +2475,13 @@ bool AnyRow::abort_()
       m_un = nullUN();
       break;
     case RowState::Update:
+      // The payload may have changed in place. Retire all pins before
+      // the update wrapper removes the row from the cache.
+      m_state = RowState::Aborted;
+      if (pinned()) m_pinCount = 0;
+      m_un = m_origUN;
+      m_origUN = nullUN();
+      break;
     case RowState::Delete:
       m_state = RowState::Committed;
       m_un = m_origUN;

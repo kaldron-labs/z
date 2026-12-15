@@ -61,7 +61,8 @@ ZtEnumNS(ZdbAPI, RowState, int8_t,
   Update,
   Committed,
   Delete,
-  Deleted);
+  Deleted,
+  Aborted);
 
 ZtEnumNS(ZdbAPI, OpResult, int8_t,
   Invalid,

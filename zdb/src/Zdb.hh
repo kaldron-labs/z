@@ -376,13 +376,15 @@ Zfb::As<Msg::Heartbeat> ZfbFmt(Heartbeat *);
 // Undefined > Insert			insert
 // Insert > Committed			insert committed
 // Insert > Undefined			insert aborted
-// Committed > Update > Committed	update committed or aborted
+// Committed > Update > Committed	update committed
+// Committed > Update > Aborted		update aborted, discard reference
 // Committed > Delete > Deleted		delete committed
 // Committed > Delete > Committed	delete aborted
 //
 // path forks:
 //
 // Insert > Committed | Undefined
+// Update > Committed | Aborted
 // Delete > Deleted | Committed
 //
 // possible event sequences:
@@ -401,7 +403,7 @@ Zfb::As<Msg::Heartbeat> ZfbFmt(Heartbeat *);
 // abort	Insert > Undefined
 // update	Committed > Update
 // commit	Update > Committed
-// abort	Update > Committed
+// abort	Update > Aborted
 // del		Committed > Delete
 // commit	Delete > Deleted
 // abort	Delete > Committed
@@ -1521,13 +1523,8 @@ private:
     if (!update_(row, un)) return false;
     // keep stale buffers alive until commit or rollback is complete
     auto bufs = ZmScratch(ZmRef<RepBuf<T>>, KeyIDs::N);	// undo buffer
-    auto abort = [&row, &bufs]() {
-      if (row->abort())
-	for (unsigned i = 0, n = bufs.length(); i < n; i++)
-	  bufs[i]->stale = false;
-      bufs.null();
-    };
     auto shard = row->shard();
+    auto vn = row->vn();
     ZuUnroll::all<KeyIDs>([this, shard, &row, &bufs](auto KeyID) {
       auto key = ZuStructKey<KeyID>(row->data());
       auto i = m_bufCache[shard].template iter<KeyID>(ZuMv(key));
@@ -1540,10 +1537,29 @@ private:
 	}
       }
     });
+    auto finish = [this, shard, row, vn, &bufs]() {
+      // A later nested update can abort after this one committed.
+      if (ZuLikely(row->vn() != vn)) return;
+      if (row->state() == RowState::Update) row->abort();
+      // Wait until cache.update() is done reindexing the changed keys.
+      // On exception those keys are already detached.
+      m_cache[shard].delNode(row);
+      for (unsigned i = 0, n = bufs.length(); i < n; ++i)
+	bufs[i]->stale = false;
+      if (!row->evicted()) row->evict();
+    };
     try {
       m_cache[shard].template update<KeyIDs_>(row, [&l](Row *node) { l(node); });
-    } catch (...) { abort(); throw; }
-    abort();
+    } catch (...) {
+      // A throw after commit skipped reinsertion. Repeat the index
+      // update with the accepted keys and no further payload mutation.
+      if constexpr (KeyIDs_::N)
+	if (row->state() == RowState::Committed)
+	  m_cache[shard].template update<KeyIDs_>(row, [](Row *) { });
+      finish();
+      throw;
+    }
+    finish();
     return true;
   }
 

@@ -7,6 +7,11 @@ absent states.
 Run it from the configured build tree with `make -C zdb/test ZdbFBTest` and
 `./zdb/test/ZdbFBTest`; it is also included in `make -C zdb/test test`.
 
+`ZdbSagaTest` also covers ordinary updates. Its `ordinaryUpdate` cases check
+that aborts invalidate retained rows, including pinned rows, and that lookups
+recover committed values from pending writes and the store. They also check
+secondary indexes when callbacks throw before or after commit.
+
 `ZdbSagaRepeatTest` exercises zero and four repeated effects, compensation in
 expanded-step order, overflowing-count admission rejection, and activation
 failure for malformed or overflowing saved payloads. It runs with the other
