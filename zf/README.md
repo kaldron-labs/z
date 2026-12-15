@@ -118,7 +118,9 @@ The factory owns its metadata, accepts more fields until `finish()` and
 creates `ZfVTuple` rows. To allocate native records, use the original schema.
 
 ```cpp
-auto factory = ZfMkFactory<Config>();
+auto result = ZfMkFactory<Config>();
+if (result.type()) return ZuMv(result.p<1>());
+auto &factory = result.p<0>();
 factory.addField(factory.addType(ZfFieldTC::String), "source");
 factory.finish();
 auto row = ZfLocal(&factory);
@@ -127,8 +129,10 @@ auto row = ZfLocal(&factory);
 Nested schemas must form a directed acyclic graph. For a reflected record
 or vector element, `field->type->info.udt->schema` points to its schema
 for the selected facet. Unreflected types have a null schema pointer.
-`ZfMkFactory` shares one nested factory per source schema and throws
-`ZeException` if it encounters a missing schema or a cycle during conversion.
+`ZfMkFactory` shares one nested factory per source schema. It returns
+`ZuUnion<ZfFactory, ZeException>`. Missing schemas, cycles and invalid
+fields produce the error alternative. Keep the result alive while borrowing
+the factory from it.
 A factory can move while being built. Keep its address stable once a tuple
 or another schema borrows it.
 
@@ -149,48 +153,56 @@ Loaded schemas and factories own their descriptors, maps and nested schemas
 in one place. `ZfVSchema` adds lookup, access to live objects and their
 lifetime operations. A factory adds tuple allocation and field offsets.
 
-Assign a schema directly to a factory to create writable tuple fields,
-including fields with getter-only native accessors. The destination keeps
-its allocator. Assigning a factory to standalone metadata preserves the
-source field properties and copies the nested definitions.
+Use `assign()` to copy metadata. A factory keeps its allocator and creates
+writable tuple fields even for getter-only native accessors. Standalone
+metadata borrows static views from compiled schemas and copies owned graphs,
+preserving shared children. Compiled schemas reject replacement.
+
+Schema operations return errors as values. `ZfSchemaResult` is
+`ZuUnion<void, ZeException>`. Alternative 0 means success and alternative 1
+carries the error. The examples below propagate errors to a caller returning
+`ZfSchemaResult`. Failed assignments and loads leave the destination unchanged.
+Release all borrowers before replacing a factory.
 
 ```cpp
 const ZfSchemaData &native = *ZfSchema<Config>::instance();
 ZfFactory factory;
-factory = native;
-ZfSchemaData metadata = factory;
+if (auto result = factory.assign(native); result.type()) return result;
+ZfSchemaData metadata;
+if (auto result = metadata.assign(factory); result.type()) return result;
 ```
 
-Save any live schema through its `ZfSchemaData` base reference.
+For native text, `scanSchema()` requires a complete record and validates all
+references before publishing the new schema. An unfinished factory accepts
+more fields after loading. A finished factory reloads ready to allocate tuples.
 
 ```cpp
-const ZfSchemaData &data = *ZfSchema<Config>::instance();
-ZtString<ZtStringHeapID<"App.JSON">> json;
-ZfJSON::save(json, data);
-auto parsed = ZfJSON::scan(json);
-ZfSchemaData loaded;
-if (auto &doc = parsed.p<1>())
-  ZfJSON::handler<ZfSchemaData>((*doc)[0]).load(loaded);
-```
-
-Inspect `loaded.fields` and `loaded.keyFields` directly. The standalone
-metadata carries no object layout. Keep using the compiled schema to get
-and set native values. Copying compiled metadata borrows its static views.
-Copying owned metadata preserves shared children in the new graph.
-To restore a tuple factory, load directly into the destination factory.
-It supplies the allocation and free functions for root and nested tuples.
-
-```cpp
-auto schema = ZfSchema<ZfSchemaData>::instance();
 ZtString<ZtStringHeapID<"App.Schema">> text;
-schema->print(text, &factory);
+if (auto result = factory.printSchema(text); result.type()) return result;
 ZfFactory restored{MyHeap::alloc, MyHeap::free};
-auto consumed = schema->scan(&restored, text);
+if (auto result = restored.scanSchema(text); result.type()) return result;
 ```
 
-Check that `consumed` equals the input length. A factory saved before
-`finish()` accepts more fields after loading. A finished factory reloads
-ready to allocate tuples. Load into a factory with no outstanding borrowers.
+For JSON, serialize the detached `ZfSchemaRecord` returned by `saveSchema()`.
+Decode into a fresh record and pass it to `loadSchema()` for validation.
+The record has the same `schema` field in both formats. A field must supply
+its type index explicitly, including index zero.
+
+```cpp
+auto saved = factory.saveSchema();
+if (saved.type()) return ZuMv(saved.p<1>());
+ZtString<ZtStringHeapID<"App.JSON">> json;
+ZfJSON::save(json, saved.p<0>());
+auto parsed = ZfJSON::scan(json);
+auto &doc = parsed.p<1>();
+if (!doc) return ZeEXCEPT(Error, "App", "invalid JSON");
+auto handler = ZfJSON::handler<ZfSchemaRecord>((*doc)[0]);
+if (!handler.valid) return ZeEXCEPT(Error, "App", "invalid schema record");
+ZfSchemaRecord record;
+handler.load(record);
+ZfSchemaData loaded;
+if (auto result = loaded.loadSchema(ZuMv(record)); result.type()) return result;
+```
 
 `ZfVSchema::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the
 corresponding runtime descriptors. `ZfStruct` describes their persistent

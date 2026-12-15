@@ -23,13 +23,13 @@ ZfVSchema_Impl(ZfVSchemaFmt)
 ZfVSchema_Impl(ZfVSchemaField)
 ZfVSchema_Impl(ZfVSchemaType)
 ZfVSchema_Impl(ZfSchemaStorage)
-ZfVSchema_Impl(ZfSchemaData)
+ZfVSchema_Impl(ZfSchemaRecord)
 #undef ZfVSchema_Impl
 
-ZfVSchemaMap::ZfVSchemaMap(const ZfVSchemaMap &src)
+ZfVSchemaMap::ZfVSchemaMap(const ZfVSchemaMap &src) : m_valid{src.m_valid}
 {
   auto it = src.values();
-  while (auto node = it()) add(node->val(), node->key());
+  while (auto node = it()) (void)add(node->val(), node->key());
 }
 
 ZfVSchemaMap &ZfVSchemaMap::operator =(const ZfVSchemaMap &src)
@@ -38,12 +38,15 @@ ZfVSchemaMap &ZfVSchemaMap::operator =(const ZfVSchemaMap &src)
   return *this;
 }
 
-void ZfVSchemaMap::add(ZuCSpan name, int value)
+bool ZfVSchemaMap::add(ZuCSpan name, int value)
 {
-  if (m_names.find(name) || m_values.find(value))
-    throw ZeEXCEPT(Error, "ZfVSchema", "duplicate map entry");
+  if (m_names.find(name) || m_values.find(value)) {
+    m_valid = false;
+    return false;
+  }
   auto node = m_names.add(ZfVSchemaString{name}, value);
   m_values.add(value, ZuCSpan{node->key()});
+  return true;
 }
 
 ZfVSchemaEntries ZfVSchemaMap::entries() const
@@ -58,7 +61,8 @@ ZfVSchemaEntries ZfVSchemaMap::entries() const
 void ZfVSchemaMap::entries(const ZfVSchemaEntries &entries)
 {
   ZfVSchemaMap map;
-  for (auto &entry : entries) map.add(entry.name, entry.value);
+  for (auto &entry : entries)
+    if (!map.add(entry.name, entry.value)) break;
   *this = ZuMv(map);
 }
 
@@ -175,26 +179,28 @@ friend inline ZuStringT<"ZfFactory.NestedValues"> ZmHeapID(NestedValues *);
     return static_cast<const NestedValues *>(base)->items;
   }
 
-  NestedValues(ZfVFieldType *type, ZuCSpan text) {
+  ZfSchemaResult init(ZfVFieldType *type, ZuCSpan text) {
     auto nested = type->info.udt->schema;
-    auto append = [this, nested](ZuCSpan &s) {
+    // VecScan reports framing separately from an early stop by the visitor.
+    bool valid = true;
+    auto append = [this, nested, &valid](ZuCSpan &s) {
       s.trim();
       ZuPtr<ZfVTuple> tuple{static_cast<ZfVTuple *>(nested->alloc())};
       if (nested->scan(tuple.ptr_(), s) != int(s.length()))
-	throw ZeEXCEPT(Error, "ZfFactory", "invalid nested default");
+	return valid = false;
       items.push(ZuMv(tuple));
       s.offset(s.length());
       return true;
     };
     mask = 1U<<ZfVFieldConstant::Deflt;
     if (type->code == UDT) {
-      append(text);
+      if (!append(text)) return ZeEXCEPT(Error, "ZfFactory", "invalid nested default");
       get.get_.udt = [](const void *o, unsigned) -> const void * {
 	return owners(o)[0].ptr_();
       };
     } else {
-      if (!ZfStruct_::VecScan::scan<true>(text, ZtVFmt{}, append))
-	throw ZeEXCEPT(Error, "ZfFactory", "invalid nested vector default");
+      if (!ZfStruct_::VecScan::scan<true>(text, ZtVFmt{}, append) || !valid)
+	return ZeEXCEPT(Error, "ZfFactory", "invalid nested vector default");
       get.get_.udtVec = [](const void *o, unsigned, bool) -> ZfStruct_::UDTVec {
 	auto &items = owners(o);
 	return {items, items.length(), [](const void *p, uint64_t i) -> const void * {
@@ -202,6 +208,7 @@ friend inline ZuStringT<"ZfFactory.NestedValues"> ZmHeapID(NestedValues *);
 	}};
       };
     }
+    return {};
   }
 };
 
@@ -242,20 +249,22 @@ friend inline ZuStringT<"ZfSchema.NestedText"> ZmHeapID(NestedText *);
   explicit NestedText(ZfVSchemaString &&s) : text{ZuMv(s)} { }
 };
 
-static void setConstants(
+static ZfSchemaResult setConstants(
   ZfSchemaData::Field &field, const ZfVField *src, unsigned i, ZfSchemaData::Text *saved)
 {
   if (field.type->code == UDT || field.type->code == UDTVec) {
-    if (!(field.props & Prop::Deflt())) return;
+    if (!(field.props & Prop::Deflt())) return {};
     if (field.type->info.udt->schema->allocFn) {
       ZfVSchemaString text;
       if (src) printNested(*src, i, text);
-      field.text->values = new NestedValues{
-	field.type, src ? ZuCSpan{text} : ZuCSpan{saved->deflt}};
+      auto values = new NestedValues{};
+      field.text->values = values;
+      auto result = values->init(field.type, src ? ZuCSpan{text} : ZuCSpan{saved->deflt});
+      if (result.type()) return result;
     } else
       field.text->values = new NestedText{ZuMv(saved->deflt)};
     field.constant.values = field.text->values.ptr_();
-    return;
+    return {};
   }
   constants(field, [&field, src, i, saved](auto code, auto each) {
     using Access = ZfTupleAccess<code, Values<code>>;
@@ -273,6 +282,7 @@ static void setConstants(
     });
     field.constant.values = values;
   });
+  return {};
 }
 
 static void saveConstants(const ZfVField &field, unsigned i, ZfSchemaData::Text &data)
@@ -312,90 +322,126 @@ friend inline ZuStringT<"ZfSchema.Binding"> ZmHeapID(Binding *);
 };
 
 template <typename ChildFn>
-static void collect(
+static ZfSchemaResult collect(
   const ZfSchemaData &src, ZfSchemaData::Storage &schema, ChildFn child)
 {
   auto storage = src.storage.ptr_();
   schema.finished = !storage || storage->finished;
   Index index;
-  auto mapID = [&index](auto &ids, auto map) {
+  auto mapID = [&index](auto &ids, auto map, unsigned &i) -> ZfSchemaResult {
     auto key = uintptr_t(map);
-    if (auto found = index.find(key)) return found->template p<1>();
-    auto i = ids.count_();
+    if (auto found = index.find(key)) {
+      i = found->template p<1>();
+      return {};
+    }
+    i = ids.count_();
     index.add(key, i);
-    ids.push(typename ZuDecay<decltype(ids)>::T{*map});
-    return i;
+    if (!ids.push(typename ZuDecay<decltype(ids)>::T{*map})->map.valid())
+      return ZeEXCEPT(Error, "ZfVSchema", "duplicate map entry");
+    return {};
   };
-  auto nestedID = [&index, &child, &schema](const ZfVFieldUDT *udt) {
+  auto nestedID = [&index, &child, &schema](
+    const ZfVFieldUDT *udt, unsigned &i) -> ZfSchemaResult {
     auto key = uintptr_t(udt);
-    if (auto found = index.find(key)) return found->p<1>();
-    auto i = unsigned(schema.udts.length());
+    if (auto found = index.find(key)) {
+      i = found->p<1>();
+      return {};
+    }
+    if (!udt || !udt->schema) return ZeEXCEPT(Error, "ZfVSchema", "missing nested schema");
+    ZmRef<ZfSchemaData::Nested> nested;
+    if (auto result = child(*udt, nested); result.type()) return result;
+    i = schema.udts.length();
     index.add(key, i);
-    if (!udt || !udt->schema) throw ZeEXCEPT(Error, "ZfVSchema", "missing nested schema");
-    schema.udts.push(child(*udt));
-    return i;
+    schema.udts.push(ZuMv(nested));
+    return {};
   };
   // Fields may refer to compiled descriptors outside the factory's type array.
-  auto typeID = [&index, &schema, &mapID, &nestedID](const ZfVFieldType *type) {
+  auto typeID = [&index, &schema, &mapID, &nestedID](
+    const ZfVFieldType *type, unsigned &i) -> ZfSchemaResult {
     auto key = uintptr_t(type);
-    if (auto found = index.find(key)) return found->p<1>();
-    auto i = unsigned(schema.types.length());
+    if (auto found = index.find(key)) {
+      i = found->p<1>();
+      return {};
+    }
+    i = schema.types.length();
     index.add(key, i);
     ZfVSchemaType data{type->code, type->props};
-    if (type->props & Prop::Enum()) data.infoIndex = mapID(schema.enums, type->info.enum_);
-    else if (type->props & Prop::Flags()) data.infoIndex = mapID(schema.flags, type->info.flags);
-    else if (type->code == UDT || type->code == UDTVec) data.infoIndex = nestedID(type->info.udt);
+    ZfSchemaResult result;
+    if (type->props & Prop::Enum())
+      result = mapID(schema.enums, type->info.enum_, data.infoIndex);
+    else if (type->props & Prop::Flags())
+      result = mapID(schema.flags, type->info.flags, data.infoIndex);
+    else if (type->code == UDT || type->code == UDTVec)
+      result = nestedID(type->info.udt, data.infoIndex);
+    if (result.type()) return result;
     schema.types.push(data);
-    return i;
+    return {};
   };
   auto addField = [&schema, &typeID](const ZfVField &f) {
-    schema.fields.push(ZfVSchemaField{f, typeID(f.type), unsigned(schema.fields.length())});
+    unsigned i;
+    auto result = typeID(f.type, i);
+    if (!result.type())
+      schema.fields.push(ZfVSchemaField{f, i, unsigned(schema.fields.length())});
+    return result;
   };
   if (storage) {
     // Preserve unused registrations and fields still under construction.
+    unsigned i;
     auto enums = storage->enums.citer();
-    while (auto map = enums()) mapID(schema.enums, static_cast<const ZfVFieldEnum *>(map));
+    while (auto map = enums()) {
+      if (!map->map.valid()) return ZeEXCEPT(Error, "ZfVSchema", "duplicate map entry");
+      auto result = mapID(schema.enums, static_cast<const ZfVFieldEnum *>(map), i);
+      if (result.type()) return result;
+    }
     auto flags = storage->flags.citer();
-    while (auto map = flags()) mapID(schema.flags, static_cast<const ZfVFieldFlags *>(map));
-    for (auto &udt : storage->udts) nestedID(udt.ptr_());
+    while (auto map = flags()) {
+      if (!map->map.valid()) return ZeEXCEPT(Error, "ZfVSchema", "duplicate map entry");
+      auto result = mapID(schema.flags, static_cast<const ZfVFieldFlags *>(map), i);
+      if (result.type()) return result;
+    }
+    for (auto &udt : storage->udts)
+      if (auto result = nestedID(udt.ptr_(), i); result.type()) return result;
     schema.types.size(storage->types.length());
-    for (auto &type : storage->types) typeID(&type);
+    for (auto &type : storage->types)
+      if (auto result = typeID(&type, i); result.type()) return result;
     schema.fields.size(storage->fields.length());
-    for (auto &field : storage->fields) addField(field);
+    for (auto &field : storage->fields)
+      if (auto result = addField(field); result.type()) return result;
   } else {
     schema.fields.size(src.fields.length());
-    for (auto field : src.fields) addField(*field);
+    for (auto field : src.fields)
+      if (auto result = addField(*field); result.type()) return result;
   }
+  return {};
 }
 
 // Number completed definitions only. An active definition cannot refer to itself.
-static ZmRef<ZfSchemaData::Storage> save(const ZfSchemaData &src, Index &seen, unsigned &next)
+static ZfSchemaResult save(
+  const ZfSchemaData &src, Index &seen, unsigned &next, ZmRef<ZfSchemaData::Storage> &data)
 {
   auto key = uintptr_t(&src);
   seen.add(key, UINT_MAX);
-  ZmRef<ZfSchemaData::Storage> data = new ZfSchemaData::Storage{};
-  collect(src, *data, [&seen, &next](const ZfVFieldUDT &udt) {
+  data = new ZfSchemaData::Storage{};
+  auto result = collect(src, *data, [&seen, &next](
+    const ZfVFieldUDT &udt, ZmRef<ZfSchemaData::Nested> &child) -> ZfSchemaResult {
     auto key = uintptr_t(static_cast<const ZfSchemaData *>(udt.schema));
     if (auto found = seen.find(key)) {
       auto i = found->p<1>();
-      if (i == UINT_MAX) throw ZeEXCEPT(Error, "ZfVSchema", "recursive nested schema");
-      return new Binding{ZfVSchemaUDT{udt, i}};
+      if (i == UINT_MAX) return ZeEXCEPT(Error, "ZfVSchema", "recursive nested schema");
+      child = new Binding{ZfVSchemaUDT{udt, i}};
+      return {};
     }
-    auto definition = save(*udt.schema, seen, next);
-    auto child = new Binding{ZfVSchemaUDT{udt, next - 1}};
+    ZmRef<ZfSchemaData::Storage> definition;
+    auto result = save(*udt.schema, seen, next, definition);
+    if (result.type()) return result;
+    child = new Binding{ZfVSchemaUDT{udt, next - 1}};
     child->definition = ZuMv(definition);
-    return child;
+    return {};
   });
+  if (result.type()) return result;
   seen.del(key);
   seen.add(key, next++);
-  return data;
-}
-
-template <typename Array>
-static decltype(auto) at(Array &array, unsigned i)
-{
-  if (i >= array.length()) throw ZeEXCEPT(Error, "ZfVSchema", "invalid schema index");
-  return array[i];
+  return {};
 }
 
 ZuDerive(EnumPtrs, (ZtArray<ZfVFieldEnum *, ZtArrayHeapID<"ZfSchema.EnumPtrs">>));
@@ -429,7 +475,7 @@ static ZmRef<ZfSchemaData::Nested> bind(
 }
 
 template <typename Schema>
-static void resolve(Schema &out)
+static ZfSchemaResult resolve(Schema &out)
 {
   constexpr bool tuple = ZuIsSame<Schema, ZfFactory>{};
   auto &storage = *out.storage;
@@ -439,78 +485,101 @@ static void resolve(Schema &out)
   enums.size(storage.enums.count_());
   flags.size(storage.flags.count_());
   auto e = storage.enums.citer();
-  while (auto map = e()) enums.push(map);
+  while (auto map = e()) {
+    if (!map->map.valid()) return ZeEXCEPT(Error, "ZfVSchema", "duplicate map entry");
+    enums.push(map);
+  }
   auto f = storage.flags.citer();
-  while (auto map = f()) flags.push(map);
+  while (auto map = f()) {
+    if (!map->map.valid()) return ZeEXCEPT(Error, "ZfVSchema", "duplicate map entry");
+    flags.push(map);
+  }
   for (auto &t : storage.types) {
     if (!ZfSchemaData::validProps(t.code, t.props))
-      throw ZeEXCEPT(Error, "ZfVSchema", "invalid type properties");
+      return ZeEXCEPT(Error, "ZfVSchema", "invalid type properties");
     ZfVFieldType::Info info{.null = nullptr};
-    if (t.props & Prop::Enum()) info.enum_ = at(enums, t.infoIndex);
-    else if (t.props & Prop::Flags()) info.flags = at(flags, t.infoIndex);
-    else if (t.code == UDT || t.code == UDTVec)
-      info.udt = at(storage.udts, t.infoIndex).ptr_();
-    if (unsigned(t.code) >= N) throw ZeEXCEPT(Error, "ZfVSchema", "invalid field type");
+    auto i = t.infoIndex;
+    if (t.props & Prop::Enum()) {
+      if (i >= enums.length()) return ZeEXCEPT(Error, "ZfVSchema", "invalid enum index");
+      info.enum_ = enums[i];
+    } else if (t.props & Prop::Flags()) {
+      if (i >= flags.length()) return ZeEXCEPT(Error, "ZfVSchema", "invalid flags index");
+      info.flags = flags[i];
+    } else if (t.code == UDT || t.code == UDTVec) {
+      if (i >= storage.udts.length()) return ZeEXCEPT(Error, "ZfVSchema", "invalid UDT index");
+      info.udt = storage.udts[i].ptr_();
+    }
+    if (unsigned(t.code) >= N) return ZeEXCEPT(Error, "ZfVSchema", "invalid field type");
     t.info = info;
   }
   auto count = storage.fields.length();
   if constexpr (tuple) out.offsets.size(count);
   for (unsigned i = 0; i < count; ++i) {
     auto &f = storage.fields[i];
-    auto &type = at(storage.types, f.typeIndex);
+    if (f.typeIndex >= storage.types.length())
+      return ZeEXCEPT(Error, "ZfVSchema", "invalid field type index");
+    auto &type = storage.types[f.typeIndex];
     if ((f.props & (Prop::Enum() | Prop::Flags())) & ~type.props)
-      throw ZeEXCEPT(Error, "ZfVSchema", "missing field map");
+      return ZeEXCEPT(Error, "ZfVSchema", "missing field map");
     if (!f.id || storage.ids->find(f.id))
-      throw ZeEXCEPT(Error, "ZfVSchema", "invalid or duplicate field");
+      return ZeEXCEPT(Error, "ZfVSchema", "invalid or duplicate field");
     f.type = &type;
     if constexpr (tuple) {
       f.props |= type.props | Prop::Mutable();
       f.props &= ~Prop::Synthetic();
       out.bind(&f);
     }
-    f.restore();
+    if (auto result = f.restore(); result.type()) return result;
     storage.ids->add(f.id, i);
   }
   if (storage.finished) {
     if constexpr (tuple) out.finish();
     else out.publish();
   }
+  return {};
 }
 
 template <typename Schema, typename Fn>
-static ZmRef<ZfSchemaData::Nested> makeChild(Schema &root, Fn fn)
+static ZfSchemaResult makeChild(Schema &root, ZmRef<ZfSchemaData::Nested> &child, Fn fn)
 {
   if constexpr (ZuIsSame<Schema, ZfFactory>{}) {
     auto nested = root.newNested();
-    fn(nested->factory);
-    return ZuMv(nested);
+    auto result = fn(nested->factory);
+    if (!result.type()) child = ZuMv(nested);
+    return result;
   } else {
     ZmRef<Child> nested = new Child{};
-    fn(static_cast<ZfSchemaData &>(nested->child));
-    return ZuMv(nested);
+    auto result = fn(static_cast<ZfSchemaData &>(nested->child));
+    if (!result.type()) child = ZuMv(nested);
+    return result;
   }
 }
 
 template <typename Schema>
-static void load(Schema &out, ZmRef<ZfSchemaData::Storage> data, ZfSchemaData::UDTs &seen)
+static ZfSchemaResult load(
+  Schema &out, ZmRef<ZfSchemaData::Storage> data, ZfSchemaData::UDTs &seen)
 {
-  if (!data) throw ZeEXCEPT(Error, "ZfVSchema", "missing schema");
+  if (!data) return ZeEXCEPT(Error, "ZfVSchema", "missing schema");
   for (auto &udt : data->udts) {
-    if (!udt) throw ZeEXCEPT(Error, "ZfVSchema", "missing nested schema");
+    if (!udt) return ZeEXCEPT(Error, "ZfVSchema", "missing nested schema");
     if (udt->definition) {
       if (!udt->definition->finished)
-	throw ZeEXCEPT(Error, "ZfVSchema", "unfinished nested schema");
-      auto nested = makeChild(out, [&udt, &seen](auto &child) {
-	load(child, ZuMv(udt->definition), seen);
+	return ZeEXCEPT(Error, "ZfVSchema", "unfinished nested schema");
+      ZmRef<ZfSchemaData::Nested> nested;
+      auto result = makeChild(out, nested, [&udt, &seen](auto &child) {
+	return load(child, ZuMv(udt->definition), seen);
       });
+      if (result.type()) return result;
       if (udt->schemaIndex != seen.length())
-	throw ZeEXCEPT(Error, "ZfVSchema", "invalid schema index");
+	return ZeEXCEPT(Error, "ZfVSchema", "invalid schema index");
       seen.push(ZuMv(nested));
     }
-    udt = bind(at(seen, udt->schemaIndex), *udt, ZuIsSame<Schema, ZfFactory>{});
+    if (udt->schemaIndex >= seen.length())
+      return ZeEXCEPT(Error, "ZfVSchema", "invalid schema index");
+    udt = bind(seen[udt->schemaIndex], *udt, ZuIsSame<Schema, ZfFactory>{});
   }
   out.storage = ZuMv(data);
-  resolve(out);
+  return resolve(out);
 }
 
 // Copy the live graph directly. Keep one owner per source schema, even when
@@ -518,26 +587,33 @@ static void load(Schema &out, ZmRef<ZfSchemaData::Storage> data, ZfSchemaData::U
 ZmLHashKVDerive(Children, const ZfSchemaData *, ZmRef<ZfSchemaData::Nested>, ZmLHashLocal<>);
 
 template <typename Schema>
-static void copy(Schema &out, const ZfSchemaData &src, Children &seen)
+static ZfSchemaResult copy(Schema &out, const ZfSchemaData &src, Children &seen)
 {
   seen.add(&src, ZmRef<ZfSchemaData::Nested>{});
   if (!out.storage) out.storage = new ZfSchemaData::Storage{};
-  collect(src, *out.storage, [&out, &seen](const ZfVFieldUDT &udt) {
+  auto result = collect(src, *out.storage, [&out, &seen](
+    const ZfVFieldUDT &udt, ZmRef<ZfSchemaData::Nested> &bound) -> ZfSchemaResult {
     auto child = static_cast<const ZfSchemaData *>(udt.schema);
     if (auto found = seen.find(child)) {
       auto &nested = found->p<1>();
-      if (!nested) throw ZeEXCEPT(Error, "ZfVSchema", "recursive nested schema");
-      return bind(nested, udt, ZuIsSame<Schema, ZfFactory>{});
+      if (!nested) return ZeEXCEPT(Error, "ZfVSchema", "recursive nested schema");
+      bound = bind(nested, udt, ZuIsSame<Schema, ZfFactory>{});
+      return {};
     }
     if (child->storage && !child->storage->finished)
-      throw ZeEXCEPT(Error, "ZfVSchema", "unfinished nested schema");
-    auto nested = makeChild(out, [child, &seen](auto &dst) { copy(dst, *child, seen); });
-    auto bound = bind(nested, udt, ZuIsSame<Schema, ZfFactory>{});
+      return ZeEXCEPT(Error, "ZfVSchema", "unfinished nested schema");
+    ZmRef<ZfSchemaData::Nested> nested;
+    auto result = makeChild(out, nested, [child, &seen](auto &dst) {
+      return copy(dst, *child, seen);
+    });
+    if (result.type()) return result;
+    bound = bind(nested, udt, ZuIsSame<Schema, ZfFactory>{});
     seen.del(child);
     seen.add(child, ZuMv(nested));
-    return bound;
+    return {};
   });
-  resolve(out);
+  if (result.type()) return result;
+  return resolve(out);
 }
 
 } // ZfVSchema_
@@ -589,14 +665,14 @@ ZfSchemaData::Field::Field(const ZfVField &src, unsigned index, unsigned slot) :
   ZfVSchema_::saveConstants(src, slot, *text);
 }
 
-void ZfSchemaData::Field::seed(const ZfVField &src, unsigned i)
+ZfSchemaResult ZfSchemaData::Field::seed(const ZfVField &src, unsigned i)
 {
   if (!src.fmt->isDefault())
     fmt = new (text->format.new_<Fmt>()) Fmt{*src.fmt};
-  ZfVSchema_::setConstants(*this, &src, i, nullptr);
+  return ZfVSchema_::setConstants(*this, &src, i, nullptr);
 }
 
-void ZfSchemaData::Field::restore()
+ZfSchemaResult ZfSchemaData::Field::restore()
 {
   // A caller may retain a copy of the descriptors. Typed values borrow
   // this schema's children and must never be attached to another owner.
@@ -616,10 +692,12 @@ void ZfSchemaData::Field::restore()
     auto f = ZuMv(text->savedFmt());
     fmt = new (text->format.new_<Fmt>()) Fmt{ZuMv(f)};
   }
-  ZfVSchema_::setConstants(*this, nullptr, 0, text.ptr_());
+  auto result = ZfVSchema_::setConstants(*this, nullptr, 0, text.ptr_());
+  if (result.type()) return result;
   text->deflt.null();
   text->minimum.null();
   text->maximum.null();
+  return {};
 }
 
 ZfSchemaData::Storage::EnumArray ZfSchemaData::Storage::savedEnums() const
@@ -653,10 +731,8 @@ void ZfSchemaData::Storage::savedFlags(FlagArray maps)
 ZfSchemaData::Storage::UDTArray ZfSchemaData::Storage::savedUDTs() const
 {
   UDTArray out{udts.length()};
-  for (auto &udt : udts) {
-    if (!udt) throw ZeEXCEPT(Error, "ZfVSchema", "missing nested schema");
-    out.push(*udt);
-  }
+  // collect() has validated each binding before serialization.
+  for (auto &udt : udts) out.push(*udt);
   return out;
 }
 
@@ -667,67 +743,82 @@ void ZfSchemaData::Storage::savedUDTs(UDTArray data)
   for (auto &udt : data) udts.push(new ZfVSchema_::Binding{udt});
 }
 
-ZfSchemaData::ZfSchemaData(const ZfSchemaData &src)
+ZfSchemaResult ZfSchemaData::assign(const ZfSchemaData &src)
 {
+  if (this == &src) return {};
+  ZfSchemaData data;
   if (src.storage) {
     ZfVSchema_::Children seen;
-    ZfVSchema_::copy(*this, src, seen);
+    auto result = ZfVSchema_::copy(data, src, seen);
+    if (result.type()) return result;
   } else {
-    fields = src.fields;
-    keyFields = src.keyFields;
+    data.fields = src.fields;
+    data.keyFields = src.keyFields;
   }
-}
-
-ZfSchemaData &ZfSchemaData::operator =(const ZfSchemaData &src)
-{
-  if (this == &src) return *this;
-  ZfSchemaData data{src};
   storage = ZuMv(data.storage);
   fields = data.fields;
   keyFields = data.keyFields;
-  return *this;
+  return {};
 }
 
-ZfVSchema &ZfVSchema::operator =(const ZfSchemaData &)
+ZfSchemaResult ZfVSchema::assign(const ZfSchemaData &)
 {
-  throw ZeEXCEPT(Error, "ZfVSchema", "cannot replace compiled schema");
+  return ZeEXCEPT(Error, "ZfVSchema", "cannot replace compiled schema");
 }
 
-ZfFactory &ZfFactory::operator =(const ZfSchemaData &src)
+ZfSchemaResult ZfFactory::assign(const ZfSchemaData &src)
 {
-  if (this == &src) return *this;
+  if (this == &src) return {};
   ZfFactory root{allocFn_, freeFn_};
   ZfVSchema_::Children seen;
-  ZfVSchema_::copy(root, src, seen);
-  return *this = ZuMv(root);
+  auto result = ZfVSchema_::copy(root, src, seen);
+  if (result.type()) return result;
+  *this = ZuMv(root);
+  return {};
 }
 
-ZmRef<ZfSchemaData::Storage> ZfSchemaData::saveSchema() const
+ZuUnion<ZfSchemaRecord, ZeException> ZfSchemaData::saveSchema() const
 {
   ZfVSchema_::Index seen;
   unsigned next = 0;
-  return ZfVSchema_::save(*this, seen, next);
+  Record record;
+  auto result = ZfVSchema_::save(*this, seen, next, record.schema);
+  if (result.type()) return ZuMv(result.p<1>());
+  return ZuMv(record);
 }
 
-void ZfSchemaData::loadSchema(ZmRef<Storage> data)
+ZfSchemaResult ZfSchemaData::scanSchema(ZuCSpan input, const ZtVFmt &fmt)
+{
+  Record record;
+  auto meta = ZfSchema<Record>::instance();
+  if (meta->scan(&record, input, fmt) != int(input.length()))
+    return ZeEXCEPT(Error, "ZfVSchema", "invalid schema text");
+  return loadSchema(ZuMv(record));
+}
+
+ZfSchemaResult ZfSchemaData::loadSchema(Record &&record)
 {
   ZfSchemaData root;
   UDTs seen;
-  ZfVSchema_::load(root, ZuMv(data), seen);
+  auto result = ZfVSchema_::load(root, ZuMv(record.schema), seen);
+  if (result.type()) return result;
   storage = ZuMv(root.storage);
   fields = root.fields;
   keyFields = root.keyFields;
+  return {};
 }
 
-void ZfVSchema::loadSchema(ZmRef<Storage>)
+ZfSchemaResult ZfVSchema::loadSchema(Record &&)
 {
-  throw ZeEXCEPT(Error, "ZfVSchema", "cannot replace compiled schema");
+  return ZeEXCEPT(Error, "ZfVSchema", "cannot replace compiled schema");
 }
 
-void ZfFactory::loadSchema(ZmRef<Storage> data)
+ZfSchemaResult ZfFactory::loadSchema(Record &&record)
 {
   ZfFactory root{allocFn_, freeFn_};
   UDTs seen;
-  ZfVSchema_::load(root, ZuMv(data), seen);
+  auto result = ZfVSchema_::load(root, ZuMv(record.schema), seen);
+  if (result.type()) return result;
   *this = ZuMv(root);
+  return {};
 }

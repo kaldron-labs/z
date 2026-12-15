@@ -146,7 +146,9 @@ static void inlineTables()
   ZuCheck(round.list.length() == 1 && round.list[0].port == 8000);
   ZuCheck(round.tables.length() == 1 && round.tables[0].port == 8001);
 
-  auto factory = ZfMkFactory<EndpointArrays, ZuFacet::TOML>();
+  auto factoryResult = ZfMkFactory<EndpointArrays, ZuFacet::TOML>();
+  ZuCheck(!factoryResult.type());
+  auto &factory = factoryResult.p<0>();
   factory.finish();
   auto tuple = ZfLocal(&factory);
   TestText native, restored;

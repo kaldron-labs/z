@@ -174,6 +174,8 @@
 #include <zof/ZtScanBool.hh>
 #include <zof/ZtFmt.hh>
 
+#include <zof/ZePlatform.hh>
+
 // Optional, adapter-independent type defaults selected through ADL.
 template <typename ...Props> using ZfProps = ZuTypeList<Props...>;
 ZfProps<> ZfStruct_Props(...);
@@ -4608,7 +4610,8 @@ public:
   ZfVSchemaMap(ZfVSchemaMap &&) = default;
   ZfVSchemaMap &operator =(ZfVSchemaMap &&) = default;
 
-  void add(ZuCSpan, int);
+  [[nodiscard]] bool add(ZuCSpan, int);
+  bool valid() const { return m_valid; }
   ZfVSchemaEntries entries() const;
   void entries(const ZfVSchemaEntries &);
   auto values() const { return m_values.citer(); }
@@ -4618,6 +4621,8 @@ public:
 private:
   Names		m_names;
   Values	m_values;
+  // Reflected setters cannot return a result. Reject duplicates at resolution.
+  bool		m_valid = true;
 };
 
 template <typename Base>
@@ -4628,7 +4633,7 @@ struct ZfVSchemaMapT : public Base {
   ZfVSchemaMapT() = default;
   explicit ZfVSchemaMapT(ZuCSpan id) : name{id} { }
   ZfVSchemaMapT(const Base &src) : name{ZuCSpan{src.id()}} {
-    src.all([this](ZuCSpan key, int i) { map.add(key, i); });
+    src.all([this](ZuCSpan key, int i) { (void)map.add(key, i); });
   }
   const char *id() const final { return name.data(); }
   void all(const ZfVFieldMap::Fn &fn) const final {
@@ -4639,6 +4644,8 @@ struct ZfVSchemaMapT : public Base {
 
 // Compiled schemas borrow their views. Builders and loaded schemas own the
 // backing descriptors and ID index together so that moves preserve addresses.
+using ZfSchemaResult = ZuUnion<void, ZeException>;
+
 struct ZfAPI ZfSchemaData {
   struct Enum : public ZfVSchemaMapT<ZfVFieldEnum> {
     using ZfVSchemaMapT::ZfVSchemaMapT;
@@ -4720,7 +4727,7 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
   };
   struct ZfAPI Field : public ZfVField {
     ZmRef<Text>	  text;
-    unsigned	  typeIndex = 0;
+    unsigned	  typeIndex = UINT_MAX;
 
     Field() : ZfVField{nullptr, {}, 0}, text{new Text{}} { }
     Field(ZfVFieldType *type, ZuCSpan key, ZfVFieldProp::T props) :
@@ -4731,8 +4738,8 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
     }
     Field(const ZfVField &, unsigned typeIndex, unsigned slot);
 
-    void seed(const ZfVField &, unsigned);
-    void restore();
+    ZfSchemaResult seed(const ZfVField &, unsigned);
+    ZfSchemaResult restore();
 
     ZuCSpan fieldID() const { return id; }
     void fieldID(ZuCSpan s) { text->id = s; id = text->id; }
@@ -4799,19 +4806,32 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
   ZfVFieldSpan		fields;
   ZfVKeyFieldSpan	keyFields;
 
+  // Decode into a detached graph. Loading consumes it even on failure.
+  struct Record {
+    ZmRef<Storage> schema;
+
+    Record() = default;
+    Record(Record &&) = default;
+  };
+
   ZfSchemaData() = default;
-  ZfSchemaData(const ZfSchemaData &);
   ZfSchemaData(ZfSchemaData &&) = default;
-  virtual ZfSchemaData &operator =(const ZfSchemaData &);
   virtual ~ZfSchemaData() = default;
+
+  [[nodiscard]] virtual ZfSchemaResult assign(const ZfSchemaData &);
+  [[nodiscard]] ZuUnion<Record, ZeException> saveSchema() const;
+  [[nodiscard]] virtual ZfSchemaResult loadSchema(Record &&);
+  [[nodiscard]] ZfSchemaResult scanSchema(ZuCSpan, const ZtVFmt & = ZtVFmt{});
+  template <typename S>
+  [[nodiscard]] ZfSchemaResult printSchema(S &, const ZtVFmt & = ZtVFmt{}) const;
 
   static bool validProps(int, ZfVFieldProp::T);
   void publish();
 
 private:
-  friend struct ZuField(ZfSchemaData, schema);
-  ZmRef<Storage> saveSchema() const;
-  virtual void loadSchema(ZmRef<Storage>);
+  friend struct ZfVSchema;
+  ZfSchemaData(const ZfSchemaData &) = default;
+  ZfSchemaData &operator =(const ZfSchemaData &) = default;
 };
 
 // ZfStruct uses unqualified names to form its field declarations.
@@ -4885,8 +4905,9 @@ ZfStruct(ZfAPI, (ZfSchemaStorage, JSON),
   (fields, (Mutable),					UDTVec),
   (finished,,						Bool));
 
-ZfStruct(ZfAPI, (ZfSchemaData, JSON),
-  ((schema, AliasFn, saveSchema, loadSchema), (Mutable), UDT));
+using ZfSchemaRecord = ZfSchemaData::Record;
+ZfStruct(ZfAPI, (ZfSchemaRecord, JSON),
+  (schema, (Mutable), UDT));
 
 // Compiled schemas borrow all metadata from the field factories.
 // Copy and move callbacks are present only for supported operations.
@@ -4912,11 +4933,9 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
   size_t		size = 0;
   size_t		alignment = 1;
 
-private:
-  void loadSchema(ZmRef<Storage>) override;
-  ZfVSchema &operator =(const ZfSchemaData &) override;
+  [[nodiscard]] ZfSchemaResult loadSchema(Record &&) override;
+  [[nodiscard]] ZfSchemaResult assign(const ZfSchemaData &) override;
 
-public:
   void *alloc() { return allocFn(this, nullptr); }
   void free(void *o) const { if (o) freeFn(o); }
   void *copy(const void *o) const { return copy(nullptr, o); }
@@ -5061,6 +5080,15 @@ struct ZfSchema : public ZfVSchema {
 
   static ZfSchema *instance() { return ZmSingleton<ZfSchema>::instance(); }
 };
+
+template <typename S>
+ZfSchemaResult ZfSchemaData::printSchema(S &s, const ZtVFmt &fmt) const
+{
+  auto saved = saveSchema();
+  if (saved.type()) return ZuMv(saved.p<1>());
+  ZfSchema<ZfSchemaRecord>::instance()->print(s, &saved.p<0>(), fmt);
+  return {};
+}
 
 template <typename T>
 bool ZfStruct_::equalUDT(const T &l, const T &r)

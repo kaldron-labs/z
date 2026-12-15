@@ -38,3 +38,5 @@
 - [035 · Schema serialization accessors](035_schema_accessors/index.md) · 2026-12-15
 - [036 · Direct schema assignment](036_direct_schema_assignment/index.md) · 2026-12-15
 - [037 · Time defaults in native schemas](037_time_defaults/index.md) · 2026-12-15
+- [038 · Required field type index](038_field_type_index/index.md) · 2026-12-15
+- [039 · Explicit schema errors](039_schema_errors/index.md) · 2026-12-15

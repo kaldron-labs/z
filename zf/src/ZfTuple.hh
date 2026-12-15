@@ -280,10 +280,8 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
   ZfFactory(ZfFactory &&) = default;
   ZfFactory &operator =(ZfFactory &&);
 
-  ZfFactory &operator =(const ZfSchemaData &) final;
-  ZfFactory &operator =(const ZfFactory &src) {
-    return *this = static_cast<const ZfSchemaData &>(src);
-  }
+  [[nodiscard]] ZfSchemaResult assign(const ZfSchemaData &) final;
+  [[nodiscard]] ZfSchemaResult loadSchema(Record &&) final;
 
   ZfVFieldType *addType(
     int code, ZfVFieldProp::T props = 0, ZfVFieldType::Info info = {.null = nullptr});
@@ -306,9 +304,8 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
   }
 
 private:
-  template <typename O, typename Facet> friend ZfFactory ZfMkFactory();
-  static ZfFactory seed(ZfVFieldSpan);
-  void loadSchema(ZmRef<Storage>) final;
+  template <typename O, typename Facet> friend auto ZfMkFactory();
+  ZfSchemaResult seed(ZfVFieldSpan);
 
   ZfVFieldType *pushType(Type type);
 
@@ -340,10 +337,13 @@ friend inline ZuStringT<"ZfFactory.NestedSchema"> ZmHeapID(NestedSchema *);
 };
 
 template <typename O, typename Facet = ZuFacet::Core>
-ZfFactory ZfMkFactory()
+[[nodiscard]] auto ZfMkFactory()
 {
-  using Tuple = ZfTuple<O, Facet>;
-  return ZfFactory::seed(ZfVFields<Tuple>());
+  using Result = ZuUnion<ZfFactory, ZeException>;
+  ZfFactory factory;
+  auto result = factory.seed(ZfVFields<ZfTuple<O, Facet>>());
+  if (result.type()) return Result{ZuMv(result.template p<1>())};
+  return Result{ZuMv(factory)};
 }
 
 template <>

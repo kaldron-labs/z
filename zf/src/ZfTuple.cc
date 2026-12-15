@@ -62,12 +62,12 @@ ZfVFieldType *ZfFactory::addType(
 
 ZfVSchemaEnum *ZfFactory::addEnum(ZfVSchemaEnum map)
 {
-  return allocFn ? nullptr : storage->enums.push(ZuMv(map));
+  return allocFn || !map.map.valid() ? nullptr : storage->enums.push(ZuMv(map));
 }
 
 ZfVSchemaFlags *ZfFactory::addFlags(ZfVSchemaFlags map)
 {
-  return allocFn ? nullptr : storage->flags.push(ZuMv(map));
+  return allocFn || !map.map.valid() ? nullptr : storage->flags.push(ZuMv(map));
 }
 
 ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
@@ -85,7 +85,7 @@ ZmRef<ZfFactory::NestedSchema> ZfFactory::newNested() const
 ZmLHashKVDerive(NestedSchemas,
   const ZfVSchema *, ZmRef<ZfFactory::NestedSchema>, ZmLHashLocal<>);
 
-static void mkFactory(
+static ZfSchemaResult mkFactory(
   ZfFactory &factory, ZfVFieldSpan fields, ZuUnion<void, NestedSchemas> &schemas)
 {
   namespace Prop = ZfVFieldProp;
@@ -100,29 +100,33 @@ static void mkFactory(
     ZfVFieldType::Info info{.null = nullptr};
     if (code == ZfFieldTC::UDT || code == ZfFieldTC::UDTVec) {
       auto schema = type->info.udt ? type->info.udt->schema : nullptr;
-      if (!schema) throw ZeEXCEPT(Error, "ZfFactory", "missing nested schema");
+      if (!schema) return ZeEXCEPT(Error, "ZfFactory", "missing nested schema");
       auto seen = schemas.ptr<NestedSchemas>();
       if (!seen) seen = new (schemas.new_<NestedSchemas>()) NestedSchemas{};
       if (auto found = seen->find(schema)) {
 	auto &nested = found->p<1>();
 	if (!nested->factory.allocFn)
-	  throw ZeEXCEPT(Error, "ZfFactory", "recursive nested schema");
+	  return ZeEXCEPT(Error, "ZfFactory", "recursive nested schema");
 	info.udt = factory.storage->udts.push(nested)->ptr_();
       } else {
 	auto nested = factory.newNested();
 	// An unfinished entry marks the current recursion path.
 	seen->add(schema, nested);
-	mkFactory(nested->factory, schema->fields, schemas);
+	if (auto result = mkFactory(nested->factory, schema->fields, schemas); result.type())
+	  return result;
 	nested->factory.finish();
 	info.udt = factory.storage->udts.push(ZuMv(nested))->ptr_();
       }
-    } else if (type->props & Prop::Enum())
+    } else if (type->props & Prop::Enum()) {
       info.enum_ = factory.addEnum(*type->info.enum_);
-    else if (type->props & Prop::Flags())
+      if (!info.enum_) return ZeEXCEPT(Error, "ZfFactory", "duplicate enum entry");
+    } else if (type->props & Prop::Flags()) {
       info.flags = factory.addFlags(*type->info.flags);
+      if (!info.flags) return ZeEXCEPT(Error, "ZfFactory", "duplicate flags entry");
+    }
     auto dst = factory.addType(code, type->props, info);
     auto field = factory.addField(dst, src->id, src->props);
-    if (!field) throw ZeEXCEPT(Error, "ZfFactory", "invalid or duplicate field");
+    if (!field) return ZeEXCEPT(Error, "ZfFactory", "invalid or duplicate field");
     if (src->name != src->id) field->fieldName(src->name);
     field->keys = src->keys;
     field->group = src->group;
@@ -131,16 +135,15 @@ static void mkFactory(
     field->ndp = src->ndp;
     field->save = src->save;
     field->boxed = src->boxed;
-    field->seed(*src, i);
+    if (auto result = field->seed(*src, i); result.type()) return result;
   }
+  return {};
 }
 
-ZfFactory ZfFactory::seed(ZfVFieldSpan fields)
+ZfSchemaResult ZfFactory::seed(ZfVFieldSpan fields)
 {
-  ZfFactory factory;
   ZuUnion<void, NestedSchemas> schemas;
-  mkFactory(factory, fields, schemas);
-  return factory;
+  return mkFactory(*this, fields, schemas);
 }
 
 ZfFactory::Field *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
