@@ -77,7 +77,7 @@
 //   T			- type of field
 //   Props		- compile-time properties
 //   ReadOnly		- true if read-only
-//   Skip			- true on metadata-only fields (absent otherwise)
+//   Skip		- true on metadata-only fields (absent otherwise)
 //   id()		- identifier (unique name) of field
 //   get(const O &)	- get function
 //   set(O &, auto &&v)	- set function
