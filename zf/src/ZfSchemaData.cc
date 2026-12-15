@@ -608,8 +608,8 @@ ZfSchemaData::Storage &ZfSchemaData::Storage::operator =(const Storage &src)
 ZfSchemaData::Storage::EnumArray ZfSchemaData::Storage::savedEnums() const
 {
   EnumArray out{enums.count_()};
-  auto it = enums.citer();
-  while (auto map = it()) out.push(*map);
+  auto i = enums.citer();
+  while (auto map = i()) out.push(*map);
   return out;
 }
 
@@ -622,8 +622,8 @@ void ZfSchemaData::Storage::savedEnums(EnumArray maps)
 ZfSchemaData::Storage::FlagArray ZfSchemaData::Storage::savedFlags() const
 {
   FlagArray out{flags.count_()};
-  auto it = flags.citer();
-  while (auto map = it()) out.push(*map);
+  auto i = flags.citer();
+  while (auto map = i()) out.push(*map);
   return out;
 }
 
