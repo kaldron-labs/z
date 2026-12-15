@@ -1,0 +1,17 @@
+# Runtime dataframe questions and decisions
+
+The [goal](goal.md) covers the dataframe API and storage. These answers set the scope for independent review. Exact signatures and implementation choices remain open for design.
+
+1. **Which new workflow must work?** A future Parquet reader discovers a schema from a file, builds a `ZfFactory`, fills `ZfAnyTuple` rows and writes them to a dataframe without compiling a C++ type for that file.
+2. **How can a later process recover the schema?** Save the factory as a string. A later process can restore it without the source file. See [factory persistence](../../zf/031_factory_persistence/index.md).
+3. **Who saves and restores it?** `zdf` owns a new `Zdb` table for dataframe schemas. An application can reopen by the fully qualified identifier.
+4. **How are collisions handled?** The application supplies a namespace, name and version, for example `foo.bar.1`. It may use a built-in source version when appropriate. Otherwise it supplies one. Versions 0 and 1 are independent. Opening an existing identifier with an inconsistent schema must fail before modifying storage.
+5. **Which schema differences matter?** Compare the ordered sequence of series. Reject added, missing, renamed or reordered series and differences in logical type including width and signedness, effective precision, effective codec, index and primary time roles, and enum or flag meanings. Apply the existing null semantics described in decision 12. Ignore non-series fields, presentation metadata, defaults and range constraints. Retain the original factory. Use the stored epoch even if the caller proposes another. An incoming tuple can have different field positions because non-series fields can differ.
+6. **How are columns selected?** Resolve each field ID to a series index once at startup and use that index for reads. Preserve the order within a version.
+7. **How should values be returned?** Applications can choose type-specific APIs at runtime. Preserve aligned reads and subscriptions across mixed columns. The current series expose `ZuFixed` and `double`, with time conversion using the epoch. Detailed API design is deferred.
+8. **Is Parquet part of this phase?** No. Both loading and saving are future work. Use runtime factories and tuples to exercise the underlying workflow.
+9. **What about compiled definitions?** Applications can call `ZfMkFactory<O>()` when needed. Replace the templated dataframe API. Use `ZfVSchema` for runtime reflection.
+10. **What backward compatibility is required?** None. No legacy API shims, old store migration or recovery of schema from existing uncatalogued series. Update affected callers, tests and documentation.
+11. **How should the schema mark a time index?** A declared `Time` field with both `Series` and `Index` identifies the primary time series. Eliminate synthetic `_time`. The application supplies all timestamps in the tuple, including ingestion time when needed.
+12. **How should nulls be handled?** Preserve current Zdf behavior on open, write and read. New nullability checks, storage formats and improvements to null handling are out of scope.
+13. **How should interrupted creation recover?** Save the schema first. Keep the existing per-series retry behavior. A compatible create-if-missing open reuses existing series and creates any missing series declared in the saved schema. A find-only open fails if any series is missing. Completed inserts remain in place. Recreating a series leaves it empty and does not recover historical values.

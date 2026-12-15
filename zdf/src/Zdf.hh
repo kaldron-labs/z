@@ -980,13 +980,13 @@ public:
   }
 
 private:
-  Store		*m_store = nullptr;
-  Shard		m_shard;
-  IDString	m_name;
-  SeriesRefs	m_seriesRefs;
+  Store			*m_store = nullptr;
+  Shard			m_shard;
+  IDString		m_name;
+  SeriesRefs		m_seriesRefs;
   ZmRef<FollowCtrl>	m_readers;
-  Dispatch	*m_dispatch = nullptr;
-  bool		m_appending = false;
+  Dispatch		*m_dispatch = nullptr;
+  bool			m_appending = false;
 };
 
 } // namespace Zdf
