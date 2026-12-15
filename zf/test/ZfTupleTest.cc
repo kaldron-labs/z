@@ -985,9 +985,9 @@ static void schemaErrors()
   };
   auto quote = ZfSchema<Quote>::instance();
   ZuCheck(corrupt(*quote, [](auto &root) {
-    root.udts[0]->definition->fields[0].typeIndex = UINT_MAX;
+    root.definitions[0].definition->fields[0].typeIndex = UINT_MAX;
   }));
-  ZuCheck(corrupt(*quote, [](auto &root) { root.udts[0]->schemaIndex = 5; }));
+  ZuCheck(corrupt(*quote, [](auto &root) { root.definitions[0].schemaIndex = 5; }));
   ZuCheck(corrupt(*quote, [](auto &root) { root.fields[0].text->deflt = "bad"; }));
   ZuCheck(corrupt(*ZfSchema<Orders>::instance(), [](auto &root) {
     root.fields[0].text->deflt = "[bad]";

@@ -313,17 +313,13 @@ friend inline ZuStringT<"ZfSchema.Binding"> ZmHeapID(Binding *);
 
   ZmRef<Nested>	child;
 
-  explicit Binding(const ZfVSchemaUDT &src) : Nested{src} {
-    schemaIndex = src.schemaIndex;
-    definition = src.definition;
-  }
   explicit Binding(const ZmRef<Nested> &src) :
     Nested{static_cast<const ZfVFieldUDT &>(*src)}, child{src} { }
 };
 
-template <typename ChildFn>
+template <typename Array, typename ChildFn>
 static ZfSchemaResult collect(
-  const ZfSchemaData &src, ZfSchemaData::Storage &schema, ChildFn child)
+  const ZfSchemaData &src, ZfSchemaData::Storage &schema, Array &udts, ChildFn child)
 {
   auto storage = src.storage.ptr_();
   schema.finished = !storage || storage->finished;
@@ -340,7 +336,7 @@ static ZfSchemaResult collect(
       return ZeEXCEPT(Error, "ZfVSchema", "duplicate map entry");
     return {};
   };
-  auto nestedID = [&index, &child, &schema](
+  auto nestedID = [&index, &child, &udts](
     const ZfVFieldUDT *udt, unsigned &i) -> ZfSchemaResult {
     auto key = uintptr_t(udt);
     if (auto found = index.find(key)) {
@@ -348,11 +344,11 @@ static ZfSchemaResult collect(
       return {};
     }
     if (!udt || !udt->schema) return ZeEXCEPT(Error, "ZfVSchema", "missing nested schema");
-    ZmRef<ZfSchemaData::Nested> nested;
+    typename Array::T nested;
     if (auto result = child(*udt, nested); result.type()) return result;
-    i = schema.udts.length();
+    i = udts.length();
     index.add(key, i);
-    schema.udts.push(ZuMv(nested));
+    udts.push(ZuMv(nested));
     return {};
   };
   // Fields may refer to compiled descriptors outside the factory's type array.
@@ -422,20 +418,20 @@ static ZfSchemaResult save(
   auto key = uintptr_t(&src);
   seen.add(key, UINT_MAX);
   data = new ZfSchemaData::Storage{};
-  auto result = collect(src, *data, [&seen, &next](
-    const ZfVFieldUDT &udt, ZmRef<ZfSchemaData::Nested> &child) -> ZfSchemaResult {
+  auto result = collect(src, *data, data->definitions, [&seen, &next](
+    const ZfVFieldUDT &udt, ZfVSchemaUDT &child) -> ZfSchemaResult {
     auto key = uintptr_t(static_cast<const ZfSchemaData *>(udt.schema));
     if (auto found = seen.find(key)) {
       auto i = found->p<1>();
       if (i == UINT_MAX) return ZeEXCEPT(Error, "ZfVSchema", "recursive nested schema");
-      child = new Binding{ZfVSchemaUDT{udt, i}};
+      child = ZfVSchemaUDT{udt, i};
       return {};
     }
     ZmRef<ZfSchemaData::Storage> definition;
     auto result = save(*udt.schema, seen, next, definition);
     if (result.type()) return result;
-    child = new Binding{ZfVSchemaUDT{udt, next - 1}};
-    child->definition = ZuMv(definition);
+    child = ZfVSchemaUDT{udt, next - 1};
+    child.definition = ZuMv(definition);
     return {};
   });
   if (result.type()) return result;
@@ -560,23 +556,24 @@ static ZfSchemaResult load(
   Schema &out, ZmRef<ZfSchemaData::Storage> data, ZfSchemaData::UDTs &seen)
 {
   if (!data) return ZeEXCEPT(Error, "ZfVSchema", "missing schema");
-  for (auto &udt : data->udts) {
-    if (!udt) return ZeEXCEPT(Error, "ZfVSchema", "missing nested schema");
-    if (udt->definition) {
-      if (!udt->definition->finished)
+  auto definitions = ZuMv(data->definitions);
+  data->udts.size(definitions.length());
+  for (auto &udt : definitions) {
+    if (udt.definition) {
+      if (!udt.definition->finished)
 	return ZeEXCEPT(Error, "ZfVSchema", "unfinished nested schema");
       ZmRef<ZfSchemaData::Nested> nested;
       auto result = makeChild(out, nested, [&udt, &seen](auto &child) {
-	return load(child, ZuMv(udt->definition), seen);
+	return load(child, ZuMv(udt.definition), seen);
       });
       if (result.type()) return result;
-      if (udt->schemaIndex != seen.length())
+      if (udt.schemaIndex != seen.length())
 	return ZeEXCEPT(Error, "ZfVSchema", "invalid schema index");
       seen.push(ZuMv(nested));
     }
-    if (udt->schemaIndex >= seen.length())
+    if (udt.schemaIndex >= seen.length())
       return ZeEXCEPT(Error, "ZfVSchema", "invalid schema index");
-    udt = bind(seen[udt->schemaIndex], *udt, ZuIsSame<Schema, ZfFactory>{});
+    data->udts.push(bind(seen[udt.schemaIndex], udt, ZuIsSame<Schema, ZfFactory>{}));
   }
   out.storage = ZuMv(data);
   return resolve(out);
@@ -591,7 +588,7 @@ static ZfSchemaResult copy(Schema &out, const ZfSchemaData &src, Children &seen)
 {
   seen.add(&src, ZmRef<ZfSchemaData::Nested>{});
   if (!out.storage) out.storage = new ZfSchemaData::Storage{};
-  auto result = collect(src, *out.storage, [&out, &seen](
+  auto result = collect(src, *out.storage, out.storage->udts, [&out, &seen](
     const ZfVFieldUDT &udt, ZmRef<ZfSchemaData::Nested> &bound) -> ZfSchemaResult {
     auto child = static_cast<const ZfSchemaData *>(udt.schema);
     if (auto found = seen.find(child)) {
@@ -726,21 +723,6 @@ void ZfSchemaData::Storage::savedFlags(FlagArray maps)
 {
   flags = FlagMaps{};
   for (auto &map : maps) flags.push(ZuMv(map));
-}
-
-ZfSchemaData::Storage::UDTArray ZfSchemaData::Storage::savedUDTs() const
-{
-  UDTArray out{udts.length()};
-  // collect() has validated each binding before serialization.
-  for (auto &udt : udts) out.push(*udt);
-  return out;
-}
-
-void ZfSchemaData::Storage::savedUDTs(UDTArray data)
-{
-  udts.null();
-  udts.size(data.length());
-  for (auto &udt : data) udts.push(new ZfVSchema_::Binding{udt});
 }
 
 ZfSchemaResult ZfSchemaData::assign(const ZfSchemaData &src)

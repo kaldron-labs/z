@@ -40,3 +40,4 @@
 - [037 · Time defaults in native schemas](037_time_defaults/index.md) · 2026-12-15
 - [038 · Required field type index](038_field_type_index/index.md) · 2026-12-15
 - [039 · Explicit schema errors](039_schema_errors/index.md) · 2026-12-15
+- [040 · Direct schema reflection](040_direct_schema_reflection/index.md) · 2026-12-15

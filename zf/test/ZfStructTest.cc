@@ -349,10 +349,10 @@ struct OptFoo {
   const char	*tail = "tail";
 };
 ZfStruct(, (OptFoo, JSON),
-  (head,	(Ctor<0>, Opt),		CString),
+  (head,	(Ctor<0>, Opt),	CString),
   (req,	(Ctor<1>),		CString),
   (mid,	(Ctor<2>, Opt),		CString),
-  (tail,	(Ctor<3>),		CString));
+  (tail,	(Ctor<3>),	CString));
 
 struct JSONUpdate {
   int	required;

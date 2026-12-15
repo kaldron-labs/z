@@ -746,12 +746,13 @@ inline ZuCSpan ZfVFieldTypeID(...) { return {}; }	// default
 // ZfVFieldUDT describes a user-defined type at runtime
 struct ZfVFieldUDT {
   using VecFn = void *(*)(void *, unsigned, uint64_t);
+  using PrintVecFn = void (*)(const void *, ZuVStream &, const ZfVFieldUDT *, const ZtVFmt &);
 
   ZuID			id;	// ZfVFieldTypeID(T *);
   const std::type_info	*info;
   ZfVSchema		*schema = nullptr;	// borrowed, nested schemas form a DAG
   VecFn			vecFn = nullptr;	// access or create a mutable vector element
-  void (*printVec)(const void *, ZuVStream &, const ZfVFieldUDT *, const ZtVFmt &) = nullptr;
+  PrintVecFn		printVec = nullptr;
   ZfVFieldPrint		print;
   ZfVFieldScan		scan;
   bool			bodyPrint = false;
@@ -4661,14 +4662,13 @@ struct ZfAPI ZfSchemaData {
   struct ZfAPI Storage;
   // The first reference defines a child. Later references use its index.
   struct UDT : public ZfVFieldUDT {
-    unsigned	    schemaIndex = 0;
-    ZmRef<Storage>  definition;
+    unsigned		schemaIndex = 0;
+    ZmRef<Storage>	definition;
 
     UDT() : ZfVFieldUDT{} { }
     UDT(const ZfVFieldUDT &src, unsigned index) :
       ZfVFieldUDT{.id = src.id, .bodyPrint = src.bodyPrint, .nativeScan = src.nativeScan},
       schemaIndex{index} { }
-    explicit UDT(ZfVFieldUDT desc) : ZfVFieldUDT{desc} { }
   };
   struct Type : public ZfVFieldType {
     unsigned	  infoIndex = 0;
@@ -4760,8 +4760,8 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
     ZmListNode<Flags, ZmListHeapID<"ZfSchema.Flags">>);
   ZuDerive(Types, (ZtArray<Type, ZtArrayHeapID<"ZfSchema.Types">>));
 
-  struct Nested : public ZmPolymorph, public UDT {
-    explicit Nested(ZfVFieldUDT desc) : UDT{desc} { }
+  struct Nested : public ZmPolymorph, public ZfVFieldUDT {
+    explicit Nested(ZfVFieldUDT desc) : ZfVFieldUDT{desc} { }
   };
   ZuDerive(UDTs, (ZtArray<ZmRef<Nested>, ZtArrayHeapID<"ZfSchema.UDTs">>));
   ZmHashKVDerive(IDs, ZuCSpan, unsigned, ZmHashHeapID<"ZfSchema.IDs">);
@@ -4783,6 +4783,7 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
 
     Enums	  enums;
     FlagMaps	  flags;
+    UDTArray	  definitions;	// consumed when binding the live UDTs
     UDTs	  udts;
     Types	  types;
     Fields	  fields;
@@ -4792,8 +4793,6 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
     void savedEnums(EnumArray);
     FlagArray savedFlags() const;
     void savedFlags(FlagArray);
-    UDTArray savedUDTs() const;
-    void savedUDTs(UDTArray);
 
     // Only live schemas need an ID index and the published views.
     ZuPtr<Index>  ids;
@@ -4895,7 +4894,7 @@ ZfStruct(ZfAPI, (ZfVSchemaField, JSON),
 ZfStruct(ZfAPI, (ZfSchemaStorage, JSON),
   ((enums, AliasFn, savedEnums, savedEnums), (Mutable),	UDTVec),
   ((flags, AliasFn, savedFlags, savedFlags), (Mutable),	UDTVec),
-  ((udts, AliasFn, savedUDTs, savedUDTs), (Mutable),	UDTVec),
+  ((udts, Alias, definitions), (Mutable),		UDTVec),
   (types, (Mutable),					UDTVec),
   (fields, (Mutable),					UDTVec),
   (finished,,						Bool));
