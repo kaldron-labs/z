@@ -18,4 +18,10 @@ The adapters retain their existing interfaces.
 
 [ZfTupleTest](../../../zf/test/ZfTupleTest.cc) covers the flat shape,
 explicit validation, compiled view protection and invalid references.
-The final changes await a build and test run at the user's request.
+The JSON scanner requires a writable fixture. YAML uses the JSON facet
+and omits the unset field precision to avoid decoding a null integer.
+
+All 17 Clang Debug suites from zu through zdb and zdb_sl passed, including
+the integration and interoperability suites. Valgrind reported zero errors
+and no lost bytes in ZfTupleTest. The full zf source verification covered
+53 files with no findings or errors.
