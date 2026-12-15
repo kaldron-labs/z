@@ -26,6 +26,9 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfStructTest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfStructTest.Array">>;
+
 ZuAssert((ZuIs_<decltype(ZfJSON::AnyNode::type), int8_t>{}));
 
 struct FieldBase { int value; };
@@ -161,12 +164,12 @@ ZfStruct(, (Quote, JSON),
   (right,,	Int32),
   (tail,,	UDT));
 
-struct PriceArray : public ZtArray<ZmRef<Price>> {
-  ZuDerive_(PriceArray, ZtArray<ZmRef<Price>>);
+struct PriceArray : public TestArray<ZmRef<Price>> {
+  ZuDerive_(PriceArray, TestArray<ZmRef<Price>>);
   friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(PriceArray *);
 };
-struct HexArray : public ZtArray<unsigned> {
-  ZuDerive_(HexArray, ZtArray<unsigned>);
+struct HexArray : public TestArray<unsigned> {
+  ZuDerive_(HexArray, TestArray<unsigned>);
   friend ZfJSON::AsArray<ZfFieldTC::UInt32, ZfProps<ZuFieldProp::Hex>>
     ZfJSON_Fmt(HexArray *);
 };
@@ -213,7 +216,7 @@ Nested_Fields(Nested_Struct);
 
 struct Foo {
   const char			*string = nullptr;
-  ZtArray<uint8_t>		bytes;
+  TestArray<uint8_t>		bytes;
   ZuID				id = "goodbye";
   int				int_ = 0;
   int				int_ranged = 42;
@@ -226,7 +229,7 @@ struct Foo {
   ZuDecimal			decimal;
   ZuTime			time_;
   Nested			nested;
-  ZtArray<ZtArray<uint8_t>>	bytesVec;
+  TestArray<TestArray<uint8_t>>	bytesVec;
 
   friend ZfStructPrint ZuPrintType(Foo *);
 };
@@ -292,7 +295,7 @@ using BoxInt = ZuNBox0(int);
 
 struct BoxFoo {
   BoxInt		value;
-  ZtArray<BoxInt>	values;
+  TestArray<BoxInt>	values;
 };
 
 ZfStruct(, (BoxFoo, JSON),
@@ -333,8 +336,8 @@ struct Baz {
   }
   friend ZfJSON::AsString ZfJSON_Fmt(Baz *);
 };
-struct BazArray : public ZtArray<Baz> {
-  ZuDerive_(BazArray, ZtArray<Baz>);
+struct BazArray : public TestArray<Baz> {
+  ZuDerive_(BazArray, TestArray<Baz>);
   friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(BazArray *);
 };
 struct Bazz {
@@ -406,8 +409,8 @@ using ObjHash =
 using ObjHashRef = ZmRef<ObjHash>;
 inline ZfJSON::AsMap<ZfFieldTC::UDT> ZfJSON_Fmt(ObjHash *);
 
-struct IntArray : public ZtArray<int> {
-  ZuDerive_(IntArray, ZtArray<int>);
+struct IntArray : public TestArray<int> {
+  ZuDerive_(IntArray, TestArray<int>);
   friend ZfJSON::AsArray<ZfFieldTC::Int32> ZfJSON_Fmt(IntArray *);
 };
 using ArrayHash =
@@ -416,7 +419,7 @@ using ArrayHashRef = ZmRef<ArrayHash>;
 inline ZfJSON::AsMap<ZfFieldTC::UDT> ZfJSON_Fmt(ArrayHash *);
 
 struct MapText {
-  ZtString<> value;
+  TestText value;
 
   MapText() = default;
   MapText(ZuCSpan value_) : value{value_} { }
@@ -450,12 +453,12 @@ using BoolHashRef = ZmRef<BoolHash>;
 inline ZfJSON::AsMap<ZfFieldTC::Bool> ZfJSON_Fmt(BoolHash *);
 
 using StringHash = ZfMapTest<
-  "ZfTest.JSON.StringHash", ZmHashKV<MapKey, ZtString<>>>;
+  "ZfTest.JSON.StringHash", ZmHashKV<MapKey, TestText>>;
 using StringHashRef = ZmRef<StringHash>;
 inline ZfJSON::AsMap<ZfFieldTC::String> ZfJSON_Fmt(StringHash *);
 
 using BytesHash = ZfMapTest<
-  "ZfTest.JSON.BytesHash", ZmHashKV<MapKey, ZtArray<uint8_t>>>;
+  "ZfTest.JSON.BytesHash", ZmHashKV<MapKey, TestArray<uint8_t>>>;
 using BytesHashRef = ZmRef<BytesHash>;
 inline ZfJSON::AsMap<ZfFieldTC::Bytes> ZfJSON_Fmt(BytesHash *);
 
@@ -475,8 +478,8 @@ struct UnionA { int foo; };
 struct UnionB { int bar; };
 ZfStruct(, (UnionA, JSON), (foo, (Ctor<0>, Mutable), Int32));
 ZfStruct(, (UnionB, JSON), (bar, (Ctor<0>, Mutable), Int32));
-struct UnionArray : public ZtArray<int> {
-  ZuDerive_(UnionArray, ZtArray<int>)
+struct UnionArray : public TestArray<int> {
+  ZuDerive_(UnionArray, TestArray<int>)
   friend ZfJSON::AsArray<ZfFieldTC::Int32> ZfJSON_Fmt(UnionArray *);
 };
 struct UnionHolder {
@@ -485,16 +488,16 @@ struct UnionHolder {
 ZfStruct(, (UnionHolder, JSON), (u, (Ctor<0>, Mutable), UDT));
 
 using JSONValue = ZfJSON::Union<>;
-struct JSONValueVec : public ZtArray<JSONValue> {
-  ZuDerive_(JSONValueVec, ZtArray<JSONValue>);
+struct JSONValueVec : public TestArray<JSONValue> {
+  ZuDerive_(JSONValueVec, TestArray<JSONValue>);
   friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(JSONValueVec *);
 };
 struct JSONValueReply { JSONValueVec items; };
 ZfStruct(, (JSONValueReply, JSON), (items, (Required), UDT));
 
 struct FormatFields {
-  ZtArray<uint8_t>	bytes;
-  ZtArray<ZuBox<int>>	values;
+  TestArray<uint8_t>	bytes;
+  TestArray<ZuBox<int>>	values;
   ZuTime		time;
   uint32_t		flags = Flags::Bit1();
 };
@@ -541,7 +544,7 @@ static void fieldFormats()
   row.values.push(42);
   row.time = ZuTime{-1, 998750000};
   row.flags |= Flags::Bit2();
-  ZtString<> text, typed;
+  TestText text, typed;
   schema->print(text, &row, Fmt{});
   ZfStructPrint::print<Fmt>(typed, row);
   ZuCheck(text == typed);
@@ -575,7 +578,7 @@ static void facetProps()
   ZuCheck(facet->fields[0]->props & ZfVFieldProp::Enum());
   Attrs row;
   row.plain = Values::Low;
-  ZtString<> text;
+  TestText text;
   facet->print(text, &row);
   ZuCheck(text == "{label: Low}");
   ZuCSpan input = "{plain:High}";
@@ -642,7 +645,7 @@ static void schemas()
   ZuCheck(!(reinterpret_cast<uintptr_t>(child.ptr(nested, 1)) % alignof(uint128_t)));
   ZuCheck(child.fields[0]->get.get<String>(nested, 0) == "test");
   ZuCheck(child.fields[1]->get.get<UInt128>(nested, 1) == 56);
-  ZtString<> text;
+  TestText text;
   parent.print(text, row, ZtVFmt{});
   ZuCheck(text == "{a: 12, b: 34, child: {name: \"test\", id: 56}}");
   parent.free(row);
@@ -657,7 +660,7 @@ ZfStructImpl(RecordItem);
 
 struct Record {
   int			id = 0;
-  ZtArray<RecordItem>	items;
+  TestArray<RecordItem>	items;
   friend ZfStructPrint ZuPrintType(Record *);
 };
 ZfStruct(, Record,
@@ -667,7 +670,7 @@ ZfStructImpl(Record);
 
 struct RecordText {
   Record	record;
-  ZtString<>	text;
+  TestText	text;
   int		hidden = -1;
   friend ZfStructPrint ZuPrintType(RecordText *);
 };
@@ -747,14 +750,14 @@ static void recordRoundTrip(const Record &src, const Fmt &fmt, ZuCSpan expected)
 {
   ZuTestScope(recordRoundTrip);
   auto schema = ZfSchema<Record>::instance();
-  ZtString<> out;
+  TestText out;
   schema->print(out, &src, fmt);
   ZuCheck(out == expected);
 
   Record dst;
   ZuCheck(schema->scan(&dst, out, fmt) == int(out.length()));
   ZuCheck(checkRecord(dst));
-  ZtString<> again;
+  TestText again;
   schema->print(again, &dst, fmt);
   ZuCheck(again == expected);
 }
@@ -769,7 +772,7 @@ static void records()
   const RuntimeFmt runtime{"(", ")", "=>", ";;", "[", "]", "|"};
   const RuntimeFmt multi{"<{", "}>", "::", "&&", "<<", ">>", "**"};
 
-  ZtString<> direct;
+  TestText direct;
   ZfStructPrint::print<AppFmt>(direct, src);
   ZuCheck(direct == app);
   direct.null();
@@ -793,12 +796,12 @@ static void records()
 
   auto schema = ZfSchema<RecordText>::instance();
   RecordText quoted{src, "é,=>;;\"\\[)}", 47};
-  ZtString<> out;
+  TestText out;
   schema->print(out, &quoted, runtime);
   ZuCheck(out == "(record=> (id=> 7;; items=> [(v=> 1)| (v=> 2)]);; "
     "text=> \"é,=>;;\\\"\\\\[)}\")");
 
-  ZtString<> joined;
+  TestText joined;
   joined << " \t" << out << out;
   RecordText dst;
   int n = schema->scan(&dst, joined, runtime);
@@ -811,7 +814,7 @@ static void records()
   ZuCheck(schema->scan(&second, remaining, runtime) == int(out.length()));
   ZuCheck(checkRecord(second.record));
   ZuCheck(second.text == quoted.text);
-  ZtString<> again;
+  TestText again;
   schema->print(again, &dst, runtime);
   ZuCheck(again == out);
 
@@ -864,7 +867,7 @@ static void recordScopes()
 
   for (bool mixed : {false, true}) {
     for (unsigned depth : {128U, 129U}) {
-      ZtString<> nested{"{id:7,unknown:"};
+      TestText nested{"{id:7,unknown:"};
       for (unsigned i = 1; i < depth; ++i) nested << (mixed && (i & 1) ? '[' : '{');
       for (unsigned i = depth - 1; i; --i) nested << (mixed && (i & 1) ? ']' : '}');
       nested << '}';
@@ -877,7 +880,7 @@ static void recordScopes()
     }
   }
 
-  ZtString<> siblings{"{unknown:\""};
+  TestText siblings{"{unknown:\""};
   for (unsigned i = 0; i < 129; ++i) siblings << "{[";
   siblings << "\",items:[";
   for (unsigned i = 0; i < 129; ++i) {
@@ -984,7 +987,7 @@ static void codeLayout()
   for (unsigned i = 0; i < N; ++i) {
     ZuCheckRT(codes[i] == i);
     auto type = i == UDT || i == UDTVec ? row.addType(i, 0, udt) : row.addType(i);
-    ZtString<> id;
+    TestText id;
     id << i;
     auto field = row.addField(type, id);
     ZuCheckRT(field);
@@ -1026,7 +1029,7 @@ int main(int argc, char **argv)
   ZuTestCall(scanInPlace);
   ZuTestCall(codeLayout);
   {
-    ZtString json;
+    TestText json;
     ZfJSON::AsObject::Handler<FieldBase, ZuFacet::NoFields>::save<ZfFieldFilter::Save>(
       json, FieldBase{9});
     ZuCheck(json == "{}");
@@ -1050,7 +1053,7 @@ int main(int argc, char **argv)
     ZuCheck(ZfField(Attrs, aliasRdFn)::get(o) == 6);
     ZfField(Attrs, lambda)::set(o, 7);
     ZuCheck(ZfField(Attrs, lambdaRd)::get(o) == 7);
-    ZtString json;
+    TestText json;
     ZfJSON::save(json, o);
     log("accessors JSON: ", json);
     ZuCheck(json ==
@@ -1060,7 +1063,7 @@ int main(int argc, char **argv)
 
   {
     ZuCSpan value{"éX中Y🎵Z\n\1\"\\/"};
-    ZtString escaped;
+    TestText escaped;
     ZfJSON::quote(escaped, value);
     ZuCheck(escaped == "\"\\u00e9X\\u4e2dY\\ud83c\\udfb5Z\\n\\u0001\\\"\\\\/\"");
     escaped.null();
@@ -1078,7 +1081,7 @@ int main(int argc, char **argv)
     ZuCheck(roots.length() == 1 && valueHandler.valid);
     JSONValueVec values;
     values.push(JSONValue{static_cast<const ZfJSON::AnyNode *>(roots[0].ptr())});
-    ZtString encoded;
+    TestText encoded;
     ZfJSON::save(encoded, JSONValueReply{ZuMv(values)});
     ZuCheck(encoded ==
       "{\"items\":[{\"items\":[{\"id\":\"1\",\"name\":\"zum\"}]}]}");
@@ -1223,7 +1226,7 @@ int main(int argc, char **argv)
     print<ZuFields_JSON<Foo>>(foo);
     if (verbose) std::cerr << '\n';
 
-    ZtString<> out;
+    TestText out;
     out << foo;
     ZuCheck(out == "{string: \"\", bytes: , id: \"\xf0\x9f\x90\x84\", int_: 0, "
       "int_ranged: 42, hex: deadbeef, enum_: Normal, daFlags: Bit1, float_: nan, "
@@ -1237,7 +1240,7 @@ int main(int argc, char **argv)
     foo.bytesVec = { "x\xffxx", "y\x80yyy", "z\x00zzzz" };
     foo.time_ = Zm::now();
 
-    ZtString<> json, json2, json3;
+    TestText json, json2, json3;
 
     ZfJSON::save<ZuFacet::Bah>(json, foo);
 
@@ -1420,7 +1423,7 @@ int main(int argc, char **argv)
 
   {
     Invoice invoice;
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, invoice);
     ZuCheck(json == "{\"ask\":null}");
 
@@ -1467,7 +1470,7 @@ int main(int argc, char **argv)
 
   {
     OptFoo opt;
-    ZtString<> json;
+    TestText json;
 
     ZfJSON::save(json, opt);
     ZuCheck(json == "{\"req\":\"\",\"tail\":\"tail\"}");
@@ -1503,11 +1506,11 @@ int main(int argc, char **argv)
     box.values = {BoxInt{0}, BoxInt{7}};
 
     using Field = ZfField(BoxFoo, value);
-    ZtString<> printed;
+    TestText printed;
     printed << Field::Type::template Print<>{box.value};
     ZuCheck(!printed);
 
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, box);
     ZuCheck(json == "{\"value\":\"\",\"values\":[\"\",\"7\"]}");
 
@@ -1528,7 +1531,7 @@ int main(int argc, char **argv)
 
   {
     FmtInt value{uint128_t{0xabcdef}};
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, value);
     ZuCheck(json ==
       "{\"value\":\"00000000000000000000000000abcdef\"}");
@@ -1552,7 +1555,7 @@ int main(int argc, char **argv)
     ZuCheck(map->count_() == 1);
     ZuCheck(map->findVal("q\"\\\xf0\x9f\x90\x84") == 7);
 
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, map);
     ZuCheck(json == expected);
 
@@ -1606,7 +1609,7 @@ int main(int argc, char **argv)
     auto wrongHandler = ZfJSON::handler<IntTree>((*wrongScan.p<1>())[0]);
     ZuCheck(!wrongHandler.valid);
 
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, map);
     ZuCheck(json == "{\"added\":5,\"kept\":3,\"loaded\":4}");
   }
@@ -1674,7 +1677,7 @@ int main(int argc, char **argv)
     HexHashRef hex = new HexHash{};
     hex->add("hex", 0x2a);
 
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, bools);
     ZuCheck(json == "{\"yes\":true}");
     json.length(0);
@@ -1707,7 +1710,7 @@ int main(int argc, char **argv)
     MapHashRef maps = new MapHash{};
     maps->add("map", inner);
 
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, objects);
     ZuCheck(json ==
 	"{\"object\":{\"fixed\":1,\"mutable_\":2}}");
@@ -1767,7 +1770,7 @@ int main(int argc, char **argv)
     IntTreeRef map = new IntTree{};
     map->add("value", 7);
     MapHolder holder{map};
-    ZtString<> json;
+    TestText json;
     ZfJSON::save(json, holder);
     ZuCheck(json == "{\"map\":{\"value\":7}}");
 
@@ -1788,7 +1791,7 @@ int main(int argc, char **argv)
   }
 
   {
-    ZtString<> json, json2, json3;
+    TestText json, json2, json3;
     UnionHolder holder;
     holder.u = UnionA{ .foo = 42 };
     ZfJSON::save(json, holder);

@@ -8,7 +8,6 @@
 
 #include <zof/ZfTuple.hh>
 
-#include <zof/ZuFmt.hh>
 #include <zof/ZmLHash.hh>
 #include <zof/ZePlatform.hh>
 
@@ -18,7 +17,6 @@
 ZfFactory_Impl(ZfFactoryEntry)
 ZfFactory_Impl(ZfFactoryEnum)
 ZfFactory_Impl(ZfFactoryFlags)
-ZfFactory_Impl(ZfFactoryFmt)
 ZfFactory_Impl(ZfFactoryField)
 ZfFactory_Impl(ZfFactoryType)
 ZfFactory_Impl(ZfFactorySchema)
@@ -41,7 +39,7 @@ void ZfFactoryMap::add(ZuCSpan name, int value)
 {
   if (m_names.find(name) || m_values.find(value))
     throw ZeEXCEPT(Error, "ZfFactory", "duplicate map entry");
-  auto node = m_names.add(ZtString<>{name}, value);
+  auto node = m_names.add(ZfFactoryString{name}, value);
   m_values.add(value, ZuCSpan{node->key()});
 }
 
@@ -161,7 +159,7 @@ friend inline ZuStringT<"ZfFactory.NestedValues"> ZmHeapID(NestedValues *);
   }
 };
 
-static void printNested(const ZfVField &field, unsigned i, ZtString<> &s)
+static void printNested(const ZfVField &field, unsigned i, ZfFactoryString &s)
 {
   auto c = ZfVField::cget(ZfVFieldConstant::Deflt);
   if (field.type->code == UDT)
@@ -194,7 +192,7 @@ static void setConstants(
 {
   if (field.type->code == UDT || field.type->code == UDTVec) {
     if (!(field.props & Prop::Deflt())) return;
-    ZtString<> text;
+    ZfFactoryString text;
     if (src) printNested(*src, i, text);
     field.values = new NestedValues{field.type, src ? ZuCSpan{text} : ZuCSpan{saved->deflt}};
     field.constant.values = field.values.ptr_();
@@ -232,29 +230,6 @@ static void saveConstants(const ZfVField &field, unsigned i, ZfFactoryField &dat
   });
 }
 
-static ZfFactoryFmt saveFmt(const ZfVFieldFmt &fmt)
-{
-  auto &n = fmt.number;
-  return {
-    fmt.flagsDelim, n.justification(), n.width(), n.pad(), n.ndp(), n.trim(),
-    n.comma(), fmt.timeFmt, fmt.timeUnit, fmt.timeNDP, fmt.bytesFmt,
-    n.hex(), n.upper(), n.alt(), fmt.numberString};
-}
-
-static void loadFmt(ZfFactory::FieldFmt &out, const ZfFactoryFmt &fmt)
-{
-  out.flagsDelim = fmt.flagsDelim;
-  ZuVFmt n{ZuFmt::Default{}};
-  n.hex(fmt.hex, fmt.upper).alt(fmt.alt).comma(fmt.comma).fp(fmt.ndp, fmt.trim);
-  switch (fmt.just) {
-    case ZuFmt::Just::Left: n.left(fmt.width, fmt.pad); break;
-    case ZuFmt::Just::Right: n.right(fmt.width, fmt.pad); break;
-    case ZuFmt::Just::Frac: n.frac(fmt.width, fmt.ndp, fmt.trim); break;
-  }
-  out.fmt = {n, out.flagsDelim, nullptr, fmt.timeFmt, fmt.timeUnit,
-    fmt.timeNDP, uint8_t(fmt.bytesFmt), fmt.numberString};
-}
-
 // Addresses are used only while indexing the source. The records own their strings.
 ZmLHashKVDerive(Index, uintptr_t, unsigned, ZmLHashLocal<>);
 
@@ -285,7 +260,7 @@ static unsigned save(const ZfFactory &factory, ZfFactorySchemas &schemas, Index 
   while (auto map = enums()) mapID(schema.enums, static_cast<const ZfVFieldEnum *>(map));
   auto flags = factory.flags.citer();
   while (auto map = flags()) mapID(schema.flags, static_cast<const ZfVFieldFlags *>(map));
-  for (auto &udt : factory.udts) nestedID(udt.format.ptr_());
+  for (auto &udt : factory.udts) nestedID(udt.udt.ptr_());
 
   // Fields may refer to compiled descriptors outside the factory's type array.
   auto typeID = [&index, &schema, &mapID, &nestedID](const ZfVFieldType *type) {
@@ -305,9 +280,9 @@ static unsigned save(const ZfFactory &factory, ZfFactorySchemas &schemas, Index 
   schema.fields.size(factory.fields_.length());
   for (auto &f : factory.fields_) {
     ZfFactoryField data{
-      f.id, f.name, saveFmt(*f.fmt), {}, {}, {}, f.keys, f.group, f.descend,
+      f.id, f.name, {}, {}, {}, f.keys, f.group, f.descend,
       typeID(f.type), f.props, f.ctor, f.ndp, bool(f.writable), bool(f.save),
-      bool(f.optional), bool(f.boxed), bool(f.hasNumberFmt), bool(f.hasTimeFmt)};
+      bool(f.optional), bool(f.boxed)};
     saveConstants(f, schema.fields.length(), data);
     schema.fields.push(ZuMv(data));
   }
@@ -328,8 +303,7 @@ ZuDerive(EnumPtrs, (ZtArray<ZfVFieldEnum *, ZtArrayHeapID<"ZfFactory.EnumPtrs">>
 ZuDerive(FlagPtrs, (ZtArray<ZfVFieldFlags *, ZtArrayHeapID<"ZfFactory.FlagPtrs">>));
 
 static void load(
-  ZfFactory &out, ZfFactorySchema &schema,
-  ZfFactory::Formats &formats, const ZfFactory::UDTs &schemas)
+  ZfFactory &out, ZfFactorySchema &schema, const ZfFactory::UDTs &schemas)
 {
   EnumPtrs enums;
   FlagPtrs flags;
@@ -347,27 +321,21 @@ static void load(
     if (t.props & Prop::Enum()) info.enum_ = at(enums, t.info);
     else if (t.props & Prop::Flags()) info.flags = at(flags, t.info);
     else if (t.code == UDT || t.code == UDTVec)
-      info.udt = at(out.udts, t.info).format.ptr_();
+      info.udt = at(out.udts, t.info).udt.ptr_();
     if (!out.addType(t.code, t.props, info))
       throw ZeEXCEPT(Error, "ZfFactory", "invalid field type");
   }
   auto count = schema.fields.length();
   out.fields_.size(count);
   out.offsets.size(count);
-  formats.size(count);
   for (auto &f : schema.fields) {
     auto &type = at(out.types, f.type);
     if ((f.props & (Prop::Enum() | Prop::Flags())) & ~type.props)
       throw ZeEXCEPT(Error, "ZfFactory", "missing field map");
     auto field = out.addField(&type, f.id, f.props);
     if (!field) throw ZeEXCEPT(Error, "ZfFactory", "invalid or duplicate field");
-    auto fmt = new (formats.push()) ZfFactory::FieldFmt{};
-    if (f.name != f.id) {
-      fmt->name = f.name;
-      field->name = fmt->name;
-    }
-    loadFmt(*fmt, f.fmt);
-    field->fmt = &fmt->fmt;
+    if (f.name != f.id)
+      field->name = out.aliases.push(ZfFactory::ID{ZuMv(f.name)})->data();
     field->keys = f.keys;
     field->group = f.group;
     field->descend = f.descend;
@@ -377,8 +345,6 @@ static void load(
     field->save = f.save;
     field->optional = f.optional;
     field->boxed = f.boxed;
-    field->hasNumberFmt = f.hasNumberFmt;
-    field->hasTimeFmt = f.hasTimeFmt;
     field->constants(f);
   }
   if (schema.finished) out.finish();
@@ -424,9 +390,9 @@ void ZfFactory::schemas(ZfFactorySchemas data)
   for (unsigned i = 0; i < n; ++i) {
     if (!data[i].finished) throw ZeEXCEPT(Error, "ZfFactory", "unfinished nested schema");
     Nested nested{allocFn_, freeFn_};
-    ZfFactoryData::load(*nested.factory, data[i], nested.format->fields, schemas);
+    ZfFactoryData::load(*nested.factory, data[i], schemas);
     schemas.push(ZuMv(nested));
   }
-  ZfFactoryData::load(root, data[n], root.formats, schemas);
+  ZfFactoryData::load(root, data[n], schemas);
   *this = ZuMv(root);
 }

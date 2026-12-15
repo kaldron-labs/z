@@ -20,14 +20,14 @@
 using namespace ZuTestUtil;
 
 struct Row {
-  int value = 1;
-  int tail = 2;
+  int	value = 1;
+  int	tail = 2;
 
   friend ZfStructPrint ZuPrintType(Row *);
 };
 
 ZfStruct(, (Row, JSON, CSV, CBOR, ASN1, DBUS, URI, CLI, Cf, TOML, YAML),
-  ((old, Skip, int),		(Ctor<9>, Mutable, (Keys<0, 5>), Deflt<7>),		Int32),
+  ((old, Skip, int),		(Ctor<9>, Mutable, (Keys<0, 5>), Deflt<7>),	Int32),
   (value,
     (Ctor<0>, Mutable, Keys<0>, CLI::Long<"value">),				Int32),
   ((text, Skip, ZuCSpan),	(Required),					String),

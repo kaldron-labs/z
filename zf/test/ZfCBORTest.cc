@@ -62,15 +62,15 @@ ZfStructRender(, VecData, CBOR, values);
 ZuStructReflect(VecData, ZuFacet::SmallCBOR, ZuFacet::CBOR);
 
 struct Item {
-  int value = 0;
-  int omitted = -7;
+  int	value = 0;
+  int	omitted = -7;
 };
 struct Parent {
   Item child;
 };
 ZfStruct(, (Item, CBOR),
-  (value, (Mutable), Int32),
-  (omitted, (Mutable, Deflt<0>), Int32));
+  (value, (Mutable),			Int32),
+  (omitted, (Mutable, Deflt<0>),	Int32));
 ZfStructRender(, Item, SmallCBOR, value);
 ZfStruct(, (Parent, CBOR, SmallCBOR), (child, (Mutable), UDT));
 
@@ -87,8 +87,8 @@ ZfStructRender(, MinKey, CBOR,
   (value, (CBOR::ID<"-18446744073709551616">, CBOR::IntID)));
 
 ZfStruct(, MixKey,
-  (positive, (Mutable), Int32),
-  (negative, (Mutable), Int32));
+  (positive, (Mutable),	Int32),
+  (negative, (Mutable),	Int32));
 ZfStructRender(, MixKey, CBOR,
   (positive, (CBOR::ID<"1">, CBOR::IntID)),
   (negative, (CBOR::ID<"-1">, CBOR::IntID)));
@@ -100,21 +100,21 @@ ZfStructRender(, Text, CBOR, value);
 
 ZfStruct(, LongKey,
   (value,	(Ctor<0>, Mutable),	Int32),
-  (alt,	(Ctor<1>, Mutable),	Int32));
+  (alt,	(Ctor<1>, Mutable),		Int32));
 
 ZfStructRender(, LongKey, CBOR,
   (value, (CBOR::ID<"abcdefghijklmnopqrstuvwxyz0123456789">)),
   (alt, (CBOR::ID<"z">)));
 
 ZfStruct(, DupKey,
-  (first, (Mutable), Int32),
-  (second, (Mutable), Int32));
+  (first, (Mutable),	Int32),
+  (second, (Mutable),	Int32));
 ZfStructRender(, DupKey, CBOR,
   (first, (CBOR::ID<"x">)),
   (second, (CBOR::ID<"x">)));
 ZfStruct(, DupInt,
-  (first, (Mutable), Int32),
-  (second, (Mutable), Int32));
+  (first, (Mutable),	Int32),
+  (second, (Mutable),	Int32));
 ZfStructRender(, DupInt, CBOR,
   (first, (CBOR::ID<"1">, CBOR::IntID)),
   (second, (CBOR::ID<"1">, CBOR::IntID)));
@@ -146,9 +146,9 @@ friend ZfCBOR::AsArray<ZfFieldTC::UDT> ZfCBOR_Fmt(AmountArray *);
 
 ZfStruct(, (Amount, CBOR), (units, (Mutable, Deflt<99>), UInt32));
 ZfStruct(, (Amounts, CBOR),
-  (a, (Mutable), UDT),
-  (b, (Mutable, CBOR::Optional<false>), UDT),
-  (c, (Mutable, CBOR::Tag<60001>), UDT));
+  (a, (Mutable),			UDT),
+  (b, (Mutable, CBOR::Optional<false>),	UDT),
+  (c, (Mutable, CBOR::Tag<60001>),	UDT));
 
 ZfStruct(, Object,
   (kty,	(Mutable),		Int32),

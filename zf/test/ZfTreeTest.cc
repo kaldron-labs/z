@@ -13,6 +13,8 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfTreeTest.Text">>;
+
 using AnyNode = ZfTree::AnyNode;
 
 ZuAssert((ZuIs_<ZfCf::AnyNode, ZfTree::AnyNode>{}));
@@ -129,7 +131,7 @@ static void ancestry()
 
   ZuCheck(!root->parent && root->index == 0);
   ZuCheck(leafPtr->index == 0 && dateTimePtr->index == 1);
-  ZtString<> path;
+  TestText path;
   leafPtr->path(path);
   ZuCheck(path == "items[0]");
   path.null();
@@ -165,7 +167,7 @@ static void ownership()
 
   char source[] =
     "a string long enough to spill beyond the builtin node capacity";
-  ZtString<> expected;
+  TestText expected;
   expected << ZuCSpan{source, unsigned(sizeof(source) - 1)};
   auto string = ZfTree::newNode<AnyNode::String>(nullptr);
   string->data << ZuCSpan{source, unsigned(sizeof(source) - 1)};

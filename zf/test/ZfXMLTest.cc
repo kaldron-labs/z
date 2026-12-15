@@ -13,6 +13,8 @@
 
 using namespace ZuTestUtil;
 
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfXMLTest.Array">>;
+
 ZuDerive(XMLString, (ZtString<ZtStringHeapID<"ZfXML.Test">>));
 ZuDerive(XMLBytes, (ZtArray<uint8_t, ZtArrayHeapID<"ZfXML.Test">>));
 ZuStructFacet(XMLCustom);
@@ -45,7 +47,7 @@ struct AttrText {
 };
 ZfStruct(, (AttrText, XML),
   (bar,	(Mutable, XML::Attr<"bar">),	String),
-  (baz,	(Mutable, XML::Text),	UInt32));
+  (baz,	(Mutable, XML::Text),		UInt32));
 
 struct ChildAttrs {
   XMLString	bar;
@@ -65,7 +67,7 @@ struct AttrChild {
 };
 ZfStruct(, (AttrChild, XML),
   (bar,	(Mutable, XML::Attr<"bar">),	String),
-  (baz,	(Mutable),	UInt32));
+  (baz,	(Mutable),			UInt32));
 
 struct TextChild {
   XMLString	bar;
@@ -75,7 +77,7 @@ struct TextChild {
 };
 ZfStruct(, (TextChild, XML),
   (bar,	(Mutable, XML::Text),	String),
-  (baz,	(Mutable),	UInt32));
+  (baz,	(Mutable),		UInt32));
 
 struct Keyed {
   XMLString	bar;
@@ -114,7 +116,7 @@ struct Qualified {
   friend ZfXML::AsTag<"foo"> ZfXML_Fmt(Qualified *);
 };
 ZfStruct(, (Qualified, XML),
-  (bar,	(Mutable, XML::Attr<"bar">),	String),
+  (bar,	(Mutable, XML::Attr<"bar">),			String),
   (baz,	(Mutable, (XML::Attr<"bar", "urn:quote">)),	UInt32));
 
 struct NSShorthand {
@@ -124,7 +126,7 @@ struct NSShorthand {
   friend ZfXML::AsTag<"foo"> ZfXML_Fmt(NSShorthand *);
 };
 ZfStruct(, (NSShorthand, XML),
-  (bar,	(Mutable, XML::Attr<"bar">),	String),
+  (bar,	(Mutable, XML::Attr<"bar">),				String),
   (baz,	(Mutable, XML::Attr<"bar">, XML::NS<"urn:quote">),	UInt32));
 
 struct Shared {
@@ -135,7 +137,7 @@ struct Shared {
 };
 ZfStruct(, (Shared, XML),
   (bar,	(Mutable, XML::In<"entry">, XML::Attr<"id">),	String),
-  (baz,	(Mutable, XML::In<"entry">, XML::Text),	UInt32));
+  (baz,	(Mutable, XML::In<"entry">, XML::Text),		UInt32));
 
 struct QualifiedChild {
   XMLString	bar;
@@ -145,7 +147,7 @@ struct QualifiedChild {
 };
 ZfStruct(, (QualifiedChild, XML),
   (bar,	(Mutable, (XML::Tag<"bar", "urn:elem">), (XML::Attr<"id", "urn:attr">)),	String),
-  (baz,	(Mutable),	UInt32));
+  (baz,	(Mutable),									UInt32));
 
 static ZuSpan<char> writable(XMLString &input)
 {
@@ -317,7 +319,7 @@ struct PartialWrapper {
 };
 ZfStruct(, (PartialWrapper, XML),
   (bar,	(Mutable, XML::In<"details">, XML::Opt),		String),
-  (baz,	(XML::In<"details">),				UInt32));
+  (baz,	(XML::In<"details">),					UInt32));
 
 static void userTypes()
 {
@@ -475,7 +477,7 @@ static void saveNulls()
 }
 
 struct Repeated {
-  ZtArray<int>	value;
+  TestArray<int>	value;
 
   friend ZfXML::AsTag<"repeated"> ZfXML_Fmt(Repeated *);
 };
@@ -501,7 +503,7 @@ struct Level {
 };
 ZfStruct(, (Level, XML), (px, (Mutable, XML::Attr<"px">), UInt32));
 
-using Levels = ZtArray<Level>;
+using Levels = TestArray<Level>;
 struct Book : public Levels {
   friend ZfXML::AsArray<"book"> ZfXML_Fmt(Book *);
 };
@@ -515,7 +517,7 @@ struct WrappedBook {
 };
 ZfStruct(, (WrappedBook, XML), (levels, (Mutable, XML::Tag<"levels">), UDT));
 
-struct Prices : public ZtArray<int> {
+struct Prices : public TestArray<int> {
   friend ZfXML::AsArray<"prices", "", ZuFieldProp::XML::Tag<"price">> ZfXML_Fmt(Prices *);
 };
 
@@ -547,7 +549,7 @@ struct CompositeDecl {
 };
 ZfStruct(, (CompositeDecl, XML), (name, (Mutable, XML::Attr<"name">), String));
 
-struct Types : public ZtArray<ZfXML::Union<TypeDecl, CompositeDecl>> {
+struct Types : public TestArray<ZfXML::Union<TypeDecl, CompositeDecl>> {
   friend ZfXML::AsArray<"types"> ZfXML_Fmt(Types *);
 };
 
@@ -686,13 +688,13 @@ static void codecs()
 }
 
 struct Formatted {
-  XMLString	attr;
-  XMLString	text;
-  XMLString	cdata;
-  ZtArray<int>	list;
-  ZuTime	time;
-  bool		active = false;
-  bool		valid = false;
+  XMLString		attr;
+  XMLString		text;
+  XMLString		cdata;
+  TestArray<int>	list;
+  ZuTime		time;
+  bool			active = false;
+  bool			valid = false;
 
   friend ZfXML::AsTag<"formatted"> ZfXML_Fmt(Formatted *);
 };
@@ -700,7 +702,7 @@ ZfStruct(, (Formatted, XML),
   (attr,	(Mutable, XML::Attr<"attr">),			String),
   (text,	(Mutable, XML::Text),				String),
   (cdata,	(Mutable, XML::CDATA),				String),
-  (list,	(Mutable, XML::Attr<"list">, XML::List),		Int32Vec),
+  (list,	(Mutable, XML::Attr<"list">, XML::List),	Int32Vec),
   (time,	(Mutable, (XML::Unix<ZfXML::MSec, 0>)),		Time),
   (active,	(Mutable, XML::Attr<"active">, XML::Bool_0_1),	Bool),
   (valid,	(Mutable),					Bool));

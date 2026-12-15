@@ -18,6 +18,9 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfCfTest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfCfTest.Array">>;
+
 ZtEnumNS(, CfValues, int8_t, High, Low, Normal);
 
 namespace CfFlags {
@@ -59,12 +62,12 @@ struct CfUnionA { int foo = 0; };
 struct CfUnionB { int bar = 0; };
 ZfStruct(, (CfUnionA, Cf), (foo, (Ctor<0>, Mutable), Int32));
 ZfStruct(, (CfUnionB, Cf), (bar, (Ctor<0>, Mutable), Int32));
-struct CfUnionArray : public ZtArray<int> {
-  using ZtArray<int>::ZtArray;
+struct CfUnionArray : public TestArray<int> {
+  using TestArray<int>::ZtArray;
   friend ZfCf::AsArray<ZfFieldTC::Int32> ZfCf_Fmt(CfUnionArray *);
 };
 struct CfUnionText {
-  ZtString<> value;
+  TestText value;
   CfUnionText() = default;
   CfUnionText(ZuCSpan value_) : value{value_} { }
   template <typename S> friend S &operator <<(S &s, const CfUnionText &v) {
@@ -92,7 +95,7 @@ inline ZfCf::AsString ZfCf_Fmt(ZmRef<CfFmtOpt> *);
 ZuAssert((!ZfCf::IsObjPtr<ZmRef<CfFmtOpt>>{}));
 
 struct CfPtrText_ : public ZmObject {
-  ZtString<> value;
+  TestText value;
   CfPtrText_() = default;
   CfPtrText_(ZuCSpan value_) : value{value_} { }
   template <typename S>
@@ -103,8 +106,8 @@ struct CfPtrText_ : public ZmObject {
 };
 using CfPtrText = ZfHeapTest<"ZfTest.Cf.PtrText", CfPtrText_>;
 
-struct CfPtrArray_ : public ZmObject, public ZtArray<ZmRef<CfPtrObj>> {
-  using Base = ZtArray<ZmRef<CfPtrObj>>;
+struct CfPtrArray_ : public ZmObject, public TestArray<ZmRef<CfPtrObj>> {
+  using Base = TestArray<ZmRef<CfPtrObj>>;
   using Base::Base;
   using Base::operator =;
 };
@@ -116,9 +119,9 @@ using CfPtrMap = ZfMapTest<
 inline ZfCf::AsMap<ZfFieldTC::UDT> ZfCf_Fmt(CfPtrMap *);
 
 struct CfPtrHolder {
-  ZmRef<CfPtrObj> object;
-  ZmRef<CfPtrArray> objects;
-  ZmRef<CfPtrText> text;
+  ZmRef<CfPtrObj>	object;
+  ZmRef<CfPtrArray>	objects;
+  ZmRef<CfPtrText>	text;
 };
 ZfStruct(, (CfPtrHolder, Cf),
   (object, (Mutable),		UDT),
@@ -137,7 +140,7 @@ ZuAssert((ZuIsSame<
   ZmHeapID_<CfPtrArray>, ZuStringT<"ZfTest.Cf.PtrArray">>{}));
 
 struct CfText {
-  ZtString<> value;
+  TestText value;
 
   CfText() = default;
   CfText(ZuCSpan value_) : value{value_} { }
@@ -153,13 +156,13 @@ ZfStruct(, (CfTextData, Cf),
   (text, (Ctor<0>),	UDT));
 
 struct CfData {
-  const char *cstr = nullptr;
-  ZtString<> string;
-  int number = 0;
-  bool bool_ = false;
-  ZtArray<uint8_t> bytes;
-  ZtArray<ZtString<>> strings;
-  CfNested nested;
+  const char		*cstr = nullptr;
+  TestText		string;
+  int			number = 0;
+  bool			bool_ = false;
+  TestArray<uint8_t>	bytes;
+  TestArray<TestText>	strings;
+  CfNested		nested;
 };
 
 ZfStruct(, (CfData, Cf),
@@ -172,32 +175,32 @@ ZfStruct(, (CfData, Cf),
   (nested, (Ctor<6>),		UDT));
 
 struct CfBytes {
-  ZtArray<uint8_t> base64;
-  ZtArray<uint8_t> base64URL;
-  ZtArray<uint8_t> base32;
-  ZtArray<uint8_t> hex;
-  ZtArray<uint8_t> raw;
-  ZtArray<ZtArray<uint8_t>> vec;
+  TestArray<uint8_t>		base64;
+  TestArray<uint8_t>		base64URL;
+  TestArray<uint8_t>		base32;
+  TestArray<uint8_t>		hex;
+  TestArray<uint8_t>		raw;
+  TestArray<TestArray<uint8_t>>	vec;
 };
 
 ZfStruct(, (CfBytes, Cf),
   (base64,	(Ctor<0>, BytesFmt<ZfFieldFmt::Base64>),	Bytes),
   (base64URL,	(Ctor<1>, BytesFmt<ZfFieldFmt::Base64URL>),	Bytes),
   (base32,	(Ctor<2>, BytesFmt<ZfFieldFmt::Base32>),	Bytes),
-  (hex,		(Ctor<3>, BytesFmt<ZfFieldFmt::Hex>),	Bytes),
-  (raw,		(Ctor<4>, BytesFmt<ZfFieldFmt::Raw>),	Bytes),
-  (vec,		(Ctor<5>),				BytesVec));
+  (hex,		(Ctor<3>, BytesFmt<ZfFieldFmt::Hex>),		Bytes),
+  (raw,		(Ctor<4>, BytesFmt<ZfFieldFmt::Raw>),		Bytes),
+  (vec,		(Ctor<5>),					BytesVec));
 
 struct CfNumbers {
-  int i = 0;
-  unsigned hex = 0;
-  int enum_ = CfValues::Normal;
-  uint128_t flags = 0;
-  double float_ = 0;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time;
-  ZtArray<int> ints;
+  int			i = 0;
+  unsigned		hex = 0;
+  int			enum_ = CfValues::Normal;
+  uint128_t		flags = 0;
+  double		float_ = 0;
+  ZuFixed		fixed;
+  ZuDecimal		decimal;
+  ZuTime		time;
+  TestArray<int>	ints;
 };
 
 ZfStruct(, (CfNumbers, Cf),
@@ -210,13 +213,13 @@ ZfStruct(, (CfNumbers, Cf),
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),		Fixed),
   (decimal,		(Ctor<6>,
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),		Decimal),
-  (time,		(Ctor<7>, CfUnix9),		Time),
+  (time,		(Ctor<7>, CfUnix9),			Time),
   (ints,		(Ctor<8>),				Int32Vec));
 
 struct CfOptional {
-  const char *head = nullptr;
-  const char *req = "";
-  const char *tail = "tail";
+  const char	*head = nullptr;
+  const char	*req = "";
+  const char	*tail = "tail";
 };
 
 ZfStruct(, (CfOptional, Cf),
@@ -224,15 +227,15 @@ ZfStruct(, (CfOptional, Cf),
   (req,  (Ctor<1>),			CString),
   (tail, (Ctor<2>),			CString));
 
-struct CfOptText : public ZtString<> {
+struct CfOptText : public TestText {
   CfOptText() = default;
-  CfOptText(ZuCSpan text) : ZtString<>{text} { }
+  CfOptText(ZuCSpan text) : TestText{text} { }
   using Props = ZfProps<ZuFieldProp::Opt>;
   friend Props ZfStruct_Props(CfOptText *);
   friend ZfCf::AsString ZfCf_Fmt(CfOptText *);
 };
-struct CfOptTexts : public ZtArray<CfOptText> {
-  using ZtArray<CfOptText>::ZtArray;
+struct CfOptTexts : public TestArray<CfOptText> {
+  using TestArray<CfOptText>::ZtArray;
   friend ZfCf::AsArray<ZfFieldTC::UDT> ZfCf_Fmt(CfOptTexts *);
 };
 struct CfTypeOptional {
@@ -252,8 +255,8 @@ ZfStruct(, (CfRange, Cf),
   (value, (Ctor<0>, (Range<0, 100>), Deflt<42>),	Int32));
 
 struct CfRequired {
-  int required;
-  int optional;
+  int	required;
+  int	optional;
 };
 
 ZfStruct(, (CfRequired, Cf),
@@ -319,7 +322,7 @@ static ZeString syntaxError(ZuCSpan input, ZfCf::PctFn pctFn = {}) {
 
 static void checkToken(ZuCSpan in, ZuCSpan expected) {
   ZuTestScope(checkToken);
-  ZtString<> source;
+  TestText source;
   source << "value: " << in;
   auto result = ZfCf::scan(source);
   ZuCheck(result.p<0>() == int(source.length()));
@@ -342,7 +345,7 @@ static void ownership() {
 
   ZuPtr<const ZfCf::AnyNode> tree;
   {
-    ZtString<> source =
+    TestText source =
       "cstr: retained, string: owned, number: 7, bool_: true, "
       "bytes: eHh4, strings: [one, two], nested: {value: 9}";
     auto scan = ZfCf::scan(source);
@@ -404,7 +407,7 @@ static void quoting() {
         ZuCSpan{"bare\\"}, ZuCSpan{"\"\\u12xz\""},
         ZuCSpan{"\"\\ud83d\""}, ZuCSpan{"\"\\udc04\""},
         ZuCSpan{"\"\\ud83d\\u03bb\""}, ZuCSpan{"\"\\u123\""}}) {
-      ZtString<> source;
+      TestText source;
       source << "value: " << bad;
       ZuCheck(syntaxError(source));
     }
@@ -418,7 +421,7 @@ static void quoting() {
 static void expansion() {
   ZuTestScope(expansion);
   const char *old = ::getenv("x");
-  ZtString<> saved;
+  TestText saved;
   if (old) saved = old;
   Zt::setenv("x", "X");
 
@@ -439,7 +442,7 @@ static void expansion() {
     ZuTestRepeat(invalid, 3);
     for (auto bad : {
         ZuCSpan{"${}"}, ZuCSpan{"${1x}"}, ZuCSpan{"${x"}}) {
-      ZtString<> source;
+      TestText source;
       source << "value: " << bad;
       ZuCheck(syntaxError(source));
     }
@@ -517,7 +520,7 @@ static void percent() {
   ZuTestScope(percent);
   const char *id = "ZFCF_PCT_DEFINE_1";
   const char *old = ::getenv(id);
-  ZtString<> saved;
+  TestText saved;
   if (old) saved = old;
   Zt::setenv(id, "environment");
 
@@ -830,7 +833,7 @@ static void loadTypes() {
     }
   }
   {
-    ZtString<> source =
+    TestText source =
       "base64: eHh4, base64URL: _w, base32: PB4HQ===, "
       "hex: '787878', raw: 'raw bytes', vec: [eA==, eXk=]";
     auto scan = ZfCf::scan(source);
@@ -852,7 +855,7 @@ static void loadTypes() {
     ZuCheck(string(field(scan.p<1>(), "base64")) == "eHh4");
   }
   {
-    ZtString<> source =
+    TestText source =
       "i: -42, hex: deadbeef, enum_: Low, flags: Bit0|Bit2, "
       "float_: 1.25e2, fixed: 12.5, decimal: -0.125, "
       "time: 1700000000.25, ints: [1, -2, 3]";
@@ -879,7 +882,7 @@ static void loadTypes() {
     ZuCheck(loaded.i == 7);
     ZuCheck(loaded.hex == 0xdeadbeef);
 
-    ZtString<> saved;
+    TestText saved;
     ZfCf::save(saved, value);
     auto rescanned = ZfCf::scan(saved);
     ZuCheck(rescanned.p<0>() == int(saved.length()));
@@ -892,7 +895,7 @@ static void loadTypes() {
   }
   {
     CfOptional value;
-    ZtString<> saved;
+    TestText saved;
     ZfCf::save(saved, value);
     auto scan = ZfCf::scan(saved);
     ZuCheck(scan.p<0>() == int(saved.length()));
@@ -905,11 +908,11 @@ static void loadTypes() {
 
 static void loadSave() {
   ZuTestScope(loadSave);
-  ZtString<> source =
+  TestText source =
     "cstr: hello, string: 'world', number: 42, bool_: true, "
     "bytes: eHh4, strings: [one, 'two', \"three\"], "
     "nested: {value: 7}";
-  ZtString<> original = source;
+  TestText original = source;
   auto scan = ZfCf::scan(source);
   ZuCheck(scan.p<0>() == int(source.length()));
   ZuCheck(source == original);
@@ -931,7 +934,7 @@ static void loadSave() {
   ZuCheck(ZuBSpan{again.bytes} == ZuBSpan{"xxx"});
   ZuCheck(source == original);
 
-  ZtString<> saved;
+  TestText saved;
   ZfCf::save(saved, value);
   auto rescanned = ZfCf::scan(saved);
   ZuCheck(rescanned.p<0>() == int(saved.length()));
@@ -1006,9 +1009,9 @@ static void compatibility()
   value.fixed = ZuFixed{ZuDecimal{"12.5"}};
   value.decimal = ZuDecimal{"-0.125"};
   value.time = ZuTime{1700000000, 250000000};
-  value.ints = ZtArray<int>{1, -2, 3};
+  value.ints = TestArray<int>{1, -2, 3};
 
-  ZtString<> saved;
+  TestText saved;
   ZfCf::save(saved, value);
   ZuCheck(saved ==
     "{\"i\":-42,\"hex\":\"deadbeef\",\"enum_\":\"Low\","
@@ -1045,9 +1048,9 @@ static void maps()
   ZuCheck(map->findVal("b") == 2);
   ZuCheck(map->findVal("a.b") == 3);
 
-  ZtString<> saved;
+  TestText saved;
   ZfCf::save(saved, map);
-  ZtString<> direct;
+  TestText direct;
   ZfCf::save(direct, *map);
   ZuCheck(direct == saved);
   direct.null();
@@ -1113,13 +1116,13 @@ static void unions()
 
   CfUnionHolder value;
   value.value = CfUnionA{42};
-  ZtString<> saved;
+  TestText saved;
   ZfCf::save(saved, value);
   auto tree = ZfCf::scan(saved);
   auto loaded = ZfCf::handler<CfUnionHolder>(tree.p<1>()).ctor();
   auto node = loaded.value.p<const ZfCf::AnyNode *>();
   loaded.value = ZfCf::handler<CfUnionA>(node).ctor();
-  ZtString<> round;
+  TestText round;
   ZfCf::save(round, loaded);
   ZuCheck(round == saved);
 
@@ -1187,7 +1190,7 @@ static void pointers()
   ZuCheck((*value.objects)[0] && (*value.objects)[0]->value == 2);
   ZuCheck(value.text && value.text->value == "hello");
 
-  ZtString<> saved;
+  TestText saved;
   ZfCf::save(saved, value);
   ZuCheck(saved.find("\"text\":\"hello\"") >= 0);
   ZuCheck(saved.find("\"objects\":[{\"value\":2},{\"value\":3}]") >= 0);
@@ -1232,7 +1235,7 @@ static void typeOptional()
   CfTypeOptional value;
   value.items.push(CfOptText{});
   value.items.push(CfOptText{"item"});
-  ZtString<> saved;
+  TestText saved;
   ZfCf::save(saved, value.primary);
   ZuCheck(saved == "\"\"");
 

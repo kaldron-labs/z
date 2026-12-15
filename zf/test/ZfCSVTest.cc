@@ -22,25 +22,28 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfCSVTest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfCSVTest.Array">>;
+
 ZuStructFacet(ShortCSV);
 ZfCSVConfig(ShortCSV, ZfCSV_MaxRowLen<8>);
 
 struct TimeRow {
-  ZuDateTime date;
-  ZuTime fix;
-  ZuTime sec;
-  ZuDateTime ms;
-  ZuTime us;
-  ZuTime ns;
+  ZuDateTime	date;
+  ZuTime	fix;
+  ZuTime	sec;
+  ZuDateTime	ms;
+  ZuTime	us;
+  ZuTime	ns;
 };
 
 ZfStruct(, (TimeRow, CSV),
-  (date, (Ctor<0>),				DateTime),
-  (fix,  (Ctor<1>, CSV::FIX<3>),		Time),
-  (sec,  (Ctor<2>, (CSV::Unix<ZfCSV::Sec, 9>)),	Time),
-  (ms,   (Ctor<3>, (CSV::Unix<ZfCSV::MSec, 6>)), DateTime),
-  (us,   (Ctor<4>, (CSV::Unix<ZfCSV::USec, 3>)), Time),
-  (ns,   (Ctor<5>, CSV::Unix<ZfCSV::NSec>),	Time));
+  (date, (Ctor<0>),					DateTime),
+  (fix,  (Ctor<1>, CSV::FIX<3>),			Time),
+  (sec,  (Ctor<2>, (CSV::Unix<ZfCSV::Sec, 9>)),		Time),
+  (ms,   (Ctor<3>, (CSV::Unix<ZfCSV::MSec, 6>)),	DateTime),
+  (us,   (Ctor<4>, (CSV::Unix<ZfCSV::USec, 3>)),	Time),
+  (ns,   (Ctor<5>, CSV::Unix<ZfCSV::NSec>),		Time));
 
 struct CSVTime {
   ZuTime time;
@@ -56,9 +59,9 @@ ZfStruct(, (RangeData, CSV),
   (value, (Ctor<0>, (Range<0, 100>), Deflt<42>),	Int32));
 
 struct RealRange {
-  double float_ = 0.5;
-  ZuFixed fixed;
-  ZuDecimal decimal;
+  double	float_ = 0.5;
+  ZuFixed	fixed;
+  ZuDecimal	decimal;
 };
 
 ZfStruct(, (RealRange, CSV),
@@ -116,7 +119,7 @@ ZfStruct(, (CellRow, CSV),
 static void testUDTCell()
 {
   ZuTestScope(testUDTCell);
-  ZtString<> out;
+  TestText out;
   auto writer = ZfCSV::write<CellRow>(out);
   ZuCheck(writer(CellRow{11, {}, 22}));
   ZuCheck(writer(CellRow{33, Cell{"a,b"}, 44}));
@@ -245,7 +248,7 @@ void testQuoteAndCodecWrappers()
 {
   ZuTestScope(testQuoteAndCodecWrappers);
 
-  ZtString<> quoted;
+  TestText quoted;
   quoted << ZtQuote::CString{"a\"b"};
   ZuCheck(quoted == "\"a\\\"b\"");
 
@@ -256,27 +259,27 @@ void testQuoteAndCodecWrappers()
   uint8_t raw[] = { 0x01, 0x02, 0x7f, 0xff };
   ZuBSpan input(raw, sizeof(raw));
 
-  ZtString<> b64;
+  TestText b64;
   b64 << ZtQuote::Base64{input};
-  ZtArray<uint8_t> d64;
+  TestArray<uint8_t> d64;
   d64.length(ZuBase64::declen(b64.length()));
   auto l64 = ZuBase64::decode(
     ZuSpan<uint8_t>{d64}, b64.cspan());
   ZuCheck(l64 == sizeof(raw));
   ZuCheck(!std::memcmp(d64.data(), raw, sizeof(raw)));
 
-  ZtString<> b32;
+  TestText b32;
   b32 << ZtQuote::Base32{input};
-  ZtArray<uint8_t> d32;
+  TestArray<uint8_t> d32;
   d32.length(ZuBase32::declen(b32.length()));
   auto l32 = ZuBase32::decode(
     ZuSpan<uint8_t>{d32}, b32.cspan());
   ZuCheck(l32 == sizeof(raw));
   ZuCheck(!std::memcmp(d32.data(), raw, sizeof(raw)));
 
-  ZtString<> hex;
+  TestText hex;
   hex << ZtQuote::Hex{input};
-  ZtArray<uint8_t> dhex;
+  TestArray<uint8_t> dhex;
   dhex.length(ZuHex::declen(hex.length()));
   auto lhex = ZuHex::decode(
     ZuSpan<uint8_t>{dhex}, hex.cspan());
@@ -312,7 +315,7 @@ void testWriterBoundaries()
   ZuTestScope(testWriterBoundaries);
 
   {
-    ZtString<> out;
+    TestText out;
     auto writer = ZfCSV::write<CSVText, ZuFacet::ShortCSV>(out);
     CSVText row{"1234"};
     ZuCheck(writer(row));
@@ -320,7 +323,7 @@ void testWriterBoundaries()
     ZuCheck(out == "text\n\"1234\"\n");
   }
   {
-    ZtString<> out;
+    TestText out;
     auto writer = ZfCSV::write<CSVText, ZuFacet::ShortCSV>(out);
     CSVText row{"12345"};
     ZuCheck(writer(row));
@@ -328,7 +331,7 @@ void testWriterBoundaries()
     ZuCheck(out == "text\n\"12345\"\n");
   }
   {
-    ZtString<> out;
+    TestText out;
     auto writer = ZfCSV::write<CSVText, ZuFacet::ShortCSV>(out);
     CSVText row{"123456"};
     ZuCheck(!writer(row));
@@ -373,7 +376,7 @@ void testWriterHeaderMatch()
 static void testPullLimit()
 {
   ZuTestScope(testPullLimit);
-  ZtString<> out;
+  TestText out;
   unsigned n = 0;
   auto result = ZfCSV::write<CSVText, ZuFacet::ShortCSV>(out,
     [&n](auto emit) {
@@ -424,7 +427,7 @@ void testTimeFmt()
     "1970/01/01 00:00:00,19700101-00:00:00.123,-0.000000001,"
     "-1234.000001,1000001.002,1700000000123456789\n"
     ",bad,9223372036854775808,1x,2.1234,1.5\n";
-  ZtString<> out;
+  TestText out;
   auto writer = ZfCSV::write<TimeRow>(out);
   unsigned rows = 0;
   ZfCSV::reader<TimeRow>().read({csv, sizeof(csv) - 1}, [&rows, &writer](const auto &row) {
@@ -452,7 +455,7 @@ void testUnixPrecision()
   ZuTestScope(testUnixPrecision);
 
   using Fmt = ZfCSV::UnixFmt<ZfCSV::MSec, 2>;
-  ZtString<> out;
+  TestText out;
   Fmt::save(out, ZuTime{});
   ZuCheck(!out);
   Fmt::save(out, ZuTime{0, 1234567});
@@ -470,7 +473,7 @@ void testISOTime()
   ZuTestScope(testISOTime);
 
   char csv[] = "time\n1970-01-01T00:00:00.000000001Z\n1970-01-01T00:00:00Zjunk\n";
-  ZtString<> out;
+  TestText out;
   auto writer = ZfCSV::write<CSVTime>(out);
   unsigned rows = 0;
   ZfCSV::reader<CSVTime>().read({csv, sizeof(csv) - 1}, [&rows, &writer](const auto &row) {

@@ -535,6 +535,9 @@ bool escape(const Emit &emit, ZuCSpan chars, int mode) {
 
 namespace ZfXML::Write_ {
 
+using PrefixBuf = ZtString<
+  ZtStringBuiltin<32, ZtStringHeapID<"ZfXML.WritePrefix">>>;
+
 void Writer::begin() const {
   if (m_options.declaration) {
     put("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -580,7 +583,7 @@ Writer::Binding Writer::prefix(Name name, bool attr) {
   // Generated and preferred prefixes share the same namespace.
   for (;;) {
     auto id = ++m_nextPrefix;
-    ZtString<ZtStringBuiltin<32>> candidate;
+    PrefixBuf candidate;
     candidate << "ns" << ZuBoxed(id);
     bool reserved = false;
     for (const auto &preference: m_options.prefixes)
@@ -635,7 +638,7 @@ void Writer::putPrefix(const Binding &binding) const {
     put(binding.prefix);
     return;
   }
-  ZtString<ZtStringBuiltin<32>> prefix;
+  PrefixBuf prefix;
   prefix << "ns" << ZuBoxed(binding.generated);
   put(prefix);
 }

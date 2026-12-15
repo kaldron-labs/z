@@ -18,6 +18,9 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfURITest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfURITest.Array">>;
+
 ZuAssert((ZuIs_<decltype(ZfURI::AnyNode::type), int8_t>{}));
 
 ZtEnumNS(, Values, int8_t, High, Low, Normal);
@@ -46,7 +49,7 @@ struct NestedJSON {
 ZuStructFacet(Bah);
 
 struct Scalar {
-  ZtString<>	value;
+  TestText	value;
 
   Scalar() = default;
   Scalar(ZuCSpan value_) : value{value_} { }
@@ -85,8 +88,8 @@ ZfStruct(, (URIEmbeddedValue, Bah),
   (value, (Ctor<0>),	Int32));
 
 struct URIEmbedded {
-  ZmRef<URIEmbeddedValue> omitted, retained;
-  int value = 0;
+  ZmRef<URIEmbeddedValue>	omitted, retained;
+  int				value = 0;
 
   friend ZfURI::AsJSON ZfURI_Fmt(URIEmbedded *);
   friend ZfProps<ZuFieldProp::URI::ID<"ignored">> ZfStruct_Props(URIEmbedded *);
@@ -109,7 +112,7 @@ static void embeddedProps()
   ZuTestScope(embeddedProps);
   URIEmbeddedQuery query;
   query.payload.value = 7;
-  ZtString<> out;
+  TestText out;
   ZfURI::save<ZuFacet::Bah>(out, query);
   ZuCheck(out == "?body={%22retained%22:null,%22facetValue%22:7}");
 
@@ -124,8 +127,8 @@ static void embeddedProps()
   }
 }
 
-struct Blur : public ZtArray<ZtArray<uint8_t>> {
-  ZuDerive_(Blur, ZtArray<ZtArray<uint8_t>>)
+struct Blur : public TestArray<TestArray<uint8_t>> {
+  ZuDerive_(Blur, TestArray<TestArray<uint8_t>>)
   template <typename T>
   Blur(T &&v) {
     this->Base::~Base();
@@ -133,8 +136,8 @@ struct Blur : public ZtArray<ZtArray<uint8_t>> {
   }
 };
 
-struct IntArray : public ZtArray<int> {
-  ZuDerive_(IntArray, ZtArray<int>);
+struct IntArray : public TestArray<int> {
+  ZuDerive_(IntArray, TestArray<int>);
   friend ZfURI::AsArray<ZfFieldTC::Int32> ZfURI_Fmt(IntArray *);
 };
 
@@ -158,7 +161,7 @@ inline ZfURI::AsString ZfURI_Fmt(ZmRef<URIFmtOpt> *);
 ZuAssert((!ZfURI::IsObjPtr<ZmRef<URIFmtOpt>>{}));
 
 struct URIPtrText_ : public ZmObject {
-  ZtString<> value;
+  TestText value;
   URIPtrText_() = default;
   URIPtrText_(ZuCSpan value_) : value{value_} { }
   template <typename S>
@@ -178,8 +181,8 @@ inline ZfURI::AsJSON ZfURI_Fmt(URIPtrJSON *);
 ZfStruct(, (URIPtrJSON, URI),
   (value, (Ctor<0>, Mutable),		Int32));
 
-struct URIPtrArray_ : public ZmObject, public ZtArray<ZmRef<URIPtrObj>> {
-  using Base = ZtArray<ZmRef<URIPtrObj>>;
+struct URIPtrArray_ : public ZmObject, public TestArray<ZmRef<URIPtrObj>> {
+  using Base = TestArray<ZmRef<URIPtrObj>>;
   using Base::Base;
   using Base::operator =;
 };
@@ -187,10 +190,10 @@ using URIPtrArray = ZfHeapTest<"ZfTest.URI.PtrArray", URIPtrArray_>;
 inline ZfURI::AsArray<ZfFieldTC::UDT> ZfURI_Fmt(URIPtrArray *);
 
 struct URIPtrHolder {
-  ZmRef<URIPtrObj> object;
-  ZmRef<URIPtrArray> objects;
-  ZmRef<URIPtrText> text;
-  ZmRef<URIPtrJSON> json;
+  ZmRef<URIPtrObj>	object;
+  ZmRef<URIPtrArray>	objects;
+  ZmRef<URIPtrText>	text;
+  ZmRef<URIPtrJSON>	json;
 };
 ZfStruct(, (URIPtrHolder, URI),
   (object, (Mutable),		UDT),
@@ -206,12 +209,12 @@ struct URIUnionA { int foo = 0; };
 struct URIUnionB { int bar = 0; };
 ZfStruct(, (URIUnionA, URI), (foo, (Ctor<0>, Mutable), Int32));
 ZfStruct(, (URIUnionB, URI), (bar, (Ctor<0>, Mutable), Int32));
-struct URIUnionArray : public ZtArray<int> {
-  using ZtArray<int>::ZtArray;
+struct URIUnionArray : public TestArray<int> {
+  using TestArray<int>::ZtArray;
   friend ZfURI::AsArray<ZfFieldTC::Int32> ZfURI_Fmt(URIUnionArray *);
 };
 struct URIUnionText {
-  ZtString<> value;
+  TestText value;
   URIUnionText() = default;
   URIUnionText(ZuCSpan value_) : value{value_} { }
   template <typename S> friend S &operator <<(S &s, const URIUnionText &v) {
@@ -221,7 +224,7 @@ struct URIUnionText {
   friend ZfURI::AsString ZfURI_Fmt(URIUnionText *);
 };
 struct URIUnionJSON {
-  ZtString<> value;
+  TestText value;
   URIUnionJSON() = default;
   URIUnionJSON(ZuCSpan value_) : value{value_} { }
   template <typename S> friend S &operator <<(S &s, const URIUnionJSON &v) {
@@ -255,11 +258,11 @@ ZfStruct(, (URIFormatInt, URI),
   (value, (Ctor<0>, URI::Number<URIIntFormat>),		UInt32));
 
 struct URIUpd {
-  int required;
-  int pathKept;
-  int pathReset;
-  int kept;
-  int reset;
+  int	required;
+  int	pathKept;
+  int	pathReset;
+  int	kept;
+  int	reset;
 };
 ZfStruct(, URIUpd,
   (required, (Ctor<0>, Mutable, Required),		Int32),
@@ -275,22 +278,22 @@ ZfStructRender(, URIUpd, URI,
   reset);
 
 struct Foo {
-  const char *string = nullptr;
-  ZtArray<uint8_t> bytes;
-  ZuID id = "goodbye";
-  int int_ = 0;
-  int int_ranged = 42;
-  unsigned hex = 0xdeadbeef;
-  int enum_ = Values::Normal;
-  uint128_t flags = Flags::Bit1();
-  double float_ = ZuCmp<double>::null();
-  double float_ranged = 0.42;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time_;
-  Nested nested;
-  NestedJSON nestedJSON;
-  Blur bytesVec;
+  const char		*string = nullptr;
+  TestArray<uint8_t>	bytes;
+  ZuID			id = "goodbye";
+  int			int_ = 0;
+  int			int_ranged = 42;
+  unsigned		hex = 0xdeadbeef;
+  int			enum_ = Values::Normal;
+  uint128_t		flags = Flags::Bit1();
+  double		float_ = ZuCmp<double>::null();
+  double		float_ranged = 0.42;
+  ZuFixed		fixed;
+  ZuDecimal		decimal;
+  ZuTime		time_;
+  Nested		nested;
+  NestedJSON		nestedJSON;
+  Blur			bytesVec;
 
   friend ZfStructPrint ZuPrintType(Foo *);
 };
@@ -326,9 +329,9 @@ ZfStructRender(, Foo, Bah,
   time_, nested, nestedJSON, bytesVec);
 
 struct DirectPath {
-  ZuCSpan prefix;
-  uint64_t id = 0;
-  ZuCSpan endpoint;
+  ZuCSpan	prefix;
+  uint64_t	id = 0;
+  ZuCSpan	endpoint;
 };
 ZfStruct(, (DirectPath, URI),
   (prefix,	(URI::PathIndex<0>, Required),	String),
@@ -336,8 +339,8 @@ ZfStruct(, (DirectPath, URI),
   (endpoint,	(URI::PathIndex<2>, Required),	String));
 
 struct DirectPrefix {
-  ZuCSpan prefix;
-  uint64_t id = 0;
+  ZuCSpan	prefix;
+  uint64_t	id = 0;
 };
 ZfStruct(, (DirectPrefix, URI),
   (prefix,	(URI::PathIndex<0>, Required),	String),
@@ -413,7 +416,7 @@ void roundTrip()
   foo.bytesVec = { "xxx", "yyyy", "zzzzz" };
   foo.time_ = Zm::now();
 
-  ZtString<> uri;
+  TestText uri;
   ZfURI::save<ZuFacet::Bah>(uri, foo);
   log("uri=", uri);
 
@@ -425,7 +428,7 @@ void roundTrip()
     });
   }
 
-  ZtString<> uri_ = uri;
+  TestText uri_ = uri;
   scan = ZfURI::scan(uri);
   ZuCheck(scan.p<0>() > 0);
   ZuCheck(scan.p<1>());
@@ -442,7 +445,7 @@ void roundTrip()
     });
   }
 
-  ZtString<> uri2;
+  TestText uri2;
   ZfURI::save<ZuFacet::Bah>(uri2, bar);
   log("uri2=", uri2);
   ZuCheck(uri_ == uri2);
@@ -453,7 +456,7 @@ void fieldlessUDT()
   ZuTestScope(fieldlessUDT);
 
   ScalarArgs value{Scalar{"hello world"}};
-  ZtString<> uri;
+  TestText uri;
   ZfURI::save<ZuFacet::Bah>(uri, value);
   auto scan = ZfURI::scan(uri);
   ZuCheck(scan.p<0>() == uri.length());
@@ -470,7 +473,7 @@ void arraySave()
   ArrayOpt value;
   value.values.push(1);
   value.values.push(2);
-  ZtString<> uri;
+  TestText uri;
   ZfURI::save(uri, value);
   ZuCheck(uri == "?values[0]=1&values[1]=2");
 }
@@ -549,9 +552,9 @@ void reservedCharRoundTrip()
   foo.id = "x y%z";
   foo.bytes = "raw+bytes";
 
-  ZtString<> uri;
+  TestText uri;
   ZfURI::save<ZuFacet::Bah>(uri, foo);
-  ZtString<> uri_ = uri;
+  TestText uri_ = uri;
 
   auto scan2 = ZfURI::scan(uri);
   ZuCheck(scan2.p<0>() > 0);
@@ -561,7 +564,7 @@ void reservedCharRoundTrip()
   auto barHandler = ZfURI::handler<Foo, ZuFacet::Bah>(scan2.p<1>());
   ZuCheck(barHandler.valid);
   Foo bar = barHandler.ctor();
-  ZtString<> uri2;
+  TestText uri2;
   ZfURI::save<ZuFacet::Bah>(uri2, bar);
   ZuCheck(uri2.length() > 0);
 }
@@ -571,12 +574,12 @@ void percentPolicies()
   ZuTestScope(percentPolicies);
 
   {
-    ZtString<> body;
+    TestText body;
     ZfURI::URIQuote<true>::quote(body, "a b");
     ZuCheck(body == "a+b");
   }
   {
-    ZtString<> path;
+    TestText path;
     ZfURI::PathQuote::quote(path, "a b?#/");
     ZuCheck(path == "a%20b%3F%23%2F");
   }
@@ -606,7 +609,7 @@ void percentPolicies()
     Foo foo = fooHandler.ctor();
     foo.string = "a<c";
 
-    ZtString<> uri;
+    TestText uri;
     ZfURI::save<ZuFacet::Bah>(uri, foo);
     ZuCheck(strstr(uri.data(), "%3C"));
   }
@@ -712,7 +715,7 @@ void formattedInteger()
 {
   ZuTestScope(formattedInteger);
   URIFormatInt value{0xabcdef};
-  ZtString<> uri;
+  TestText uri;
   ZfURI::save(uri, value);
   ZuCheck(uri == "?value=00abcdef");
   auto scan = ZfURI::scan(uri.span());
@@ -752,7 +755,7 @@ void pointers()
   ZuCheck(value.text && value.text->value == "hello");
   ZuCheck(value.json && value.json->value == 8);
 
-  ZtString<> saved;
+  TestText saved;
   ZfURI::save(saved, value);
   ZuCheck(saved.find("object.value=1") >= 0);
   ZuCheck(saved.find("objects[0].value=2") >= 0);
@@ -853,9 +856,9 @@ void unions()
 
   URIUnionHolder value;
   value.value = URIUnionA{42};
-  ZtString<> saved;
+  TestText saved;
   ZfURI::save(saved, value);
-  ZtString<> input = saved;
+  TestText input = saved;
   auto tree = ZfURI::scan(input.span());
   auto loadedHandler = ZfURI::handler<URIUnionHolder>(tree.p<1>());
   ZuCheck(loadedHandler.valid);
@@ -864,7 +867,7 @@ void unions()
   auto nodeHandler = ZfURI::handler<URIUnionA>(node);
   ZuCheck(nodeHandler.valid);
   loaded.value = nodeHandler.ctor();
-  ZtString<> round;
+  TestText round;
   ZfURI::save(round, loaded);
   ZuCheck(round == saved);
 

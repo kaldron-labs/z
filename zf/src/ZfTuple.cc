@@ -79,19 +79,19 @@ ZfFactoryFlags *ZfFactory::addFlags(ZfFactoryFlags map)
   return allocFn ? nullptr : flags.push(ZuMv(map));
 }
 
-ZfFactory::Nested::Nested(ZfFactory *schema) : format{new Format{schema}} { }
+ZfFactory::Nested::Nested(ZfFactory *schema) : udt{new UDT{schema}} { }
 
 ZfFactory::Nested::Nested(AllocFn_ alloc, FreeFn_ free) :
   factory{new NestedSchema{alloc, free}}
 {
-  format = new Format{factory.ptr_()};
+  udt = new UDT{factory.ptr_()};
 }
 
 ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
 {
   if (allocFn) return nullptr;
   ZmAssert_(schema && schema->allocFn);
-  return udts.push(Nested{schema})->format.ptr_();
+  return udts.push(Nested{schema})->udt.ptr_();
 }
 
 ZmLHashKVDerive(NestedSchemas, const ZfVSchema *, ZfFactory::Nested, ZmLHashLocal<>);
@@ -104,7 +104,6 @@ static void mkFactory(
   factory.types.size(n);
   factory.fields_.size(n);
   factory.offsets.size(n);
-  factory.formats.size(n);
   for (unsigned i = 0; i < n; ++i) {
     auto src = fields[i];
     auto type = src->type;
@@ -119,14 +118,14 @@ static void mkFactory(
 	auto &nested = found->p<1>();
 	if (!nested.factory->allocFn)
 	  throw ZeEXCEPT(Error, "ZfFactory", "recursive nested schema");
-	info.udt = factory.udts.push(nested)->format.ptr_();
+	info.udt = factory.udts.push(nested)->udt.ptr_();
       } else {
 	ZfFactory::Nested nested{factory.allocFn_, factory.freeFn_};
 	// An unfinished entry marks the current recursion path.
 	seen->add(schema, nested);
 	mkFactory(*nested.factory, schema->fields, schemas);
 	nested.factory->finish();
-	info.udt = factory.udts.push(ZuMv(nested))->format.ptr_();
+	info.udt = factory.udts.push(ZuMv(nested))->udt.ptr_();
       }
     } else if (type->props & Prop::Enum())
       info.enum_ = factory.addEnum(*type->info.enum_);
@@ -135,17 +134,8 @@ static void mkFactory(
     auto dst = factory.addType(code, type->props, info);
     auto field = factory.addField(dst, src->id, src->props);
     if (!field) throw ZeEXCEPT(Error, "ZfFactory", "invalid or duplicate field");
-    auto fmt = new (factory.formats.push()) ZfFactory::FieldFmt{};
-    if (src->name != src->id) {
-      fmt->name = src->name;
-      field->name = fmt->name;
-    }
-    fmt->flagsDelim = src->fmt->flagsDelim;
-    fmt->fmt = *src->fmt;
-    fmt->fmt.flagsDelim = fmt->flagsDelim;
-    // Native omission predicates expect the source object's layout.
-    fmt->fmt.omit = nullptr;
-    field->fmt = &fmt->fmt;
+    if (src->name != src->id)
+      field->name = factory.aliases.push(ZfFactory::ID{src->name})->data();
     field->keys = src->keys;
     field->group = src->group;
     field->descend = src->descend;
@@ -154,8 +144,6 @@ static void mkFactory(
     field->save = src->save;
     field->optional = src->optional;
     field->boxed = src->boxed;
-    field->hasNumberFmt = src->hasNumberFmt;
-    field->hasTimeFmt = src->hasTimeFmt;
     field->constants(*src, i);
   }
 }

@@ -15,6 +15,9 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfCLITest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfCLITest.Array">>;
+
 ZuAssert((ZuIs_<decltype(ZfCLI::AnyNode::type), int8_t>{}));
 
 ZtEnumNS(, Values, int8_t, High, Low, Normal);
@@ -43,7 +46,7 @@ struct NestedJSON {
 ZuStructFacet(Bah);
 
 struct Scalar {
-  ZtString<>	value;
+  TestText	value;
 
   Scalar() = default;
   Scalar(ZuCSpan value_) : value{value_} { }
@@ -76,23 +79,23 @@ struct UBool : public ZuUnion<void, bool> {
 };
 
 struct Foo {
-  const char *string = nullptr;
-  ZtArray<uint8_t> bytes;
-  ZuID id = "goodbye";
-  int int_ = 0;
-  int int_ranged = 42;
-  unsigned hex = 0xdeadbeef;
-  int enum_ = Values::Normal;
-  uint128_t flags = Flags::Bit1();
-  double float_ = ZuCmp<double>::null();
-  double float_ranged = 0.42;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time_;
-  Nested nested;
-  NestedJSON nestedJSON;
-  ZtArray<ZtArray<uint8_t>> bytesVec;
-  bool bool_ = false;
+  const char			*string = nullptr;
+  TestArray<uint8_t>		bytes;
+  ZuID				id = "goodbye";
+  int				int_ = 0;
+  int				int_ranged = 42;
+  unsigned			hex = 0xdeadbeef;
+  int				enum_ = Values::Normal;
+  uint128_t			flags = Flags::Bit1();
+  double			float_ = ZuCmp<double>::null();
+  double			float_ranged = 0.42;
+  ZuFixed			fixed;
+  ZuDecimal			decimal;
+  ZuTime			time_;
+  Nested			nested;
+  NestedJSON			nestedJSON;
+  TestArray<TestArray<uint8_t>>	bytesVec;
+  bool				bool_ = false;
   /* UBool ubool; */
 
   friend ZfStructPrint ZuPrintType(Foo *);
@@ -104,7 +107,7 @@ ZfStruct(, (Foo, Bah),
   (id, (Ctor<2>, Mutable, Deflt<"goodbye"_z>),					String),
   (int_, (Ctor<3>, CLI::ID<"int">, CLI::Number<ZuFmt::Right<9>>),		Int32),
   (int_ranged, (Ctor<4>, CLI::ID<"int-ranged">, (Range<0, 100>),
-    Deflt<42>),								Int32),
+    Deflt<42>),									Int32),
   (hex, (Ctor<5>, Hex, Deflt<0xdeadbeef>),					UInt32),
   (enum_, (Ctor<6>, Enum<Values::Map>, CLI::ID<"enum">, CLI::Opt<'e'>,
     Deflt<Values::Normal>),							Int32),
@@ -160,7 +163,7 @@ struct CLIEmbeddedArgs {
 };
 
 ZfStruct(, (CLIEmbeddedArgs, Bah),
-  (payload, (Ctor<0>, CLI::Long<"body">),				UDT),
+  (payload, (Ctor<0>, CLI::Long<"body">),			UDT),
   (optional, (Ctor<1>, CLI::AlwaysEmit<false>),			UDT),
   (positional, (Ctor<2>, CLI::Arg<1>),				UDT));
 
@@ -204,11 +207,11 @@ struct FlagOptions {
 };
 
 ZfStruct(, (FlagOptions, CLI),
-  (verbose, (CLI::Flag<>),				Bool),
+  (verbose, (CLI::Flag<>),						Bool),
   (dryRun,  (CLI::Flag<'d'>, CLI::Long<"dry-run">, CLI::Bool_0_1),	Bool));
 
 struct DelimitedArgs {
-  ZtArray<ZuCSpan> values;
+  TestArray<ZuCSpan> values;
 
   template <typename V>
   DelimitedArgs(V &&v) : values{ZuFwd<V>(v)} { }
@@ -217,8 +220,8 @@ struct DelimitedArgs {
 ZfStruct(, (DelimitedArgs, Bah),
   (values, (Ctor<0>, CLI::Long<"values">),	StringVec));
 
-struct IntArray : public ZtArray<int> {
-  ZuDerive_(IntArray, ZtArray<int>);
+struct IntArray : public TestArray<int> {
+  ZuDerive_(IntArray, TestArray<int>);
   friend ZfCLI::AsArray<ZfFieldTC::Int32> ZfCLI_Fmt(IntArray *);
 };
 
@@ -285,7 +288,7 @@ void roundTrip()
   foo.time_ = Zm::now();
   foo.bool_ = true;
 
-  ZtString<> cli;
+  TestText cli;
   cli << "'' "; // argv[0]
   ZfCLI::save<ZuFacet::Bah>(cli, foo);
   log("cli=", cli);
@@ -298,7 +301,7 @@ void roundTrip()
     });
   }
 
-  ZtString<> cli_ = cli;
+  TestText cli_ = cli;
   parser.scanArgv(ZfCLI::InCLI{cli}.argv);
   Foo foo2 = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
   if (verbose) {
@@ -310,7 +313,7 @@ void roundTrip()
     });
   }
 
-  ZtString<> cli2;
+  TestText cli2;
   cli2 << "'' "; // argv[0]
   ZfCLI::save<ZuFacet::Bah>(cli2, foo2);
   log("cli2=", cli2);
@@ -329,7 +332,7 @@ void roundTrip()
   ZfCLI::InArgv<> in(out.argc(), out.argv_c());
   parser.scanArgv(in.argv);
   Foo foo3 = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
-  ZtString<> cli3;
+  TestText cli3;
   cli3 << "'' "; // argv[0]
   ZfCLI::save<ZuFacet::Bah>(cli3, foo3);
   log("cli3=", cli3);
@@ -341,7 +344,7 @@ void fieldlessUDT()
   ZuTestScope(fieldlessUDT);
 
   ScalarArgs value{Scalar{"hello world"}};
-  ZtString<> cli{"x "};
+  TestText cli{"x "};
   ZfCLI::save<ZuFacet::Bah>(cli, value);
   ZfCLI::InCLI in{cli};
   ZfCLI::Parser<ScalarArgs, ZuFacet::Bah> parser;
@@ -402,7 +405,7 @@ void bareArraySave()
   BareArrayOpt value;
   value.values.push(1);
   value.values.push(2);
-  ZtString<> cli;
+  TestText cli;
   ZfCLI::save(cli, value);
   ZuCheck(cli == "--values=1 --values=2");
 }
@@ -410,7 +413,7 @@ void bareArraySave()
 void cmdQuote()
 {
   ZuTestScope(cmdQuote);
-  ZtString s;
+  TestText s;
   ZfCLI::CmdQuote::quote(s, "foo"); ZuCheck(s == "foo"); s.length_(0);
   ZfCLI::CmdQuote::quote(s, "foo\\"); ZuCheck(s == "foo\\"); s.length_(0);
   ZfCLI::CmdQuote::quote(s, "foo\\\"");
@@ -495,7 +498,7 @@ void flagOptions()
   ZuTestScope(flagOptions);
 
   FlagOptions options;
-  ZtString<> saved;
+  TestText saved;
   ZfCLI::save(saved, options);
   ZuCheck(!saved.length());
 

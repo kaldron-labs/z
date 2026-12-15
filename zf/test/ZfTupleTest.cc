@@ -33,6 +33,8 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfTupleTest.Text">>;
+
 struct ZfTupleTest {
   template <typename Init>
   static void construct(void *p, ZfFactory &schema, Init init) {
@@ -62,7 +64,7 @@ ZuAssert(Assignable<ZfAnyTuple &&>{});
 struct Row {
   int32_t	id;
   uint64_t	count;
-  ZtString<>	name;
+  TestText	name;
 };
 
 ZfStruct(, Row,
@@ -114,7 +116,7 @@ static void typed()
   ZuCheck(allocated->schema == schema && tuple.schema == schema && allocated->p<1>() == 42);
   *allocated = ZuMv(moved);
   ZuCheck(allocated->schema == schema && moved.schema == schema);
-  ZtString<> text;
+  TestText text;
   schema->print(text, allocated, ZtVFmt{});
   ZuCheck(text == "{name: \"source\", id: 17}");
   schema->free(allocated);
@@ -136,7 +138,7 @@ using SummaryTuple = ZfTuple<Row, ZuFacet::Summary>;
 struct alignas(64) ScratchRow {
   static inline unsigned finals = 0;
 
-  ZtString<>	name;
+  TestText	name;
 
   ScratchRow() = default;
   ScratchRow(const ScratchRow &) = default;
@@ -218,7 +220,7 @@ static void typedNested()
   ZuCheck(field->get.get<UDT>(&tuple, 1) == &summary);
   ZuCheck(summary.schema == SummaryTuple::Schema::instance());
   ZuCheck(summary.p<1>() == 17);
-  ZtString<> text;
+  TestText text;
   tuple.schema->print(text, &tuple);
   ZuCheck(text == "{enabled: 1, summary: {name: \"initial\", id: 17}}", log_(text));
 
@@ -302,7 +304,7 @@ static void nestedFacet()
     ZuCheckRT(schema->scan(&obj, input) == int(input.length()));
     ZuCheckRT(marker.point().a() == 1 && marker.point().b == 7);
     ZuCheckRT(points.length() == 1 && points[0].a() == 1 && points[0].b == 6);
-    ZtString<> text, direct;
+    TestText text, direct;
     schema->print(text, &obj);
     ZfStructPrint::print<ZtFmt::Default, Facet>(direct, obj);
     ZuCheckRT(text == "{marker: {point: {shown: 7}}, points: [{shown: 6}]}", log_(text));
@@ -312,14 +314,14 @@ static void nestedFacet()
   verify(native, native.marker, native.points);
   ZfTuple<Drawing, Facet> tuple;
   verify(tuple, tuple.p<0>(), tuple.p<1>());
-  ZtString<> core;
+  TestText core;
   ZfSchema<Drawing>::instance()->print(core, &native);
   ZuCheckRT(core == "{marker: {point: {a: 1, b: 7}}, points: [{a: 1, b: 6}]}", log_(core));
 }
 
 struct Item {
   int32_t	id;
-  ZtString<>	note;
+  TestText	note;
 };
 
 ZfStruct(, Item,
@@ -336,7 +338,7 @@ static void mkFactory()
   ZuCheck(core.fields[0]->constant.get<Int32>(deflt, 0) == 23);
   auto item = ZfLocal(&core);
   core.fields[0]->set.set<Int32>(item.ptr(), 0, 12);
-  ZtString<> text;
+  TestText text;
   core.print(text, item.ptr());
   ZuCheck(text == "{id: 12}", log_(text));
   core.fields[1]->set.set<String>(item.ptr(), 1, "ok");
@@ -398,7 +400,7 @@ static void spanFactory()
   ZuCSpan input = "{item:{id:7},items:[{id:6}]}";
   ZuCheck(factory.scan(obj.ptr(), input) == int(input.length()));
   factory.fields[2]->set.set<Int32>(obj.ptr(), 2, 9);
-  ZtString<> text;
+  TestText text;
   factory.print(text, obj.ptr());
   ZuCheck(text == "{item: {id: 7}, items: [{id: 6}], extra: 9}", log_(text));
 
@@ -407,11 +409,11 @@ static void spanFactory()
     return false;
   };
   ZfFactory recursive;
-  ZfFactory::UDT self{&recursive};
-  recursive.addField(recursive.addType(UDTVec, 0, {.udt = &self}), "items");
+  ZfFactory::Nested self{&recursive};
+  recursive.addField(recursive.addType(UDTVec, 0, {.udt = self.udt.ptr_()}), "items");
   recursive.finish();
   ZuCheck(rejects(recursive.fields));
-  self.schema = nullptr;
+  self.udt->schema = nullptr;
   ZuCheck(rejects(recursive.fields));
 }
 
@@ -534,7 +536,7 @@ static void maps()
   for (unsigned i = 0; i < 64; ++i) {
     schema.addEnum(ZfVFieldEnum_<Side::Map>{});
     schema.addFlags(ZfVFieldFlags_<Access::Map>{});
-    ZtString<> id;
+    TestText id;
     id << "hidden" << ZuBox<unsigned>{i};
     schema.addField(schema.addType(UInt64), id, Prop::Hidden());
   }
@@ -556,7 +558,7 @@ static void maps()
   access->set.scan<UInt64>(row, 1, "Read+Admin", access, fmt);
   ZuCheck(side->get.get<Int32>(row, 0) == Side::Sell);
   ZuCheck(access->get.get<UInt64>(row, 1) == (Access::Read() | Access::Admin()));
-  ZtString<> text;
+  TestText text;
   schema.print(text, row, fmt);
   ZuCheck(text == "{side: Sell, access: Read+Admin, sides: [], accesses: []}", log_(text));
   ZuPtr<ZfAnyTuple> copy{static_cast<ZfAnyTuple *>(schema.alloc())};
@@ -577,7 +579,7 @@ static void maps()
   ZuCheck(sideValues.length() == 2 && sideValues[0] == Side::Buy && sideValues[1] == Side::Sell);
   ZuCheck(accessValues.length() == 2 &&
     accessValues[0] == (Access::Read() | Access::Admin()) && accessValues[1] == Access::Write());
-  ZtString<> restored;
+  TestText restored;
   schema.print(restored, copy.ptr_(), fmt);
   ZuCheck(restored == text);
   schema.free(row);
@@ -592,7 +594,7 @@ static void builder()
   ZuCheckRT(empty.lookup("missing") == -1);
   auto obj = static_cast<ZfAnyTuple *>(empty.alloc());
   ZuCheckRT(obj->schema == &empty);
-  ZtString<> text;
+  TestText text;
   empty.print(text, obj, ZtVFmt{});
   ZuCheckRT(text == "{}");
   ZuCheckRT(empty.scan(obj, text, ZtVFmt{}) == 2);
@@ -677,12 +679,30 @@ struct Book {
 
 ZfStruct(, Book, (quote,, UDT));
 
+struct Formatted {
+  ZuFixed	price;
+  ZuTime	time;
+};
+
+ZfStruct(, (Formatted, JSON),
+  (price, (Series, NDP<2>, JSON::String<>),			Fixed),
+  (time, (Series, Index, (JSON::Unix<ZfJSON::MSec, 2>)),	Time));
+
 static void persist()
 {
   ZuTestScope(persist);
+  auto source = ZfSchema<Formatted, ZuFacet::JSON>::instance();
+  ZuCheck(source->fields[0]->hasNumberFmt && source->fields[1]->hasTimeFmt);
+  auto plain = ZfMkFactory(source->fields);
+  plain.finish();
+  ZuCheck(!plain.fields[0]->hasNumberFmt && !plain.fields[1]->hasTimeFmt);
+  ZfFactory copy;
+  copy.schemas(plain.schemas());
+  ZuCheck(copy.fields[0]->ndp == 2 && (copy.fields[0]->props & Prop::Series()));
+  ZuCheck(copy.fields[1]->props & Prop::Index());
   using LoadHeap = Heap<"ZfTupleTest.Load">;
   ZfFactory loaded{LoadHeap::alloc, LoadHeap::free};
-  ZtString<> saved;
+  TestText saved;
   {
     auto nested = ZfMkFactory<Row, ZuFacet::Summary>();
     nested.finish();
@@ -696,7 +716,9 @@ static void persist()
     src.addField(src.addType(UDTVec, 0, {.udt = udt}), "rows");
     src.finish();
     ZfJSON::save(saved, src);
-    ZtString<> input{saved};
+    ZuCheck(saved.find("\"fmt\"") < 0 && saved.find("hasNumberFmt") < 0 &&
+      saved.find("hasTimeFmt") < 0);
+    TestText input{saved};
     auto parsed = ZfJSON::scan(input);
     ZuCheck(parsed.p<1>());
     auto handler = ZfJSON::handler<ZfFactory>((*parsed.p<1>())[0]);
@@ -707,7 +729,7 @@ static void persist()
   ZuCheck(loaded.lookupName("text") == 1 && loaded.lookup("rows") == 5);
   ZuCheck(loaded.keyFields.length() == 64 && loaded.keyFields[63][0] == loaded.fields[4]);
   ZuCheck(loaded.fields[4]->type->info.udt == loaded.fields[5]->type->info.udt);
-  ZtString<> savedAgain;
+  TestText savedAgain;
   ZfJSON::save(savedAgain, loaded);
   ZuCheck(saved == savedAgain, log_(savedAgain));
   {
@@ -715,15 +737,17 @@ static void persist()
     ZuCSpan input = "{id:8,side:Sell,access:Read|Write,row:{name:\"A\",id:7},"
       "rows:[{name:\"B\",id:9}]}";
     ZuCheck(loaded.scan(obj.ptr_(), input) == int(input.length()));
-    ZtString<> text;
+    TestText text;
     loaded.print(text, obj.ptr_());
     ZuCheck(text == "{id: 8, side: Sell, access: Read|Write, row: {name: \"A\", id: 7}, "
       "rows: [{name: \"B\", id: 9}]}", log_(text));
   }
   ZuCheck(LoadHeap::allocs == 2 && LoadHeap::frees == 2);
   auto meta = ZfSchema<ZfFactory>::instance();
-  ZtString<> printed;
+  TestText printed;
   meta->print(printed, &loaded);
+  ZuCheck(printed.find("fmt:") < 0 && printed.find("hasNumberFmt") < 0 &&
+    printed.find("hasTimeFmt") < 0);
   ZfFactory restored;
   ZuCheck(meta->scan(&restored, printed) == int(printed.length()));
   ZuCheck(restored.fields.length() == 6);
@@ -741,7 +765,7 @@ static void persist()
   ZfFactory builder;
   {
     auto src = ZfMkFactory<Row>();
-    ZtString<> bytes;
+    TestText bytes;
     meta->print(bytes, &src);
     ZuCheck(meta->scan(&builder, bytes) == int(bytes.length()));
   }
@@ -817,16 +841,16 @@ static void sharedSchema()
   auto &viaBranch = loaded.udts[0].factory->udts[0];
   auto &direct = loaded.udts[1];
   ZuCheck(viaBranch.factory.ptr_() == direct.factory.ptr_());
-  ZuCheck(viaBranch.format.ptr_() == direct.format.ptr_());
-  ZuCheck(direct.factory->fields[1]->fmt == &direct.format->fields[1].fmt);
-  auto meta = direct.format.ptr_();
+  ZuCheck(viaBranch.udt.ptr_() == direct.udt.ptr_());
+  ZuCheck(direct.factory->lookupName("text") == 1);
+  auto meta = direct.udt.ptr_();
   for (unsigned i = 0; i < 64; ++i) loaded.addUDT(&extra);
   loaded.finish();
   ZuCheck(loaded.fields[1]->type->info.udt == meta);
   auto tuple = ZfLocal(&loaded);
   ZuCSpan input = R"({branch:{item:{id:3,text:"A"}},leaf:{id:5,text:"B"}})";
   ZuCheck(loaded.scan(tuple.ptr(), input) == int(input.length()));
-  ZtString<> output;
+  TestText output;
   loaded.print(output, tuple.ptr());
   ZuCheck(output == R"({branch: {item: {id: 3, text: "A"}}, leaf: {id: 5, text: "B"}})",
     log_(output));
@@ -911,11 +935,11 @@ static void nested()
   ZuCheck(copy == root.ptr(dst.ptr_(), 0) && nested == branch.ptr(copy, 1));
   ZuCheck(leaf.fields[0]->get.get<String>(nested, 0) == "nested buffer owned by the leaf");
   ZuCheck(leaf.fields[1]->get.get<UInt128>(nested, 1) == 42);
-  ZtString<> text;
+  TestText text;
   root.print(text, dst.ptr_(), ZtVFmt{});
   auto restored = static_cast<ZfAnyTuple *>(root.alloc());
   ZuCheck(root.scan(restored, text, ZtVFmt{}) == int(text.length()));
-  ZtString<> roundTrip;
+  TestText roundTrip;
   root.print(roundTrip, restored, ZtVFmt{});
   ZuCheck(roundTrip == text);
   auto restoredBranch = branchField->get.get<UDT>(restored, 0);
@@ -949,7 +973,7 @@ static void ownedElements()
   drawing.addField(drawing.addType(UDTVec, 0, {.udt = meta}), "points");
   for (unsigned i = 0; i < 64; ++i) {
     drawing.addUDT(&leaf);
-    ZtString<> id;
+    TestText id;
     id << "hidden" << ZuBox<unsigned>{i};
     drawing.addField(drawing.addType(UInt64), id, Prop::Hidden());
   }
@@ -1065,7 +1089,7 @@ static void ownedElements()
   ZuCheckRT(destView.length() == 1 && value(destView[0], 0) == 7);
   copiedLeaf = point.fields[3]->get.get<UDT>(static_cast<const void *>(destView[0]), 3);
   ZuCheckRT(leaf.fields[0]->get.get<String>(copiedLeaf, 0) == "nested");
-  ZtString<> rendered;
+  TestText rendered;
   drawing.print(rendered, dst.ptr_(), fmt);
   ZuCheckRT(rendered ==
     "<point= <a= 7;; b= 2;; leaf= <text= \"owned nested payload\">>;; "

@@ -260,32 +260,21 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
     ZmListNode<ZfFactoryEnum, ZmListHeapID<"ZfSchema.Enums">>);
   ZmListDerive(Flags, ZfFactoryFlags,
     ZmListNode<ZfFactoryFlags, ZmListHeapID<"ZfSchema.Flags">>);
-  struct ZfAPI UDT : public ZfVFieldUDT {
+  struct ZfAPI UDT : public ZmHeap<UDT>, public ZfVFieldUDT, public ZmObject {
+friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(UDT *);
+
     explicit UDT(ZfFactory *);
 
     static void print(const void *o, ZuVStream &out, const ZtVFmt &fmt);
   };
   ZuDerive(Types, (ZtArray<ZfVFieldType, ZtArrayHeapID<"ZfSchema.Types">>));
   ZuDerive(ID, (ZtString<ZtStringHeapID<"ZfSchema.ID">>));
-  struct FieldFmt {
-    ID		name;
-    ID		flagsDelim;
-    ZfVFieldFmt	fmt;
-  };
-  ZuDerive(Formats, (ZtArray<FieldFmt, ZtArrayHeapID<"ZfFactory.Formats">>));
+  ZmListDerive(Aliases, ID, ZmListHeapID<"ZfFactory.Aliases">);
 
   struct NestedSchema;
-  struct Format : public UDT, public ZmObject, public ZmHeap<Format> {
-friend inline ZuStringT<"ZfFactory.Format"> ZmHeapID(Format *);
-
-    Formats	fields;
-
-    using UDT::UDT;
-  };
-  // Manual registrations borrow a factory. Conversion and loading retain
-  // a shared nested schema and its field formats.
+  // Manual registrations borrow a factory. Conversion and loading retain it.
   struct ZfAPI Nested {
-    ZmRef<Format>	format;
+    ZmRef<UDT>		udt;
     ZmRef<NestedSchema>	factory;
 
     Nested() = default;
@@ -308,7 +297,7 @@ friend inline ZuStringT<"ZfFactory.Format"> ZmHeapID(Format *);
 
   AllocFn_	allocFn_;
   FreeFn_	freeFn_;
-  Formats	formats;
+  Aliases	aliases;
   Enums		enums;
   Flags		flags;
   UDTs		udts;

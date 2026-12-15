@@ -14,11 +14,14 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfConfigTest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfConfigTest.Array">>;
+
 struct Config {
   enum { Max = 8 };
   unsigned	value = 4;
   unsigned	spin = 0;
-  ZtString<>	role{"server"};
+  TestText	role{"server"};
 };
 
 ZfStruct(, Config,
@@ -26,7 +29,7 @@ ZfStruct(, Config,
   (spin, (Mutable, CLI::Long<"spin">),					UInt32),
   (role, (Mutable, CLI::Long<"role">),					String));
 
-struct ConfigMap : ZmHeap<ConfigMap>, ZmHashKV<ZtString<>, Config> {
+struct ConfigMap : ZmHeap<ConfigMap>, ZmHashKV<TestText, Config> {
   friend inline ZuStringT<"ZfTest.ConfigMap"> ZmHeapID(ConfigMap *);
   inline static unsigned released = 0;
   ~ConfigMap() { released = count_(); }
@@ -52,12 +55,12 @@ struct InlineEndpoints { Endpoints endpoints; };
 ZfStruct(, (InlineEndpoints, TOML),
   (endpoints, (Ctor<0>, TOML::Inline),	UDT));
 
-struct EndpointList : public ZtArray<Endpoint> {
-  using ZtArray<Endpoint>::ZtArray;
+struct EndpointList : public TestArray<Endpoint> {
+  using TestArray<Endpoint>::ZtArray;
   friend ZfTOML::AsArray<ZfFieldTC::UDT> ZfTOML_Fmt(EndpointList *);
 };
-struct EndpointTables : public ZtArray<Endpoint> {
-  using ZtArray<Endpoint>::ZtArray;
+struct EndpointTables : public TestArray<Endpoint> {
+  using TestArray<Endpoint>::ZtArray;
   friend ZfTOML::AsArray<ZfFieldTC::UDT,
     ZfProps<ZuFieldProp::TOML::InlineTable<false>>>
       ZfTOML_Fmt(EndpointTables *);
@@ -77,7 +80,7 @@ static void inlineTables()
 {
   ZuTestScope(inlineTables);
   const Endpoints endpoints{{8000}, {8001}};
-  ZtString<> out;
+  TestText out;
   ZfTOML::save(out, endpoints.primary);
   ZuCheck(out == "port = 8000\n");
 
@@ -128,7 +131,7 @@ static void paths(const ZfTree::AnyNode *root)
   ZuCheck(items->parent == root && items->index == 1);
   ZuCheck(item->parent == items && item->index == 1);
   ZuCheck(port->parent == item && port->index == 1);
-  ZtString<> path;
+  TestText path;
   port->path(path);
   ZuCheck(path == "items[1].port");
 }

@@ -25,9 +25,11 @@
 
 namespace ZuFacet { struct JSON; }
 
+ZuDerive(ZfFactoryString, (ZtString<ZtStringHeapID<"ZfFactory.String">>));
+
 struct ZfFactoryEntry {
-  ZtString<>	name;
-  int		value = 0;
+  ZfFactoryString	name;
+  int			value = 0;
 };
 ZfStruct(ZfAPI, (ZfFactoryEntry, JSON),
   (name,,	String),
@@ -37,7 +39,7 @@ ZuDerive(ZfFactoryEntries, (ZtArray<ZfFactoryEntry, ZtArrayHeapID<"ZfFactory.Ent
 
 // Only the name-to-ordinal map is serialized. Reverse lookups borrow its keys.
 class ZfAPI ZfFactoryMap {
-  ZmRBTreeKVDerive(Names, ZtString<>, int, ZmRBTreeHeapID<"ZfFactory.Names">);
+  ZmRBTreeKVDerive(Names, ZfFactoryString, int, ZmRBTreeHeapID<"ZfFactory.Names">);
   ZmRBTreeKVDerive(Values, int, ZuCSpan, ZmRBTreeHeapID<"ZfFactory.MapValues">);
 
 public:
@@ -61,8 +63,8 @@ private:
 
 template <typename Base>
 struct ZfFactoryMapT : public Base {
-  ZtString<>	name;
-  ZfFactoryMap	map;
+  ZfFactoryString	name;
+  ZfFactoryMap		map;
 
   ZfFactoryMapT() = default;
   explicit ZfFactoryMapT(ZuCSpan id) : name{id} { }
@@ -95,67 +97,28 @@ ZfStruct(ZfAPI, (ZfFactoryFlags, JSON),
   (name, (Name<"id">),					String),
   ((map, AliasFn, map.entries, map.entries), (Mutable),	UDTVec));
 
-struct ZfFactoryFmt {
-  ZtString<>	flagsDelim;
-  int		just = 0;
-  unsigned	width = 0;
-  int		pad = -1;
-  int		ndp = 0;
-  int		trim = 0;
-  int		comma = 0;
-  unsigned	timeFmt = 0;
-  unsigned	timeUnit = 0;
-  int		timeNDP = 0;
-  unsigned	bytesFmt = 0;
-  bool		hex = false;
-  bool		upper = false;
-  bool		alt = false;
-  bool		numberString = false;
-};
-
-ZfStruct(ZfAPI, (ZfFactoryFmt, JSON),
-  (flagsDelim,,		String),
-  (just,,		Int32),
-  (width,,		UInt32),
-  (pad,,		Int32),
-  (ndp,,		Int32),
-  (trim,,		Int32),
-  (comma,,		Int32),
-  (timeFmt,,		UInt32),
-  (timeUnit,,		UInt32),
-  (timeNDP,,		Int32),
-  (bytesFmt,,		UInt32),
-  (hex,,		Bool),
-  (upper,,		Bool),
-  (alt,,		Bool),
-  (numberString,,	Bool));
-
 struct ZfFactoryField {
-  ZtString<>	id;
-  ZtString<>	name;
-  ZfFactoryFmt	fmt;
-  ZtString<>	deflt;
-  ZtString<>	minimum;
-  ZtString<>	maximum;
-  uint64_t	keys = 0;
-  uint64_t	group = 0;
-  uint64_t	descend = 0;
-  unsigned	type = 0;
-  unsigned	props = 0;
-  int		ctor = -1;
-  int		ndp = ZuCmp<int8_t>::null();
-  bool		writable = true;
-  bool		save = true;
-  bool		optional = false;
-  bool		boxed = false;
-  bool		hasNumberFmt = false;
-  bool		hasTimeFmt = false;
+  ZfFactoryString	id;
+  ZfFactoryString	name;
+  ZfFactoryString	deflt;
+  ZfFactoryString	minimum;
+  ZfFactoryString	maximum;
+  uint64_t		keys = 0;
+  uint64_t		group = 0;
+  uint64_t		descend = 0;
+  unsigned		type = 0;
+  unsigned		props = 0;
+  int			ctor = -1;
+  int			ndp = ZuCmp<int8_t>::null();
+  bool			writable = true;
+  bool			save = true;
+  bool			optional = false;
+  bool			boxed = false;
 };
 
 ZfStruct(ZfAPI, (ZfFactoryField, JSON),
   (id,,			String),
   (name,,		String),
-  (fmt,,		UDT),
   (deflt, (Opt),	String),
   (minimum, (Opt),	String),
   (maximum, (Opt),	String),
@@ -169,9 +132,7 @@ ZfStruct(ZfAPI, (ZfFactoryField, JSON),
   (writable,,		Bool),
   (save,,		Bool),
   (optional,,		Bool),
-  (boxed,,		Bool),
-  (hasNumberFmt,,	Bool),
-  (hasTimeFmt,,		Bool));
+  (boxed,,		Bool));
 
 struct ZfFactoryType {
   int		code = -1;

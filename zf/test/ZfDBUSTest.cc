@@ -68,8 +68,8 @@ struct UIntArray : public Values {
   friend ZfDBUS::AsArray<ZfFieldTC::UInt32> ZfDBUS_Fmt(UIntArray *);
 };
 struct ReservedArray : public Values {
-  unsigned rawSized = 0;
-  unsigned ensured = 0;
+  unsigned	rawSized = 0;
+  unsigned	ensured = 0;
 
   ZuDerive_(ReservedArray, Values);
   using Values::length;
@@ -97,8 +97,8 @@ friend ZfDBUS::AsArray<ZfFieldTC::UDT> ZfDBUS_Fmt(PathGroups *);
 };
 
 ZfStruct(, (PathArrays, DBUS),
-  (paths, (Mutable), UDT),
-  (strings, (Mutable, DBUS::ElemType<ZfDBUS::Type::String>), UDT));
+  (paths, (Mutable),						UDT),
+  (strings, (Mutable, DBUS::ElemType<ZfDBUS::Type::String>),	UDT));
 
 using UIntArrayValues = ZtArray<UIntArray,
   ZtArrayHeapID<"ZfDBUSTest.UIntArrayValues">>;
@@ -119,8 +119,8 @@ struct Variant : public ZuUnion<uint32_t, Text, ZfDBUS::Any> {
   friend ZuDefaultRDecayer ZuRDecayer(Variant *);
   friend ZfDBUS::AsVariant ZfDBUS_Fmt(Variant *);
 };
-struct DuplicateVariant : public ZuUnion<Text, ZtString<>, ZfDBUS::Any> {
-  ZuDerive_(DuplicateVariant, (ZuUnion<Text, ZtString<>, ZfDBUS::Any>));
+struct DuplicateVariant : public ZuUnion<Text, Buffer, ZfDBUS::Any> {
+  ZuDerive_(DuplicateVariant, (ZuUnion<Text, Buffer, ZfDBUS::Any>));
   friend ZuDefaultRDecayer ZuRDecayer(DuplicateVariant *);
   friend ZfDBUS::AsVariant ZfDBUS_Fmt(DuplicateVariant *);
 };
@@ -487,7 +487,7 @@ static void containers()
   ZuCheck(textCopy.template is<Text>() &&
     textCopy.template p<Text>() == "value");
 
-  DuplicateVariant duplicate{ZtString<>{"first"}};
+  DuplicateVariant duplicate{Buffer{"first"}};
   buffer.length(0);
   ZfDBUS::save(buffer, duplicate);
   auto duplicateHandler = ZfDBUS::handler<DuplicateVariant>({buffer, "v"});

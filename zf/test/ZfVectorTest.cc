@@ -11,30 +11,33 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfVectorTest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfVectorTest.Array">>;
+
 namespace VectorTest {
 
 struct Row {
-  using Bytes = ZtArray<uint8_t>;
+  using Bytes = TestArray<uint8_t>;
 
   int128_t		i = 0;
   uint128_t		u = 0;
-  ZtArray<ZtString<>>	cstrings, strings;
-  ZtArray<Bytes>	bytes;
-  ZtArray<int8_t>	i8;
-  ZtArray<uint8_t>	u8;
-  ZtArray<int16_t>	i16;
-  ZtArray<uint16_t>	u16;
-  ZtArray<int32_t>	i32;
-  ZtArray<uint32_t>	u32;
-  ZtArray<int64_t>	i64;
-  ZtArray<uint64_t>	u64;
-  ZtArray<int128_t>	i128;
-  ZtArray<uint128_t>	u128;
-  ZtArray<double>	reals;
-  ZtArray<ZuFixed>	fixed;
-  ZtArray<ZuDecimal>	decimal;
-  ZtArray<ZuTime>	time;
-  ZtArray<ZuDateTime>	dateTime;
+  TestArray<TestText>	cstrings, strings;
+  TestArray<Bytes>	bytes;
+  TestArray<int8_t>	i8;
+  TestArray<uint8_t>	u8;
+  TestArray<int16_t>	i16;
+  TestArray<uint16_t>	u16;
+  TestArray<int32_t>	i32;
+  TestArray<uint32_t>	u32;
+  TestArray<int64_t>	i64;
+  TestArray<uint64_t>	u64;
+  TestArray<int128_t>	i128;
+  TestArray<uint128_t>	u128;
+  TestArray<double>	reals;
+  TestArray<ZuFixed>	fixed;
+  TestArray<ZuDecimal>	decimal;
+  TestArray<ZuTime>	time;
+  TestArray<ZuDateTime>	dateTime;
   unsigned		namesSets = 0;
 
   const auto &names() const { return cstrings; }
@@ -154,10 +157,10 @@ static void fields()
     constexpr unsigned code = Field::Code;
     constexpr unsigned i = ZuTypeIndex<Field, ZuActiveFields<Row>>{};
     ZfVField field{Field{}};
-    ZtString<> text;
+    TestText text;
     field.get.print<code>(text, &src, i, &field, fmt);
     using Print = Field::Type::template Print<>;
-    ZtString<> typed;
+    TestText typed;
     typed << Print{Field::get(src)};
     ZuCheckRT(text == typed, log_(Field::id(), " ", text, " / ", typed));
     if constexpr (code == ZfFieldTC::Int128)
@@ -182,7 +185,7 @@ static void fields()
       // Assign from a view of the tuple's own storage.
       slot->set.set<code>(tuple, i, slot->get.get<code>(tuple, i));
     }
-    ZtString<> stored;
+    TestText stored;
     slot->get.print<code>(stored, tuple, i, slot, fmt);
     ZuCheckRT(stored == typed, log_(Field::id(), " ", stored, " / ", typed));
   });
@@ -190,15 +193,15 @@ static void fields()
 }
 
 struct ScanRow {
-  ZtArray<int32_t>	items{2, 3, 4};
-  ZtArray<int32_t>	whole{8, 9};
-  ZtArray<int32_t>	readonly{6};
+  TestArray<int32_t>	items{2, 3, 4};
+  TestArray<int32_t>	whole{8, 9};
+  TestArray<int32_t>	readonly{6};
   unsigned		sets = 0;
 
   const auto &values() const { return items; }
   void values(const ZfStruct_::Int32Vec &v) {
     ++sets;
-    ZtArray<int32_t> copy;
+    TestArray<int32_t> copy;
     copy.size(v.length());
     v.all([&copy](int32_t elem) { copy.push(elem); });
     items = ZuMv(copy);
@@ -229,23 +232,23 @@ static void scanVectors()
     field->set.scan<Int32Vec>(&row, 0, text, field, fmt);
   };
   scan("[1,2]");
-  ZuCheckRT((row.items == ZtArray<int32_t>{1, 2, 4}));
+  ZuCheckRT((row.items == TestArray<int32_t>{1, 2, 4}));
   scan("\t[ \n ] ");
   scan("10,11");
-  ZuCheckRT((row.items == ZtArray<int32_t>{1, 2, 4}));
+  ZuCheckRT((row.items == TestArray<int32_t>{1, 2, 4}));
   row.items = {2, 3, 4};
   ZuCSpan record = "{values:[ 1,\t2 ]}";
   ZuCheckRT(schema->scan(&row, record, ZtFmt::Default{}) == int(record.length()));
-  ZuCheckRT((row.items == ZtArray<int32_t>{1, 2, 4}));
+  ZuCheckRT((row.items == TestArray<int32_t>{1, 2, 4}));
   scan(" \n( 5;\t6 ;\n7; 8 )", SepFmt{});
-  ZuCheckRT((row.items == ZtArray<int32_t>{5, 6, 7, 8}));
-  ZtString<> text;
+  ZuCheckRT((row.items == TestArray<int32_t>{5, 6, 7, 8}));
+  TestText text;
   field->get.print<Int32Vec>(text, &row, 0, field, SepFmt{});
   ZuCheckRT(text == "(5; 6; 7; 8)");
   scan("[9,10");
-  ZuCheckRT((row.items == ZtArray<int32_t>{9, 6, 7, 8}));
+  ZuCheckRT((row.items == TestArray<int32_t>{9, 6, 7, 8}));
   scan("[10,11}");
-  ZuCheckRT((row.items == ZtArray<int32_t>{9, 6, 7, 8}));
+  ZuCheckRT((row.items == TestArray<int32_t>{9, 6, 7, 8}));
   ZuCheckRT(row.sets == 0);
 
   auto whole = schema->fields[1];
@@ -254,7 +257,7 @@ static void scanVectors()
   read[0] = 20;
   ZuCheckRT(row.whole[0] == 8);
   whole->set.scan<Int32Vec>(&row, 1, "[1,2]", whole, ZtFmt::Default{});
-  ZuCheckRT((row.whole == ZtArray<int32_t>{1, 2}));
+  ZuCheckRT((row.whole == TestArray<int32_t>{1, 2}));
   whole->set.scan<Int32Vec>(&row, 1, "[ 1,  2 ]", whole, {});
   text.null();
   whole->get.print<Int32Vec>(text, &row, 1, whole, {});
@@ -264,7 +267,7 @@ static void scanVectors()
 
   auto writable = field->get.get<Int32Vec>(&row, 0);
   writable[5] = 42;
-  ZuCheckRT((row.items == ZtArray<int32_t>{9, 6, 7, 8, ZuCmp<int32_t>::null(), 42}));
+  ZuCheckRT((row.items == TestArray<int32_t>{9, 6, 7, 8, ZuCmp<int32_t>::null(), 42}));
   ZuCheckRT(writable.length() == 6 && row.sets == 0);
 
   auto readonly = schema->fields[2];
@@ -282,8 +285,8 @@ struct Child {
 ZfStruct(, Child, (v,, Int32), (kept,, Int32));
 
 struct ChildRow {
-  ZtArray<Child>	items;
-  ZtArray<Child>	whole;
+  TestArray<Child>	items;
+  TestArray<Child>	whole;
 };
 
 ZfStruct(, ChildRow,
@@ -291,7 +294,7 @@ ZfStruct(, ChildRow,
   (whole,,					UDTVec));
 
 struct ChildPtrRow {
-  ZtArray<Child>	items;
+  TestArray<Child>	items;
 
   const auto *values() const { return &items; }
   void values(decltype(items) v) { items = ZuMv(v); }
@@ -365,13 +368,13 @@ static void childStorage(Row_ &row, Array &items)
   ZuCheckRT(items.length() == 2 && items[0].v == 8 && items[1].v == 4);
   scan("(\n< v:5>; <v:6>; <v:7>)", SepFmt{});
   ZuCheckRT(items.length() == 3 && items[2].v == 7 && items[2].kept == 9);
-  ZtString<> text;
+  TestText text;
   field->get.template print<UDTVec>(text, &row, 0, field, SepFmt{});
   ZuCheckRT(text == "(<v: 5, kept: 3>; <v: 6, kept: 5>; <v: 7, kept: 9>)");
 }
 
 struct Body {
-  ZtString<>	text;
+  TestText	text;
   static inline unsigned scans = 0;
 
   Body() = default;
@@ -384,8 +387,8 @@ struct Body {
 };
 
 struct BodyRow {
-  Body		scalar;
-  ZtArray<Body>	items;
+  Body			scalar;
+  TestArray<Body>	items;
 };
 
 ZfStruct(, BodyRow, (scalar,, UDT), (items, (Mutable), UDTVec));
@@ -431,7 +434,7 @@ static void scanBodies()
   vector("(<<nested>>;<a,(<b>);\"|>\">)", SepFmt{});
   ZuCheckRT(Body::scans == 12 && row.items[0].text == "<nested>");
   ZuCheckRT(row.items[1].text == "a,(<b>);\"|>\"");
-  ZtString<> text;
+  TestText text;
   fields[1]->get.print<UDTVec>(text, &row, 1, fields[1], SepFmt{});
   ZuCheckRT(text == "(<<nested>>; <a,(<b>);\"|>\">)");
 
@@ -459,7 +462,7 @@ struct ReadOnlyChild {
 ZfStruct(, ReadOnlyChild, ((v, Rd),, Int32));
 
 struct ReadOnlyChildRow {
-  ZtArray<ReadOnlyChild>	items;
+  TestArray<ReadOnlyChild>	items;
   unsigned			sets = 0;
 
   const auto &values() const { return items; }
@@ -490,7 +493,7 @@ static void udtVectors()
   ZuCheckRT(ptrRow.items.length() == 2 && ptrRow.items[0].v == 9 && ptrRow.items[0].kept == 18);
   auto ptrRead = ptrField->get.get<UDTVec>(static_cast<const ChildPtrRow *>(&ptrRow), 0);
   ZuCheckRT(!ptrRead.writable() && ptrRead.length() == 2 && ptrRead[1].get() == &ptrRow.items[1]);
-  ZtString<> ptrText;
+  TestText ptrText;
   ZfStructPrint::print<SepFmt>(ptrText, ptrRow);
   ZuCheckRT(ptrText == "<values: (<v: 9, kept: 18>; <v: 10, kept: 9>)>");
 
@@ -515,7 +518,7 @@ static void udtVectors()
   field->set.scan<UDTVec>(&row, 0, "[]", field, {});
   ZuCheckRT(row.items.length() == 1 && &row.items[0] == addr && !row.sets);
   ZuCheckRT(row.items[0].v == 8);
-  ZtString<> text;
+  TestText text;
   field->get.print<UDTVec>(text, &row, 0, field, {});
     ZuCheckRT(text == "[{v: 8}]");
 }
@@ -525,7 +528,7 @@ static void cf()
   ZuTestScopeRT(cf);
   Row src = values(), dst;
   for (unsigned i = 0; i < 2; ++i) {
-    ZtString<> text;
+    TestText text;
     ZfCf::save(text, src);
     auto parsed = ZfCf::scan(text, {}, {});
     ZuCheckRT(parsed.p<0>() == int(text.length()));
@@ -540,7 +543,7 @@ static void csv()
 {
   ZuTestScopeRT(csv);
   Row src = values(), empty;
-  ZtString<> text;
+  TestText text;
   auto writer = ZfCSV::write<Row>(text);
   ZuCheckRT(writer(src));
   ZuCheckRT(writer(empty));

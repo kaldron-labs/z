@@ -19,16 +19,19 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfASN1Test.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfASN1Test.Array">>;
+
 ZuStructFacet(Bah);
 ZuStructFacet(SmallASN1);
 ZfASN1Config(SmallASN1, (
   ZfASN1_StashSize<1, ZfASN1_OIDSize<1, ZfASN1_VecSize<1>>>));
 
 struct Foo {
-  ZuCSpan string;
-  ZtArray<ZtArray<uint8_t>> bytesVec;
-  ZuDateTime t;
-  int32_t iv[4] = { 1, 3, 101, 112 };
+  ZuCSpan			string;
+  TestArray<TestArray<uint8_t>>	bytesVec;
+  ZuDateTime			t;
+  int32_t			iv[4] = { 1, 3, 101, 112 };
 
   friend ZfStructPrint ZuPrintType(Foo *);
 };
@@ -73,10 +76,10 @@ friend ZfASN1::AsArray<ZfFieldTC::UDT> ZfASN1_Fmt(TaggedArray *);
 
 ZfStruct(, (TaggedNumber, ASN1), (value, (Mutable), Int32));
 ZfStruct(, TaggedFields,
-  (first, (Mutable), UDT),
-  (second, (Mutable), UDT),
-  (plain, (Mutable), UDT),
-  (grouped, (Mutable), UDT));
+  (first, (Mutable),	UDT),
+  (second, (Mutable),	UDT),
+  (plain, (Mutable),	UDT),
+  (grouped, (Mutable),	UDT));
 ZfStructRender(, TaggedFields, ASN1,
   (first, ASN1::Fmt<0>),
   (second, (ASN1::Fmt<1, tag(4)>)),
@@ -94,8 +97,8 @@ struct TextPair {
   TextArray	first, second;
 };
 ZfStruct(, (TextPair, ASN1),
-  (first, (Mutable), UDT),
-  (second, (Mutable, ASN1::ElemType<ZfASN1::UTF8String>), UDT));
+  (first, (Mutable),						UDT),
+  (second, (Mutable, ASN1::ElemType<ZfASN1::UTF8String>),	UDT));
 
 void roundTrip()
 {
@@ -106,11 +109,11 @@ void roundTrip()
   foo.t = Zm::now();
   foo.bytesVec = { "xxx", "yyyy", "zzzzz" };
 
-  ZtString<> asn1;
+  TestText asn1;
   ZfASN1::save<ZuFacet::Bah>(asn1, foo);
   log("asn1:", ZtHexDump_{asn1.span()});
 
-  ZtString<> small;
+  TestText small;
   ZfASN1::save<ZuFacet::SmallASN1>(small, foo);
   ZuCheck(small == asn1);
   auto copy = ZfASN1::handler<Foo, ZuFacet::SmallASN1>(small).ctor();
@@ -134,7 +137,7 @@ void roundTrip()
   ZuCheck(allocated->iv[3] == foo.iv[3]);
 
   char intsASN[] = { 0x02, 0x01, 0x2a };
-  using Ints = ZtArray<int32_t>;
+  using Ints = TestArray<int32_t>;
   using IntsHandler =
     ZfASN1::AsArray<ZfFieldTC::Int32>::Handler<Ints, ZuFacet::Bah>;
   ZuPtr<Ints> ints =
@@ -142,7 +145,7 @@ void roundTrip()
   ZuCheck(ints->length() == 1);
   ZuCheck((*ints)[0] == 42);
 
-  ZtString<> asn2;
+  TestText asn2;
   ZfASN1::save<ZuFacet::Bah>(asn2, bar);
   log("asn2:", ZtHexDump_{asn2.span()});
   ZuCheck(asn1 == asn2);
@@ -154,7 +157,7 @@ static void typeProps()
   char tagged[] = {'\xa2', 5, 0x31, 3, 0x02, 1, 42};
   auto value = ZfASN1::handler<TaggedNumber>({tagged, sizeof(tagged)}).ctor();
   ZuCheck(value.value == 42);
-  ZtString<> out;
+  TestText out;
   ZfASN1::save(out, value);
   ZuCheck(ZuCSpan(out) == ZuCSpan(tagged, sizeof(tagged)));
 

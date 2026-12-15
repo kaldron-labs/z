@@ -16,6 +16,9 @@
 
 using namespace ZuTestUtil;
 
+using TestText = ZtString<ZtStringHeapID<"ZfYAMLTest.Text">>;
+template <typename T> using TestArray = ZtArray<T, ZtArrayHeapID<"ZfYAMLTest.Array">>;
+
 ZuAssert((ZuIs_<ZfYAML::AnyNode, ZfTree::AnyNode>{}));
 
 ZtEnumNS(, YAMLValues, int8_t, High, Low, Normal);
@@ -52,12 +55,12 @@ struct YAMLUnionA { int foo = 0; };
 struct YAMLUnionB { int bar = 0; };
 ZfStruct(, (YAMLUnionA, YAML), (foo, (Ctor<0>, Mutable), Int32));
 ZfStruct(, (YAMLUnionB, YAML), (bar, (Ctor<0>, Mutable), Int32));
-struct YAMLUnionArray : public ZtArray<int> {
-  using ZtArray<int>::ZtArray;
+struct YAMLUnionArray : public TestArray<int> {
+  using TestArray<int>::ZtArray;
   friend ZfYAML::AsArray<ZfFieldTC::Int32> ZfYAML_Fmt(YAMLUnionArray *);
 };
 struct YAMLUnionText {
-  ZtString<> value;
+  TestText value;
   YAMLUnionText() = default;
   YAMLUnionText(ZuCSpan value_) : value{value_} { }
   template <typename S> friend S &operator <<(S &s, const YAMLUnionText &v) {
@@ -86,7 +89,7 @@ inline ZfYAML::AsString ZfYAML_Fmt(ZmRef<YAMLFmtOpt> *);
 ZuAssert((!ZfYAML::IsObjPtr<ZmRef<YAMLFmtOpt>>{}));
 
 struct YAMLPtrText_ : public ZmObject {
-  ZtString<> value;
+  TestText value;
   YAMLPtrText_() = default;
   YAMLPtrText_(ZuCSpan value_) : value{value_} { }
   template <typename S>
@@ -97,8 +100,8 @@ struct YAMLPtrText_ : public ZmObject {
 };
 using YAMLPtrText = ZfHeapTest<"ZfTest.YAML.PtrText", YAMLPtrText_>;
 
-struct YAMLPtrArray_ : public ZmObject, public ZtArray<ZmRef<YAMLPtrObj>> {
-  using Base = ZtArray<ZmRef<YAMLPtrObj>>;
+struct YAMLPtrArray_ : public ZmObject, public TestArray<ZmRef<YAMLPtrObj>> {
+  using Base = TestArray<ZmRef<YAMLPtrObj>>;
   using Base::Base;
   using Base::operator =;
 };
@@ -136,7 +139,7 @@ ZfStruct(, (YAMLJSON, YAML),
   (value, (Ctor<0>),		Int32));
 
 struct YAMLText {
-  ZtString<> value;
+  TestText value;
 
   YAMLText() = default;
   YAMLText(ZuCSpan value_) : value{value_} { }
@@ -147,9 +150,9 @@ struct YAMLTextData { YAMLText text; };
 ZfStruct(, (YAMLTextData, YAML),
   (text, (Ctor<0>),	UDT));
 
-struct YAMLQuoted : public ZtString<> {
+struct YAMLQuoted : public TestText {
   YAMLQuoted() = default;
-  YAMLQuoted(ZuCSpan text) : ZtString<>{text} { }
+  YAMLQuoted(ZuCSpan text) : TestText{text} { }
   using Props = ZfProps<ZuFieldProp::YAML::DoubleQuoted>;
   friend Props ZfStruct_Props(YAMLQuoted *);
   friend ZfYAML::AsString ZfYAML_Fmt(YAMLQuoted *);
@@ -159,8 +162,8 @@ struct YAMLPlain : public YAMLQuoted {
   using Props = ZfProps<ZuFieldProp::YAML::Plain>;
   friend Props ZfStruct_Props(YAMLPlain *);
 };
-struct YAMLQuotedList : public ZtArray<YAMLQuoted> {
-  using ZtArray<YAMLQuoted>::ZtArray;
+struct YAMLQuotedList : public TestArray<YAMLQuoted> {
+  using TestArray<YAMLQuoted>::ZtArray;
   friend ZfYAML::AsArray<ZfFieldTC::UDT> ZfYAML_Fmt(YAMLQuotedList *);
 };
 struct YAMLQuotes {
@@ -174,11 +177,11 @@ ZfStruct(, (YAMLQuotes, YAML),
 
 struct YAMLData {
   const char		*cstr = nullptr;
-  ZtString<>		string;
+  TestText		string;
   int			number = 0;
   bool			bool_ = false;
-  ZtArray<uint8_t>	bytes;
-  ZtArray<ZtString<>>	strings;
+  TestArray<uint8_t>	bytes;
+  TestArray<TestText>	strings;
   YAMLNested		nested;
 };
 ZfStruct(, (YAMLData, YAML),
@@ -191,15 +194,15 @@ ZfStruct(, (YAMLData, YAML),
   (nested, (Ctor<6>),		UDT));
 
 struct YAMLNumbers {
-  int		i = 0;
-  unsigned	hex = 0;
-  int		enum_ = YAMLValues::Normal;
-  uint128_t	flags = 0;
-  double	float_ = 0;
-  ZuFixed	fixed;
-  ZuDecimal	decimal;
-  ZuTime	time;
-  ZtArray<int>	ints;
+  int			i = 0;
+  unsigned		hex = 0;
+  int			enum_ = YAMLValues::Normal;
+  uint128_t		flags = 0;
+  double		float_ = 0;
+  ZuFixed		fixed;
+  ZuDecimal		decimal;
+  ZuTime		time;
+  TestArray<int>	ints;
 };
 ZfStruct(, (YAMLNumbers, YAML),
   (i, (Ctor<0>, Mutable),				Int32),
@@ -215,18 +218,18 @@ ZfStruct(, (YAMLNumbers, YAML),
   (ints, (Ctor<8>),					Int32Vec));
 
 struct YAMLBytes {
-  ZtArray<uint8_t>	base64;
-  ZtArray<uint8_t>	base64URL;
-  ZtArray<uint8_t>	base32;
-  ZtArray<uint8_t>	hex;
-  ZtArray<uint8_t>	raw;
+  TestArray<uint8_t>	base64;
+  TestArray<uint8_t>	base64URL;
+  TestArray<uint8_t>	base32;
+  TestArray<uint8_t>	hex;
+  TestArray<uint8_t>	raw;
 };
 ZfStruct(, (YAMLBytes, YAML),
-  (base64, (Ctor<0>, BytesFmt<ZfFieldFmt::Base64>),	Bytes),
+  (base64, (Ctor<0>, BytesFmt<ZfFieldFmt::Base64>),		Bytes),
   (base64URL, (Ctor<1>, BytesFmt<ZfFieldFmt::Base64URL>),	Bytes),
-  (base32, (Ctor<2>, BytesFmt<ZfFieldFmt::Base32>),	Bytes),
-  (hex, (Ctor<3>, BytesFmt<ZfFieldFmt::Hex>),		Bytes),
-  (raw, (Ctor<4>, BytesFmt<ZfFieldFmt::Raw>),		Bytes));
+  (base32, (Ctor<2>, BytesFmt<ZfFieldFmt::Base32>),		Bytes),
+  (hex, (Ctor<3>, BytesFmt<ZfFieldFmt::Hex>),			Bytes),
+  (raw, (Ctor<4>, BytesFmt<ZfFieldFmt::Raw>),			Bytes));
 
 struct YAMLReq { int required; int optional; };
 ZfStruct(, (YAMLReq, YAML),
@@ -234,11 +237,11 @@ ZfStruct(, (YAMLReq, YAML),
   (optional, (Ctor<1>),			Int32));
 
 struct YAMLTypes {
-  ZtString<>	plain;
-  ZtString<>	single;
-  ZtString<>	double_;
-  ZtString<>	literal;
-  ZtString<>	folded;
+  TestText	plain;
+  TestText	single;
+  TestText	double_;
+  TestText	literal;
+  TestText	folded;
   bool		quotedBool = false;
   int		quotedInt = 0;
 };
@@ -385,7 +388,7 @@ static void documents()
   }));
   auto unknown = ZfYAML::scan("other: 1\nother: 2\nvalue: 3\n");
   ZuCheck(ZfYAML::handler<YAMLNested>(unknown.p<1>()).ctor().value == 3);
-  ZtString<> large;
+  TestText large;
   for (unsigned i = 0; i < 40; ++i)
     large << "key" << i << ": " << i << '\n';
   large << "key0: 41\n";
@@ -627,7 +630,7 @@ static void typeScalarFormats()
   ZuTestScope(typeScalarFormats);
   YAMLQuotes value{YAMLQuoted{"it's quoted"}, YAMLQuoted{"it's quoted"}, {}};
   value.list.push(YAMLQuoted{"item"});
-  ZtString<> saved;
+  TestText saved;
   ZfYAML::save(saved, value.primary);
   ZuCheck(saved == "\"it's quoted\"");
   saved.null();
@@ -650,7 +653,7 @@ static void scalarFormats()
   ZuTestScope(scalarFormats);
   YAMLTypes scalars{
     "hello world", "it's quoted", "a\nb", "one\ntwo", "one\ntwo", true, 42};
-  ZtString<> saved;
+  TestText saved;
   ZfYAML::save(saved, scalars);
   ZuCheck(saved ==
     "plain: hello world\nsingle: 'it''s quoted'\n"
@@ -665,7 +668,7 @@ static void scalarFormats()
   ZuCheck(round.folded == "one two");
   ZuCheck(round.quotedBool && round.quotedInt == 42);
 
-  ZtString<> facetYAML, facetJSON;
+  TestText facetYAML, facetJSON;
   ZfYAML::save(facetYAML, YAMLFacet{7});
   ZfJSON::save(facetJSON, YAMLFacet{7});
   ZuCheck(facetYAML == "yaml-value: \"7\"" &&
@@ -675,7 +678,7 @@ static void scalarFormats()
 static void handlers()
 {
   ZuTestScope(handlers);
-  ZtString<> source =
+  TestText source =
     "cstr: hello\n"
     "string: 'world'\n"
     "number: 42\n"
@@ -683,7 +686,7 @@ static void handlers()
     "bytes: eHh4\n"
     "strings: [one, 'two', \"three\"]\n"
     "nested: {value: 7}\n";
-  ZtString<> original = source;
+  TestText original = source;
   auto scan = ZfYAML::scan(source);
   auto value = ZfYAML::handler<YAMLData>(scan.p<1>()).ctor();
   ZuCheck(ZuCSpan{value.cstr} == "hello");
@@ -717,17 +720,17 @@ static void handlers()
   ZuCheck(numbers.time.sec() == 1700000000 &&
     numbers.time.nsec() == 250000000);
   ZuCheck(numbers.ints.length() == 3 && numbers.ints[1] == -2);
-  ZtString<> numbersSaved;
+  TestText numbersSaved;
   ZfYAML::save(numbersSaved, numbers);
   ZuCheck(numbersSaved ==
     "i: -42\nhex: \"deadbeef\"\nenum_: \"Low\"\n"
     "flags: \"Bit0|Bit2\"\nfloat_: 125\nfixed: 12.5\n"
     "decimal: -0.125\ntime: \"1700000000.25\"\n"
     "ints:\n  - 1\n  - -2\n  - 3");
-  ZtString<> jsonSaved;
+  TestText jsonSaved;
   ZfYAML::save(jsonSaved, YAMLJSON{7});
   ZuCheck(jsonSaved == "{\"value\":7}");
-  ZtString<> keySaved;
+  TestText keySaved;
   ZfYAML::saveKey(keySaved, "ordinary-key");
   keySaved << ' ';
   ZfYAML::saveKey(keySaved, "yes");
@@ -792,7 +795,7 @@ static void handlers()
     ZfYAML::handler<YAMLBytes>(tree.p<1>()).ctor();
   }));
 
-  ZtString<> saved;
+  TestText saved;
   ZfYAML::save(saved, value);
   auto roundTree = ZfYAML::scan(saved);
   auto round = ZfYAML::handler<YAMLData>(roundTree.p<1>()).ctor();
@@ -836,7 +839,7 @@ static void transformEdges()
   ZuCheck(string(field(merged, "extra")) == "added");
   ZuCheck(!field(merged, "allOf"));
 
-  ZtString<> indexedMergeText;
+  TestText indexedMergeText;
   for (unsigned i = 0; i < 64; ++i)
     indexedMergeText << "key" << i << ": old\n";
   indexedMergeText << "nested: {";
@@ -862,7 +865,7 @@ static void transformEdges()
   ZuCheck(string(field(indexedMerge, "extra")) == "added");
   ZuCheck(ZfYAMLError::fullKey(field(indexedMerge, "extra")) == "extra");
 
-  ZtString<> scalarMergeText{"values: ["};
+  TestText scalarMergeText{"values: ["};
   for (unsigned i = 0; i < 32; ++i) {
     if (i) scalarMergeText << ", ";
     scalarMergeText << "value" << i;
@@ -986,9 +989,9 @@ static void maps()
   ZuCheck(map->findVal("a.b") == 3);
   ZuCheck(map->findVal("true") == 4);
 
-  ZtString<> saved;
+  TestText saved;
   ZfYAML::save(saved, map);
-  ZtString<> direct;
+  TestText direct;
   ZfYAML::save(direct, *map);
   ZuCheck(direct == saved);
   direct.null();
@@ -1057,13 +1060,13 @@ static void unions()
 
   YAMLChoice value;
   value.value = YAMLUnionA{42};
-  ZtString<> saved;
+  TestText saved;
   ZfYAML::save(saved, value);
   auto tree = ZfYAML::scan(saved);
   auto loaded = ZfYAML::handler<YAMLChoice>(tree.p<1>()).ctor();
   auto node = loaded.value.p<const ZfYAML::AnyNode *>();
   loaded.value = ZfYAML::handler<YAMLUnionA>(node).ctor();
-  ZtString<> round;
+  TestText round;
   ZfYAML::save(round, loaded);
   ZuCheck(round == saved);
 
@@ -1139,7 +1142,7 @@ static void pointers()
   ZuCheck((*value.objects)[0] && (*value.objects)[0]->value == 2);
   ZuCheck(value.text && value.text->value == "hello");
 
-  ZtString<> saved;
+  TestText saved;
   ZfYAML::save(saved, value);
   ZuCheck(saved.find("text: hello") >= 0);
   ZuCheck(saved.find("objects:\n  -\n    value: 2") >= 0);

@@ -27,7 +27,7 @@ The `ZfStruct` macro describes the fields of an existing C++ type.
 
 struct Config {
   unsigned value = 4;
-  ZtString<> role{"server"};
+  ZtString<ZtStringHeapID<"Config.Role">> role{"server"};
 };
 
 ZfStruct(, Config,
@@ -150,7 +150,7 @@ and free functions used for new tuples, including nested tuples.
 
 ```cpp
 auto schema = ZfSchema<ZfFactory>::instance();
-ZtString<> text;
+ZtString<ZtStringHeapID<"App.Schema">> text;
 schema->print(text, &factory);
 ZfFactory restored{MyHeap::alloc, MyHeap::free};
 auto consumed = schema->scan(&restored, text);
@@ -161,12 +161,16 @@ Check that `consumed` equals the input length. A factory saved before
 ready to allocate tuples. Load into a factory with no outstanding borrowers.
 
 Each saved nested schema precedes all references to it. The root comes
-last. Indexes preserve sharing. Each loaded `udts` entry pairs a nested
-factory with the formatting metadata for its fields. The root keeps its
-own field formats. Enum and flags maps use `UDTVec` entries with a name
-and an ordinal. A flag ordinal is its bit position. The factory owns the
-restored maps, nested schemas, explicit defaults and range bounds. Loading
-rebuilds the ID index, layout and field pointer views.
+last. Indexes preserve sharing. Enum and flags maps use `UDTVec` entries
+with a name and an ordinal. A flag ordinal is its bit position. The
+factory owns the restored maps, nested schemas, field names, explicit
+defaults and range bounds. Loading rebuilds the ID index, layout and
+field pointer views.
+
+Factory conversion and persistence retain field precision (`ndp`) and
+series properties. They omit per-field number, time and byte formats.
+Runtime fields use the default format. Pass a format to `print` or
+`scan` to select different settings for an operation.
 
 Both schema forms expose `ZfVSchema`. Each tuple borrows its schema.
 A factory borrows any nested schema registered manually with `addUDT`.
@@ -334,14 +338,15 @@ merely because it is present in an update payload.
 field matching. For the `Config` and JSON facet above:
 
 ```cpp
-ZtString<> input{"{\"value\":8,\"mode\":\"client\"}"};
+using ConfigText = ZtString<ZtStringHeapID<"Config.JSON">>;
+ConfigText input{"{\"value\":8,\"mode\":\"client\"}"};
 auto parsed = ZfJSON::scan(input.span());
 if (parsed.p<0>() >= 0) {
   auto h = ZfJSON::handler<Config>(parsed.p<1>().ptr());
   if (h.valid) {
     Config config;
     h.load(config);
-    ZtString<> output;
+    ConfigText output;
     ZfJSON::save(output, config);
   }
 }
@@ -506,7 +511,7 @@ auto parsed = ZfTOML::scan("value = 8\nrole = 'client'\n");
 if (parsed.p<0>() >= 0) {
   Config config;
   ZfTOML::handler<Config, ZuFacet::Core>(parsed.p<1>().ptr()).update(config);
-  ZtString<> output;
+  ZtString<ZtStringHeapID<"Config.TOML">> output;
   ZfTOML::save<ZuFacet::Core>(output, config);
 }
 ```
@@ -576,16 +581,18 @@ struct BorrowedNote {
 };
 ZfStruct(, (BorrowedNote, XML), (title, (XML::Attr<"title">), String));
 
+using NoteText = ZtString<ZtStringHeapID<"Note.Text">>;
+
 struct OwnedNote {
-  ZtString<> title;
+  NoteText title;
   friend ZfXML::AsTag<"note"> ZfXML_Fmt(OwnedNote *);
 };
 ZfStruct(, (OwnedNote, XML), (title, (XML::Attr<"title">), String));
 
-ZtString<> copyNote() {
+NoteText copyNote() {
   OwnedNote owned;
   {
-    ZtString<> input{"<note title='A &amp; B'/>"};
+    NoteText input{"<note title='A &amp; B'/>"};
     auto scanned = ZfXML::scan({input.ensure(input.length() + 1), input.length()});
     auto &root = scanned.p<1>();
     if (scanned.p<0>() != input.length() || !root) return {};
@@ -600,7 +607,7 @@ ZtString<> copyNote() {
     // Use it while input is alive.
   }
 
-  ZtString<> output;
+  NoteText output;
   ZfXML::save(output, owned);
   return output;
 }
