@@ -132,11 +132,11 @@ friend inline ZuStringT<"ZfFactory.NestedValues"> ZmHeapID(NestedValues *);
   }
 
   NestedValues(ZfVFieldType *type, ZuCSpan text) {
-    auto child = static_cast<ZfFactory::UDT *>(type->info.udt)->schema;
-    auto append = [this, child](ZuCSpan &s) {
+    auto nested = type->info.udt->schema;
+    auto append = [this, nested](ZuCSpan &s) {
       s.trim();
-      ZuPtr<ZfAnyTuple> tuple{static_cast<ZfAnyTuple *>(child->alloc())};
-      if (child->scan(tuple.ptr_(), s) != int(s.length()))
+      ZuPtr<ZfAnyTuple> tuple{static_cast<ZfAnyTuple *>(nested->alloc())};
+      if (nested->scan(tuple.ptr_(), s) != int(s.length()))
 	throw ZeEXCEPT(Error, "ZfFactory", "invalid nested default");
       items.push(ZuMv(tuple));
       s.offset(s.length());
@@ -272,23 +272,23 @@ static unsigned save(const ZfFactory &factory, ZfFactorySchemas &schemas, Index 
     ids.push(*map);
     return i;
   };
-  auto childID = [&index, &schemas, &seen, &schema](const ZfVFieldUDT *udt) {
+  auto nestedID = [&index, &schemas, &seen, &schema](const ZfVFieldUDT *udt) {
     auto key = uintptr_t(udt);
     if (auto found = index.find(key)) return found->p<1>();
     auto i = unsigned(schema.udts.length());
     index.add(key, i);
-    auto child = static_cast<const ZfFactory::UDT *>(udt)->schema;
-    schema.udts.push(save(*child, schemas, seen));
+    auto nested = static_cast<const ZfFactory *>(udt->schema);
+    schema.udts.push(save(*nested, schemas, seen));
     return i;
   };
   auto enums = factory.enums.citer();
   while (auto map = enums()) mapID(schema.enums, static_cast<const ZfVFieldEnum *>(map));
   auto flags = factory.flags.citer();
   while (auto map = flags()) mapID(schema.flags, static_cast<const ZfVFieldFlags *>(map));
-  for (auto &udt : factory.udts) childID(udt.format.ptr_());
+  for (auto &udt : factory.udts) nestedID(udt.format.ptr_());
 
   // Fields may refer to compiled descriptors outside the factory's type array.
-  auto typeID = [&index, &schema, &mapID, &childID](const ZfVFieldType *type) {
+  auto typeID = [&index, &schema, &mapID, &nestedID](const ZfVFieldType *type) {
     auto key = uintptr_t(type);
     if (auto found = index.find(key)) return found->p<1>();
     auto i = unsigned(schema.types.length());
@@ -296,7 +296,7 @@ static unsigned save(const ZfFactory &factory, ZfFactorySchemas &schemas, Index 
     ZfFactoryType data{type->code, type->props};
     if (type->props & Prop::Enum()) data.info = mapID(schema.enums, type->info.enum_);
     else if (type->props & Prop::Flags()) data.info = mapID(schema.flags, type->info.flags);
-    else if (type->code == UDT || type->code == UDTVec) data.info = childID(type->info.udt);
+    else if (type->code == UDT || type->code == UDTVec) data.info = nestedID(type->info.udt);
     schema.types.push(data);
     return i;
   };
@@ -329,7 +329,7 @@ ZuDerive(FlagPtrs, (ZtArray<ZfVFieldFlags *, ZtArrayHeapID<"ZfFactory.FlagPtrs">
 
 static void load(
   ZfFactory &out, ZfFactorySchema &schema,
-  ZfFactory::Formats &formats, const ZfFactory::UDTs &children)
+  ZfFactory::Formats &formats, const ZfFactory::UDTs &schemas)
 {
   EnumPtrs enums;
   FlagPtrs flags;
@@ -338,7 +338,7 @@ static void load(
   out.udts.size(schema.udts.length());
   for (auto &map : schema.enums) enums.push(out.addEnum(ZuMv(map)));
   for (auto &map : schema.flags) flags.push(out.addFlags(ZuMv(map)));
-  for (auto i : schema.udts) out.udts.push(at(children, i));
+  for (auto i : schema.udts) out.udts.push(at(schemas, i));
   out.types.size(schema.types.length());
   for (auto &t : schema.types) {
     if (!ZfFactory::validProps(t.code, t.props))
@@ -386,7 +386,7 @@ static void load(
 
 } // ZfFactoryData
 
-// Destroy field values before releasing the child schemas they borrow.
+// Destroy field values before releasing the nested schemas they borrow.
 ZfFactory &ZfFactory::operator =(ZfFactory &&src)
 {
   if (this != &src) {
@@ -418,15 +418,15 @@ void ZfFactory::schemas(ZfFactorySchemas data)
 {
   if (!data) throw ZeEXCEPT(Error, "ZfFactory", "missing root schema");
   ZfFactory root{allocFn_, freeFn_};
-  UDTs children;
+  UDTs schemas;
   auto n = data.length() - 1;
-  children.size(n);
+  schemas.size(n);
   for (unsigned i = 0; i < n; ++i) {
-    if (!data[i].finished) throw ZeEXCEPT(Error, "ZfFactory", "unfinished child schema");
-    Nested child{allocFn_, freeFn_};
-    ZfFactoryData::load(*child.factory, data[i], child.format->fields, children);
-    children.push(ZuMv(child));
+    if (!data[i].finished) throw ZeEXCEPT(Error, "ZfFactory", "unfinished nested schema");
+    Nested nested{allocFn_, freeFn_};
+    ZfFactoryData::load(*nested.factory, data[i], nested.format->fields, schemas);
+    schemas.push(ZuMv(nested));
   }
-  ZfFactoryData::load(root, data[n], root.formats, children);
+  ZfFactoryData::load(root, data[n], root.formats, schemas);
   *this = ZuMv(root);
 }

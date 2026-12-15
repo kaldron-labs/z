@@ -11,27 +11,28 @@
 
 #include <zof/ZuIntrin.hh>
 #include <zof/ZuSwitch.hh>
+#include <zof/ZuUnion.hh>
 
 #include <zof/ZmAssert.hh>
+#include <zof/ZmLHash.hh>
+
+#include <zof/ZePlatform.hh>
 
 ZfFactory::UDT::UDT(ZfFactory *s) :
   ZfVFieldUDT{
     .id = "ZfAnyTuple",
     .info = &typeid(ZfAnyTuple),
-    .schemaFn = [](const ZfVField *field) -> const ZfVSchema * {
-      return childSchema_(field->type);
-    },
+    .schema = s,
     .vecFn = ZfFactory::vecFn,
     .print = UDT::print,
     .scan = [](void (*)(void *, unsigned, const void *),
       void *o, unsigned i, ZuCSpan body, const ZtVFmt &fmt) {
       auto tuple = static_cast<ZfAnyTuple *>(o);
       auto field = tuple->schema->fields[i];
-      auto child = const_cast<void *>(field->get.get<ZfFieldTC::UDT>(o, i));
-      childSchema_(field->type)->scanBody(child, body, fmt);
+      auto nested = const_cast<void *>(field->get.get<ZfFieldTC::UDT>(o, i));
+      field->type->info.udt->schema->scanBody(nested, body, fmt);
     },
-    .nativeScan = false},
-  schema{s} { }
+    .nativeScan = false} { }
 
 void ZfFactory::UDT::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
 {
@@ -81,7 +82,7 @@ ZfFactoryFlags *ZfFactory::addFlags(ZfFactoryFlags map)
 ZfFactory::Nested::Nested(ZfFactory *schema) : format{new Format{schema}} { }
 
 ZfFactory::Nested::Nested(AllocFn_ alloc, FreeFn_ free) :
-  factory{new Child{alloc, free}}
+  factory{new NestedSchema{alloc, free}}
 {
   format = new Format{factory.ptr_()};
 }
@@ -93,6 +94,80 @@ ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
   return udts.push(Nested{schema})->format.ptr_();
 }
 
+ZmLHashKVDerive(NestedSchemas, const ZfVSchema *, ZfFactory::Nested, ZmLHashLocal<>);
+
+static void mkFactory(
+  ZfFactory &factory, ZfVFieldSpan fields, ZuUnion<void, NestedSchemas> &schemas)
+{
+  namespace Prop = ZfVFieldProp;
+  unsigned n = fields.length();
+  factory.types.size(n);
+  factory.fields_.size(n);
+  factory.offsets.size(n);
+  factory.formats.size(n);
+  for (unsigned i = 0; i < n; ++i) {
+    auto src = fields[i];
+    auto type = src->type;
+    auto code = type->code;
+    ZfVFieldType::Info info{.null = nullptr};
+    if (code == ZfFieldTC::UDT || code == ZfFieldTC::UDTVec) {
+      auto schema = type->info.udt ? type->info.udt->schema : nullptr;
+      if (!schema) throw ZeEXCEPT(Error, "ZfFactory", "missing nested schema");
+      auto seen = schemas.ptr<NestedSchemas>();
+      if (!seen) seen = new (schemas.new_<NestedSchemas>()) NestedSchemas{};
+      if (auto found = seen->find(schema)) {
+	auto &nested = found->p<1>();
+	if (!nested.factory->allocFn)
+	  throw ZeEXCEPT(Error, "ZfFactory", "recursive nested schema");
+	info.udt = factory.udts.push(nested)->format.ptr_();
+      } else {
+	ZfFactory::Nested nested{factory.allocFn_, factory.freeFn_};
+	// An unfinished entry marks the current recursion path.
+	seen->add(schema, nested);
+	mkFactory(*nested.factory, schema->fields, schemas);
+	nested.factory->finish();
+	info.udt = factory.udts.push(ZuMv(nested))->format.ptr_();
+      }
+    } else if (type->props & Prop::Enum())
+      info.enum_ = factory.addEnum(*type->info.enum_);
+    else if (type->props & Prop::Flags())
+      info.flags = factory.addFlags(*type->info.flags);
+    auto dst = factory.addType(code, type->props, info);
+    auto field = factory.addField(dst, src->id, src->props);
+    if (!field) throw ZeEXCEPT(Error, "ZfFactory", "invalid or duplicate field");
+    auto fmt = new (factory.formats.push()) ZfFactory::FieldFmt{};
+    if (src->name != src->id) {
+      fmt->name = src->name;
+      field->name = fmt->name;
+    }
+    fmt->flagsDelim = src->fmt->flagsDelim;
+    fmt->fmt = *src->fmt;
+    fmt->fmt.flagsDelim = fmt->flagsDelim;
+    // Native omission predicates expect the source object's layout.
+    fmt->fmt.omit = nullptr;
+    field->fmt = &fmt->fmt;
+    field->keys = src->keys;
+    field->group = src->group;
+    field->descend = src->descend;
+    field->ctor = src->ctor;
+    field->ndp = src->ndp;
+    field->save = src->save;
+    field->optional = src->optional;
+    field->boxed = src->boxed;
+    field->hasNumberFmt = src->hasNumberFmt;
+    field->hasTimeFmt = src->hasTimeFmt;
+    field->constants(*src, i);
+  }
+}
+
+ZfFactory ZfMkFactory(ZfVFieldSpan fields)
+{
+  ZfFactory factory;
+  ZuUnion<void, NestedSchemas> schemas;
+  mkFactory(factory, fields, schemas);
+  return factory;
+}
+
 ZfFactory::Field *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldProp::T props)
 {
   if (allocFn || !type || unsigned(type->code) >= ZfFieldTC::N || !id || ids->find(id))
@@ -102,8 +177,8 @@ ZfFactory::Field *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldPr
   if (!validType(type->code, props, type->info)) return nullptr;
   size_t width = 0, alignment = 0;
   if (type->code == ZfFieldTC::UDT) {
-    // The child size includes padding for its own aligned payload.
-    width = childSchema_(type)->size;
+    // The nested tuple size includes padding for its own aligned payload.
+    width = type->info.udt->schema->size;
     alignment = alignof(ZfAnyTuple);
   }
   // Hash nodes keep the ID storage stable across bucket resizes.
@@ -213,7 +288,7 @@ void ZfFactory::init(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT)
-      ::new (p) ZfAnyTuple{childSchema_(type), init};
+      ::new (p) ZfAnyTuple{static_cast<ZfFactory *>(type->info.udt->schema), init};
     else
       ::new (p) ZfFieldTC::VType<I>{};
   });
@@ -239,10 +314,10 @@ void ZfFactory::finalFields(ZfAnyTuple *o, unsigned n) const
   }
 }
 
-ZuPtr<ZfAnyTuple> ZfFactory::clone(ZfFactory *child, const void *src_)
+ZuPtr<ZfAnyTuple> ZfFactory::clone(const ZfVSchema *nested, const void *src_)
 {
   auto src = static_cast<const ZfAnyTuple *>(src_);
-  ZmAssert_(src && src->schema == child);
+  ZmAssert_(src && src->schema == nested);
   return src->copy();
 }
 
@@ -264,8 +339,8 @@ ZfStruct_::UDTVec ZfFactory::getVec(const void *o_, unsigned i, bool writable)
       // Leave room for the owning array's capacity rounding and heap header.
       constexpr auto limit = (uint64_t(-1) >> 1) / sizeof(ZuPtr<ZfAnyTuple>);
       if (i >= limit) return n;
-      auto child = static_cast<const UDT *>(context)->schema;
-      auto copy = clone(child, src);
+      auto nested = static_cast<const ZfVFieldUDT *>(context)->schema;
+      auto copy = clone(nested, src);
       if (i < n) {
 	owners[i] = ZuMv(copy);
       } else {
@@ -273,7 +348,7 @@ ZfStruct_::UDTVec ZfFactory::getVec(const void *o_, unsigned i, bool writable)
 	  owners.ensure(i + 1);
 	  try {
 	    while (owners.length() < i) {
-	      ZuPtr<ZfAnyTuple> gap{static_cast<ZfAnyTuple *>(child->alloc())};
+	      ZuPtr<ZfAnyTuple> gap{static_cast<ZfAnyTuple *>(nested->alloc())};
 	      owners.push(ZuMv(gap));
 	    }
 	  } catch (...) {
@@ -291,15 +366,15 @@ void ZfFactory::setVec(void *o_, unsigned i, ZfStruct_::UDTVec view)
 {
   auto o = static_cast<ZfAnyTuple *>(o_);
   auto schema = static_cast<ZfFactory *>(o->schema);
-  auto child = childSchema_(schema->fields[i]->type);
-  *static_cast<Owners *>(schema->ptr(o, i)) = copyVec(child, view);
+  auto nested = schema->fields[i]->type->info.udt->schema;
+  *static_cast<Owners *>(schema->ptr(o, i)) = copyVec(nested, view);
 }
 
-ZfFactory::Owners ZfFactory::copyVec(ZfFactory *child, ZfStruct_::UDTVec view)
+ZfFactory::Owners ZfFactory::copyVec(const ZfVSchema *nested, ZfStruct_::UDTVec view)
 {
   Owners copy;
   copy.size(view.length());
-  view.all([&copy, child](const void *src) { copy.push(clone(child, src)); });
+  view.all([&copy, nested](const void *src) { copy.push(clone(nested, src)); });
   return copy;
 }
 
@@ -311,8 +386,8 @@ void *ZfFactory::vecFn(void *o_, unsigned field, uint64_t i)
   auto n = owners.length();
   ZmAssert_(i <= n);
   if (i == n) {
-    auto child = childSchema_(schema->fields[field]->type);
-    ZuPtr<ZfAnyTuple> value{static_cast<ZfAnyTuple *>(child->alloc())};
+    auto nested = schema->fields[field]->type->info.udt->schema;
+    ZuPtr<ZfAnyTuple> value{static_cast<ZfAnyTuple *>(nested->alloc())};
     owners.push(ZuMv(value));
   }
   return owners[i].ptr_();
@@ -325,12 +400,12 @@ void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
   using Tuple = ZuIf<Copy, const ZfAnyTuple, ZfAnyTuple>;
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [l, r, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
-      auto &child = *static_cast<Tuple *>(r);
-      if constexpr (Copy) child.schema->copy(l, &child);
-      else child.schema->move(l, &child);
+      auto &nested = *static_cast<Tuple *>(r);
+      if constexpr (Copy) nested.schema->copy(l, &nested);
+      else nested.schema->move(l, &nested);
     } else if constexpr (Copy && I == ZfFieldTC::UDTVec) {
       const auto &owners = *static_cast<const Owners *>(r);
-      auto copied = copyVec(childSchema_(type), {owners, owners.length(), ownerAt});
+      auto copied = copyVec(type->info.udt->schema, {owners, owners.length(), ownerAt});
       ::new (l) Owners(ZuMv(copied));
     } else {
       using V = ZfFieldTC::VType<I>;

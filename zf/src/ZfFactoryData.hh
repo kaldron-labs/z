@@ -176,7 +176,7 @@ ZfStruct(ZfAPI, (ZfFactoryField, JSON),
 struct ZfFactoryType {
   int		code = -1;
   unsigned	props = 0;
-  unsigned	info = 0;	// enum, flags or child index, selected by code and props
+  unsigned	info = 0;	// enum, flags or nested schema index, selected by code and props
 };
 
 ZfStruct(ZfAPI, (ZfFactoryType, JSON),
@@ -207,7 +207,7 @@ ZfStruct(ZfAPI, (ZfFactorySchema, JSON),
   (fields, (Mutable),	UDTVec),
   (finished,,		Bool));
 
-// Child schemas precede parents. The last schema is the root.
+// Each nested schema precedes its uses. The root comes last.
 ZuDerive(ZfFactorySchemas, (ZtArray<ZfFactorySchema, ZtArrayHeapID<"ZfFactory.Schemas">>));
 
 #endif /* ZfFactoryData_HH */

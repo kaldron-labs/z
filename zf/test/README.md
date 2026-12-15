@@ -7,9 +7,9 @@ codec, reflection, and pooled I/O tests live in `../../zi/test`.
 ## Reflection, tuple ownership and record round trips
 
 `ZfTupleTest` checks typed and runtime tuples, metadata reuse, inline nested
-tuples and owned runtime vector elements. Counting heaps track parent and
-child blocks independently across allocation, copy, clearing and teardown.
-Invalid metadata and invalid runtime child pointers are exercised in isolated
+tuples and owned runtime vector elements. Counting heaps track allocations for
+root and nested tuples separately through copy, clearing and teardown.
+Invalid metadata and invalid vector element pointers are exercised in isolated
 subprocesses. Each expected abort must be observed by the parent test.
 
 `ZfVectorTest` exercises indexed assignment, append, gaps, read-only views,

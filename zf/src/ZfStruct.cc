@@ -291,8 +291,7 @@ void ZfStruct_::VecScan::scanUDT(
     return;
   }
   auto native = udt->nativeScan ? udt->scan : nullptr;
-  auto schema = !native && udt->vecFn && udt->schemaFn ? udt->schemaFn(field) : nullptr;
-  if (!native && !schema) return;
+  if (!native && (!udt->vecFn || !udt->schema)) return;
 
   auto view = field->get.get<ZfFieldTC::UDTVec>(o, i);
   if (!view.writable()) return;
@@ -300,7 +299,7 @@ void ZfStruct_::VecScan::scanUDT(
     UDTVec	&view;
     uint64_t	index = 0;
   } indexed{view};
-  scan<true>(s, fmt, [o, i, udt, native, schema, &fmt, &indexed](ZuCSpan &s) {
+  scan<true>(s, fmt, [o, i, udt, native, &fmt, &indexed](ZuCSpan &s) {
     ZuCSpan body;
     if (!Scan::udt(s, fmt, body)) return false;
     if (native) {
@@ -309,9 +308,9 @@ void ZfStruct_::VecScan::scanUDT(
 	indexed.view[indexed.index] = v;
       }, &indexed, i, body, fmt);
     } else {
-      auto child = udt->vecFn(o, i, indexed.index);
-      if (!child) return false;
-      schema->scanBody(child, body, fmt);
+      auto element = udt->vecFn(o, i, indexed.index);
+      if (!element) return false;
+      udt->schema->scanBody(element, body, fmt);
     }
     ++indexed.index;
     return true;

@@ -231,85 +231,90 @@ static void typedNested()
   ZuCheck(summary.p<1>() == 42);
 }
 
-struct ScalarChild {
+struct Point {
   static inline unsigned copies = 0, sets = 0, finals = 0;
   int32_t	value = 1;
   int32_t	b = 2;
   int32_t	hidden = 3;
 
-  ScalarChild() = default;
-  ScalarChild(const ScalarChild &r) : value{r.value}, b{r.b}, hidden{r.hidden} { ++copies; }
-  ScalarChild &operator =(const ScalarChild &r) {
+  Point() = default;
+  Point(const Point &r) : value{r.value}, b{r.b}, hidden{r.hidden} { ++copies; }
+  Point &operator =(const Point &r) {
     ++copies;
     value = r.value;
     b = r.b;
     hidden = r.hidden;
     return *this;
   }
-  ~ScalarChild() { ++finals; }
+  ~Point() { ++finals; }
 
   int32_t a() const { return value; }
   void a(int32_t v) { ++sets; value = v; }
 };
 
-ZfStruct(, ScalarChild,
+ZfStruct(, Point,
   ((a, Fn),,		Int32),
   (b,,			Int32),
   (hidden, (Hidden),	Int32));
-ZfStructRender(, ScalarChild, Summary, (b, (Name<"shown">)));
+ZfStructRender(, Point, Summary, (b, (Name<"shown">)));
 
-struct ScalarParent {
+struct Marker {
   static inline unsigned sets = 0;
-  ScalarChild	value;
+  Point	value;
 
-  const ScalarChild &child() const { return value; }
-  ScalarChild &child() { return value; }
-  void child(const ScalarChild &v) { ++sets; value = v; }
+  const Point &point() const { return value; }
+  Point &point() { return value; }
+  void point(const Point &v) { ++sets; value = v; }
 };
 
-ZfStruct(, (ScalarParent, Summary), ((child, Fn), (Mutable), UDT));
+ZfStruct(, (Marker, Summary), ((point, Fn), (Mutable), UDT));
 
-struct ArrayParent {
-  ZtArray<ScalarChild>	children;
+ZuDerive(Points, (ZtArray<Point, ZtArrayHeapID<"ZfTupleTest.Points">>));
+
+struct Path {
+  Points	points;
 };
 
-ZfStruct(, ArrayParent, (children, (Mutable), UDTVec));
+ZfStruct(, Path, (points, (Mutable), UDTVec));
 
-struct Family {
-  ScalarParent		parent;
-  ZtArray<ScalarChild>	children;
+struct Drawing {
+  Marker	marker;
+  Points	points;
 };
 
-ZfStruct(, (Family, Summary),
-  (parent,,			UDT),
-  (children, (Mutable),		UDTVec));
+ZfStruct(, (Drawing, Summary),
+  (marker,,		UDT),
+  (points, (Mutable),	UDTVec));
 
 static void nestedFacet()
 {
   ZuTestScopeRT(nestedFacet);
   using Facet = ZuFacet::Summary;
-  auto verify = [](auto &obj, auto &parent, auto &children) {
+  auto verify = [](auto &obj, auto &marker, auto &points) {
     auto schema = ZfSchema<ZuDecay<decltype(obj)>, Facet>::instance();
     auto vector = schema->fields[1];
-    auto child = ZfSchema<ScalarChild, Facet>::instance();
-    ZuCheckRT(vector->type->info.udt->schemaFn(vector) == child);
-    ZuCSpan input = "{parent:{child:{a:9,shown:7}},children:[{a:8,shown:6}]}";
+    auto point = ZfSchema<Point, Facet>::instance();
+    auto markerSchema = schema->fields[0]->type->info.udt->schema;
+    ZuCheckRT((markerSchema == ZfSchema<Marker, Facet>::instance()));
+    ZuCheckRT(markerSchema->fields[0]->type->info.udt->schema == point);
+    ZuCheckRT(vector->type->info.udt->schema == point);
+    ZuCSpan input = "{marker:{point:{a:9,shown:7}},points:[{a:8,shown:6}]}";
     ZuCheckRT(schema->scan(&obj, input) == int(input.length()));
-    ZuCheckRT(parent.child().a() == 1 && parent.child().b == 7);
-    ZuCheckRT(children.length() == 1 && children[0].a() == 1 && children[0].b == 6);
+    ZuCheckRT(marker.point().a() == 1 && marker.point().b == 7);
+    ZuCheckRT(points.length() == 1 && points[0].a() == 1 && points[0].b == 6);
     ZtString<> text, direct;
     schema->print(text, &obj);
     ZfStructPrint::print<ZtFmt::Default, Facet>(direct, obj);
-    ZuCheckRT(text == "{parent: {child: {shown: 7}}, children: [{shown: 6}]}", log_(text));
+    ZuCheckRT(text == "{marker: {point: {shown: 7}}, points: [{shown: 6}]}", log_(text));
     ZuCheckRT(direct == text, log_(direct));
   };
-  Family native;
-  verify(native, native.parent, native.children);
-  ZfTuple<Family, Facet> tuple;
+  Drawing native;
+  verify(native, native.marker, native.points);
+  ZfTuple<Drawing, Facet> tuple;
   verify(tuple, tuple.p<0>(), tuple.p<1>());
   ZtString<> core;
-  ZfSchema<Family>::instance()->print(core, &native);
-  ZuCheckRT(core == "{parent: {child: {a: 1, b: 7}}, children: [{a: 1, b: 6}]}", log_(core));
+  ZfSchema<Drawing>::instance()->print(core, &native);
+  ZuCheckRT(core == "{marker: {point: {a: 1, b: 7}}, points: [{a: 1, b: 6}]}", log_(core));
 }
 
 struct Item {
@@ -357,15 +362,57 @@ static void mkFactory()
   schema.print(text, row.ptr());
   ZuCheck(text == "{name: \"test\", id: 42, extra: 17}", log_(text));
 
-  auto family = ZfMkFactory<Family, ZuFacet::Summary>();
-  family.finish();
-  auto obj = ZfLocal(&family);
-  ZuCSpan input = "{parent:{child:{shown:7}},children:[{shown:6}]}";
-  ZuCheck(family.scan(obj.ptr(), input) == int(input.length()));
+  auto drawing = ZfMkFactory<Drawing, ZuFacet::Summary>();
+  drawing.finish();
+  auto obj = ZfLocal(&drawing);
+  ZuCSpan input = "{marker:{point:{shown:7}},points:[{shown:6}]}";
+  ZuCheck(drawing.scan(obj.ptr(), input) == int(input.length()));
   auto copy = obj->copy();
   text.null();
-  family.print(text, copy.ptr_());
-  ZuCheck(text == "{parent: {child: {shown: 7}}, children: [{shown: 6}]}", log_(text));
+  drawing.print(text, copy.ptr_());
+  ZuCheck(text == "{marker: {point: {shown: 7}}, points: [{shown: 6}]}", log_(text));
+}
+
+static void spanFactory()
+{
+  ZuTestScope(spanFactory);
+  auto factory = [] {
+    auto item = ZfMkFactory(ZfSchema<Item>::instance()->fields);
+    item.finish();
+    ZfFactory source;
+    auto udt = source.addUDT(&item);
+    source.addField(source.addType(UDT, 0, {.udt = udt}), "item");
+    source.addField(source.addType(UDTVec, 0, {.udt = udt}), "items");
+    source.finish();
+    return ZfMkFactory(source.fields);
+  }();
+  ZuCheck(!factory.allocFn && factory.udts.length() == 2);
+  auto &item = *factory.udts[0].factory;
+  ZuCheck(&item == factory.udts[1].factory.ptr_());
+  ZuCheck(item.lookupName("text") == 1);
+  ZuCheck(factory.addField(factory.addType(Int32), "extra"));
+  factory.finish();
+  ZuCheck(factory.fields[0]->type->info.udt->schema == &item);
+  ZuCheck(factory.fields[1]->type->info.udt->schema == &item);
+  auto obj = ZfLocal(&factory);
+  ZuCSpan input = "{item:{id:7},items:[{id:6}]}";
+  ZuCheck(factory.scan(obj.ptr(), input) == int(input.length()));
+  factory.fields[2]->set.set<Int32>(obj.ptr(), 2, 9);
+  ZtString<> text;
+  factory.print(text, obj.ptr());
+  ZuCheck(text == "{item: {id: 7}, items: [{id: 6}], extra: 9}", log_(text));
+
+  auto rejects = [](ZfVFieldSpan fields) {
+    try { ZfMkFactory(fields); } catch (const ZeException &) { return true; }
+    return false;
+  };
+  ZfFactory recursive;
+  ZfFactory::UDT self{&recursive};
+  recursive.addField(recursive.addType(UDTVec, 0, {.udt = &self}), "items");
+  recursive.finish();
+  ZuCheck(rejects(recursive.fields));
+  self.schema = nullptr;
+  ZuCheck(rejects(recursive.fields));
 }
 
 static void scalarUpdate()
@@ -374,43 +421,43 @@ static void scalarUpdate()
   auto verify = [](auto &obj) {
     ZfVSchema *schema = ZfSchema<ZuDecay<decltype(obj)>>::instance();
     auto field = schema->fields[0];
-    auto child = static_cast<const ScalarChild *>(field->get.get<UDT>(&obj, 0));
-    auto copies = ScalarChild::copies;
-    auto childSets = ScalarChild::sets;
-    auto parentSets = ScalarParent::sets;
-    ZuCSpan text = "{child:{a:7}}";
+    auto point = static_cast<const Point *>(field->get.get<UDT>(&obj, 0));
+    auto copies = Point::copies;
+    auto pointSets = Point::sets;
+    auto markerSets = Marker::sets;
+    ZuCSpan text = "{point:{a:7}}";
     ZuCheckRT(schema->scan(&obj, text, ZtVFmt{}) == int(text.length()));
-    ZuCheckRT(field->get.get<UDT>(&obj, 0) == child);
-    ZuCheckRT(child->a() == 7 && child->b == 2 && child->hidden == 3);
-    ZuCheckRT(ScalarChild::sets == childSets + 1);
-    text = "{child:{}}";
+    ZuCheckRT(field->get.get<UDT>(&obj, 0) == point);
+    ZuCheckRT(point->a() == 7 && point->b == 2 && point->hidden == 3);
+    ZuCheckRT(Point::sets == pointSets + 1);
+    text = "{point:{}}";
     ZuCheckRT(schema->scan(&obj, text, ZtVFmt{}) == int(text.length()));
-    ZuCheckRT(child->a() == 7 && child->b == 2 && child->hidden == 3);
-    ZuCheckRT(ScalarChild::sets == childSets + 1);
-    ZuCheckRT(ScalarChild::copies == copies && ScalarParent::sets == parentSets);
+    ZuCheckRT(point->a() == 7 && point->b == 2 && point->hidden == 3);
+    ZuCheckRT(Point::sets == pointSets + 1);
+    ZuCheckRT(Point::copies == copies && Marker::sets == markerSets);
   };
-  ScalarParent native;
+  Marker native;
   verify(native);
-  ZfTuple<ScalarParent> typed;
+  ZfTuple<Marker> typed;
   verify(typed);
 }
 
 static void typedLifetime()
 {
   ZuTestScope(typedLifetime);
-  using Tuple = ZfTuple<ScalarParent>;
+  using Tuple = ZfTuple<Marker>;
   auto schema = ZfSchema<Tuple>::instance();
-  auto finals = ScalarChild::finals;
+  auto finals = Point::finals;
   {
     Tuple stack;
     auto heap = static_cast<Tuple *>(schema->alloc());
     ZuCheck(stack.schema == schema && heap->schema == schema);
     schema->free(heap);
-    ZuCheck(ScalarChild::finals == finals + 1);
+    ZuCheck(Point::finals == finals + 1);
     ZuPtr<ZfAnyTuple> owned{static_cast<Tuple *>(schema->alloc())};
     ZuCheck(owned->schema == schema);
   }
-  ZuCheck(ScalarChild::finals == finals + 3);
+  ZuCheck(Point::finals == finals + 3);
 }
 
 static void scalars()
@@ -571,7 +618,7 @@ static void builder()
     ZuCheckRT(!schema.ids->find("native") && schema.ids->find("id"));
   };
   rejectNative(ZfSchema<Envelope>::instance()->fields[1]->type);
-  rejectNative(ZfSchema<ArrayParent>::instance()->fields[0]->type);
+  rejectNative(ZfSchema<Path>::instance()->fields[0]->type);
   schema.finish();
   auto fields = schema.fields.data();
   ZuCheckRT(!schema.addType(UInt64));
@@ -606,8 +653,8 @@ struct Heap {
   }
 };
 
-using ParentHeap = Heap<"ZfTupleTest.Parent">;
-using ChildHeap = Heap<"ZfTupleTest.Child">;
+using RootHeap = Heap<"ZfTupleTest.Root">;
+using NestedHeap = Heap<"ZfTupleTest.Nested">;
 
 struct Order {
   int32_t	side;
@@ -637,14 +684,14 @@ static void persist()
   ZfFactory loaded{LoadHeap::alloc, LoadHeap::free};
   ZtString<> saved;
   {
-    auto child = ZfMkFactory<Row, ZuFacet::Summary>();
-    child.finish();
+    auto nested = ZfMkFactory<Row, ZuFacet::Summary>();
+    nested.finish();
     auto src = ZfMkFactory<Item>();
     auto map = src.addEnum(ZfVFieldEnum_<Side::Map>{});
     auto flags = src.addFlags(ZfVFieldFlags_<Access::Map>{});
     src.addField(src.addType(Int32, Prop::Enum(), {.enum_ = map}), "side");
     src.addField(src.addType(UInt64, Prop::Flags(), {.flags = flags}), "access");
-    auto udt = src.addUDT(&child);
+    auto udt = src.addUDT(&nested);
     src.addField(src.addType(UDT, 0, {.udt = udt}), "row")->keys = uint64_t(1)<<63;
     src.addField(src.addType(UDTVec, 0, {.udt = udt}), "rows");
     src.finish();
@@ -731,9 +778,9 @@ static void persist()
   auto quote = ZfMkFactory<Quote>();
   quote.finish();
   builder.schemas(quote.schemas());
-  auto child = static_cast<const ZfAnyTuple *>(builder.fields[0]->constant.get<UDT>(deflt, 0));
-  ZuCheck(child && child->schema->fields[0]->get.get<Int32>(child, 0) == Side::Sell);
-  ZuCheck(child && child->schema->fields[1]->get.get<UInt64>(child, 1) == Access::Read());
+  auto nested = static_cast<const ZfAnyTuple *>(builder.fields[0]->constant.get<UDT>(deflt, 0));
+  ZuCheck(nested && nested->schema->fields[0]->get.get<Int32>(nested, 0) == Side::Sell);
+  ZuCheck(nested && nested->schema->fields[1]->get.get<UInt64>(nested, 1) == Access::Read());
   auto vector = quote.schemas();
   auto &root = vector[vector.length() - 1];
   root.types[root.fields[0].type].code = UDTVec;
@@ -748,9 +795,9 @@ static void persist()
   ZuCheck(builder.lookup("side") == 0);
 }
 
-static void sharedChild()
+static void sharedSchema()
 {
-  ZuTestScope(sharedChild);
+  ZuTestScope(sharedSchema);
   auto extra = ZfMkFactory<Row>();
   extra.finish();
   ZfFactory loaded;
@@ -830,9 +877,9 @@ static uint64_t fieldBuffers(bool total = false)
 static void nested()
 {
   ZuTestScope(nested);
-  ParentHeap parentHeap;
-  ChildHeap childHeap;
-  ZfFactory leaf{&childHeap}, branch{&childHeap}, root{&parentHeap};
+  RootHeap rootHeap;
+  NestedHeap branchFieldHeap;
+  ZfFactory leaf{&branchFieldHeap}, branch{&branchFieldHeap}, root{&rootHeap};
   leaf.addField(leaf.addType(String), "text");
   leaf.addField(leaf.addType(UInt128), "id");
   leaf.finish();
@@ -845,21 +892,21 @@ static void nested()
   auto before = fieldBuffers();
   auto src = static_cast<ZfAnyTuple *>(root.alloc());
   ZuPtr<ZfAnyTuple> dst{static_cast<ZfAnyTuple *>(root.alloc())};
-  ZuCheck(ParentHeap::allocs == 2 && ParentHeap::allocated == 2 * root.size);
+  ZuCheck(RootHeap::allocs == 2 && RootHeap::allocated == 2 * root.size);
   auto b = static_cast<ZfAnyTuple *>(root.ptr(src, 0));
   auto l = static_cast<ZfAnyTuple *>(branch.ptr(b, 1));
   ZuCheck(b->schema == &branch && l->schema == &leaf);
   branch.fields[0]->set.set<Bool>(b, 0, true);
   leaf.fields[0]->set.set<String>(l, 0, "nested buffer owned by the leaf");
   leaf.fields[1]->set.set<UInt128>(l, 1, 42);
-  auto child = root.fields[0];
-  child->set.set<UDT>(dst.ptr_(), 0, b);
+  auto branchField = root.fields[0];
+  branchField->set.set<UDT>(dst.ptr_(), 0, b);
   leaf.fields[0]->set.set<String>(l, 0, "changed");
   root.free(src);
-  ZuCheck(ParentHeap::frees == 1 && ParentHeap::freed == root.size);
+  ZuCheck(RootHeap::frees == 1 && RootHeap::freed == root.size);
   ZuCheck(fieldBuffers() > before);
 
-  auto copy = static_cast<const ZfAnyTuple *>(child->get.get<UDT>(dst.ptr_(), 0));
+  auto copy = static_cast<const ZfAnyTuple *>(branchField->get.get<UDT>(dst.ptr_(), 0));
   auto nested = static_cast<const ZfAnyTuple *>(branch.fields[1]->get.get<UDT>(copy, 1));
   ZuCheck(copy == root.ptr(dst.ptr_(), 0) && nested == branch.ptr(copy, 1));
   ZuCheck(leaf.fields[0]->get.get<String>(nested, 0) == "nested buffer owned by the leaf");
@@ -871,136 +918,136 @@ static void nested()
   ZtString<> roundTrip;
   root.print(roundTrip, restored, ZtVFmt{});
   ZuCheck(roundTrip == text);
-  auto restoredBranch = child->get.get<UDT>(restored, 0);
+  auto restoredBranch = branchField->get.get<UDT>(restored, 0);
   auto restoredLeaf = branch.fields[1]->get.get<UDT>(restoredBranch, 1);
   ZuCheck(branch.fields[0]->get.get<Bool>(restoredBranch, 0));
   ZuCheck(leaf.fields[0]->get.get<String>(restoredLeaf, 0) == "nested buffer owned by the leaf");
   ZuCheck(leaf.fields[1]->get.get<UInt128>(restoredLeaf, 1) == 42);
-  ZuCheck(!ChildHeap::allocs && !ChildHeap::frees);
+  ZuCheck(!NestedHeap::allocs && !NestedHeap::frees);
   root.free(restored);
   dst = ZuPtr<ZfAnyTuple>{};
-  ZuCheck(ParentHeap::allocs == ParentHeap::frees && ParentHeap::allocated == ParentHeap::freed);
+  ZuCheck(RootHeap::allocs == RootHeap::frees && RootHeap::allocated == RootHeap::freed);
   ZuCheck(fieldBuffers() == before);
 }
 
-static void ownedChildren()
+static void ownedElements()
 {
-  ZuTestScopeRT(ownedChildren);
-  ParentHeap parentHeap;
-  ChildHeap childHeap;
-  ZfFactory leaf{&childHeap}, child{&childHeap}, parent{&parentHeap};
+  ZuTestScopeRT(ownedElements);
+  RootHeap rootHeap;
+  NestedHeap nestedHeap;
+  ZfFactory leaf{&nestedHeap}, point{&nestedHeap}, drawing{&rootHeap};
   leaf.addField(leaf.addType(String), "text");
   leaf.finish();
-  child.addField(child.addType(Int32), "a");
-  child.addField(child.addType(Int32), "b");
-  child.addField(child.addType(Int32), "hidden", Prop::Hidden());
-  child.addField(child.addType(UDT, 0, {.udt = child.addUDT(&leaf)}), "leaf");
-  child.finish();
-  auto meta = parent.addUDT(&child);
-  ZuCheckRT(!parent.types.length() && !parent.fields_.length());
-  parent.addField(parent.addType(UDT, 0, {.udt = meta}), "child");
-  parent.addField(parent.addType(UDTVec, 0, {.udt = meta}), "children");
+  point.addField(point.addType(Int32), "a");
+  point.addField(point.addType(Int32), "b");
+  point.addField(point.addType(Int32), "hidden", Prop::Hidden());
+  point.addField(point.addType(UDT, 0, {.udt = point.addUDT(&leaf)}), "leaf");
+  point.finish();
+  auto meta = drawing.addUDT(&point);
+  ZuCheckRT(!drawing.types.length() && !drawing.fields_.length());
+  drawing.addField(drawing.addType(UDT, 0, {.udt = meta}), "point");
+  drawing.addField(drawing.addType(UDTVec, 0, {.udt = meta}), "points");
   for (unsigned i = 0; i < 64; ++i) {
-    parent.addUDT(&leaf);
+    drawing.addUDT(&leaf);
     ZtString<> id;
     id << "hidden" << ZuBox<unsigned>{i};
-    parent.addField(parent.addType(UInt64), id, Prop::Hidden());
+    drawing.addField(drawing.addType(UInt64), id, Prop::Hidden());
   }
-  parent.finish();
-  auto scalar = parent.fields[0];
-  auto vector = parent.fields[1];
+  drawing.finish();
+  auto scalar = drawing.fields[0];
+  auto vector = drawing.fields[1];
   ZuCheckRT(scalar->type->info.udt == meta && vector->type->info.udt == meta);
-  ZuCheckRT(parent.lookup("child") == 0 && parent.lookup("children") == 1);
+  ZuCheckRT(drawing.lookup("point") == 0 && drawing.lookup("points") == 1);
   auto buffers = fieldBuffers();
-  ZuPtr<ZfAnyTuple> src{static_cast<ZfAnyTuple *>(parent.alloc())};
-  ZuPtr<ZfAnyTuple> dst{static_cast<ZfAnyTuple *>(parent.alloc())};
-  auto inlineChild = static_cast<ZfAnyTuple *>(parent.ptr(src.ptr_(), 0));
-  auto inlineLeaf = static_cast<ZfAnyTuple *>(child.ptr(inlineChild, 3));
-  auto value = [&child](const void *o, unsigned i) {
-    return child.fields[i]->get.get<Int32>(o, i);
+  ZuPtr<ZfAnyTuple> src{static_cast<ZfAnyTuple *>(drawing.alloc())};
+  ZuPtr<ZfAnyTuple> dst{static_cast<ZfAnyTuple *>(drawing.alloc())};
+  auto inlinePoint = static_cast<ZfAnyTuple *>(drawing.ptr(src.ptr_(), 0));
+  auto inlineLeaf = static_cast<ZfAnyTuple *>(point.ptr(inlinePoint, 3));
+  auto value = [&point](const void *o, unsigned i) {
+    return point.fields[i]->get.get<Int32>(o, i);
   };
-  auto offset = parent.offsets[1];
-  auto storage = parent.ptr(src.ptr_(), 1);
-  auto a = child.fields[0];
-  auto b = child.fields[1];
-  auto hidden = child.fields[2];
-  a->set.set<Int32>(inlineChild, 0, 1);
-  b->set.set<Int32>(inlineChild, 1, 2);
-  hidden->set.set<Int32>(inlineChild, 2, 3);
+  auto offset = drawing.offsets[1];
+  auto storage = drawing.ptr(src.ptr_(), 1);
+  auto a = point.fields[0];
+  auto b = point.fields[1];
+  auto hidden = point.fields[2];
+  a->set.set<Int32>(inlinePoint, 0, 1);
+  b->set.set<Int32>(inlinePoint, 1, 2);
+  hidden->set.set<Int32>(inlinePoint, 2, 3);
   leaf.fields[0]->set.set<String>(inlineLeaf, 0, "owned nested payload");
 
-  auto allocated = ChildHeap::allocs;
-  auto freed = ChildHeap::frees;
-  auto text = ZuCSpan{"{child:{a:7}}"};
-  ZuCheckRT(parent.scan(src.ptr_(), text, ZtVFmt{}) == int(text.length()));
-  text = "{child:{}}";
-  ZuCheckRT(parent.scan(src.ptr_(), text, ZtVFmt{}) == int(text.length()));
-  ZuCheckRT(parent.ptr(src.ptr_(), 0) == inlineChild && child.ptr(inlineChild, 3) == inlineLeaf);
-  ZuCheckRT(value(inlineChild, 0) == 7 && value(inlineChild, 1) == 2 &&
-    value(inlineChild, 2) == 3);
-  ZuCheckRT(ChildHeap::allocs == allocated && ChildHeap::frees == freed);
+  auto allocated = NestedHeap::allocs;
+  auto freed = NestedHeap::frees;
+  auto text = ZuCSpan{"{point:{a:7}}"};
+  ZuCheckRT(drawing.scan(src.ptr_(), text, ZtVFmt{}) == int(text.length()));
+  text = "{point:{}}";
+  ZuCheckRT(drawing.scan(src.ptr_(), text, ZtVFmt{}) == int(text.length()));
+  ZuCheckRT(drawing.ptr(src.ptr_(), 0) == inlinePoint && point.ptr(inlinePoint, 3) == inlineLeaf);
+  ZuCheckRT(value(inlinePoint, 0) == 7 && value(inlinePoint, 1) == 2 &&
+    value(inlinePoint, 2) == 3);
+  ZuCheckRT(NestedHeap::allocs == allocated && NestedHeap::frees == freed);
 
   auto view = vector->get.get<UDTVec>(src.ptr_(), 1);
   ZuCheckRT(view.writable());
-  view[0] = inlineChild;
+  view[0] = inlinePoint;
   auto first = static_cast<const void *>(view[0]);
-  ZuCheckRT(first != inlineChild && value(first, 0) == 7);
-  ZuCheckRT(ChildHeap::allocs == allocated + 1);
+  ZuCheckRT(first != inlinePoint && value(first, 0) == 7);
+  ZuCheckRT(NestedHeap::allocs == allocated + 1);
   auto copiedView = view;
   copiedView[3] = first;
-  ZuCheckRT(copiedView.length() == 4 && parent.offsets[1] == offset);
-  ZuCheckRT(parent.ptr(src.ptr_(), 0) == inlineChild && parent.ptr(src.ptr_(), 1) == storage);
+  ZuCheckRT(copiedView.length() == 4 && drawing.offsets[1] == offset);
+  ZuCheckRT(drawing.ptr(src.ptr_(), 0) == inlinePoint && drawing.ptr(src.ptr_(), 1) == storage);
   auto tail = static_cast<const void *>(copiedView[3]);
   ZuCheckRT(tail != first && value(tail, 0) == 7);
   auto gap1 = static_cast<const ZfAnyTuple *>(static_cast<const void *>(copiedView[1]));
   auto gap2 = static_cast<const ZfAnyTuple *>(static_cast<const void *>(copiedView[2]));
-  ZuCheckRT(gap1 != gap2 && gap1->schema == &child && gap2->schema == &child);
+  ZuCheckRT(gap1 != gap2 && gap1->schema == &point && gap2->schema == &point);
   ZuCheckRT(value(gap1, 0) == 0 && value(gap2, 0) == 0);
-  ZuCheckRT(ChildHeap::allocs == allocated + 4);
+  ZuCheckRT(NestedHeap::allocs == allocated + 4);
 
   auto bufferAllocs = fieldBuffers(true);
   auto ro = vector->get.get<UDTVec>(static_cast<const ZfAnyTuple *>(src.ptr_()), 1);
-  auto owners = static_cast<const ZfFactory::Owners *>(parent.ptr(src.ptr_(), 1));
+  auto owners = static_cast<const ZfFactory::Owners *>(drawing.ptr(src.ptr_(), 1));
   ZuCheckRT(!ro.writable() && ro.length() == owners->length());
   for (unsigned i = 0; i < ro.length(); ++i)
     ZuCheckRT(ro[i] == (*owners)[i].ptr_());
-  ZuCheckRT(ChildHeap::allocs == allocated + 4 && fieldBuffers(true) == bufferAllocs);
+  ZuCheckRT(NestedHeap::allocs == allocated + 4 && fieldBuffers(true) == bufferAllocs);
   vector->set.scan<UDTVec>(src.ptr_(), 1, "[{a:11}]", vector, ZtVFmt{});
   ZuCheckRT(ro[0] == first && ro[3] == tail && value(first, 0) == 11);
   ZuCheckRT(value(first, 1) == 2 && value(first, 2) == 3 && value(tail, 0) == 7);
-  ZuCheckRT(ChildHeap::allocs == allocated + 4 && ChildHeap::frees == freed);
+  ZuCheckRT(NestedHeap::allocs == allocated + 4 && NestedHeap::frees == freed);
   vector->set.scan<UDTVec>(src.ptr_(), 1, "[{a:11},{},{},{},{a:5}]", vector, ZtVFmt{});
   ro = vector->get.get<UDTVec>(static_cast<const ZfAnyTuple *>(src.ptr_()), 1);
   ZuCheckRT(ro.length() == 5 && ro[0] == first && ro[3] == tail && value(ro[4], 0) == 5);
-  ZuCheckRT(ChildHeap::allocs == allocated + 5);
+  ZuCheckRT(NestedHeap::allocs == allocated + 5);
   vector->set.scan<UDTVec>(src.ptr_(), 1, "[{a:99}, {a:5]]", vector, ZtVFmt{});
-  ZuCheckRT(value(first, 0) == 11 && ChildHeap::allocs == allocated + 5);
+  ZuCheckRT(value(first, 0) == 11 && NestedHeap::allocs == allocated + 5);
 
   vector->set.set<UDTVec>(dst.ptr_(), 1, ro);
   auto clone = src->copy();
   *dst = *clone;
   auto destView = vector->get.get<UDTVec>(dst.ptr_(), 1);
   ZuCheckRT(destView.length() == 5 && destView[0] != first);
-  auto beforeMove = ChildHeap::allocs;
-  auto movedChild = static_cast<const void *>(destView[0]);
+  auto beforeMove = NestedHeap::allocs;
+  auto movedPoint = static_cast<const void *>(destView[0]);
   auto moved = dst->move();
-  ZuCheckRT(dst->schema == &parent && moved->schema == &parent);
+  ZuCheckRT(dst->schema == &drawing && moved->schema == &drawing);
   ZuCheckRT(!vector->get.get<UDTVec>(dst.ptr_(), 1).length());
   *dst = ZuMv(*moved);
   destView = vector->get.get<UDTVec>(dst.ptr_(), 1);
-  ZuCheckRT(destView[0] == movedChild && ChildHeap::allocs == beforeMove);
+  ZuCheckRT(destView[0] == movedPoint && NestedHeap::allocs == beforeMove);
   ZuCheckRT(!vector->get.get<UDTVec>(moved.ptr_(), 1).length());
   moved = nullptr;
   clone = nullptr;
   src = ZuPtr<ZfAnyTuple>{};
   ZuCheckRT(value(destView[0], 0) == 11 && value(destView[4], 0) == 5);
-  auto copiedLeaf = child.fields[3]->get.get<UDT>(static_cast<const void *>(destView[0]), 3);
+  auto copiedLeaf = point.fields[3]->get.get<UDT>(static_cast<const void *>(destView[0]), 3);
   ZuCheckRT(leaf.fields[0]->get.get<String>(copiedLeaf, 0) == "owned nested payload");
   ZfAnyTuple::assign(dst.ptr_(), dst.ptr_());
   destView = vector->get.get<UDTVec>(dst.ptr_(), 1);
   ZuCheckRT(destView.length() == 5 && value(destView[0], 0) == 11);
-  text = "{children:[{b:17}]}";
-  ZuCheckRT(parent.scan(dst.ptr_(), text, ZtVFmt{}) == int(text.length()));
+  text = "{points:[{b:17}]}";
+  ZuCheckRT(drawing.scan(dst.ptr_(), text, ZtVFmt{}) == int(text.length()));
   ZuCheckRT(value(destView[0], 0) == 11 && value(destView[0], 1) == 17);
   vector->set.set<UDTVec>(dst.ptr_(), 1, {});
   ZuCheckRT(!vector->get.get<UDTVec>(dst.ptr_(), 1).length());
@@ -1012,72 +1059,73 @@ static void ownedChildren()
   fmt.vecOpen = "(";
   fmt.vecClose = ")";
   fmt.vecDelim = "|";
-  text = "<children=(<a=7;;leaf=<text=\"nested\">>)>";
-  ZuCheckRT(parent.scan(dst.ptr_(), text, fmt) == int(text.length()));
+  text = "<points=(<a=7;;leaf=<text=\"nested\">>)>";
+  ZuCheckRT(drawing.scan(dst.ptr_(), text, fmt) == int(text.length()));
   destView = vector->get.get<UDTVec>(dst.ptr_(), 1);
   ZuCheckRT(destView.length() == 1 && value(destView[0], 0) == 7);
-  copiedLeaf = child.fields[3]->get.get<UDT>(static_cast<const void *>(destView[0]), 3);
+  copiedLeaf = point.fields[3]->get.get<UDT>(static_cast<const void *>(destView[0]), 3);
   ZuCheckRT(leaf.fields[0]->get.get<String>(copiedLeaf, 0) == "nested");
   ZtString<> rendered;
-  parent.print(rendered, dst.ptr_(), fmt);
+  drawing.print(rendered, dst.ptr_(), fmt);
   ZuCheckRT(rendered ==
-    "<child= <a= 7;; b= 2;; leaf= <text= \"owned nested payload\">>;; "
-    "children= (<a= 7;; b= 0;; leaf= <text= \"nested\">>)>");
+    "<point= <a= 7;; b= 2;; leaf= <text= \"owned nested payload\">>;; "
+    "points= (<a= 7;; b= 0;; leaf= <text= \"nested\">>)>");
   dst = ZuPtr<ZfAnyTuple>{};
-  ZuCheckRT(ParentHeap::allocs == ParentHeap::frees &&
-    ParentHeap::allocated == ParentHeap::freed);
-  ZuCheckRT(ChildHeap::allocs == ChildHeap::frees && ChildHeap::allocated == ChildHeap::freed);
+  ZuCheckRT(RootHeap::allocs == RootHeap::frees &&
+    RootHeap::allocated == RootHeap::freed);
+  ZuCheckRT(NestedHeap::allocs == NestedHeap::frees &&
+    NestedHeap::allocated == NestedHeap::freed);
   ZuCheckRT(fieldBuffers() == buffers);
 }
 
 static void failedInit()
 {
   ZuTestScope(failedInit);
-  Heap<"ZfTupleTest.InitParent"> parentHeap;
-  Heap<"ZfTupleTest.InitChild"> childHeap;
-  using PHeap = decltype(parentHeap);
-  using CHeap = decltype(childHeap);
-  ZfFactory child{&childHeap}, parent{&parentHeap};
-  child.addField(child.addType(String), "name");
-  child.finish();
-  auto meta = parent.addUDT(&child);
-  auto type = parent.addType(UDTVec, 0, {.udt = meta});
-  parent.addField(type, "first");
-  parent.addField(type, "second");
-  parent.addField(type, "third");
-  parent.finish();
+  Heap<"ZfTupleTest.InitRoot"> rootHeap;
+  Heap<"ZfTupleTest.InitNested"> nestedHeap;
+  using RHeap = decltype(rootHeap);
+  using NHeap = decltype(nestedHeap);
+  ZfFactory nested{&nestedHeap}, root{&rootHeap};
+  nested.addField(nested.addType(String), "name");
+  nested.finish();
+  auto meta = root.addUDT(&nested);
+  auto type = root.addType(UDTVec, 0, {.udt = meta});
+  root.addField(type, "first");
+  root.addField(type, "second");
+  root.addField(type, "third");
+  root.finish();
   auto buffers = fieldBuffers();
-  auto block = PHeap::alloc(parent.size);
+  auto block = RHeap::alloc(root.size);
   const void *created[2]{};
   unsigned calls = 0;
   struct Failure { };
   bool caught = false;
   try {
-    ZfTupleTest::construct(block, parent, [&child, &calls, &created](void *p, const auto *type) {
+    ZfTupleTest::construct(block, root, [&nested, &calls, &created](void *p, const auto *type) {
       auto i = calls++;
       if (i == 2) throw Failure{};
       ZfTupleTest::init(p, type);
-      ZuPtr<ZfAnyTuple> obj{static_cast<ZfAnyTuple *>(child.alloc())};
-      child.fields[0]->set.set<String>(obj.ptr_(), 0, "buffer owned by completed field");
+      ZuPtr<ZfAnyTuple> obj{static_cast<ZfAnyTuple *>(nested.alloc())};
+      nested.fields[0]->set.set<String>(obj.ptr_(), 0, "buffer owned by completed field");
       created[i] = obj.ptr_();
       static_cast<ZfFactory::Owners *>(p)->push(ZuMv(obj));
     });
   } catch (const Failure &) {
     caught = true;
   }
-  PHeap::free(block, parent.size);
+  RHeap::free(block, root.size);
   ZuCheck(caught && calls == 3);
-  ZuCheck(CHeap::allocs == 2 && CHeap::frees == 2 && CHeap::allocated == CHeap::freed);
-  ZuCheck(CHeap::firstFreed == created[1] && CHeap::lastFreed == created[0]);
-  ZuCheck(PHeap::allocs == PHeap::frees && PHeap::allocated == PHeap::freed);
+  ZuCheck(NHeap::allocs == 2 && NHeap::frees == 2 && NHeap::allocated == NHeap::freed);
+  ZuCheck(NHeap::firstFreed == created[1] && NHeap::lastFreed == created[0]);
+  ZuCheck(RHeap::allocs == RHeap::frees && RHeap::allocated == RHeap::freed);
   ZuCheck(fieldBuffers() == buffers);
 }
 
 static constexpr const char *abortModes[] = {
   "--absent-udt", "--absent-udt-vec", "--absent-enum", "--absent-flags", "--both-maps",
   "--noninteger-enum", "--noninteger-flags", "--udt-conflict", "--merged-conflict",
-  "--merged-noninteger", "--merged-absent", "--field-absent-udt-vec", "--null-child",
-  "--foreign-child", "--foreign-copy", "--foreign-move", "--foreign-scratch"
+  "--merged-noninteger", "--merged-absent", "--field-absent-udt-vec", "--null-element",
+  "--foreign-element", "--foreign-copy", "--foreign-move", "--foreign-scratch"
 };
 
 static int abortCase(ZuCSpan mode)
@@ -1095,9 +1143,9 @@ static int abortCase(ZuCSpan mode)
     auto map = schema.addFlags(ZfVFieldFlags_<Access::Map>{});
     schema.addType(StringVec, Prop::Flags(), {.flags = map});
   } else if (mode == "--udt-conflict") {
-    ZfFactory child;
-    child.finish();
-    schema.addType(UDT, Prop::Enum(), {.udt = schema.addUDT(&child)});
+    ZfFactory nested;
+    nested.finish();
+    schema.addType(UDT, Prop::Enum(), {.udt = schema.addUDT(&nested)});
   } else if (mode == "--merged-conflict") {
     auto map = schema.addEnum(ZfVFieldEnum_<Side::Map>{});
     auto type = schema.addType(Int32, Prop::Enum(), {.enum_ = map});
@@ -1108,7 +1156,7 @@ static int abortCase(ZuCSpan mode)
     schema.addField(schema.addType(Int32), "no-map", Prop::Enum());
   } else if (mode == "--field-absent-udt-vec") {
     ZfVFieldType type{UDTVec, 0, {.udt = nullptr}};
-    schema.addField(&type, "no-child");
+    schema.addField(&type, "no-schema");
   } else if (mode == "--foreign-copy" || mode == "--foreign-move" ||
       mode == "--foreign-scratch") {
     ZfFactory other;
@@ -1122,18 +1170,18 @@ static int abortCase(ZuCSpan mode)
       auto copy = ZfLocalCp(&schema, src.ptr_());
     }
   } else {
-    ZfFactory child, foreign;
-    child.finish();
+    ZfFactory nested, foreign;
+    nested.finish();
     foreign.finish();
-    if (!schema.addField(schema.addType(UDTVec, 0, {.udt = schema.addUDT(&child)}), "children"))
+    if (!schema.addField(schema.addType(UDTVec, 0, {.udt = schema.addUDT(&nested)}), "items"))
       return 2;
     schema.finish();
     ZuPtr<ZfAnyTuple> dst{static_cast<ZfAnyTuple *>(schema.alloc())};
     auto field = schema.fields[0];
-    if (mode == "--null-child") {
+    if (mode == "--null-element") {
       const void *invalid[] = {nullptr};
       field->set.set<UDTVec>(dst.ptr_(), 0, ZfStruct_::UDTVec{invalid});
-    } else if (mode == "--foreign-child") {
+    } else if (mode == "--foreign-element") {
       ZuPtr<ZfAnyTuple> src{static_cast<ZfAnyTuple *>(foreign.alloc())};
       auto view = field->get.get<UDTVec>(dst.ptr_(), 0);
       view[0] = src.ptr_();
@@ -1185,15 +1233,16 @@ int main(int argc, char **argv)
   ZuTestCall(TupleTest::typedNested);
   ZuTestCall(TupleTest::nestedFacet);
   ZuTestCall(TupleTest::mkFactory);
+  ZuTestCall(TupleTest::spanFactory);
   ZuTestCall(TupleTest::persist);
-  ZuTestCall(TupleTest::sharedChild);
+  ZuTestCall(TupleTest::sharedSchema);
   ZuTestCall(TupleTest::scalarUpdate);
   ZuTestCall(TupleTest::typedLifetime);
   ZuTestCall(TupleTest::scalars);
   ZuTestCall(TupleTest::maps);
   ZuTestCall(TupleTest::builder);
   ZuTestCall(TupleTest::nested);
-  ZuTestCall(TupleTest::ownedChildren);
+  ZuTestCall(TupleTest::ownedElements);
   ZuTestCall(TupleTest::failedInit);
   ZuTestCall(TupleTest::aborts, argv[0]);
 }

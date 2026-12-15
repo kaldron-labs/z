@@ -78,19 +78,19 @@ uses type codes and function pointers.
 Two reflection operations obtain writable storage through a getter.
 Both require a writable object and access to the actual field.
 
-* For a writable scalar UDT, apply `const_cast<void *>` to the child
-  pointer returned by `field->get.get<ZfFieldTC::UDT>(o, i)`. Updating
-  that child in place preserves omitted fields. A by-value getter
+* For a writable scalar UDT, apply `const_cast<void *>` to the nested
+  record pointer returned by `field->get.get<ZfFieldTC::UDT>(o, i)`. Updating
+  the record in place preserves omitted fields. A by-value getter
   exposes a thread-local copy and cannot serve this purpose.
 * For a vector marked `Mutable`, the getter can cast away const on the
   stored array to bind the returned `ZuVArray`'s `setFn`. Writing index
   `i` assigns an existing element, calls `push` at the current length,
   or grows the array to `i + 1` before assigning beyond the end. Gaps
   follow the backing array's initialization rules. Each gap in a runtime
-  UDT vector contains an independent default child. The writing view
+  UDT vector contains a separate default tuple. The writing view
   tracks the new length.
 
-Use the whole-field setter to replace a child or to replace or clear a
+Use the whole-field setter to replace a record or to replace or clear a
 vector. Const objects, read-only fields and constants never supply
 mutation targets.
 
@@ -105,7 +105,7 @@ uses the selected facet. The tuple's keys use that facet too.
 
 `ZfSchema<Config, Facet>` passes `Facet` to nested records and vector
 elements when printing and scanning. Declare or render the same facet on
-each child type to select its fields. For typed printing, use
+each nested type to select its fields. For typed printing, use
 `ZfStructPrint::print<AppFmt, Facet>(out, config)`.
 
 If the field list itself is determined at runtime, use
@@ -113,7 +113,10 @@ If the field list itself is determined at runtime, use
 
 Use `ZfMkFactory<Config, Facet>()` to start with the writable fields of
 `ZfTuple<Config, Facet>` in facet order. The facet defaults to `ZuFacet::Core`.
-Each call returns a fresh factory that accepts more fields until `finish()`.
+Use `ZfMkFactory(schema->fields)` to copy a complete runtime field list in
+slot order. Both overloads return a fresh factory that accepts more fields
+until `finish()`. The factory owns its copied metadata and creates
+`ZfAnyTuple` rows. To allocate native records, use the original schema.
 
 ```cpp
 auto factory = ZfMkFactory<Config>();
@@ -122,12 +125,16 @@ factory.finish();
 auto row = ZfLocal(&factory);
 ```
 
-Nested records and record vector elements must be reflected. They use
-runtime child tuples with the same facet. A factory can move while being
-built. Keep its address stable once a tuple or parent schema borrows it.
+Nested schemas must form a directed acyclic graph. For a reflected record
+or vector element, `field->type->info.udt->schema` points to its schema
+for the selected facet. Unreflected types have a null schema pointer.
+`ZfMkFactory` shares one nested factory per source schema and throws
+`ZeException` if it encounters a missing schema or a cycle during conversion.
+A factory can move while being built. Keep its address stable once a tuple
+or another schema borrows it.
 
-Register enum maps, flags maps and finished child tuple schemas with
-`addEnum(map)`, `addFlags(map)` and `addUDT(childSchema)`. Each call returns
+Register enum maps, flags maps and finished nested schemas with
+`addEnum(map)`, `addFlags(map)` and `addUDT(nestedSchema)`. Each call returns
 a stable metadata pointer without creating a field type. Pass that pointer
 in the appropriate `ZfVFieldType::Info` member to
 `addType(code, props, info)`. Register once to reuse metadata across scalar
@@ -153,22 +160,20 @@ Check that `consumed` equals the input length. A factory saved before
 `finish()` accepts more fields after loading. A finished factory reloads
 ready to allocate tuples. Load into a factory with no outstanding borrowers.
 
-The saved schemas list children before parents and end with the root.
-Indexes preserve shared child schemas. Each `udts` entry pairs a loaded
-child factory with the formatting metadata for its fields. Parents that
-refer to the same child share both objects. The root keeps its own field
-formats. Enum and flags maps use `UDTVec`
-entries with a name and an ordinal. A flag ordinal is its bit position.
-The factory owns the restored maps, child schemas, explicit defaults and
-range bounds. Loading rebuilds the ID index, layout and field pointer views.
+Each saved nested schema precedes all references to it. The root comes
+last. Indexes preserve sharing. Each loaded `udts` entry pairs a nested
+factory with the formatting metadata for its fields. The root keeps its
+own field formats. Enum and flags maps use `UDTVec` entries with a name
+and an ordinal. A flag ordinal is its bit position. The factory owns the
+restored maps, nested schemas, explicit defaults and range bounds. Loading
+rebuilds the ID index, layout and field pointer views.
 
-Both schema forms expose `ZfVSchema`. Each tuple borrows its schema,
-and each parent schema borrows any manually registered child schemas. Keep the
-child schema alive for the lifetime of its parent schema, and the tuple's
-schema alive for the lifetime of the tuple. Release an allocated runtime
-tuple through `schema.free()` or let its `ZuPtr<ZfAnyTuple>` release it.
-The parent destroys inline children in place and releases owned children
-through their allocating schema.
+Both schema forms expose `ZfVSchema`. Each tuple borrows its schema.
+A factory borrows any nested schema registered manually with `addUDT`.
+Keep each schema alive for as long as anything borrows it. Release an
+allocated runtime tuple through `schema.free()` or let its
+`ZuPtr<ZfAnyTuple>` release it. A tuple destroys inline records in place
+and releases owned vector elements through their allocating schema.
 
 Copy and move assignment through `ZfAnyTuple` require both objects to
 have the same schema. Use `tuple.copy()` or `tuple.move()` to obtain a new
@@ -201,7 +206,7 @@ auto moved = ZfLocalMv(schema, copy);
 | Row | Scalar UDT | UDTVec |
 | --- | --- | --- |
 | Native object or typed tuple | C++ field value | Contiguous C++ elements |
-| Runtime tuple | Child tuple inline in the parent | Array of owners, each holding a separately allocated child tuple |
+| Runtime tuple | Inline nested tuple | Array of owners, each holding a separately allocated tuple |
 
 All three row forms expose a `UDTVec` as `ZuVArray<const void *>`.
 The view borrows existing element addresses without copying or allocating.
@@ -211,7 +216,7 @@ Reacquire every view after replacing the vector.
 
 A whole-vector setter copies all input values before replacing the
 field. Supply pointers to the declared C++ element type or to non-null
-runtime tuples belonging to the registered child schema. The destination
+runtime tuples belonging to the registered nested schema. The destination
 owns independent copies, even when the input view comes from the
 destination itself. Pass an empty view to clear the field.
 
@@ -232,7 +237,7 @@ and UDT vector elements. [Record and vector delimiters](../zt/README.md#record-a
 
 The scanner reads the schema printer's field syntax. It applies recognized
 writable fields in input order and preserves omitted fields. An in-place
-update like `{child:{a:7}}` updates `a` and preserves the other child fields.
+update like `{point:{a:7}}` changes only `a` within `point`.
 A successful scan returns an `int` byte count that includes leading
 whitespace and the complete outer close. The following bytes remain available
 for the next scan. The limit is `INT_MAX` bytes per record and 128

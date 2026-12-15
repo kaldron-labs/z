@@ -724,11 +724,10 @@ inline ZuCSpan ZfVFieldTypeID(...) { return {}; }	// default
 // ZfVFieldUDT describes a user-defined type at runtime
 struct ZfVFieldUDT {
   using VecFn = void *(*)(void *, unsigned, uint64_t);
-  using SchemaFn = const ZfVSchema *(*)(const ZfVField *);
 
   ZuID			id;	// ZfVFieldTypeID(T *);
   const std::type_info	*info;
-  SchemaFn		schemaFn = nullptr;
+  ZfVSchema		*schema = nullptr;	// borrowed, nested schemas form a DAG
   VecFn			vecFn = nullptr;	// access or create a mutable vector element
   ZfVFieldPrint		print;
   ZfVFieldScan		scan;
@@ -1200,11 +1199,9 @@ struct UDTBindings<Field, Facet, ZfFieldTC::UDT,
 };
 template <typename Field, typename Facet>
 struct UDTBindings<Field, Facet, ZfFieldTC::UDTVec,
-  decltype(Field::vecFn(), Field::template schemaFn<Facet>(), void())> :
-    public ZuTrue {
+  decltype(Field::template vecFn<Facet>(), void())> : public ZuTrue {
   static void bind(ZfVFieldUDT &udt) {
-    udt.vecFn = Field::vecFn();
-    udt.schemaFn = Field::template schemaFn<Facet>();
+    udt.vecFn = Field::template vecFn<Facet>();
     if constexpr (Field::ByValue) {
       udt.scan = Field::template scanVec<Facet>;
       udt.nativeScan = false;
@@ -2925,7 +2922,6 @@ struct ZfField_DateTime<Base, false> :
 // --- UDT
 
 template <typename O, typename Facet = ZuDefaultFacet<O>> struct ZfSchema;
-template <typename T, typename Facet> const ZfVSchema *ZfVFieldUDTSchema();
 
 template <typename Field, typename = void>
 struct ZfReflectedField : public ZuFalse { };
@@ -4184,11 +4180,9 @@ struct ZfField_UDTVec<Base, false> : public ZfField_UDTVec<Base, true> {
     }}};
   }
   template <typename Facet>
-  static ZfVFieldUDT::SchemaFn schemaFn() {
-    return [](const ZfVField *) { return ZfVFieldUDTSchema<Elem, Facet>(); };
-  }
   static ZfVFieldUDT::VecFn vecFn() {
-    if constexpr (!A::ByValue && ZuTypeIn<ZuFieldProp::Mutable, Props>{})
+    if constexpr (!A::ByValue && ZuTypeIn<ZuFieldProp::Mutable, Props>{} &&
+	ZfReflectedWritable<Elem, Facet>{})
       return [](void *o, unsigned, uint64_t i) {
 	auto ptr = A::array(o);
 	return ptr ? ZfStruct_::growUDTVec(*ptr, i) : nullptr;
@@ -4603,8 +4597,7 @@ private:
 };
 
 inline bool ZfLocalFits_(const ZfVSchema *s) {
-  size_t limit = ZmStackAvail()>>1;
-  return s->size && s->size <= limit && s->alignment - 1 <= limit - s->size;
+  return s->size <= (ZmStackAvail()>>1);
 }
 
 // Use a stable schema expression, as it is evaluated for sizing and construction.
@@ -4650,14 +4643,6 @@ struct ZfSchema : public ZfVSchema {
   static ZfSchema *instance() { return ZmSingleton<ZfSchema>::instance(); }
 };
 
-template <typename T, typename Facet>
-const ZfVSchema *ZfVFieldUDTSchema()
-{
-  if constexpr (ZfReflectedWritable<T, Facet>{})
-    return ZfSchema<T, Facet>::instance();
-  return nullptr;
-}
-
 // A computed vector has no live elements to patch. Commit through its setter.
 template <typename Base>
 template <typename Facet>
@@ -4665,8 +4650,8 @@ void ZfField_UDTVec<Base, false>::scanVec(
   void (*)(void *, unsigned, const void *), void *o, unsigned,
   ZuCSpan s, const ZtVFmt &fmt)
 {
-  auto schema = ZfVFieldUDTSchema<Elem, Facet>();
-  if (!schema) return;
+  if constexpr (!ZfReflectedWritable<Elem, Facet>{}) return;
+  auto schema = ZfVFieldUDTInfo<Elem, Facet>()->schema;
   Array values;
   bool valid = true;
   if (ZfStruct_::VecScan::scan<true>(s, fmt, [schema, &values, &valid, &fmt](ZuCSpan &s) {
@@ -4684,10 +4669,14 @@ ZfVFieldUDT *ZfVFieldUDTInfo()
   static ZfVFieldUDT info{
     .id = ZfVFieldTypeID(static_cast<T *>(nullptr)),
     .info = &typeid(T),
+    .schema = []() -> ZfVSchema * {
+      if constexpr (reflected) return ZfSchema<T, Facet>::instance();
+      return nullptr;
+    }(),
     .print = [](const void *v_, ZuVStream &s, const ZtVFmt &fmt) {
       auto &v = *static_cast<const T *>(v_);
       if constexpr (reflected)
-	ZfSchema<T, Facet>::instance()->print(s, &v, fmt);
+	info.schema->print(s, &v, fmt);
       else if constexpr (ZfVFieldUDTVFmt<T>{})
 	s << v.vfmt(fmt);
       else if constexpr (ZfVFieldUDTStream<T>{})
@@ -4708,9 +4697,9 @@ ZfVFieldScan ZfField_UDT<Base, false>::scanUDTFn()
       !ZfVFieldType_UDT_Scan<T>::Supported && ZfReflectedWritable<T, Facet>{}) {
     return [](void (*)(void *, unsigned, const void *),
       void *o, unsigned i, ZuCSpan body, const ZtVFmt &fmt) {
-      auto child = const_cast<void *>(ZfField_UDT_Get<Base>::getFn().template get<
+      auto record = const_cast<void *>(ZfField_UDT_Get<Base>::getFn().template get<
 	ZfFieldTC::UDT>(o, i));
-      ZfSchema<T, Facet>::instance()->scanBody(child, body, fmt);
+      ZfVFieldUDTInfo<T, Facet>()->schema->scanBody(record, body, fmt);
     };
   }
   return nullptr;
