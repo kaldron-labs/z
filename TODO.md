@@ -1,13 +1,6 @@
 # TODO
 
-- `arc/zi/033_zitest`
-
-## zdash overhaul
-
 ## Zdf
-
-- permit app to specify dataframe and/or series epoch, so
-  time-series with time values from the past can be handled
 
 - need single call to load cudf column from zdf reader
 - need single call to load cudf table from zdf dataframe
