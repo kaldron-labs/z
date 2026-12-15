@@ -3,6 +3,140 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, rules } from './fixture';
 
+test('orders heap and all intrusive object bases before ordinary bases', t => {
+  const f = fixture(t);
+  const file = 'zf/test/ZfOrder.cc';
+  const lines = ['struct Payload {};'];
+  for (const base of ['ZmObject', 'ZmPolymorph', 'ZuObject', 'ZuPolymorph']) {
+    lines.push(
+      `struct Wrong${base} : Payload, ${base}, ZmHeap<Wrong${base}> {};`,
+      `struct Late${base} : ZmHeap<Late${base}>, Payload, ${base} {};`,
+      `struct Plain${base} : Payload, ${base} {};`,
+      `struct Good${base} : ZmHeap<Good${base}>, ${base}, Payload {};`,
+      `struct First${base} : ${base}, Payload {};`
+    );
+  }
+  lines.push(
+    'struct HeapLast : Payload, ::ZmHeap<HeapLast> {};',
+    'struct HeapFirst : ::ZmHeap<HeapFirst>, Payload {};',
+    'struct Virtual : virtual Payload, virtual protected ::ZmPolymorph {};',
+    'struct Suppressed : Payload, ZmObject {}; // @z{suppress: base_class_order}',
+    '#define DECLARE(Name) struct Name : Payload, ZmObject {};',
+    '// struct Comment : Payload, ZmObject {};'
+  );
+  f.write(file, lines.join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  const findings = report.findings.filter(f => f.rule === 'base_class_order');
+  assert.deepEqual(findings.map(f => [f.location.line, f.status]),
+    [2, 3, 4, 7, 8, 9, 12, 13, 14, 17, 18, 19, 22, 24].map(line => [line, 'proven']));
+  assert.match(findings[0].evidence, /ZmHeap<WrongZmObject>, ZmObject, Payload$/);
+  assert.ok(findings.every(f => !f.edit));
+});
+
+test('follows scoped aliases and inherited providers through includes', t => {
+  const f = fixture(t);
+  f.write('zm/src/ZmOrder.hh', [
+    '#ifndef ZmOrder_HH', '#define ZmOrder_HH',
+    'namespace Counted {',
+    'struct Root : ZmObject {};',
+    'struct Middle : Root {};',
+    'using RefBase = Middle;',
+    'template <typename T> using Heap = ZmHeap<T>;',
+    '}', '#endif'
+  ].join('\n'));
+  const file = 'zf/test/ZfOrder.cc';
+  f.write(file, [
+    '#include <zof/ZmOrder.hh>',
+    'struct Payload {};',
+    'using Alias = Counted::RefBase;',
+    'struct Indirect : Payload, Alias {};',
+    'struct HeapAlias : Payload, Counted::Heap<HeapAlias> {};',
+    'struct Both : ZmHeap<Both>, Counted::RefBase {};',
+    'struct Combined : Payload, Both {};',
+    'struct Good : Both, Payload {};',
+    'namespace Foreign { struct ZmObject {}; }',
+    'struct Unrelated : Payload, Foreign::ZmObject {};',
+    'namespace Local {',
+    'using RefBase = ZuPolymorph;',
+    'struct Late : Payload, RefBase {};',
+    '}',
+    'struct Forward;',
+    'struct Forward : ZmObject {};',
+    'struct ForwardUse : Payload, Forward {};'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  const findings = report.findings.filter(f => f.rule === 'base_class_order');
+  assert.deepEqual(findings.map(f => [f.location.line, f.status]),
+    [4, 5, 7, 13, 17].map(line => [line, 'proven']));
+  assert.ok(findings[0].related.some(site => site.file === 'zm/src/ZmOrder.hh' && site.line === 4));
+});
+
+test('reviews custom and unresolved providers without claiming template instantiation', t => {
+  const f = fixture(t);
+  const file = 'zf/test/ZfOrder.cc';
+  f.write(file, [
+    'struct Payload {};',
+    'struct Custom { void ref(); bool deref(); };',
+    'struct CustomUse : Payload, Custom {};',
+    'ZmRef<CustomUse> held;',
+    'template <typename T> struct Dependent : T, ZmObject {};',
+    'template <typename T> struct HeapLast : T, ZmHeap<HeapLast<T>> {};',
+    'using CycleA = CycleB;',
+    'using CycleB = CycleA;',
+    'struct Cyclic : CycleA, ZmObject {};',
+    'namespace Other { using RefBase = Payload; }',
+    'struct NoLeak : Payload, RefBase {};',
+    'struct Scope { using RefBase = ZuObject; };',
+    'struct Nested : Payload, Scope::RefBase {};',
+    'void run() {',
+    '  using RefBase = ZmObject;',
+    '  struct Local : Payload, RefBase {};',
+    '}',
+    '#if ONE',
+    'using Branch = ZmObject;',
+    'struct Inside : Payload, Branch {};',
+    '#else',
+    'struct Outside : Payload, Branch {};',
+    '#endif'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(f => f.rule === 'base_class_order')
+    .map(f => [f.location.line, f.status]), [
+    [3, 'needs_review'], [5, 'needs_review'], [6, 'needs_review'], [9, 'needs_review'],
+    [13, 'proven'], [16, 'proven'], [20, 'proven']
+  ]);
+});
+
+test('specializations, template parameters and typedefs preserve type identity', t => {
+  const f = fixture(t);
+  const file = 'zf/test/ZfOrder.cc';
+  f.write(file, [
+    'struct Payload {};',
+    'template <typename T> struct Provider : ZmObject {};',
+    'template <> struct Provider<int> : Payload {};',
+    'struct Specialized : Payload, Provider<int> {};',
+    'struct T : ZmObject {};',
+    'template <typename T> struct Dependent : Payload, T {};',
+    'template <typename ZmObject> struct Shadow : Payload, ZmObject {};',
+    'typedef ZuPolymorph RefBase;',
+    'struct Late : Payload, RefBase {};',
+    'namespace Foreign { struct ZmObject {};',
+    'struct Clear : Payload, ZmObject {}; }',
+    'struct Explicit : Payload, ::ZmObject {};',
+    'struct Forwarder { void ref(T *); void deref(T *); };',
+    'struct NoCount : Payload, Forwarder {};',
+    'struct Static { static void ref(); static bool deref(); };',
+    'struct NoInstance : Payload, Static {};'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(f => f.rule === 'base_class_order')
+    .map(f => [f.location.line, f.status]), [[9, 'proven'], [12, 'proven']]);
+});
+
 test('ZtArray storage needs a heap ID, including ZtBuiltin fallback storage', t => {
   const f = fixture(t);
   const file = 'zf/src/ZfFactory.cc';

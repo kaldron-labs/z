@@ -162,6 +162,7 @@ export async function prepareCpp(context, selected, display) {
       for (const fact of candidates.get(name) ?? []) {
         facts.push(fact);
         if (fact.kind === 'alias') names.add(fact.type);
+        for (const name of fact.references ?? []) names.add(name);
       }
     }
     task.facts = facts;

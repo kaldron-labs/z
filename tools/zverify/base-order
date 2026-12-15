@@ -1,0 +1,137 @@
+const records = /^(?:class|struct|union)_specifier$/;
+const field = (node, role) => node?.children.find(n => n.field === role);
+const bases = node => node.children.find(n => n.kind === 'base_class_clause')?.children
+  .filter(n => /^(?:type_identifier|qualified_identifier|template_type|decltype)$/.test(n.kind)) ?? [];
+
+// Strip template arguments without mistaking an argument for the base type.
+function typeName(type) {
+  let depth = 0;
+  let name = '';
+  for (const c of type.replace(/^typename\s+/, '')) {
+    if (c === '<') depth++;
+    else if (c === '>') depth--;
+    else if (!depth) name += c;
+  }
+  name = name.replace(/\s+/g, '');
+  return depth === 0 && /^(?:::)?\w+(?:::\w+)*$/.test(name) ? name : undefined;
+}
+
+function scope(node, text) {
+  const parts = [];
+  for (let p = node.parent; p; p = p.parent) {
+    if (records.test(p.kind) || p.kind === 'namespace_definition') {
+      const name = text(field(p, 'name'));
+      parts.unshift(name || '$' + p.start);
+    } else if (p.kind === 'compound_statement') parts.unshift('$' + p.start);
+  }
+  return parts.join('::');
+}
+
+function arms(node, guard) {
+  const result = [];
+  const replaced = new Set();
+  for (let p = node.parent; p; p = p.parent) {
+    if (/^preproc_(?:else|elif)$/.test(p.kind)) replaced.add(p.parent);
+    if (/^preproc_(?:if|el)/.test(p.kind) && p.start !== guard && !replaced.has(p)) result.push(p.start);
+  }
+  return result;
+}
+
+function parameters(node, text) {
+  const names = [];
+  for (let p = node.parent; p; p = p.parent) {
+    if (p.kind !== 'template_declaration') continue;
+    for (const parameter of field(p, 'parameters')?.children ?? []) {
+      const name = field(parameter, 'name') ?? parameter.children.find(n => n.kind === 'type_identifier');
+      if (name) names.push(text(name));
+    }
+  }
+  return names;
+}
+
+export function inheritanceFacts(file, nodes, text, location, guard, local = false) {
+  const facts = [];
+  for (const node of nodes) {
+    if (!(records.test(node.kind) && field(node, 'body')) && !/^(?:alias_declaration|type_definition)$/.test(node.kind)) continue;
+    const name = typeName(text(field(node, 'name') ?? field(node, 'declarator')));
+    if (!name) continue;
+    const owner = scope(node, text);
+    const branches = arms(node, guard);
+    if (!local && (owner.includes('$') || branches.length)) continue;
+    const types = records.test(node.kind) ? bases(node).map(text) : [text(field(node, 'type'))];
+    const methods = new Set();
+    for (const member of field(node, 'body')?.children ?? []) {
+      if (!/^(?:field_declaration|function_definition)$/.test(member.kind)) continue;
+      const declarator = field(member, 'declarator');
+      if (declarator?.kind !== 'function_declarator' ||
+          member.children.some(n => n.kind === 'storage_class_specifier' && text(n) === 'static') ||
+          field(declarator, 'parameters')?.children.some(n => n.kind === 'parameter_declaration')) continue;
+      const method = text(field(declarator, 'declarator'));
+      if (method !== 'deref' || text(field(member, 'type')) !== 'void') methods.add(method);
+    }
+    facts.push({ kind: 'base_type', name: owner ? owner + '::' + name : name,
+      scope: owner, types, parameters: parameters(node, text),
+      custom: methods.has('ref') && methods.has('deref'),
+      references: types.flatMap(type => type.match(/\b\w+\b/g) ?? []),
+      arms: branches, site: location(file, node.start) });
+  }
+  return facts;
+}
+
+export function inspectBaseOrder(context, file, nodes, facts, inMacro) {
+  const source = context.read(file).text;
+  const text = node => node ? source.slice(node.start, node.end) : '';
+  const location = context.location;
+  // The include guard does not restrict lexical visibility within this file.
+  const local = inheritanceFacts(file, nodes, text, location, undefined, true);
+  const symbols = new Map();
+  for (const fact of [...facts.filter(f => f.kind === 'base_type' && f.site.file !== file), ...local]) {
+    const list = symbols.get(fact.name) ?? [];
+    list.push(fact);
+    symbols.set(fact.name, list);
+  }
+  function find(name, owner, use) {
+    const scopes = name.startsWith('::') ? [''] : [owner];
+    if (!name.startsWith('::')) {
+      while (scopes.at(-1)) scopes.push(scopes.at(-1).split('::').slice(0, -1).join('::'));
+    }
+    for (const prefix of scopes) {
+      const qualified = prefix ? prefix + '::' + name : name.replace(/^::/, '');
+      const matches = symbols.get(qualified)?.filter(f => f.site.file !== file ||
+        (f.site.line <= location(file, use.start).line &&
+          f.arms.every(start => arms(use).includes(start))));
+      if (matches?.length) return { name: qualified, fact: matches.length === 1 ? matches[0] : undefined };
+      if (/^(?:ZmHeap|Z[mu](?:Object|Polymorph))$/.test(qualified)) return { name: qualified };
+    }
+    return {};
+  }
+  function classify(type, owner, use, shadowed, seen = new Set()) {
+    const name = typeName(type);
+    if (!name || shadowed.includes(name)) return { rank: 2, unknown: true, related: [] };
+    const resolved = find(name, owner, use);
+    if (resolved.name === 'ZmHeap') return { rank: 0, related: [] };
+    if (/^Z[mu](?:Object|Polymorph)$/.test(resolved.name)) return { rank: 1, related: [] };
+    const fact = resolved.fact;
+    if (!fact || seen.has(fact)) return { rank: 2, unknown: true, related: [] };
+    const next = new Set([...seen, fact]);
+    const parents = fact.types.map(base => classify(base, fact.scope, use, fact.parameters, next));
+    const rank = Math.min(fact.custom ? 1 : 2, ...parents.map(p => p.rank));
+    return { rank, unknown: parents.some(p => p.unknown), review: (fact.custom && rank === 1) || parents.some(p => p.review),
+      related: [fact.site, ...parents.flatMap(p => p.related)] };
+  }
+  for (const node of nodes) {
+    if (!records.test(node.kind) || inMacro(node.start)) continue;
+    const list = bases(node);
+    if (list.length < 2) continue;
+    const owner = scope(node, text);
+    const entries = list.map(base => ({ base, ...classify(text(base), owner, node, parameters(node, text)) }));
+    const sorted = entries.toSorted((a, b) => a.rank - b.rank);
+    if (entries.every((entry, i) => entry === sorted[i])) continue;
+    context.find('base_class_order', file, list[0].start, 'docs/cpp.md#base-class-order',
+      'Declare bases in this order: ' + sorted.map(entry => text(entry.base)).join(', '), {
+        status: entries.some(entry => entry.review || (entry.rank !== 0 && entry.unknown)) ? 'needs_review' : 'proven',
+        related: [...new Map(entries.flatMap(entry => entry.related)
+          .map(site => [JSON.stringify(site), site])).values()]
+      });
+  }
+}

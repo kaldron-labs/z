@@ -460,6 +460,7 @@ The directive interpreter uses this catalog across all three groups.
 | `constexpr_span` | 3 | A `constexpr` data object whose resolved type is a specialization of `ZuSpan`, including through aliases or deduction. |
 | `singleton_lookup` | 3 | A concrete singleton lookup outside its owning accessor, accounting for the template-dependent exception. |
 | `nonnull_heap_check` | 3 | A null-failure branch on a Z heap result guaranteed to be non-null. |
+| `base_class_order` | 3 | Heap and intrusive reference-counted bases precede other bases, with `ZmHeap` first. Follows visible aliases and inherited providers; custom `ref()`/`deref()` providers require review. |
 | `array_heap_id` | 3 | A storage declaration or type alias uses the default `ZtArray<T>` heap, including the fallback array of a `ZtBuiltin`. |
 | `escaping_callback_borrow` | 4 | A stored or deferred callback whose capture can outlive the storage it borrows. |
 | `runtime_zuaddr` | 4 | A call to framework `ZuAddr` in a runtime context. |

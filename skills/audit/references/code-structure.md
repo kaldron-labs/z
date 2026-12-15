@@ -1,6 +1,12 @@
 # Names, declarations, casts, encapsulation, and obsolete code
 
 ## Code structure
+- Red Flag: a heap or intrusive reference-counted base follows ordinary bases.
+  Follow the [base class order](../../../docs/cpp.md#base-class-order):
+  `ZmHeap` first, then the reference-counted base, then other bases, including
+  aliases and indirect providers. `base_class_order` reports proven ordering
+  violations and marks custom `ref()`/`deref()` providers for review. Check
+  constructor and destructor dependencies before reordering.
 - Red Flag: long names that violate [style.md's length and abbreviation guidelines](../../../docs/style.md#length-and-abbreviations), including the 28-byte hard upper limit.
   Problem: verbose names obscure meaning and make declarations and uses harder to scan.
   Fix: shorten names using the approved industry-standard abbreviations in the naming guidelines and elide redundant words; avoid ambiguous or obfuscated abbreviations and update all affected declarations and uses.

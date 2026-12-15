@@ -220,6 +220,7 @@ tags
 # zverify source package and generated installations.
 !/tools/zverify/.npmrc
 !/tools/zverify/atomic-write
+!/tools/zverify/base-order
 !/tools/zverify/tree-sitter
 !/tools/zverify/includes
 !/tools/zverify/syntax-rules

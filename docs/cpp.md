@@ -27,6 +27,32 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 Invoke a callable reused in a loop as an lvalue. Forwarding it on every
 iteration can select a consuming rvalue overload on the first invocation.
 
+### Base class order
+
+Declare base classes in this order:
+
+1. `ZmHeap`, when present.
+2. The intrusive reference-counted base: `ZmObject`, `ZmPolymorph`,
+   `ZuObject`, `ZuPolymorph`, or another base providing the reference count
+   used by `ZmRef` or `ZuRef`.
+3. Other bases.
+
+The reference-counted base comes first when there is no `ZmHeap`, and
+immediately after `ZmHeap` otherwise. Apply the same order through aliases
+and bases that inherit these facilities. A base providing both heap allocation
+and reference counting occupies the first position.
+
+```cpp
+class Item : public ZmHeap<Item>, public ZmObject, public Payload {
+friend inline ZuStringT<"Item"> ZmHeapID(Item *);
+};
+```
+
+This specifies declaration order; virtual inheritance and primary polymorphic
+base selection can affect physical layout. When repairing an existing list,
+check base constructor and destructor dependencies and constructor initializer
+order, and rebuild affected consumers because object layout can change.
+
 ### Function pointer aliases
 
 Use `using` for function pointer aliases in C++ code. Keep the existing

@@ -170,9 +170,9 @@ struct ZfTuple_<ZuTypeList<Fields...>> {
 
 template <typename O_, typename Facet = ZuDefaultFacet<O_>>
 struct ZfTuple :
+    public ZmHeap<ZfTuple<O_, Facet>>,
     public ZfAnyTuple,
-    public ZfTuple_<ZuActiveFields<O_, Facet>>::T,
-    public ZmHeap<ZfTuple<O_, Facet>> {
+    public ZfTuple_<ZuActiveFields<O_, Facet>>::T {
 friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTuple *);
 
   using Source = ZuActiveFields<O_, Facet>;
@@ -260,7 +260,7 @@ template <unsigned, typename, typename> friend struct ZfTupleField;
     ZmListNode<ZfFactoryEnum, ZmListHeapID<"ZfSchema.Enums">>);
   ZmListDerive(Flags, ZfFactoryFlags,
     ZmListNode<ZfFactoryFlags, ZmListHeapID<"ZfSchema.Flags">>);
-  struct ZfAPI UDT : public ZmHeap<UDT>, public ZfVFieldUDT, public ZmObject {
+  struct ZfAPI UDT : public ZmHeap<UDT>, public ZmObject, public ZfVFieldUDT {
 friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(UDT *);
 
     explicit UDT(ZfFactory *);
@@ -361,7 +361,8 @@ private:
   static void setVec(void *o, unsigned i, ZfStruct_::UDTVec);
 };
 
-struct ZfFactory::NestedSchema : public ZfFactory, public ZmObject, public ZmHeap<NestedSchema> {
+struct ZfFactory::NestedSchema :
+    public ZmHeap<NestedSchema>, public ZmObject, public ZfFactory {
 friend inline ZuStringT<"ZfFactory.NestedSchema"> ZmHeapID(NestedSchema *);
 
   using ZfFactory::ZfFactory;

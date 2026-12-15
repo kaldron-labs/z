@@ -1,4 +1,5 @@
 import { advanceColumn, cInterface, isHeader } from './source';
+import { inheritanceFacts, inspectBaseOrder } from './base-order';
 
 const naming = 'docs/style.md#length-and-abbreviations';
 const shape = 'docs/style.md#class-and-struct-shape';
@@ -129,6 +130,8 @@ export function declarationFacts(file, rows, text, location, guard) {
           fn[2].split(',').length - 1 : -1 });
     }
   }
+  facts.push(...inheritanceFacts(file, tree(rows), n => n ? text.slice(n.start, n.end) : '',
+    location, rows[guard]?.[3]));
   return facts;
 }
 
@@ -155,6 +158,7 @@ export function inspectSyntax(context, file, rows, facts) {
     }
     return macroLines[lo]?.[0] <= offset;
   }
+  if (cpp) inspectBaseOrder(context, file, nodes, facts, inMacro);
   const names = new Map();
   const localAliases = new Map();
   const imported = new Map();

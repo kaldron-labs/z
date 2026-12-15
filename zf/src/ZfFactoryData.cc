@@ -108,7 +108,7 @@ namespace Prop = ZfVFieldProp;
 using namespace ZfFieldTC;
 
 template <unsigned Code>
-struct Values : public ZfVFieldConstant::Values, public ZmHeap<Values<Code>> {
+struct Values : public ZmHeap<Values<Code>>, public ZfVFieldConstant::Values {
 friend inline ZuStringT<"ZfFactory.Values"> ZmHeapID(Values *);
 
   VType<Code>	data[ZfVFieldConstant::Maximum]{};
@@ -119,7 +119,7 @@ friend inline ZuStringT<"ZfFactory.Values"> ZmHeapID(Values *);
   }
 };
 
-struct NestedValues : public ZfVFieldConstant::Values, public ZmHeap<NestedValues> {
+struct NestedValues : public ZmHeap<NestedValues>, public ZfVFieldConstant::Values {
 friend inline ZuStringT<"ZfFactory.NestedValues"> ZmHeapID(NestedValues *);
 
   ZfFactory::Owners	items;

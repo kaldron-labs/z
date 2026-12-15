@@ -177,6 +177,8 @@ acquisition and the upstream runtime exemption.
   For an accessor shared across files, declare it in the header and call it from dependents, examples,
   and tests. A singleton whose type depends on an open set of template
   arguments may keep the lookup in its own templated accessor in the header.
+- Follow the [base class order](cpp.md#base-class-order): `ZmHeap` first,
+  then the intrusive reference-counted base, then other bases.
 - Intrusive reference-counting:
   - Non-atomic reference-counted thread-affined objects:
     - Use `ZuObject` for non-polymorphic types (no vtbl)
