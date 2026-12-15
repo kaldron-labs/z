@@ -36,3 +36,4 @@
 - [033 · Nested factory entries](033_nested_factory_entries/index.md) · 2026-12-14
 - [034 · Dependent field declarations and adapters](034_dependents/index.md) · 2026-12-15
 - [035 · Schema serialization accessors](035_schema_accessors/index.md) · 2026-12-15
+- [036 · Direct schema assignment](036_direct_schema_assignment/index.md) · 2026-12-15

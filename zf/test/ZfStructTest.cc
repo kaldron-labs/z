@@ -526,6 +526,16 @@ static void fieldFormats()
   ZuCheck(plain[0]->fmt == plain[1]->fmt);
   ZuCheck(plain[0]->save && !plain[ZfFieldIndex(Attrs, read)]->save);
   ZuCheck(plain[ZfFieldIndex(Attrs, readProps)]->save);
+  auto prices = ZfSchema<Price, ZuFacet::Bah>::instance();
+  ZuCheck(!prices->copyFn && !prices->moveFn);
+  auto rendered = ZfSchema<Invoice, ZuFacet::Bah>::instance();
+  Invoice input{new Price{17}, new Price{19}}, copy;
+  TestText amounts;
+  rendered->print(amounts, &input);
+  ZuCheck(amounts == "{bid: {cents: 17}, ask: {cents: 19}}", log_(amounts));
+  ZuCheck(rendered->scan(&copy, amounts) == int(amounts.length()));
+  ZuCheck(copy.bid && copy.bid->value == 17 && copy.ask && copy.ask->value == 19);
+
   auto invoice = ZfVFields<Invoice>();
   Invoice empty;
   ZuCheck((invoice[0]->props & ZfVFieldProp::Optional()) && invoice[0]->fmt->omit(&empty));

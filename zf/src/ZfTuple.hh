@@ -280,8 +280,10 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
   ZfFactory(ZfFactory &&) = default;
   ZfFactory &operator =(ZfFactory &&);
 
-  using ZfVSchema::schemas;
-  void schemas(Schemas) final;
+  ZfFactory &operator =(const ZfSchemaData &) final;
+  ZfFactory &operator =(const ZfFactory &src) {
+    return *this = static_cast<const ZfSchemaData &>(src);
+  }
 
   ZfVFieldType *addType(
     int code, ZfVFieldProp::T props = 0, ZfVFieldType::Info info = {.null = nullptr});
@@ -306,6 +308,7 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
 private:
   template <typename O, typename Facet> friend ZfFactory ZfMkFactory();
   static ZfFactory seed(ZfVFieldSpan);
+  void loadSchema(ZmRef<Storage>) final;
 
   ZfVFieldType *pushType(Type type);
 

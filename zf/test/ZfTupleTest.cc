@@ -13,12 +13,16 @@
 #include <unistd.h>
 #endif
 
+#include <zof/ZuArray.hh>
 #include <zof/ZuAssert.hh>
 #include <zof/ZuBox.hh>
 #include <zof/ZuPtr.hh>
 #include <zof/ZuString.hh>
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 #include <zof/ZmStackAvail.hh>
 #include <zof/ZmVHeap.hh>
 #include <zof/ZtcHeap.hh>
@@ -398,7 +402,7 @@ static void invalidSchema()
 {
   ZuTestScope(invalidSchema);
   auto rejects = [](const ZfVSchema &source) {
-    try { source.schemas(); } catch (const ZeException &) { return true; }
+    try { ZfSchemaData data{source}; } catch (const ZeException &) { return true; }
     return false;
   };
   ZfFactory recursive;
@@ -667,6 +671,11 @@ struct Quote {
 
 ZfStruct(, Quote, (order, (Opt, (Deflt<Order{Side::Sell, Access::Read()}>)), UDT));
 
+struct Orders { VArray<Order> orders; };
+static constexpr ZuArray<Order, 2> defaultOrders{
+  {Side::Buy, Access::Write()}, {Side::Sell, Access::Read()}};
+ZfStruct(, Orders, (orders, (Deflt<defaultOrders>), UDTVec));
+
 struct Book {
   Quote	quote;
 };
@@ -705,19 +714,47 @@ static void schemaData()
   auto backing = seed.storage.ptr_();
   ZfSchemaData snapshot = ZuMv(seed);
   ZuCheck(snapshot.storage.ptr_() == backing);
-  auto records = snapshot.schemas();
-  ZuCheck(records.length() == 1 && !records[0].finished && records[0].fields.length() == 2);
-  ZuCheck(!records[0].ids && !records[0].fieldPtrs.length() && !records[0].keyFields.length());
+  ZuCheck(!snapshot.storage->finished && snapshot.storage->fields.length() == 2);
+  ZfFactory resumed;
+  resumed = snapshot;
+  ZuCheck(!resumed.allocFn && resumed.storage->fields.length() == 2);
   ZfSchemaData native = *row;
   ZuCheck(!row->storage && !tuple->storage);
   ZuCheck(!native.fields[0]->writable && native.keyFields.data() == row->keyFields.data());
   ZfSchemaData restored;
-  restored.schemas(native.schemas());
+  auto meta = ZfSchema<ZfSchemaData>::instance();
+  TestText text;
+  meta->print(text, row);
+  ZuCheck(meta->scan(&restored, text) == int(text.length()));
   ZuCheck(!restored.fields[0]->writable && restored.keyFields[0][0] == restored.fields[0]);
   bool rejected = false;
-  try { row->schemas(ZuMv(records)); } catch (const ZeException &) { rejected = true; }
+  TestText input;
+  meta->print(input, &snapshot);
+  try { meta->scan(row, input); } catch (const ZeException &) { rejected = true; }
   ZuCheck(rejected && row->lookup("count") == 1);
-  ZuCheck(tuple->schemas()[0].fields[0].writable);
+  rejected = false;
+  try { static_cast<ZfSchemaData &>(*row) = snapshot; }
+  catch (const ZeException &) { rejected = true; }
+  ZuCheck(rejected && row->lookup("count") == 1);
+  ZuCheck(tuple->fields[0]->writable);
+
+  ZfFactory direct, scanned;
+  ZfSchemaData &destination = direct;
+  destination = native;
+  ZuCheck(meta->scan(&scanned, text) == int(text.length()));
+  auto writable = [](ZfFactory *factory) {
+    ZuTestScope(writable);
+    auto obj = ZfLocal(factory);
+    auto field = factory->fields[0];
+    ZuCheck(field->writable);
+    field->set.set<Int32>(obj.ptr(), 0, 42);
+    ZuCheck(field->get.get<Int32>(obj.ptr(), 0) == 42);
+    field->set.scan<Int32>(obj.ptr(), 0, "73", field, ZtVFmt{});
+    ZuCheck(field->get.get<Int32>(obj.ptr(), 0) == 73);
+  };
+  ZuTestCall(writable, &direct);
+  ZuTestCall(writable, &scanned);
+  ZuCheck(!native.fields[0]->writable && !row->fields[0]->writable);
   Row value{7, 9, "native"};
   ZfVSchema view = *row;
   ZuCheck(view.fields.data() == row->fields.data() && view.lookup("id") == 0);
@@ -745,18 +782,20 @@ static void schemaData()
   auto marker = loaded.fields[0]->type->info.udt->schema;
   auto point = loaded.fields[1]->type->info.udt->schema;
   ZuCheck(!point->allocFn && marker->fields[0]->type->info.udt->schema == point);
-  auto data = loaded.schemas();
-  ZuCheck(data.length() == 3);
-  ZuCheck(data[0].fields[0].name == "shown");
-  ZuCheck(data[1].udts[0]->id == "Point" && data[2].udts[1]->id == "Point");
-  ZuCheck(data[1].udts[0]->schemaIndex == 0 && data[2].udts[0]->schemaIndex == 1 &&
-    data[2].udts[1]->schemaIndex == 0);
-  auto copy = data;
-  auto refs = copy[2].savedUDTs();
-  refs[1].id = "Vertex";
-  copy[2].savedUDTs(ZuMv(refs));
-  ZuCheck(data[2].udts[1]->id == "Point");
-  loaded.schemas(ZuMv(copy));
+  ZuCheck(point->fields[0]->name == "shown");
+  TestText printed;
+  meta->print(printed, &loaded);
+  ZfSchemaData copy;
+  ZuCheck(meta->scan(&copy, printed) == int(printed.length()), log_(printed));
+  ZuCheck(copy.fields[1]->type->info.udt->schema ==
+    copy.fields[0]->type->info.udt->schema->fields[0]->type->info.udt->schema);
+  auto pos = saved.rfind("Point");
+  ZuCheck(pos >= 0);
+  saved.splice(pos, 5, "Vertex");
+  auto parsed = ZfJSON::scan(saved);
+  ZuCheck(parsed.p<1>());
+  ZfJSON::handler<ZfSchemaData>((*parsed.p<1>())[0]).load(loaded);
+  ZuCheck(copy.fields[1]->type->info.udt->id == "Point");
   auto single = loaded.fields[0]->type->info.udt->schema->fields[0]->type->info.udt;
   auto vector = loaded.fields[1]->type->info.udt;
   ZuCheck(single->schema == vector->schema && single->id == "Point" && vector->id == "Vertex");
@@ -799,10 +838,8 @@ static void formats()
     meta->print(printed, source);
     ZuCheckRT(meta->scan(&restored, printed) == int(printed.length()), log_(printed));
 
-    auto records = source->schemas();
-    ZfSchemaData data;
-    data.schemas(records);
-    fromData.schemas(data.schemas());
+    ZfSchemaData data = *source;
+    fromData = data;
   }
   for (auto factory : {&loaded, &restored, &fromData}) {
     auto fields = factory->fields;
@@ -899,41 +936,44 @@ static void persist()
   ZuCheck(builder.addField(builder.addType(Bool), "extra"));
   builder.finish();
   ZuCheck(builder.lookup("id") == 0 && builder.lookup("extra") == 3);
-  auto bad = builder.schemas();
-  bad[0].fields[0].typeIndex = 99;
+  TestText bad;
+  meta->print(bad, &builder);
+  auto pos = bad.find("type: 0");
+  ZuCheck(pos >= 0);
+  bad.splice(pos, 7, "type: 99");
   bool rejected = false;
-  try { builder.schemas(ZuMv(bad)); } catch (const ZeException &) { rejected = true; }
+  try { meta->scan(&builder, bad); } catch (const ZeException &) { rejected = true; }
   ZuCheck(rejected && builder.lookup("id") == 0);
 
   auto order = ZfMkFactory<Order>();
   order.finish();
-  auto maps = order.schemas();
-  ZuCheck(maps[0].savedEnums().length() == 1 && maps[0].savedFlags().length() == 1);
-  builder.schemas(ZuMv(maps));
+  ZfSchemaData maps = order;
+  ZuCheck(maps.storage->enums.count_() == 1 && maps.storage->flags.count_() == 1);
+  builder = maps;
   auto deflt = ZfVField::cget(ZfVFieldConstant::Deflt);
   ZuCheck(builder.fields[0]->constant.get<Int32>(deflt, 0) == Side::Sell);
   ZuCheck(builder.fields[1]->constant.get<UInt64>(deflt, 1) == Access::Read());
-  auto badMap = builder.schemas();
-  badMap[0].fields[0].props |= Prop::Flags();
+  ZfSchemaData badMap = builder;
+  badMap.storage->fields[0].props |= Prop::Flags();
   rejected = false;
-  try { builder.schemas(ZuMv(badMap)); } catch (const ZeException &) { rejected = true; }
+  try { builder = badMap; } catch (const ZeException &) { rejected = true; }
   ZuCheck(rejected && builder.lookup("side") == 0);
 
   // Replacing the loaded book destroys Quote's default Order before its schema.
   auto book = ZfMkFactory<Book>();
   book.finish();
-  builder.schemas(book.schemas());
+  builder = book;
   ZuCheck(builder.lookup("quote") == 0);
 
   auto quote = ZfMkFactory<Quote>();
   quote.finish();
   ZfSchemaData metadata;
-  metadata.schemas(quote.schemas());
+  metadata = quote;
   auto orderData = metadata.fields[0]->type->info.udt->schema;
   ZuCheck(!orderData->allocFn && orderData->lookup("side") == 0);
   ZuCheck(orderData->fields[0]->type->info.enum_->scan("Buy") == Side::Buy);
   ZuCheck(orderData->fields[0]->constant.get<Int32>(deflt, 0) == Side::Sell);
-  builder.schemas(metadata.schemas());
+  builder = metadata;
   auto nested = static_cast<const ZfVTuple *>(builder.fields[0]->constant.get<UDT>(deflt, 0));
   ZuCheck(nested && nested->schema->fields[0]->get.get<Int32>(nested, 0) == Side::Sell);
   ZuCheck(nested && nested->schema->fields[1]->get.get<UInt64>(nested, 1) == Access::Read());
@@ -950,17 +990,15 @@ static void persist()
     builder.print(runtime, row.ptr());
     ZuCheck(runtime == "{order: {side: Buy, access: Read}}", log_(runtime));
   }
-  auto vector = quote.schemas();
-  auto &root = vector[vector.length() - 1];
-  root.types[root.fields[0].typeIndex].code = UDTVec;
-  root.fields[0].text->deflt = "[{side: Buy, access: Write}, {side: Sell, access: Read}]";
-  builder.schemas(ZuMv(vector));
-  builder.schemas(builder.schemas());
+  auto orders = ZfMkFactory<Orders>();
+  orders.finish();
+  ZfSchemaData vector = orders;
+  builder = vector;
   const auto items = builder.fields[0]->constant.get<UDTVec>(deflt, 0);
   ZuCheck(items.length() == 2);
   auto first = static_cast<const ZfVTuple *>(static_cast<const void *>(items[0]));
   ZuCheck(first->schema->fields[0]->get.get<Int32>(first, 0) == Side::Buy);
-  builder.schemas(order.schemas());
+  builder = order;
   ZuCheck(builder.lookup("side") == 0);
 }
 
@@ -980,7 +1018,7 @@ static void sharedSchema()
     ZfFactory root;
     root.addField(root.addType(UDT, 0, {.udt = root.addUDT(&branch)}), "branch");
     root.addField(root.addType(UDT, 0, {.udt = root.addUDT(&leaf)}), "leaf");
-    loaded.schemas(root.schemas());
+    loaded = root;
   }
   ZuCheck(loaded.storage->udts.length() == 2);
   auto &viaBranch = loaded.storage->udts[0]->schema->storage->udts[0];

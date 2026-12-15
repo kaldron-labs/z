@@ -749,6 +749,7 @@ struct ZfVFieldUDT {
   const std::type_info	*info;
   ZfVSchema		*schema = nullptr;	// borrowed, nested schemas form a DAG
   VecFn			vecFn = nullptr;	// access or create a mutable vector element
+  void (*printVec)(const void *, ZuVStream &, const ZfVFieldUDT *, const ZtVFmt &) = nullptr;
   ZfVFieldPrint		print;
   ZfVFieldScan		scan;
   bool			bodyPrint = false;
@@ -1279,6 +1280,7 @@ struct UDTBindings<Field, Facet, ZfFieldTC::UDTVec,
   static void bind(ZfVFieldUDT &udt) {
     udt.vecFn = Field::template vecFn<Facet>();
     if constexpr (Field::ByValue) {
+      udt.printVec = Field::printVec;
       udt.scan = Field::template scanVec<Facet>;
       udt.nativeScan = false;
     }
@@ -1505,6 +1507,18 @@ inline void ZfVField_printUDT_(
   if (udt->bodyPrint) s << fmt.udtClose;
 }
 
+template <typename S>
+inline void printUDTVec(
+  S &s, UDTVec vec, const ZfVFieldUDT *udt, const ZtVFmt &fmt)
+{
+  s << fmt.vecOpen;
+  for (uint64_t j = 0, n = vec.length(); j < n; ++j) {
+    if (j) printDelim(s, fmt.vecDelim, fmt.compact);
+    ZfVField_printUDT_(s, vec[j], udt, fmt);
+  }
+  s << fmt.vecClose;
+}
+
 template <unsigned Code, typename S, ZuIfT<(Code < ZfFieldTC::N), int>>
 inline void
 VGet::print(
@@ -1553,13 +1567,12 @@ VGet::print(
   } else if constexpr (Code == ZfFieldTC::UDT) {
     ZfVField_printUDT_(s, get_.udt(o, i), field->type->info.udt, fmt);
   } else if constexpr (Code == ZfFieldTC::UDTVec) {
-    s << fmt.vecOpen;
-    auto vec = get<Code>(o, i);
-    for (uint64_t j = 0, n = vec.length(); j < n; ++j) {
-      if (j) printDelim(s, fmt.vecDelim, fmt.compact);
-      ZfVField_printUDT_(s, vec[j], field->type->info.udt, fmt);
-    }
-    s << fmt.vecClose;
+    auto udt = field->type->info.udt;
+    if (udt->printVec && this == &field->get) {
+      ZuVStream stream{s};
+      udt->printVec(o, stream, udt, fmt);
+    } else
+      printUDTVec(s, get<Code>(o, i), udt, fmt);
   // ZuVArray::all visits the elements synchronously.
   // @z{push; disable: escaping_callback_borrow}
   } else if constexpr (Code == ZfFieldTC::CStringVec) {
@@ -4272,6 +4285,12 @@ struct ZfField_UDTVec<Base, false> : public ZfField_UDTVec<Base, true> {
     else
       return nullptr;
   }
+  // A nested print can re-enter this accessor and overwrite its thread-local view.
+  static void printVec(
+    const void *o, ZuVStream &s, const ZfVFieldUDT *udt, const ZtVFmt &fmt) {
+    const auto values = Base::get(*static_cast<const O *>(o));
+    ZfStruct_::printUDTVec(s, ZfStruct_::udtVec(values), udt, fmt);
+  }
   template <typename Facet>
   static void scanVec(
     void (*)(void *, unsigned, const void *), void *, unsigned, ZuCSpan, const ZtVFmt &);
@@ -4629,9 +4648,11 @@ struct ZfAPI ZfSchemaData {
     uint128_t scan(ZuCSpan, const ZtVFmt &) const final;
   };
 
-  // References in a saved schema use positions in the corresponding arrays.
+  struct ZfAPI Storage;
+  // The first reference defines a child. Later references use its index.
   struct UDT : public ZfVFieldUDT {
-    unsigned	  schemaIndex = 0;
+    unsigned	    schemaIndex = 0;
+    ZmRef<Storage>  definition;
 
     UDT() : ZfVFieldUDT{} { }
     UDT(const ZfVFieldUDT &src, unsigned index) :
@@ -4738,7 +4759,7 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
   ZuDerive(KeyFields, (ZtArray<ZfVFieldSpan, ZtArrayHeapID<"ZfSchema.KeyFields">>));
   ZuDerive(FieldPtrs, (ZtArray<const ZfVField *, ZtArrayHeapID<"ZfSchema.FieldPtrs">>));
 
-  struct ZfAPI Storage : public ZmHeap<Storage> {
+  struct ZfAPI Storage : public ZmHeap<Storage>, public ZmObject {
 friend inline ZuStringT<"ZfSchema.Storage"> ZmHeapID(Storage *);
 
     struct Index : public ZmHeap<Index>, public IDs {
@@ -4757,12 +4778,6 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
     Fields	  fields;
     bool	  finished = false;
 
-    Storage() = default;
-    Storage(const Storage &);
-    Storage(Storage &&) = default;
-    Storage &operator =(const Storage &);
-    Storage &operator =(Storage &&) = default;
-
     EnumArray savedEnums() const;
     void savedEnums(EnumArray);
     FlagArray savedFlags() const;
@@ -4777,24 +4792,23 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
 
     static int match(const ZfVSchema *, ZuCSpan);
   };
-  // Each nested schema precedes its uses. The root comes last.
-  ZuDerive(Schemas, (ZtArray<Storage, ZtArrayHeapID<"ZfSchema.Schemas">>));
-
-  ZuPtr<Storage>	storage;
+  ZmRef<Storage>	storage;
   ZfVFieldSpan		fields;
   ZfVKeyFieldSpan	keyFields;
 
   ZfSchemaData() = default;
   ZfSchemaData(const ZfSchemaData &);
   ZfSchemaData(ZfSchemaData &&) = default;
-  ZfSchemaData &operator =(const ZfSchemaData &);
+  virtual ZfSchemaData &operator =(const ZfSchemaData &);
   virtual ~ZfSchemaData() = default;
-
-  Schemas schemas() const;
-  virtual void schemas(Schemas);
 
   static bool validProps(int, ZfVFieldProp::T);
   void publish();
+
+private:
+  friend struct ZuField(ZfSchemaData, schema);
+  ZmRef<Storage> saveSchema() const;
+  virtual void loadSchema(ZmRef<Storage>);
 };
 
 // ZfStruct uses unqualified names to form its field declarations.
@@ -4816,6 +4830,7 @@ ZfStruct(ZfAPI, (ZfVSchemaFlags, JSON),
 ZfStruct(ZfAPI, (ZfVSchemaUDT, JSON),
   (id,,					String),
   ((schema, Alias, schemaIndex),,	UInt32),
+  (definition, (Opt, Mutable),		UDT),
   (bodyPrint,,				Bool),
   (nativeScan,,				Bool));
 
@@ -4867,10 +4882,11 @@ ZfStruct(ZfAPI, (ZfSchemaStorage, JSON),
   (fields, (Mutable),					UDTVec),
   (finished,,						Bool));
 
-ZfStruct(ZfAPI, (ZfSchemaData, JSON), ((schemas, Fn), (Mutable), UDTVec));
+ZfStruct(ZfAPI, (ZfSchemaData, JSON),
+  ((schema, AliasFn, saveSchema, loadSchema), (Mutable), UDT));
 
 // Compiled schemas borrow all metadata from the field factories.
-// A move-only object has no copy callback.
+// Copy and move callbacks are present only for supported operations.
 // Construction in supplied storage and destruction must complete without
 // throwing. Constructors may omit noexcept, but must not throw regardless.
 struct ZfAPI ZfVSchema : public ZfSchemaData {
@@ -4893,15 +4909,17 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
   size_t		size = 0;
   size_t		alignment = 1;
 
-  using ZfSchemaData::schemas;
-  void schemas(Schemas) override;
+private:
+  void loadSchema(ZmRef<Storage>) override;
+  ZfVSchema &operator =(const ZfSchemaData &) override;
 
+public:
   void *alloc() { return allocFn(this, nullptr); }
   void free(void *o) const { if (o) freeFn(o); }
   void *copy(const void *o) const { return copy(nullptr, o); }
   void *move(void *o) const { return move(nullptr, o); }
   void *copy(void *l, const void *r) const { return copyFn(this, l, r); }
-  void *move(void *l, void *r) const { return moveFn(this, l, r); }
+  void *move(void *l, void *r) const { return moveFn ? moveFn(this, l, r) : nullptr; }
 
   void *scratchPtr(void *p) const {
     if (!p) return nullptr;
@@ -5019,11 +5037,16 @@ struct ZfSchema : public ZfVSchema {
       else
 	return nullptr;
     }();
-    moveFn = [](const ZfVSchema *, void *dst, void *src) -> void * {
-      ZmAssert_(dst != src);
-      auto &value = *static_cast<O *>(src);
-      return dst ? ::new (dst) O(ZuMv(value)) : new O(ZuMv(value));
-    };
+    moveFn = []() -> MoveFn {
+      if constexpr (ZuIsConstructible<O &&, O>{})
+	return [](const ZfVSchema *, void *dst, void *src) -> void * {
+	  ZmAssert_(dst != src);
+	  auto &value = *static_cast<O *>(src);
+	  return dst ? ::new (dst) O(ZuMv(value)) : new O(ZuMv(value));
+	};
+      else
+	return nullptr;
+    }();
     matcher = [](const ZfVSchema *, ZuCSpan id) -> int {
       return ZuMatcher<ZfFieldMatcher<O, Facet>>().exact(id);
     };
@@ -5068,6 +5091,29 @@ template <typename T, typename Facet>
 ZfVFieldUDT *ZfVFieldUDTInfo()
 {
   constexpr bool reflected = ZfReflected<T, Facet>{};
+  // References can be recursive. Resolve their target only when accessing a
+  // value, after the enclosing schema has finished initializing.
+  using Target = decltype(ZmRefType(static_cast<T *>(nullptr)));
+  if constexpr (!reflected && !ZuIsSame<Target, void>{}) {
+    if constexpr (ZfReflected<Target, Facet>{} && ZuIsDefltConstructible<Target>{} &&
+	!ZuIsConst<Target>{}) {
+      static ZfVFieldUDT ref{
+	.id = ZfVFieldTypeID(static_cast<T *>(nullptr)),
+	.info = &typeid(T),
+	.print = [](const void *v, ZuVStream &s, const ZtVFmt &fmt) {
+	  auto &value = *static_cast<const T *>(v);
+	  if (value) ZfSchema<Target, Facet>::instance()->print(s, value.ptr_(), fmt);
+	  else s << fmt.udtOpen << fmt.udtClose;
+	},
+	.scan = [](void (*set)(void *, unsigned, const void *), void *o, unsigned i,
+	    ZuCSpan body, const ZtVFmt &fmt) {
+	  T value = new Target{};
+	  ZfSchema<Target, Facet>::instance()->scanBody(value.ptr_(), body, fmt);
+	  set(o, i, &value);
+	}};
+      return &ref;
+    }
+  }
   static ZfVFieldUDT info{
     .id = ZfVFieldTypeID(static_cast<T *>(nullptr)),
     .info = &typeid(T),

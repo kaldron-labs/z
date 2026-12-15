@@ -172,6 +172,7 @@ void ZfFactory::bind(Field *field)
     using Access = ZfTupleAccess<I, ZfVTuple>;
     field->get = Access::getFn();
     field->set = Access::setFn();
+    field->writable = true;
     field->constant = Access::constantFn();
     if constexpr (I != ZfFieldTC::UDT) {
       using V = ZfFieldTC::VType<I>;

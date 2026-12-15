@@ -149,6 +149,18 @@ Loaded schemas and factories own their descriptors, maps and nested schemas
 in one place. `ZfVSchema` adds lookup, access to live objects and their
 lifetime operations. A factory adds tuple allocation and field offsets.
 
+Assign a schema directly to a factory to create writable tuple fields,
+including fields with getter-only native accessors. The destination keeps
+its allocator. Assigning a factory to standalone metadata preserves the
+source field properties and copies the nested definitions.
+
+```cpp
+const ZfSchemaData &native = *ZfSchema<Config>::instance();
+ZfFactory factory;
+factory = native;
+ZfSchemaData metadata = factory;
+```
+
 Save any live schema through its `ZfSchemaData` base reference.
 
 ```cpp
@@ -163,10 +175,8 @@ if (auto &doc = parsed.p<1>())
 
 Inspect `loaded.fields` and `loaded.keyFields` directly. The standalone
 metadata carries no object layout. Keep using the compiled schema to get
-and set native values. `schemas()` collects the descriptors in child-first
-order. The serialization accessors expose enum and flag lists as arrays
-and identify nested schemas by index. Loading resolves the indexes and
-rebuilds the field and key views.
+and set native values. Copying compiled metadata borrows its static views.
+Copying owned metadata preserves shared children in the new graph.
 To restore a tuple factory, load directly into the destination factory.
 It supplies the allocation and free functions for root and nested tuples.
 
@@ -184,11 +194,12 @@ ready to allocate tuples. Load into a factory with no outstanding borrowers.
 
 `ZfVSchema::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the
 corresponding runtime descriptors. `ZfStruct` describes their persistent
-fields. The saved `udts` array now contains objects with `id`, `schema`,
-`bodyPrint` and `nativeScan`. Earlier files with numeric `udts` entries
-need to be regenerated. Each nested schema precedes its uses and the root
-comes last. Two UDTs can refer to the same schema while retaining distinct
-IDs. Enum and flags maps use `UDTVec` entries
+fields. The saved `schema` object contains the root metadata. Each entry
+in `udts` carries its own ID and scan settings. The first reference to a
+child includes its `definition`. Completed definitions receive consecutive
+indexes starting at zero. Later references use the same index, even when
+their IDs differ. Regenerate files that used the old root array.
+Enum and flags maps use `UDTVec` entries
 with a name and an ordinal. A flag ordinal is its bit position. The
 factory owns the restored maps, nested schemas, field names, explicit
 defaults and range bounds. Loading rebuilds the ID index, layout and
