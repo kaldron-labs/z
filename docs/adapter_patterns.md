@@ -100,15 +100,15 @@ declare its own list.
 
 ```cpp
 struct Amount {
-  using Props = ZfProps<ZuFieldProp::JSON::Opt, ZuFieldProp::CBOR::Tag<60000>>;
+  using Props = ZfProps<ZuFieldProp::Opt, ZuFieldProp::CBOR::Tag<60000>>;
   friend Props ZfStruct_Props(Amount *);
   // Value members and any independent representation hooks go here.
 };
 ```
 
-In the containing schema, `JSON::Optional<false>` on one `Amount` field
-requests explicit null emission for that member. `CBOR::Tag<60001>` on a
-sibling retags that member and leaves the JSON setting in effect.
+In the containing schema, `Optional<false>` on one `Amount` field
+keeps that member in the output even at its default. `CBOR::Tag<60001>` on a
+sibling retags that member and leaves optionality unchanged.
 
 Resolve each family in order of explicit use-site setting, type default,
 then adapter default. An explicit false is a setting. Pass the rendered
@@ -122,11 +122,11 @@ filters belong to the enclosing schema.
 
 | Adapter | Supported defaults and roles |
 | --- | --- |
-| JSON | `Optional<bool>` controls omission of a null UDT in a named member. Standalone values and positional entries keep their ordinary null representation. |
+| JSON | `Optional<bool>` omits a named member when enabled and the value equals its field default. Standalone values and positional entries keep their ordinary null representation. |
 | CBOR | `CBOR::Tag<N>` describes the semantic tag of the mapped value, including standalone values, members, and typed collection entries. `CBOR::Optional<bool>` controls omission in an object map. `CBOR::Type<T>` and the `Simple` marker apply to compatible field and item conversions. `CBOR::ElemType<T>` selects an array's element conversion. |
 | TOML | `TOML::InlineTable<bool>` controls layout of table-valued members, map values, and array items. `TOML::Inline` selects true. An inline table's descendants follow TOML's inline layout constraints. `TOML::ScalarFmt` controls the spelling of string-mapped values in the document. `Optional<bool>` applies to eligible named members. |
 | YAML | `YAML::ScalarFmt` controls the spelling of string-mapped values, including standalone, member, and typed collection output. `Optional<bool>` applies to eligible named members. |
-| Cf | `Optional<bool>` controls omission of eligible UDT members in Cf objects. |
+| Cf | `Optional<bool>` controls omission of named members at their field defaults. |
 | ASN.1 | `ASN1::Type<T>` and the tag component of `ASN1::Fmt` describe the identifier of standalone values, members, and typed elements. A position-only `Fmt` inherits the type tag. An explicit `tagU()` selects the natural universal tag. The containing schema supplies field positions and grouping. `ASN1::ElemType<T>` selects an array's element type. |
 | D-Bus | `DBUS::ElemType<T>` selects the element wire type for typed arrays, including nested array values. `DBUS::Type<T>` selects the wire type in string conversions. Signature generation, save, and load use the same selection. |
 | XML | `Tag`, `Attr`, `Nested`, `In`, `NS`, `Text`, `List`, and `Optional` apply to compatible member mappings. `CDATA` applies to embedded JSON elements. The bytes, boolean, number, and time families apply to compatible lexical values. Root and collection names come from their declared formats. Occurrence indices and field key attributes belong to the enclosing schema. |
@@ -152,7 +152,9 @@ recognized keys. [JSON](../zf/src/ZfJSON.hh) · [CBOR](../zf/src/ZfCBOR.hh) · [
 The output path follows the same division. The object handler iterates the
 filtered field list. `saveField` handles naming, omission, and field placement.
 `saveValue` handles the scalar, vector element, or nested type. Nested UDTs
-dispatch to their selected handler. An `AsArray` can supply element properties
+dispatch to their selected handler. Use `UDTVec` for a stored vector of records.
+The element type comes from the destination array. Its schema uses the selected facet.
+For standalone collections, an `AsArray` can supply element properties
 and an `AsMap` can supply value properties independently of the enclosing
 member. Keep scalar formatting and scanning paired, and let the wire writer
 perform any quoting and escaping required at that location. Reuse shared

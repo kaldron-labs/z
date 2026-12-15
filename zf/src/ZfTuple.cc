@@ -150,10 +150,11 @@ ZfFactory::Field *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldPr
   props |= type->props | ZfVFieldProp::Mutable();
   props &= ~ZfVFieldProp::Synthetic();
   if (!validType(type->code, props, type->info)) return nullptr;
-  if (!id || storage->ids.find(id)) return nullptr;
+  if (!storage->ids) storage->ids = new Storage::Index{};
+  if (!id || storage->ids->find(id)) return nullptr;
   auto i = unsigned(storage->fields.length());
   auto field = storage->fields.push(Field{type, id, props});
-  storage->ids.add(field->id, i);
+  storage->ids->add(field->id, i);
   bind(field);
   return field;
 }

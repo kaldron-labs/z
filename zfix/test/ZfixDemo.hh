@@ -21,7 +21,6 @@ namespace ZfixDemo {
 // Explicit example dictionary, not a canonical venue order protocol.
 template <typename T> struct Rows : ZtArray<T, ZtArrayHeapID<"Zfix.Demo.Rows">> {
   ZuDerive_(Rows, (ZtArray<T, ZtArrayHeapID<"Zfix.Demo.Rows">>));
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(Rows *);
 };
 
 struct Party {
@@ -55,7 +54,7 @@ struct Login {
 ZfStruct(, (Party, FIX), (id, (FIX::ID<448>, Required), String), (role, (FIX::ID<452>), UInt32));
 ZfStruct(, (Request), (key, (FIX::ID<11>, Required), UInt64),
   (qty, (FIX::ID<38>, Required), UInt32), (symbol, (FIX::ID<55>, Required), String),
-  (parties, (FIX::ID<453>), UDT));
+  (parties, (FIX::ID<453>), UDTVec));
 ZfStruct(, (Report), (key, (FIX::ID<11>, Required), UInt64),
   (exec, (FIX::ID<17>, Required), UInt64), (kind, (FIX::ID<150>, Required), String),
   (qty, (FIX::ID<14>), UInt32));

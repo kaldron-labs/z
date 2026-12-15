@@ -145,6 +145,9 @@ friend ZfCBOR::AsArray<ZfFieldTC::UDT> ZfCBOR_Fmt(AmountArray *);
 };
 
 ZfStruct(, (Amount, CBOR), (units, (Mutable, Deflt<99>), UInt32));
+struct Batch { AmountValues values; };
+ZfStruct(, (Batch, CBOR), (values, (Mutable), UDTVec));
+
 ZfStruct(, (Amounts, CBOR),
   (a, (Mutable),			UDT),
   (b, (Mutable, CBOR::Optional<false>),	UDT),
@@ -651,6 +654,12 @@ static void typeProps()
   out.length(0);
   ZfCBOR::save(out, array);
   ZuCheck(ZuBSpan(out) == ZuBSpan(items));
+
+  out.length(0);
+  ZfCBOR::save(out, Batch{ZuMv(array)});
+  auto decoded = ZfCBOR::handler<Batch>(out).ctor();
+  ZuCheck(decoded.values.length() == 2 &&
+    decoded.values[0].units == 7 && !decoded.values[1].units);
 }
 
 int main(int argc, char **argv)

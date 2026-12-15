@@ -161,7 +161,7 @@ template <typename Input, typename Sources> struct Prefix {
 	if (sessionTag(Fmt::tag<F>())) last = I;
 	if (Fmt::tag<F>() == Tag) {
 	  index = I;
-	  group = bool(Fmt::GroupField<F, typename S::Mapping>{});
+	  group = bool(Fmt::GroupField<F>{});
 	}
       });
       if (index >= 0 && index <= last && !group) accepted = true;

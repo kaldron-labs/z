@@ -15,13 +15,20 @@
 
 #include <typeinfo>
 
+#include <zof/ZuCmp.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuSwitch.hh>
 #include <zof/ZuSort.hh>
 #include <zof/ZuSearch.hh>
 #include <zof/ZuInvoke.hh>
 
 #include <zof/ZmPLock.hh>
 
+#include <zof/ZtArray.hh>
+#include <zof/ZtFmt.hh>
 #include <zof/ZtString.hh>
+
+#include <zof/ZfStruct.hh>
 
 #include <zof/ZGtkCallback.hh>
 #include <zof/ZGtkValue.hh>
@@ -495,13 +502,15 @@ struct Impl : public TreeArray<Impl, Iter, Data> {
   gint row(const Iter &iter);
 
   // get print format given column
-  const ZfFieldVFmt &fmt(unsigned col);
+  const ZtVFmt &fmt(unsigned col);
 };
 #endif
 // Note: following load() and association with a view, Impl must call
 // add() and del() to inform Gtk about subsequent modifications to the model
 template <typename Impl, typename Iter, typename Data>
 class TreeArray : public TreeSortable<TreeArray<Impl, Iter, Data>> {
+  using Fields = ZuActiveFields<Data>;
+
   ZuAssert(sizeof(Iter) <= sizeof(GtkTreeIter));
   ZuAssert(ZuTraits<Iter>::IsPOD);
 
@@ -523,8 +532,7 @@ public:
 	GTK_TREE_MODEL_LIST_ONLY | GTK_TREE_MODEL_ITERS_PERSIST);
   }
   gint get_n_columns() {
-    auto fields = Data::fields();
-    return fields.length();
+    return Fields::N;
   }
   GType get_column_type(gint i) {
     return G_TYPE_STRING;
@@ -542,13 +550,15 @@ public:
     return gtk_tree_path_new_from_indicesv(&row, 1);
   }
   void get_value(GtkTreeIter *iter, gint col, Value *value) {
-    auto fields = Data::fields();
+    auto field = ZfVFields<Data>()[col];
     auto data = impl()->data(*reinterpret_cast<Iter *>(iter));
-    static String s; // ok - this is single-threaded
-    s.length(0);
-    fields[col].print(s, data, impl()->fmt(col));
+    String s;
+    ZuSwitch::dispatch<Fields::N>(col, [this, &s, col, field, data](auto I) {
+      using Field = ZuType<I, Fields>;
+      field->get.template print<Field::Type::Code>(s, data, col, field, impl()->fmt(col));
+    });
     value->init(G_TYPE_STRING);
-    value->set_static_string(s);
+    value->set_string(s);
   }
   gboolean iter_next(GtkTreeIter *iter) {
     auto row = impl()->row(*reinterpret_cast<Iter *>(iter));
@@ -581,16 +591,23 @@ public:
 
 private:
   auto cmp_(gint col, GtkSortType order) {
-    return [impl = impl(), col, descending = order == GTK_SORT_DESCENDING](
+    using Compare = int (*)(const Data &, const Data &);
+    auto compare = ZuSwitch::dispatch<Fields::N>(col, [](auto I) -> Compare {
+      using Field = ZuType<I, Fields>;
+      return [](const Data &l, const Data &r) {
+	return ZuCmp<typename Field::T>::cmp(Field::get(l), Field::get(r));
+      };
+    });
+    return [impl = impl(), compare, descending = order == GTK_SORT_DESCENDING](
 	const Iter &i1, const Iter &i2) {
-      int v = Data::fields()[col].cmp(impl->data(i1), impl->data(i2));
-      if (descending) v = -v;
-      return v;
+      auto l = impl->data(i1), r = impl->data(i2);
+      return descending ? compare(*r, *l) : compare(*l, *r);
     };
   }
 
 public:
   void sort(gint col, GtkSortType order) {
+    if (unsigned(col) >= Fields::N || m_rows.length() < 2) return;
     unsigned n = m_rows.length();
     ZuSort(&m_rows[0], n, cmp_(col, order));
     ZtArray<gint> new_order(n);

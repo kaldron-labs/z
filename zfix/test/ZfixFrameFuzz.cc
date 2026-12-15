@@ -22,7 +22,6 @@ ZfStructImpl(Entry);
 ZfStructImpl(Entry, FIX);
 struct Entries : ZtArray<Entry, ZtArrayHeapID<"Zfix.FuzzEntries">> {
   ZuDerive_(Entries, (ZtArray<Entry, ZtArrayHeapID<"Zfix.FuzzEntries">>));
-friend AsArray<> Zfix_Fmt(Entries *);
 };
 
 struct Group {
@@ -30,12 +29,11 @@ struct Group {
 };
 
 ZfStruct(, (Group, FIX),
-  (entries, (FIX::ID<453>),	UDT));
+  (entries, (FIX::ID<453>),	UDTVec));
 ZfStructImpl(Group);
 ZfStructImpl(Group, FIX);
 struct Groups : ZtArray<Group, ZtArrayHeapID<"Zfix.FuzzGroups">> {
   ZuDerive_(Groups, (ZtArray<Group, ZtArrayHeapID<"Zfix.FuzzGroups">>));
-friend AsArray<> Zfix_Fmt(Groups *);
 };
 
 struct Body {
@@ -46,7 +44,7 @@ struct Body {
 
 ZfStruct(, (Body, FIX),
   (id, (FIX::ID<11>),			Int32),
-  (groups, (FIX::ID<7000>),		UDT),
+  (groups, (FIX::ID<7000>),		UDTVec),
   (data, (FIX::ID<58>), String));
 ZfStructImpl(Body);
 ZfStructImpl(Body, FIX);
@@ -59,7 +57,7 @@ struct OutBody : Body {
 };
 ZfStruct(, (OutBody),
   (id, (FIX::ID<11>), Int32),
-  (groups, (FIX::ID<7000>), UDT),
+  (groups, (FIX::ID<7000>), UDTVec),
   (data, (FIX::ID<58>), String));
 using OutFIXFields = ZuTypeConcat<Zfix::SessionFields<OutBody>, ZfFields_OutBody>;
 OutFIXFields ZuFields_(OutBody *, ZuFacet::FIX *);

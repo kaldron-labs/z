@@ -125,15 +125,11 @@ ZfStruct(, (Metadata, JSON),
     Required),									StringVec));
 
 using PublicJWK = ZfJSON::Union<>;
-ZuDerive(PublicJWKArray, (ZtArray<PublicJWK,
+ZuDerive(PublicJWKVec, (ZtArray<PublicJWK,
   ZtArrayHeapID<"Zum.Discovery.JWKs">>));
-struct PublicJWKVec : public PublicJWKArray {
-  ZuDerive_(PublicJWKVec, PublicJWKArray);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(PublicJWKVec *);
-};
 struct JWKSReply { PublicJWKVec keys; };
 ZfStruct(, (JWKSReply, JSON),
-  (keys,		(Required),	UDT));
+  (keys,		(Required),	UDTVec));
 ZuDerive(PublicJWKRootArray, (ZtArray<ZuPtr<ZfJSON::AnyNode>,
   ZtArrayHeapID<"Zum.Discovery.JWKRoots">>));
 

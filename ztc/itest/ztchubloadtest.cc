@@ -36,7 +36,6 @@ struct Device {
 ZfStruct(, (Device, Cf),
   (id, (Mutable, Required),	String));
 using Devices = ZtArray<Device, ZtArrayHeapID<"Ztc.Load.Devices">>;
-inline ZfCf::AsArray<ZfFieldTC::UDT> ZfCf_Fmt(Devices *);
 
 struct Config {
   Devices devices;
@@ -56,7 +55,7 @@ struct Config {
   ZtString<ZtStringHeapID<"Ztc.Load.Key">> key;
 };
 ZfStruct(, (Config, Cf),
-  (devices,	(Mutable, Required),	UDT),
+  (devices,	(Mutable, Required),	UDTVec),
   (tokenFile,	(Mutable, Required),	String),
   (token,	(Mutable, Required),	String),
   (wss,		(Mutable, Required),	String),

@@ -50,8 +50,6 @@ using namespace ZfFieldFmt;
 
 namespace ZuFieldProp::JSON {
 
-using namespace ZuFieldProp;
-
 // shorthand
 using Base64 = BytesFmt<ZfJSON::Base64>;
 using Base64URL = BytesFmt<ZfJSON::Base64URL>;
@@ -73,13 +71,8 @@ using CSV = TimeFmt<ZfJSON::TimeFmt<ZfJSON::CSV, Scale, NDP>>;
 template <uint8_t Scale, int8_t NDP>
 using Unix = TimeFmt<ZfJSON::TimeFmt<ZfJSON::Unix, Scale, NDP>>;
 
-template <typename Field>
-using GetID = GetName<Field>;
-
-template <typename U>
-using GetIDs = GetNames<U>;
 template <typename Fields>
-struct FieldIDs { using Keys = GetIDs<Fields>; };
+struct FieldIDs { using Keys = GetNames<Fields>; };
 
 } // ZuFieldProp::JSON
 
@@ -906,7 +899,7 @@ inline void saveValue_(S &s, const T_ &v_)
       TypeCode == ZfFieldTC::String)
     quote(s, v_);
   else if constexpr (TypeCode == ZfFieldTC::Bytes) {
-    constexpr unsigned Fmt = ZuFieldProp::JSON::GetBytesFmt<Props>{};
+    constexpr unsigned Fmt = ZuFieldProp::GetBytesFmt<Props>{};
     if constexpr (Fmt == ZfJSON::Base64) {
       ZuBSpan v{v_};
       auto n = ZuBase64::enclen(v.length());
@@ -952,7 +945,7 @@ inline void saveValue_(S &s, const T_ &v_)
       TypeCode == ZfFieldTC::UInt32 ||
       TypeCode == ZfFieldTC::UInt64 ||
       TypeCode == ZfFieldTC::UInt128) {
-    using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
+    using Fmt = ZuFieldProp::GetNumberFmt<Props>;
     if constexpr (ZuIsBoxed<T>{}) {
       if constexpr (
 	  Fmt::String ||
@@ -982,7 +975,7 @@ inline void saveValue_(S &s, const T_ &v_)
       }
     }
   } else if constexpr (TypeCode == ZfFieldTC::Float) {
-    using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
+    using Fmt = ZuFieldProp::GetNumberFmt<Props>;
     double v = v_;
     if (ZuNull(v)) { s << "null"; return; }
     if constexpr (Fmt::String) s << '"';
@@ -1000,14 +993,14 @@ inline void saveValue_(S &s, const T_ &v_)
     if (e) { s << 'e'; if (e > 0) s << '+'; s << e; }
     if constexpr (Fmt::String) s << '"';
   } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
-    using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
+    using Fmt = ZuFieldProp::GetNumberFmt<Props>;
     ZuFixed v = v_;
     if (!*v) { s << "null"; return; }
     if constexpr (Fmt::String) s << '"';
     s << v.fmt<typename Fmt::Fmt>();
     if constexpr (Fmt::String) s << '"';
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
-    using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
+    using Fmt = ZuFieldProp::GetNumberFmt<Props>;
     ZuDecimal v = v_;
     if (!*v) { s << "null"; return; }
     if constexpr (Fmt::String) s << '"';
@@ -1016,7 +1009,7 @@ inline void saveValue_(S &s, const T_ &v_)
   } else if constexpr (
       TypeCode == ZfFieldTC::Time ||
       TypeCode == ZfFieldTC::DateTime) {
-    using Fmt = ZuFieldProp::JSON::GetTimeFmt<Props>;
+    using Fmt = ZuFieldProp::GetTimeFmt<Props>;
     if constexpr (Fmt::Fmt == ZfJSON::Unix) {
       ZuTime v{v_};
       if (!*v) { s << "null"; return; }
@@ -1107,13 +1100,13 @@ inline bool saveField(S &s, const O &o, bool first)
   using OptProps = ZuIf<TypeCode == ZfFieldTC::UDT,
     ZfValueProps<ValueType<typename Field::T>, Props>, Props>;
   auto save = [&s, first](const auto &v) mutable -> bool {
-    auto fieldID = ZuFieldProp::JSON::GetID<Field>{}().cspan();
+    auto fieldID = ZuFieldProp::GetName<Field>{}().cspan();
     if (!first) s << ',';
     s << '"' << fieldID << "\":";
     saveValue<Facet, Filter, TypeCode, Props>(s, v);
     return true;
   };
-  if constexpr (ZuFieldProp::JSON::GetOptional<OptProps>{}) {
+  if constexpr (ZuFieldProp::GetOptional<OptProps>{}) {
     auto &&v = Field::get(o);
     if (ZfStruct_::omitField<Field>(v)) return false;
     return save(v);
@@ -1146,7 +1139,7 @@ inline T loadValue_(AnyNode *node)
     auto n = span.length();
     if (ZuUnlikely(!n)) return ZuCmp<T>::null();
     ZuSpan<uint8_t> bytes(span);
-    constexpr unsigned Fmt = ZuFieldProp::JSON::GetBytesFmt<Props>{};
+    constexpr unsigned Fmt = ZuFieldProp::GetBytesFmt<Props>{};
     // encodings are idempotently decoded in-place
     // - zero-fill trailing bytes are used for idempotence
     // - the final trailing byte is used to stash the number of
@@ -1217,7 +1210,7 @@ inline T loadValue_(AnyNode *node)
       TypeCode == ZfFieldTC::UInt32 ||
       TypeCode == ZfFieldTC::UInt64 ||
       TypeCode == ZfFieldTC::UInt128) {
-    using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
+    using Fmt = ZuFieldProp::GetNumberFmt<Props>;
     switch (type) {
       case ValueTC::String: {
 	if constexpr (ZuIsBoxed<T>{}) {
@@ -1300,7 +1293,7 @@ inline T loadValue_(AnyNode *node)
   } else if constexpr (
       TypeCode == ZfFieldTC::Time ||
       TypeCode == ZfFieldTC::DateTime) {
-    using Fmt = ZuFieldProp::JSON::GetTimeFmt<Props>;
+    using Fmt = ZuFieldProp::GetTimeFmt<Props>;
     ZuCSpan span;
     switch (type) {
       case ValueTC::String:
@@ -1377,10 +1370,7 @@ inline auto loadValue(AnyNode *node)
     return loadValue_<Facet, Filter, TypeCode, Props, T>(node);
   } else {
     enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
-    using Actual = ZuDecay<decltype(ZuDeclVal<const T &>()[0])>;
-    using Elem = ZuIf<ElemCode == ZfFieldTC::UDT ||
-      (ElemCode >= ZfFieldTC::Int8 && ElemCode <= ZfFieldTC::UInt128 &&
-	bool(ZuIsBoxed<Actual>{})), ZuStrip_<Actual>, ZfFieldTC::Type_<ElemCode>>::T;
+    using Elem = ZfFieldTC::LoadElem<ElemCode, T>;
     using LoadVec_ = LoadVec<Facet, Filter, ElemCode, Props, Elem>;
     if (ZuUnlikely(!node->has<NodeArray>())) {
       static const NodeArray _;

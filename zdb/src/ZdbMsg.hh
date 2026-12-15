@@ -41,7 +41,7 @@ Zfb::AsTable<"Zdb_.fbs.TableState"> ZfbFmt(TableState *);
 struct DBState { SN sn; ZuSpan<const TableState *> tableStates; };
 ZfStruct(ZdbAPI, (DBState, FB),
   (sn,,			UInt128),
-  (tableStates,,	UDT));
+  (tableStates,,	UDTVec));
 Zfb::AsTable<"Zdb_.fbs.DBState"> ZfbFmt(DBState *);
 
 struct Heartbeat {

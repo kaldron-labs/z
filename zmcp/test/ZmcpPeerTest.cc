@@ -76,7 +76,7 @@ using EchoSSECatalog = ZuTypeList<EchoSSE>;
 
 struct HeaderNested { bool enabled = false; };
 ZfStruct(, (HeaderNested, JSON),
-  (enabled, (Ctor<0>, MCP::Header<"Enabled">),		Bool));
+  (enabled, (Ctor<0>, Opt, MCP::Header<"Enabled">),	Bool));
 struct HeaderReq {
   ZtString<> text;
   HeaderNested nested;
@@ -1342,6 +1342,12 @@ static void httpTest()
   ZuCheckRT(nestedHeaders ==
     "Mcp-Param-Text:=?base64?bGluZTEKbGluZTI=?=\n"
     "Mcp-Param-Enabled:true\n");
+
+  nestedHeaders.length_(0);
+  Zmcp::parameterHeaders(HeaderReq{}, [&nestedHeaders](auto name, auto value) {
+    nestedHeaders << name << ':' << value << '\n';
+  });
+  ZuCheckRT(nestedHeaders == "Mcp-Param-Text:\n");
 
   request.era = Zmcp::Era::Legacy;
   methodHeader.length_(0);

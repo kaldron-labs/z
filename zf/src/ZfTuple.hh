@@ -281,7 +281,7 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
   ZfFactory &operator =(ZfFactory &&);
 
   using ZfVSchema::schemas;
-  void schemas(ZfVSchemaRecords) final;
+  void schemas(Schemas) final;
 
   ZfVFieldType *addType(
     int code, ZfVFieldProp::T props = 0, ZfVFieldType::Info info = {.null = nullptr});

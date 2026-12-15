@@ -34,7 +34,7 @@ ZfStruct(, (HTTPError, JSON),
   (error,		(Required),	String));
 struct HTTPEmpty { String unused; };
 ZfStruct(, (HTTPEmpty, JSON),
-  (unused,		(JSON::Opt),	String));
+  (unused,		(Opt),		String));
 
 template <typename T>
 inline String httpJSON(T value)

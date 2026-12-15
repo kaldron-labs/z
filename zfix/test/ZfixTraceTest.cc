@@ -31,7 +31,6 @@ struct Party {
 ZfStruct(, (Party, FIX), (id, (FIX::ID<448>), String));
 ZfStructImpl(Party); ZfStructImpl(Party, FIX);
 struct Parties : ZtArray<Party, ZtArrayHeapID<"Zfix.TraceTest">> {
-friend Fmt::AsArray<> Zfix_Fmt(Parties *);
 };
 
 struct GroupBody {
@@ -39,7 +38,7 @@ struct GroupBody {
   Parties	parties;
 };
 
-ZfStruct(, (GroupBody, FIX), (id, (FIX::ID<11>), String), (parties, (FIX::ID<453>), UDT));
+ZfStruct(, (GroupBody, FIX), (id, (FIX::ID<11>), String), (parties, (FIX::ID<453>), UDTVec));
 ZfStructImpl(GroupBody); ZfStructImpl(GroupBody, FIX);
 static TraceField resolve(void *, ZuCSpan, int32_t tag) {
   auto f = traceField<MessageBody>(tag); if (tag == 9000) f.secret = true; return f;
@@ -204,7 +203,6 @@ struct AmbigEntry {
 };
 ZfStruct(, (AmbigEntry, FIX), (data, (FIX::ID<212>, FIX::Binary<214>), Bytes));
 struct AmbigEntries : ZtArray<AmbigEntry, ZtArrayHeapID<"Zfix.TraceAmbig">> {
-friend Fmt::AsArray<> Zfix_Fmt(AmbigEntries *);
 };
 struct AmbigMessage {
   ZuBSpan data;
@@ -212,7 +210,7 @@ struct AmbigMessage {
 };
 ZfStruct(, (AmbigMessage, FIX),
   (data, (FIX::ID<212>, FIX::Binary<213>), Bytes),
-  (rows, (FIX::ID<6000>), UDT));
+  (rows, (FIX::ID<6000>), UDTVec));
 
 static void interpretations() {
   ZuTestScope(interpretations);

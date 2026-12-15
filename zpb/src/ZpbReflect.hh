@@ -93,7 +93,6 @@ inline ZuBSpan packedOptionBytes(bool packed) {
 }
 
 ZuDerive(Fields, (ZtArray<FieldDesc, ZtArrayHeapID<"Zpb.Reflect.Fields">>));
-AsArray<"google.protobuf.FieldDescriptors"> Zpb_Fmt(Fields *);
 
 struct EnumValueDesc {
   ZuCSpan	name;
@@ -106,7 +105,6 @@ AsMessage<"google.protobuf.EnumValueDescriptorProto">
   Zpb_Fmt(EnumValueDesc *);
 ZuDerive(EnumValues,
   (ZtArray<EnumValueDesc, ZtArrayHeapID<"Zpb.Reflect.EnumValues">>));
-AsArray<"google.protobuf.EnumValueDescriptors"> Zpb_Fmt(EnumValues *);
 
 struct EnumDesc {
   ZuCSpan	name;
@@ -114,10 +112,9 @@ struct EnumDesc {
 };
 ZfStruct(ZpbAPI, (EnumDesc, PB),
   (name,		(PB::FieldID<1>),	String),
-  (values,	(PB::FieldID<2>),		UDT));
+  (values,	(PB::FieldID<2>),		UDTVec));
 AsMessage<"google.protobuf.EnumDescriptorProto"> Zpb_Fmt(EnumDesc *);
 ZuDerive(Enums, (ZtArray<EnumDesc, ZtArrayHeapID<"Zpb.Reflect.Enums">>));
-AsArray<"google.protobuf.EnumDescriptors"> Zpb_Fmt(Enums *);
 
 struct OneofDesc { ZuCSpan name; };
 ZfStruct(ZpbAPI, (OneofDesc, PB),
@@ -125,12 +122,10 @@ ZfStruct(ZpbAPI, (OneofDesc, PB),
 AsMessage<"google.protobuf.OneofDescriptorProto"> Zpb_Fmt(OneofDesc *);
 ZuDerive(Oneofs,
   (ZtArray<OneofDesc, ZtArrayHeapID<"Zpb.Reflect.Oneofs">>));
-AsArray<"google.protobuf.OneofDescriptors"> Zpb_Fmt(Oneofs *);
 
 struct MsgDesc;
 ZuDerive(NestedMessages,
   (ZtArray<ZuPtr<MsgDesc>, ZtArrayHeapID<"Zpb.Reflect.NestedMessages">>));
-AsArray<"google.protobuf.NestedDescriptors"> Zpb_Fmt(NestedMessages *);
 
 struct ReservedRange { int32_t start = 0, end = 0; };
 ZfStruct(ZpbAPI, (ReservedRange, PB),
@@ -140,10 +135,8 @@ AsMessage<"google.protobuf.DescriptorProto.ReservedRange">
   Zpb_Fmt(ReservedRange *);
 ZuDerive(ReservedRanges,
   (ZtArray<ReservedRange, ZtArrayHeapID<"Zpb.Reflect.ReservedRanges">>));
-AsArray<"google.protobuf.ReservedRanges"> Zpb_Fmt(ReservedRanges *);
 ZuDerive(ReservedNames,
   (ZtArray<ZuCSpan, ZtArrayHeapID<"Zpb.Reflect.ReservedNames">>));
-AsArray<"google.protobuf.ReservedNames"> Zpb_Fmt(ReservedNames *);
 
 struct MsgOpts : ZmHeap<MsgOpts> {
 friend inline ZuStringT<"Zpb.Reflect.MsgOpts"> ZmHeapID(MsgOpts *);
@@ -173,17 +166,16 @@ friend inline ZuStringT<"Zpb.Reflect.MsgDesc"> ZmHeapID(MsgDesc *);
 
 ZfStruct(ZpbAPI, (MsgDesc, PB),
   (name,		(PB::FieldID<1>),	String),
-  (fields,	(PB::FieldID<2>),		UDT),
-  (nested,	(PB::FieldID<3>),		UDT),
-  (enums,	(PB::FieldID<4>),		UDT),
+  (fields,	(PB::FieldID<2>),		UDTVec),
+  (nested,	(PB::FieldID<3>),		UDTVec),
+  (enums,	(PB::FieldID<4>),		UDTVec),
   (options,	(PB::FieldID<7>),		UDT),
-  (oneofs,	(PB::FieldID<8>),		UDT),
-  (reservedRanges,	(PB::FieldID<9>),	UDT),
+  (oneofs,	(PB::FieldID<8>),		UDTVec),
+  (reservedRanges,	(PB::FieldID<9>),	UDTVec),
   (reservedNames,	(PB::FieldID<10>),	StringVec));
 AsMessage<"google.protobuf.DescriptorProto"> Zpb_Fmt(MsgDesc *);
 
 ZuDerive(Messages, (ZtArray<MsgDesc, ZtArrayHeapID<"Zpb.Reflect.Messages">>));
-AsArray<"google.protobuf.Descriptors"> Zpb_Fmt(Messages *);
 
 ZuDerive(Dependencies,
   (ZtArray<ZuCSpan, ZtArrayHeapID<"Zpb.Reflect.Dependencies">>));
@@ -210,17 +202,16 @@ ZfStruct(ZpbAPI, (FileDesc, PB),
   (name,			(PB::FieldID<1>),	String),
   (package,		(PB::FieldID<2>),		String),
   (dependencies,	(PB::FieldID<3>),		StringVec),
-  (messages,		(PB::FieldID<4>),		UDT),
-  (enums,		(PB::FieldID<5>),		UDT),
+  (messages,		(PB::FieldID<4>),		UDTVec),
+  (enums,		(PB::FieldID<5>),		UDTVec),
   (syntax,		(PB::FieldID<12>),		String));
 AsMessage<"google.protobuf.FileDescriptorProto"> Zpb_Fmt(FileDesc *);
 
 ZuDerive(Files, (ZtArray<FileDesc, ZtArrayHeapID<"Zpb.Reflect.Files">>));
-AsArray<"google.protobuf.FileDescriptors"> Zpb_Fmt(Files *);
 
 struct DescSet { Files files; };
 ZfStruct(ZpbAPI, (DescSet, PB),
-  (files,	(PB::FieldID<1>),	UDT));
+  (files,	(PB::FieldID<1>),	UDTVec));
 AsMessage<"google.protobuf.FileDescriptorSet"> Zpb_Fmt(DescSet *);
 
 ZtEnumNS(ZpbAPI, Type, int8_t,
@@ -784,11 +775,11 @@ bool message(const DescSet &set, FileDesc &file) {
 	field.number = H::template number<F>();
 	field.label = file.syntax == "proto2" &&
 	  ZuTypeIn<ZuFieldProp::Required, typename F::Props>{} ? 2 : 1;
-	if constexpr (code == ZfFieldTC::UDT) {
+	if constexpr (ObjectCode<code>{}) {
 	  using U = ObjectType<typename F::T>;
-	  if constexpr (As<U>::Repeated) {
-	    if constexpr (IsMap<As<U>>{}) {
-	      using Fmt = As<U>;
+	  if constexpr (FieldFmt<F>::Repeated) {
+	    if constexpr (IsMap<FieldFmt<F>>{}) {
+	      using Fmt = FieldFmt<F>;
 	      field.type = Type::Message;
 	      field.label = 3;
 	      field.typeName = EntryName<T, F>::qualified.cspan();

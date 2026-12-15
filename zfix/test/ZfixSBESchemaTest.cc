@@ -41,12 +41,12 @@ struct InvalidOrder {
 };
 #if Zfix_SBE_SCHEMA_CASE == 3
 ZfStruct(, (InvalidOrder, SBE),
-  (rows,	(SBE::Group<Row>),			UDT),
+  (rows,	(SBE::Group<Row>),			UDTVec),
   (fixed,,						UInt16));
 #elif Zfix_SBE_SCHEMA_CASE == 4
 ZfStruct(, (InvalidOrder, SBE),
   (data,	(SBE::VarData<uint8_t>),			Bytes),
-  (rows,	(SBE::Group<Row>),			UDT));
+  (rows,	(SBE::Group<Row>),			UDTVec));
 #elif Zfix_SBE_SCHEMA_CASE == 5
 ZfStruct(, (InvalidOrder, SBE),
   (fixed,,						UInt16),

@@ -85,7 +85,7 @@ ZfStruct(ZfbAPI, (EnumVal, FB),
   ((object, Skip, const Object *),,			UDT),
   (unionType,,						UDT),
   (documentation,,					StringVec),
-  (attributes,,						UDT));
+  (attributes,,						UDTVec));
 AsTable<"reflection.EnumVal"> ZfbFmt(EnumVal *);
 
 struct Enum {
@@ -99,10 +99,10 @@ struct Enum {
 };
 ZfStruct(ZfbAPI, (Enum, FB),
   (name,		(Required),	String),
-  (values,		(Required),	UDT),
+  (values,		(Required),	UDTVec),
   (isUnion,		(Deflt<false>),	Bool),
   (underlyingType,	(Required),	UDT),
-  (attributes,,				UDT),
+  (attributes,,				UDTVec),
   (documentation,,			StringVec),
   (declarationFile,,			String));
 AsTable<"reflection.Enum"> ZfbFmt(Enum *);
@@ -130,7 +130,7 @@ ZfStruct(ZfbAPI, (Field, FB),
   (deprecated,		(Deflt<false>),	Bool),
   (required,		(Deflt<false>),	Bool),
   (key,			(Deflt<false>),	Bool),
-  (attributes,,				UDT),
+  (attributes,,				UDTVec),
   (documentation,,			StringVec),
   (optional,		(Deflt<false>),	Bool),
   (padding,		(Deflt<0>),	UInt16),
@@ -148,11 +148,11 @@ struct Object {
 };
 ZfStruct(ZfbAPI, (Object, FB),
   (name,		(Required),	String),
-  (fields,		(Required),	UDT),
+  (fields,		(Required),	UDTVec),
   (isStruct,		(Deflt<false>),	Bool),
   (minalign,		(Deflt<0>),	Int32),
   (bytesize,		(Deflt<0>),	Int32),
-  (attributes,,				UDT),
+  (attributes,,				UDTVec),
   (documentation,,			StringVec),
   (declarationFile,,			String));
 AsTable<"reflection.Object"> ZfbFmt(Object *);
@@ -167,7 +167,7 @@ ZfStruct(ZfbAPI, (RPCCall, FB),
   (name,		(Required),	String),
   (request,		(Required),	UDT),
   (response,		(Required),	UDT),
-  (attributes,,				UDT),
+  (attributes,,				UDTVec),
   (documentation,,			StringVec));
 AsTable<"reflection.RPCCall"> ZfbFmt(RPCCall *);
 
@@ -180,8 +180,8 @@ struct Service {
 };
 ZfStruct(ZfbAPI, (Service, FB),
   (name,		(Required),	String),
-  (calls,,				UDT),
-  (attributes,,				UDT),
+  (calls,,				UDTVec),
+  (attributes,,				UDTVec),
   (documentation,,			StringVec),
   (declarationFile,,			String));
 AsTable<"reflection.Service"> ZfbFmt(Service *);
@@ -205,14 +205,14 @@ struct Schema {
   ZuSpan<const SchemaFile *>	fbsFiles;
 };
 ZfStruct(ZfbAPI, (Schema, FB),
-  (objects,		(Required),	UDT),
-  (enums,		(Required),	UDT),
+  (objects,		(Required),	UDTVec),
+  (enums,		(Required),	UDTVec),
   (fileIdent,,				String),
   (fileExt,,				String),
   (rootTable,,				UDT),
-  (services,,				UDT),
+  (services,,				UDTVec),
   (advancedFeatures,	(Deflt<0>),	UInt64),
-  (fbsFiles,,				UDT));
+  (fbsFiles,,				UDTVec));
 AsTable<"reflection.Schema"> ZfbFmt(Schema *);
 
 using SchemaView = Zfb::View<Schema>;

@@ -43,7 +43,7 @@ struct Parent {
 };
 ZfStruct(, (Parent, SBE),
   (kind,,					UInt8),
-  (children,	(SBE::Group<Leaf>),		UDT),
+  (children,	(SBE::Group<Leaf>),		UDTVec),
   (name,	(SBE::VarData<uint8_t>),		String));
 
 struct Sibling {
@@ -59,8 +59,8 @@ struct Branches {
 };
 ZfStruct(, (Branches, SBE),
   (serial,,							UInt32),
-  (parents,	((SBE::Group<Parent, Dimensions4>)),		UDT),
-  (siblings,	(SBE::Group<Sibling>),				UDT),
+  (parents,	((SBE::Group<Parent, Dimensions4>)),		UDTVec),
+  (siblings,	(SBE::Group<Sibling>),				UDTVec),
   (payload,	(SBE::VarData<uint16_t>, Mutable),		Bytes));
 using BranchMessage = MT<Branches, 7, 43, Schema<0, ByteOrder::Little, Header6>>;
 
@@ -234,12 +234,12 @@ template <typename Entry> struct VersionedGroup {
 using OlderGroup = VersionedGroup<Older>;
 using NewerGroup = VersionedGroup<Newer>;
 ZfStruct(, (OlderGroup, SBE),
-  (entries,	((SBE::Group<Older, Dimensions4>)),	UDT),
-  (siblings,	((SBE::Group<Sibling, Dimensions4>)),	UDT),
+  (entries,	((SBE::Group<Older, Dimensions4>)),	UDTVec),
+  (siblings,	((SBE::Group<Sibling, Dimensions4>)),	UDTVec),
   (payload,	(SBE::VarData<uint16_t>),		Bytes));
 ZfStruct(, (NewerGroup, SBE),
-  (entries,	((SBE::Group<Newer, Dimensions4>)),	UDT),
-  (siblings,	((SBE::Group<Sibling, Dimensions4>)),	UDT),
+  (entries,	((SBE::Group<Newer, Dimensions4>)),	UDTVec),
+  (siblings,	((SBE::Group<Sibling, Dimensions4>)),	UDTVec),
   (payload,	(SBE::VarData<uint16_t>),		Bytes));
 using OlderGroupMessage = MT<OlderGroup, 7, 46, Schema<0, ByteOrder::Little, Header6>>;
 using NewerGroupMessage = MT<NewerGroup, 7, 46, Schema<1, ByteOrder::Little, Header6>>;
@@ -326,7 +326,7 @@ ZfStruct(, (MixedDimensions, SBE),
   (data,	(SBE::DimensionField<DimensionMember::NumVarData>),	UInt8));
 
 struct MixedGroup { ZtArray<Leaf> entries; };
-ZfStruct(, (MixedGroup, SBE), (entries, ((SBE::Group<Leaf, MixedDimensions>)), UDT));
+ZfStruct(, (MixedGroup, SBE), (entries, ((SBE::Group<Leaf, MixedDimensions>)), UDTVec));
 using MixedGroupMT = MT<MixedGroup, 7, 47, Schema<0, ByteOrder::Big, Header6>>;
 
 static void mixedDimensions()
@@ -357,7 +357,7 @@ struct EmptyGroup {
   ZuBSpan		payload;
 };
 ZfStruct(, (EmptyGroup, SBE),
-  (entries,	((SBE::Group<EmptyEntry, Dimensions4>)),	UDT),
+  (entries,	((SBE::Group<EmptyEntry, Dimensions4>)),	UDTVec),
   (payload,	(SBE::VarData<uint8_t>),			Bytes));
 using EmptyGroupMessage = MT<EmptyGroup, 7, 47, Schema<0, ByteOrder::Little, Header6>>;
 

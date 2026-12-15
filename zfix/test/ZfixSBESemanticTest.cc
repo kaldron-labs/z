@@ -227,7 +227,7 @@ struct PriceRow { PricePair prices; };
 ZfStruct(, (PriceRow, SBEAlternate), (prices, (SBE::Inline), UDT));
 
 struct PriceRows { ZtArray<PriceRow> rows; };
-ZfStruct(, (PriceRows, SBEAlternate), (rows, (SBE::Group<PriceRow>), UDT));
+ZfStruct(, (PriceRows, SBEAlternate), (rows, (SBE::Group<PriceRow>), UDTVec));
 using PriceRowsMT = MT<PriceRows, 7, 45, Schema<>, ZuFacet::SBEAlternate>;
 
 static void nestedFacetOverride()

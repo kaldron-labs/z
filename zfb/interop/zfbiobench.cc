@@ -87,8 +87,8 @@ struct Vectors {
 ZfStruct(, (Vectors, FB),
   (seq,		(Deflt<0>),	UInt64),
   (data,,			Bytes),
-  (points,,			UDT),
-  (children,,			UDT));
+  (points,,			UDTVec),
+  (children,,			UDTVec));
 Zfb::AsTable<"bench.Vectors"> ZfbFmt(Vectors *);
 
 // Row/Wide borrowed views need canonical adapters. Preserve the old

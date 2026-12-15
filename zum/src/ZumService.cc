@@ -169,17 +169,17 @@ struct Introspection {
 };
 ZfStruct(, (Introspection, JSON),
   (active,		(Required),						Bool),
-  (issuerURL,	(Name<"iss">, JSON::Opt),					String),
-  (subject,		(Name<"sub">, JSON::Opt),				String),
-  (clientID,		(Name<"client_id">, JSON::Opt),				String),
-  (audience,		(Name<"aud">, JSON::Opt),				String),
-  (jti,		(JSON::Opt),							String),
-  (scope,		(JSON::Opt),						String),
-  (actions,		(JSON::Opt),						StringVec),
-  (appID,		(Name<"zum_app_id">, JSON::String<>, JSON::Opt),	UInt64),
-  (expires,		(Name<"exp">, JSON::Opt),				Int64),
-  (amr,		(JSON::Opt),							StringVec),
-  (grantType,		(Name<"grant_type">, JSON::Opt),			String));
+  (issuerURL,	(Name<"iss">, Opt),						String),
+  (subject,		(Name<"sub">, Opt),					String),
+  (clientID,		(Name<"client_id">, Opt),				String),
+  (audience,		(Name<"aud">, Opt),					String),
+  (jti,		(Opt),								String),
+  (scope,		(Opt),							String),
+  (actions,		(Opt),							StringVec),
+  (appID,		(Name<"zum_app_id">, JSON::String<>, Opt),		UInt64),
+  (expires,		(Name<"exp">, Opt),					Int64),
+  (amr,		(Opt),								StringVec),
+  (grantType,		(Name<"grant_type">, Opt),				String));
 
 struct Token {
   String accessToken;
@@ -209,22 +209,18 @@ struct JWK {
   String y;
 };
 ZfStruct(, (JWK, JSON),
-  (alg,		(JSON::Opt),		String),
+  (alg,		(Opt),			String),
   (crv,		(Required),		String),
   (kid,		(Required),		String),
   (kty,		(Required),		String),
-  (use,		(JSON::Opt),		String),
+  (use,		(Opt),			String),
   (x,		(Required),		String),
   (y,		(Required),		String));
-ZuDerive(JWKWireArray,
+ZuDerive(JWKWireVec,
   (ZtArray<JWK, ZtArrayHeapID<"Zum.Service.JWKs">>));
-struct JWKWireVec : public JWKWireArray {
-  ZuDerive_(JWKWireVec, JWKWireArray);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(JWKWireVec *);
-};
 struct JWKSResponse { JWKWireVec keys; };
 ZfStruct(, (JWKSResponse, JSON),
-  (keys,		(Required),	UDT));
+  (keys,		(Required),	UDTVec));
 
 template <typename T>
 static bool jsonLoad(String &json, unsigned limit, T &value)

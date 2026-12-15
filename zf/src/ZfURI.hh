@@ -1940,10 +1940,7 @@ inline auto loadValue(const AnyNode *node)
     }
   } else {
     enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
-    using Actual = ZuDecay<decltype(ZuDeclVal<const T &>()[0])>;
-    using Elem = ZuIf<
-      ElemCode >= ZfFieldTC::Int8 && ElemCode <= ZfFieldTC::UInt128 &&
-      bool(ZuIsBoxed<Actual>{}), Actual, ZfFieldTC::Type<ElemCode>>;
+    using Elem = ZfFieldTC::LoadElem<ElemCode, T>;
     using LoadVec_ = LoadVec<Facet, Filter, ElemCode, Props, Elem>;
     if (!node || !node->has<AnyNode::Array>()) {
       static const NodeArray _;

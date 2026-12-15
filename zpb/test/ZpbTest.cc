@@ -240,9 +240,8 @@ struct IPParent { ZiIP value; };
 ZfStruct(, (IPParent, PB), (value, (PB::FieldID<1>), UDT));
 Zpb::AsMessage<"test.IPParent"> Zpb_Fmt(IPParent *);
 ZuDerive(IPValues, (ZtArray<ZiIP, ZtArrayHeapID<"ZpbTest.IPValues">>));
-Zpb::AsArray<"test.IPValues"> Zpb_Fmt(IPValues *);
 struct IPVecRow { IPValues values; };
-ZfStruct(, (IPVecRow, PB), (values, (PB::FieldID<1>), UDT));
+ZfStruct(, (IPVecRow, PB), (values, (PB::FieldID<1>), UDTVec));
 Zpb::AsMessage<"test.IPVecRow"> Zpb_Fmt(IPVecRow *);
 struct BitmapRow { ZuBitmap<128> fixed; ZtBitmap dynamic; };
 ZfStruct(, (BitmapRow, PB),
@@ -251,18 +250,16 @@ ZfStruct(, (BitmapRow, PB),
 Zpb::AsMessage<"test.BitmapRow"> Zpb_Fmt(BitmapRow *);
 ZuDerive(BitmapValues, (ZtArray<ZtBitmap,
   ZtArrayHeapID<"ZpbTest.BitmapValues">>));
-Zpb::AsArray<"test.BitmapValues"> Zpb_Fmt(BitmapValues *);
 struct BitmapVecRow { BitmapValues values; };
-ZfStruct(, (BitmapVecRow, PB), (values, (PB::FieldID<1>), UDT));
+ZfStruct(, (BitmapVecRow, PB), (values, (PB::FieldID<1>), UDTVec));
 Zpb::AsMessage<"test.BitmapVecRow"> Zpb_Fmt(BitmapVecRow *);
 struct HwBitmapRow { ZmBitmap value; };
 ZfStruct(, (HwBitmapRow, PB), (value, (PB::FieldID<1>), UDT));
 Zpb::AsMessage<"test.HwBitmapRow"> Zpb_Fmt(HwBitmapRow *);
 ZuDerive(HwBitmapValues, (ZtArray<ZmBitmap,
   ZtArrayHeapID<"ZpbTest.HwBitmapValues">>));
-Zpb::AsArray<"test.HwBitmapValues"> Zpb_Fmt(HwBitmapValues *);
 struct HwBitmapVecRow { HwBitmapValues values; };
-ZfStruct(, (HwBitmapVecRow, PB), (values, (PB::FieldID<1>), UDT));
+ZfStruct(, (HwBitmapVecRow, PB), (values, (PB::FieldID<1>), UDTVec));
 Zpb::AsMessage<"test.HwBitmapVecRow"> Zpb_Fmt(HwBitmapVecRow *);
 
 struct AdapterRow {
@@ -358,10 +355,9 @@ ZfStruct(, (ReqParent, PB),
 Zpb::AsMessage<"test.ReqParent"> Zpb_Fmt(ReqParent *);
 
 ZuDerive(ChildArray, (ZtArray<Child, ZtArrayHeapID<"ZpbTest.ChildArray">>));
-Zpb::AsArray<"test.ChildArray"> Zpb_Fmt(ChildArray *);
 struct ArrayParent { ChildArray children; };
 ZfStruct(, (ArrayParent, PB),
-  (children, (PB::FieldID<1>, Mutable), UDT));
+  (children, (PB::FieldID<1>, Mutable), UDTVec));
 ZuStructReflect(ArrayParent, ZuFacet::NestedPB, ZuFacet::PB);
 Zpb::AsMessage<"test.ArrayParent"> Zpb_Fmt(ArrayParent *);
 
@@ -370,25 +366,23 @@ struct CtorArrayParent {
   explicit CtorArrayParent(ChildArray children_) : children{ZuMv(children_)} { }
 };
 ZfStruct(, (CtorArrayParent, PB),
-  (children, (PB::FieldID<1>, Ctor<0>), UDT));
+  (children, (PB::FieldID<1>, Ctor<0>), UDTVec));
 Zpb::AsMessage<"test.CtorArrayParent"> Zpb_Fmt(CtorArrayParent *);
 
 struct RequiredArrayParent { ChildArray children; };
 ZfStruct(, (RequiredArrayParent, PB),
-  (children, (PB::FieldID<1>, Required), UDT));
+  (children, (PB::FieldID<1>, Required), UDTVec));
 Zpb::AsMessage<"test.RequiredArrayParent"> Zpb_Fmt(RequiredArrayParent *);
 
 ZuDerive(ChildPtrArray,
   (ZtArray<ZuPtr<Child>, ZtArrayHeapID<"ZpbTest.ChildPtrArray">>));
-Zpb::AsArray<"test.ChildPtrArray"> Zpb_Fmt(ChildPtrArray *);
 struct PtrArrayParent { ChildPtrArray children; };
 ZfStruct(, (PtrArrayParent, PB),
-  (children, (PB::FieldID<1>, Mutable), UDT));
+  (children, (PB::FieldID<1>, Mutable), UDTVec));
 Zpb::AsMessage<"test.PtrArrayParent"> Zpb_Fmt(PtrArrayParent *);
 
 ZuDerive(RawChildArray,
   (ZtArray<Child *, ZtArrayHeapID<"ZpbTest.RawChildArray">>));
-Zpb::AsArray<"test.RawChildArray"> Zpb_Fmt(RawChildArray *);
 struct RawArrayParent {
   RawChildArray children;
   RawArrayParent() = default;
@@ -398,15 +392,14 @@ struct RawArrayParent {
   }
 };
 ZfStruct(, (RawArrayParent, PB),
-  (children, (PB::FieldID<1>, Mutable), UDT));
+  (children, (PB::FieldID<1>, Mutable), UDTVec));
 Zpb::AsMessage<"test.RawArrayParent"> Zpb_Fmt(RawArrayParent *);
 
 ZuDerive(ReqChildArray,
   (ZtArray<ReqChild, ZtArrayHeapID<"ZpbTest.ReqChildArray">>));
-Zpb::AsArray<"test.ReqChildArray"> Zpb_Fmt(ReqChildArray *);
 struct ReqArrayParent { ReqChildArray children; };
 ZfStruct(, (ReqArrayParent, PB),
-  (children, (PB::FieldID<1>), UDT));
+  (children, (PB::FieldID<1>), UDTVec));
 Zpb::AsMessage<"test.ReqArrayParent"> Zpb_Fmt(ReqArrayParent *);
 
 static unsigned ptrDeletes = 0;
@@ -533,10 +526,9 @@ ZfStruct(, (ForeignParent, PB),
 Zpb::AsMessage<"test.ForeignParent"> Zpb_Fmt(ForeignParent *);
 ZuDerive(ForeignArray, (ZtArray<ForeignPtr<PtrChild>,
   ZtArrayHeapID<"ZpbTest.ForeignArray">>));
-Zpb::AsArray<"test.ForeignArray"> Zpb_Fmt(ForeignArray *);
 struct ForeignArrayParent { ForeignArray children; };
 ZfStruct(, (ForeignArrayParent, PB),
-  (children, (PB::FieldID<1>, Mutable), UDT));
+  (children, (PB::FieldID<1>, Mutable), UDTVec));
 Zpb::AsMessage<"test.ForeignArrayParent"> Zpb_Fmt(ForeignArrayParent *);
 ZuDerive(ForeignMap, (ZmRBTreeKV<int32_t, ForeignPtr<PtrChild>,
   ZmRBTreeHeapID<"ZpbTest.ForeignMap">>));

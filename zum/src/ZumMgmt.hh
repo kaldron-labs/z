@@ -31,14 +31,10 @@ struct CatalogAction {
   String name;
 };
 ZfStruct(, (CatalogAction, JSON),
-  (label,		(JSON::Opt),	String),
+  (label,		(Opt),		String),
   (name,		(Required),	String));
-ZuDerive(CatalogActionArray, (ZtArray<CatalogAction,
+ZuDerive(CatalogActionVec, (ZtArray<CatalogAction,
   ZtArrayHeapID<"Zum.Catalog.Actions">>));
-struct CatalogActionVec : public CatalogActionArray {
-  ZuDerive_(CatalogActionVec, CatalogActionArray);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(CatalogActionVec *);
-};
 
 struct CatalogRole {
   StringVec actions;
@@ -47,14 +43,10 @@ struct CatalogRole {
 };
 ZfStruct(, (CatalogRole, JSON),
   (actions,		(Required),	StringVec),
-  (label,		(JSON::Opt),	String),
+  (label,		(Opt),		String),
   (name,		(Required),	String));
-ZuDerive(CatalogRoleArray, (ZtArray<CatalogRole,
+ZuDerive(CatalogRoleVec, (ZtArray<CatalogRole,
   ZtArrayHeapID<"Zum.Catalog.Roles">>));
-struct CatalogRoleVec : public CatalogRoleArray {
-  ZuDerive_(CatalogRoleVec, CatalogRoleArray);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(CatalogRoleVec *);
-};
 
 struct CatalogClient {
   String id;
@@ -68,20 +60,16 @@ struct CatalogClient {
 };
 ZfStruct(, (CatalogClient, JSON),
   (id,		(Required),						String),
-  (label,		(JSON::Opt),					String),
+  (label,		(Opt),						String),
   (profile,		(Required),					String),
-  (redirectURIs,	(Name<"redirect_uris">, JSON::Opt),		StringVec),
+  (redirectURIs,	(Name<"redirect_uris">, Opt),			StringVec),
   (grants,		(Flags<ClientGrant::Map>,
-    JSON::String<ClientGrant::Fmt>, JSON::Opt),			UInt8),
-  (refreshAllowed,	(Name<"refresh_allowed">, JSON::Opt),		Bool),
-  (identityScopes,	(Name<"identity_scopes">, JSON::Opt),		StringVec),
-  (roles,		(JSON::Opt),					StringVec));
-ZuDerive(CatalogClientArray, (ZtArray<CatalogClient,
+    JSON::String<ClientGrant::Fmt>, Opt),			UInt8),
+  (refreshAllowed,	(Name<"refresh_allowed">, Opt),			Bool),
+  (identityScopes,	(Name<"identity_scopes">, Opt),			StringVec),
+  (roles,		(Opt),						StringVec));
+ZuDerive(CatalogClientVec, (ZtArray<CatalogClient,
   ZtArrayHeapID<"Zum.Catalog.Clients">>));
-struct CatalogClientVec : public CatalogClientArray {
-  ZuDerive_(CatalogClientVec, CatalogClientArray);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(CatalogClientVec *);
-};
 
 struct CatalogData {
   CatalogActionVec actions;
@@ -89,9 +77,9 @@ struct CatalogData {
   CatalogClientVec clients;
 };
 ZfStruct(, (CatalogData, JSON),
-  (actions,		(Required),	UDT),
-  (roles,		(Required),	UDT),
-  (clients,		(JSON::Opt),	UDT));
+  (actions,		(Required),	UDTVec),
+  (roles,		(Required),	UDTVec),
+  (clients,		(Opt),		UDTVec));
 
 struct SSFRegistration {
   String receiverID;

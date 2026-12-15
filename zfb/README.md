@@ -308,6 +308,7 @@ The field-type inventory comes from `ZfFieldTC` and Zfb's retained mappings:
 | `BytesVec` | `[Zf.Bytes]` | Identified arrays of identified owning byte wrappers |
 | Integer, `Float`, `Fixed`, `Decimal`, `Time`, `DateTime` vector codes | Vectors of the corresponding wire value | Identified arrays of the corresponding native type |
 | `UDT` | Declared table, inline value, union, or mapped built-in | Selected owning table reference, native inline value, `ZuUnion`, or canonical built-in |
+| `UDTVec` | Vector of tables, inline values or mapped records | Array of the corresponding native elements |
 
 Container materialization uses the existing value conversions; nested objects
 use facet-aware handlers. The typecode list has no boolean-vector code.

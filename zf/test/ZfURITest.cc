@@ -80,7 +80,7 @@ struct URIEmbeddedValue_ : public ZmObject {
   int value = 0;
 
   explicit URIEmbeddedValue_(int value_ = 0) : value{value_} { }
-  friend ZfProps<ZuFieldProp::JSON::Opt> ZfStruct_Props(URIEmbeddedValue_ *);
+  friend ZfProps<ZuFieldProp::Opt> ZfStruct_Props(URIEmbeddedValue_ *);
 };
 
 using URIEmbeddedValue = ZfHeapTest<"ZfTest.URI.EmbeddedValue", URIEmbeddedValue_>;
@@ -97,7 +97,7 @@ struct URIEmbedded {
 
 ZfStruct(, (URIEmbedded, Bah),
   (omitted, (Ctor<0>),				UDT),
-  (retained, (Ctor<1>, JSON::Optional<false>),	UDT),
+  (retained, (Ctor<1>, Optional<false>),		UDT),
   (value, (Ctor<2>, Name<"facetValue">),	Int32));
 
 struct URIEmbeddedQuery {

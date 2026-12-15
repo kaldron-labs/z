@@ -1202,7 +1202,8 @@ static int memberCode(const Schema &schema, const Field &field)
     const auto &o = schema.objects[type.target];
     code = o.kind == Decl::Enum ? o.code : o.builtin;
   }
-  if (code < 0) return ZfFieldTC::UDT;
+  if (code < 0)
+    return type.vector && !mapVector(schema, field) ? ZfFieldTC::UDTVec : ZfFieldTC::UDT;
   // Zf.Bytes is a wrapper table, distinct from a direct [ubyte] field.
   if (!type.vector) return code == ZfFieldTC::Bytes ? ZfFieldTC::UDT : code;
   switch (code) {
@@ -1223,7 +1224,7 @@ static int memberCode(const Schema &schema, const Field &field)
     case ZfFieldTC::Decimal: return ZfFieldTC::DecimalVec;
     case ZfFieldTC::Time: return ZfFieldTC::TimeVec;
     case ZfFieldTC::DateTime: return ZfFieldTC::DateTimeVec;
-    case ZfFieldTC::UDT: return ZfFieldTC::UDT;
+    case ZfFieldTC::UDT: return ZfFieldTC::UDTVec;
     default: fail(field.loc, "unsupported vector element type");
   }
 }

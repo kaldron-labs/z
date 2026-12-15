@@ -1046,7 +1046,7 @@ static ZuCSpan fieldCode(const FieldDesc &field)
   if (field.label != 3) return code(field.type);
   switch (field.type) {
     case Type::Bool: return "UInt8Vec";
-    case Type::Message: return "UDT";
+    case Type::Message: return "UDTVec";
     case Type::Int32: case Type::SInt32: case Type::SFixed32:
     case Type::Enum:
       return "Int32Vec";
@@ -1071,7 +1071,8 @@ static ZuCSpan mappedCode(const Decls &decls, const FieldDesc &field)
     case Builtin::BDecimal: return repeated ? "DecimalVec" : "Decimal";
     case Builtin::BTime: return repeated ? "TimeVec" : "Time";
     case Builtin::BDateTime: return repeated ? "DateTimeVec" : "DateTime";
-    case Builtin::BIP: case Builtin::BBitmap: case Builtin::BHwBitmap: return "UDT";
+    case Builtin::BIP: case Builtin::BBitmap: case Builtin::BHwBitmap:
+      return repeated ? "UDTVec" : "UDT";
     default: break;
   }
   return fieldCode(field);
@@ -1480,10 +1481,7 @@ static Text header(const FileDesc &file, const Decls &decls,
       cppType(out, decls, field.typeName);
       if (!mapped) out << '>';
       out << ",\n    ZtArrayHeapID<\"";
-      out << protoName(decl) << '.' << field.name << "\">>));\n"
-	<< "Zpb::AsArray<\"" << protoName(decl) << '.' << field.name
-	<< "\">\n  Zpb_Fmt("
-	<< name << " *);\n\n";
+      out << protoName(decl) << '.' << field.name << "\">>));\n\n";
     }
   }
   auto ordered = definitionOrder(file, decls);

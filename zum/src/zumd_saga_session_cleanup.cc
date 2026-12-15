@@ -9,7 +9,7 @@
 namespace Zum {
 
 ZfStruct(, (SessionCleanupSaga, FB),
-  (sessions,	(Ctor<0>),	UDT),
+  (sessions,	(Ctor<0>),	UDTVec),
   (updated,	(Ctor<1>),	Int64));
 
 SessionCleanupSaga::SessionCleanupSaga(SessionDeleteVec sessions_, int64_t updated_) :

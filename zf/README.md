@@ -163,7 +163,10 @@ if (auto &doc = parsed.p<1>())
 
 Inspect `loaded.fields` and `loaded.keyFields` directly. The standalone
 metadata carries no object layout. Keep using the compiled schema to get
-and set native values. `schemas()` builds the portable records on demand.
+and set native values. `schemas()` collects the descriptors in child-first
+order. The serialization accessors expose enum and flag lists as arrays
+and identify nested schemas by index. Loading resolves the indexes and
+rebuilds the field and key views.
 To restore a tuple factory, load directly into the destination factory.
 It supplies the allocation and free functions for root and nested tuples.
 

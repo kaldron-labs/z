@@ -71,21 +71,16 @@ inline ZfJSON::AsArray<ZfFieldTC::Int32> ZfJSON_Fmt(SchemaArray *);
 ZtEnumNS(, SchemaMode, int8_t, Fast, Safe);
 ZtEnumImplNS(SchemaMode);
 
-struct NestedArray : public ZtArray<Nested> {
-  using ZtArray<Nested>::ZtArray;
-};
-inline ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(NestedArray *);
-
 struct SchemaAdvanced {
   ZtString<> name;
   int mode = SchemaMode::Safe;
-  NestedArray objects;
+  ZtArray<Nested> objects;
   SchemaMap values;
 };
 ZfStruct(, (SchemaAdvanced, JSON),
   (name, (Ctor<0>, Deflt<"fallback"_z>),					String),
   (mode, (Ctor<1>, (Enum<SchemaMode::Map>), Deflt<SchemaMode::Safe>),		Int32),
-  (objects, (Ctor<2>, Required),						UDT),
+  (objects, (Ctor<2>, Required),						UDTVec),
   (values, (Ctor<3>, Required),							UDT));
 
 static void responseTest()

@@ -14,6 +14,8 @@
 #include <zof/ZmSemaphore.hh>
 
 #include <zof/ZfCf.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfStruct.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
 #include <zof/ZiLog.hh>
@@ -22,6 +24,7 @@
 
 #include <zof/ZdbMemStore.hh>
 
+#include <zof/ZumMgmt.hh>
 #include <zof/zumd_admin.hh>
 #include <zof/zumd_authorize.hh>
 #include <zof/zumd_db.hh>
@@ -50,6 +53,31 @@
 using namespace ZuTestUtil;
 using namespace zumtest;
 
+
+static void catalogVectors()
+{
+  ZuTestScopeRT(catalogVectors);
+  Zum::CatalogData catalog;
+  auto schema = ZfSchema<Zum::CatalogData, ZuFacet::JSON>::instance();
+  auto i = schema->lookup("clients");
+  ZuCheckRT(i >= 0 && schema->fields[i]->type->code == ZfFieldTC::UDTVec);
+  ZuCheckRT(schema->omit(&catalog, i));
+  Zum::MgmtString json;
+  ZfJSON::save(json, catalog);
+  ZuCheckRT(json == R"({"actions":[],"roles":[]})");
+  catalog.clients.push(Zum::CatalogClient{.id = "app", .profile = "web"});
+  ZuCheckRT(!schema->omit(&catalog, i));
+  json.length_(0);
+  ZfJSON::save(json, catalog);
+  ZuCheckRT(json.find<R"("clients":[{)">() >= 0);
+  auto parsed = ZfJSON::scan(json.span());
+  ZuCheckRT(parsed.p<1>());
+  auto handler = ZfJSON::handler<Zum::CatalogData>((*parsed.p<1>())[0]);
+  ZuCheckRT(handler.valid);
+  auto decoded = handler.ctor();
+  ZuCheckRT(decoded.clients.length() == 1 && decoded.clients[0].id == "app" &&
+    decoded.clients[0].profile == "web");
+}
 
 static void managementCatalog()
 {
@@ -375,6 +403,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(catalogVectors);
   ZuTestCall(managementCatalog);
   ZuTestCall(jsonContract);
   ZuTestCall(requests);

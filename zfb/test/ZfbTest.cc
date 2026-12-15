@@ -778,7 +778,7 @@ ZfStruct(, (Row, FB),
   (id,				(Ctor<0>, Keys<0>, Deflt<0>),	UInt32),
   (name,			(Ctor<1>, Mutable),		String),
   ((retired, Skip, int),	(Ctor<7>, Mutable, Keys<3>),	Int32),
-  (elems,,							UDT),
+  (elems,,							UDTVec),
   (point,,							UDT),
   (changed,			(Mutable, Deflt<0>),		UInt64),
   (unchanged,			(Deflt<0>),			Int32));
@@ -916,7 +916,7 @@ Zfb::AsStruct<"test.NestedPoint"> ZfbFmt(Point *);
 struct Points {
   ZuArray<Point, 2> values;
 };
-ZfStruct(, (Points, FB), (values,, UDT));
+ZfStruct(, (Points, FB), (values,, UDTVec));
 ZfStructRender(, Points, Wire, values);
 Zfb::AsStruct<"test.NestedPoints"> ZfbFmt(Points *);
 
@@ -939,8 +939,8 @@ using RefRow = Row<ZmRef<Obj>>;
 
 #define NestedLoadRow(T) \
   ZfStruct(, (T, FB), \
-    (child,, UDT), (absent,, UDT), (children,, UDT), \
-    (value,, UDT), (values,, UDT), (body,, UDT), (ptrBody,, UDT), \
+    (child,, UDT), (absent,, UDT), (children,, UDTVec), \
+    (value,, UDT), (values,, UDTVec), (body,, UDT), (ptrBody,, UDT), \
     (point,, UDT), (points,, UDT)); \
   ZfStructRender(, T, Wire, child, absent, children, value, values, body, ptrBody, \
     point, points); \

@@ -39,7 +39,6 @@ using Rows_ = ZtArray<T, ZtArrayHeapID<"Zfix.Example.Rows">>;
 template <typename T>
 struct Rows : public Rows_<T> {
   ZuDerive_(Rows, (Rows_<T>));
-  friend Zfix::Fmt::AsArray<> Zfix_Fmt(Rows *);
 };
 
 struct Party {
@@ -88,7 +87,7 @@ ZfStruct(, (Order),
   (qty,		(FIX::ID<38>, Required),			UInt32),
   (type,	(FIX::ID<40>, Required, Enum<OrdType::FIX>),	Int8),
   (price,	(FIX::ID<44>, Required),			Decimal),
-  (parties,	(FIX::ID<453>),					UDT));
+  (parties,	(FIX::ID<453>),					UDTVec));
 using OrderFIXFields = ZuTypeConcat<Zfix::SessionFields<Order>, ZfFields_Order>;
 OrderFIXFields ZuFields_(Order *, ZuFacet::FIX *);
 
@@ -108,7 +107,7 @@ ZfStruct(, (Execution),
   (lastQty,	(FIX::ID<32>),					Decimal),
   (lastPx,	(FIX::ID<31>),					Decimal),
   (time,	(FIX::ID<60>),					DateTime),
-  (parties,	(FIX::ID<453>),					UDT));
+  (parties,	(FIX::ID<453>),					UDTVec));
 using ExecutionFIXFields = ZuTypeConcat<Zfix::SessionFields<Execution>, ZfFields_Execution>;
 ExecutionFIXFields ZuFields_(Execution *, ZuFacet::FIX *);
 

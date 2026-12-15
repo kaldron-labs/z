@@ -43,9 +43,9 @@ struct Message {
   String status;
 };
 ZfStruct(, (Message, JSON),
-  (error,		(JSON::Opt),	String),
-  (reply,		(JSON::Opt),	String),
-  (status,		(JSON::Opt),	String));
+  (error,		(Opt),		String),
+  (reply,		(Opt),		String),
+  (status,		(Opt),		String));
 
 static String json(Message message)
 {

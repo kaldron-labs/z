@@ -140,7 +140,6 @@ ZfStruct(, (ListenerCf, Cf),
 
 using ListenerCfs = ZtArray<ListenerCf,
   ZtArrayHeapID<"Ztc.Hub.Listeners">>;
-inline ZfCf::AsArray<ZfFieldTC::UDT> ZfCf_Fmt(ListenerCfs *);
 
 struct HubdCf {
 	ListenerCfs	listeners;
@@ -177,7 +176,7 @@ struct HubdCf {
 };
 
 ZfStruct(, (HubdCf, Cf),
-  (listeners,		(Mutable, Required),					UDT),
+  (listeners,		(Mutable, Required),					UDTVec),
   (issuerURL,		(Mutable, Name<"issuer">, Required),			String),
   (audience,		(Mutable, Required),					String),
   (managementIssuer,	(Mutable, Required),					String),

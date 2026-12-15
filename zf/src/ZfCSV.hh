@@ -659,10 +659,7 @@ inline auto loadValue(Cell &cell)
     if (cell.is<ZuSpan<char>>())
       cell = ArrayCell{cell.p<ZuSpan<char>>()};
     enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
-    using Actual = ZuDecay<decltype(ZuDeclVal<const T &>()[0])>;
-    using Elem = ZuIf<
-      ElemCode >= ZfFieldTC::Int8 && ElemCode <= ZfFieldTC::UInt128 &&
-      bool(ZuIsBoxed<Actual>{}), Actual, ZfFieldTC::Type<ElemCode>>;
+    using Elem = ZfFieldTC::LoadElem<ElemCode, T>;
     using LoadVec_ = LoadVec<ElemCode, Props, Elem>;
     return LoadVec_(cell.p<ArrayCell>());
   }

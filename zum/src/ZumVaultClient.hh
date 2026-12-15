@@ -41,7 +41,7 @@ ZfStruct(, (Credential, JSON),
   (clientID, (Required),				String),
   (accessToken, (Required),				String),
   (refreshToken, (Required),				String),
-  (scope, (JSON::Opt),					String));
+  (scope, (Opt),					String));
 
 inline Ztls::VaultResult save(
     const Credential &credential, ZuCSpan account = {}, ZuCSpan program = {})

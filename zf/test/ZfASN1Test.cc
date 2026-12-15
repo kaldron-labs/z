@@ -75,6 +75,9 @@ friend ZfASN1::AsArray<ZfFieldTC::UDT> ZfASN1_Fmt(TaggedArray *);
 };
 
 ZfStruct(, (TaggedNumber, ASN1), (value, (Mutable), Int32));
+struct Batch { TaggedValues values; };
+ZfStruct(, (Batch, ASN1), (values, (Mutable), UDTVec));
+
 ZfStruct(, TaggedFields,
   (first, (Mutable),	UDT),
   (second, (Mutable),	UDT),
@@ -181,6 +184,15 @@ static void typeProps()
   out.length(0);
   ZfASN1::save(out, array);
   ZuCheck(ZuCSpan(out) == ZuCSpan(elements, sizeof(elements)));
+
+  char batch[] = {
+    0x30, 16, 0x30, 14, '\xa2', 5, 0x31, 3, 0x02, 1, 42, '\xa2', 5, 0x31, 3, 0x02, 1, 43};
+  auto decoded = ZfASN1::handler<Batch>({batch, sizeof(batch)}).ctor();
+  ZuCheck(decoded.values.length() == 2 &&
+    decoded.values[0].value == 42 && decoded.values[1].value == 43);
+  out.length(0);
+  ZfASN1::save(out, decoded);
+  ZuCheck(ZuCSpan(out) == ZuCSpan(batch, sizeof(batch)));
 
   char texts[] = {0x30, 10, 0x30, 3, 0x13, 1, 'a', 0x30, 3, 0x0c, 1, 'b'};
   auto lists = ZfASN1::handler<TextPair>({texts, sizeof(texts)}).ctor();

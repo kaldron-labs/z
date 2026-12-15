@@ -34,3 +34,5 @@
 - [031 · Factory persistence](031_factory_persistence/index.md) · 2026-12-14
 - [032 · Source verification](032_source_verification/index.md) · 2026-12-14
 - [033 · Nested factory entries](033_nested_factory_entries/index.md) · 2026-12-14
+- [034 · Dependent field declarations and adapters](034_dependents/index.md) · 2026-12-15
+- [035 · Schema serialization accessors](035_schema_accessors/index.md) · 2026-12-15

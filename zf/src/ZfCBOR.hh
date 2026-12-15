@@ -593,7 +593,7 @@ inline auto loadValue(ZuBSpan span)
   if constexpr (ZfFieldTC::IsVec<TypeCode>{}) {
     enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
     using ElemProps = ZuFieldProp::CBOR::GetElemProps<Props>;
-    using Elem = ZfFieldTC::Type<ElemCode>;
+    using Elem = ZfFieldTC::LoadElem<ElemCode, T>;
     constexpr uint64_t Tag = ZuFieldProp::CBOR::GetTag<Props>{};
     if constexpr (Tag != UINT64_MAX)
       if (!untag(span, Tag)) return LoadVec<Facet, ElemCode, ElemProps, Elem>(ZuBSpan{});

@@ -148,14 +148,11 @@ ZfStruct(, (Entry, FIX),
 #else
   (b, (FIX::ID<452>), Int32));
 #endif
-struct Entries : ZtArray<Entry, ZtArrayHeapID<"Zfix.Schema">> {
-  ZuDerive_(Entries, (ZtArray<Entry, ZtArrayHeapID<"Zfix.Schema">>));
 #if Zfix_SCHEMA_CASE == 9
-  friend Zfix::Fmt::AsArray<ZfFieldTC::Int32> Zfix_Fmt(Entries *);
+using Entries = ZtArray<int32_t, ZtArrayHeapID<"Zfix.Schema">>;
 #else
-  friend Zfix::Fmt::AsArray<> Zfix_Fmt(Entries *);
+using Entries = ZtArray<Entry, ZtArrayHeapID<"Zfix.Schema">>;
 #endif
-};
 
 #if Zfix_SCHEMA_CASE == 10
 #include <zof/ZuUnion.hh>
@@ -174,7 +171,7 @@ struct Group {
   Entries	entries;
 };
 
-ZfStruct(, (Group, FIX), (entries, (FIX::ID<453>), UDT));
+ZfStruct(, (Group, FIX), (entries, (FIX::ID<453>), UDTVec));
 #endif
 void instantiate() { Zfix::Fmt::Handler<Group> h{""}; }
 #endif
@@ -194,12 +191,11 @@ ZuAssert((sizeof(Zfix::Fmt::Schema<Vec, ZuFacet::FIX>) > 0));
 // A selector is never a repeating-group field, including nested groups.
 template <typename T> struct Rows : ZtArray<T, ZtArrayHeapID<"Zfix.Schema.Rows">> {
   ZuDerive_(Rows, (ZtArray<T, ZtArrayHeapID<"Zfix.Schema.Rows">>));
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(Rows *);
 };
 struct Nested {
   Rows<Child> children;
 };
-ZfStruct(, (Nested, FIX), (children, (FIX::ID<9002>), UDT));
+ZfStruct(, (Nested, FIX), (children, (FIX::ID<9002>), UDTVec));
 struct Selected {
 #if Zfix_SCHEMA_CASE == 20
   Rows<Child> entries;
@@ -207,7 +203,7 @@ struct Selected {
   Rows<Nested> entries;
 #endif
 };
-ZfStruct(, (Selected, FIX), (entries, (FIX::ID<9001>), UDT));
+ZfStruct(, (Selected, FIX), (entries, (FIX::ID<9001>), UDTVec));
 using Invalid = Zfix::MTList<Zfix::MT<Selected, "X", ZuFacet::FIX,
   Zfix::Discrim<100, "A">>>;
 ZuAssert(sizeof(Invalid) > 0);

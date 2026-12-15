@@ -138,9 +138,9 @@ struct Batch {
   ZuSpan<const Stamp> stamps;
 };
 ZfStruct(, (Batch, FB),
-  (rows,,	UDT),
+  (rows,,	UDTVec),
   (names,,	StringVec),
-  (stamps,,	UDT));
+  (stamps,,	UDTVec));
 Zfb::AsTable<"test.Batch"> ZfbFmt(Batch *);
 
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZfbTest.Stream.Text">>));

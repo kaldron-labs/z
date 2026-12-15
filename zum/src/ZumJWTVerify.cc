@@ -32,7 +32,7 @@ struct ClaimsJSON {
   AppID		appID = 0;
 };
 ZfStruct(, (JWTHeader, JSON),
-  (type,		(Name<"typ">, JSON::Opt),	String),
+  (type,		(Name<"typ">, Opt),		String),
   (algorithm,	(Name<"alg">, Required),		String),
   (keyID,		(Name<"kid">, Required),	String));
 ZfStruct(, (ClaimsJSON, JSON),
@@ -46,8 +46,8 @@ ZfStruct(, (ClaimsJSON, JSON),
   (iat,		(Required),							Int64),
   (nbf,		(Required),							Int64),
   (exp,		(Required),							Int64),
-  (authTime,		(Name<"auth_time">, JSON::Opt),			Int64),
-  (amr,		(JSON::Opt),							StringVec),
+  (authTime,		(Name<"auth_time">, Opt),			Int64),
+  (amr,		(Opt),								StringVec),
   (appID,		(Name<"zum_app_id">, JSON::String<>, Required),		UInt64));
 
 static bool decodePart(ZuCSpan encoded, unsigned limit, JWTBytes &decoded)

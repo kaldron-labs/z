@@ -963,12 +963,11 @@ ZfStruct(, (BinaryRow, FIX),
   (after, (FIX::ID<5000>), Int32));
 struct BinaryRows : ZtArray<BinaryRow, ZtArrayHeapID<"Zfix.BinaryRows">> {
   ZuDerive_(BinaryRows, (ZtArray<BinaryRow, ZtArrayHeapID<"Zfix.BinaryRows">>));
-friend AsArray<> Zfix_Fmt(BinaryRows *);
 };
 struct BinaryGroup {
   BinaryRows rows;
 };
-ZfStruct(, (BinaryGroup, FIX), (rows, (FIX::ID<6000>), UDT));
+ZfStruct(, (BinaryGroup, FIX), (rows, (FIX::ID<6000>), UDTVec));
 
 static void binaryScopes()
 {

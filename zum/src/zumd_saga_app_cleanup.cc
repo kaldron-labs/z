@@ -10,8 +10,8 @@ namespace Zum {
 
 ZfStruct(, (AppCleanupSaga, FB),
   (appID,	(Ctor<0>),	UInt64),
-  (evidence,	(Ctor<1>),	UDT),
-  (consents,	(Ctor<2>),	UDT),
+  (evidence,	(Ctor<1>),	UDTVec),
+  (consents,	(Ctor<2>),	UDTVec),
   (updated,	(Ctor<3>),	Int64));
 
 AppCleanupSaga::AppCleanupSaga(AppID appID_, EvidenceDeleteVec evidence_,

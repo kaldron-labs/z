@@ -329,9 +329,7 @@ struct AsMessage {
   template <typename O, typename Facet = ZuFacet::PB> class Handler;
 };
 
-template <ZuString Name>
 struct AsArray {
-  static constexpr auto name() { return Name; }
   enum { Repeated = true, Union = false };
   template <typename O, typename Facet = ZuFacet::PB> struct Handler;
 };
@@ -627,6 +625,15 @@ AsMapped<Map> Zpb_Fmt(O *);
 template <typename O>
 using As = decltype(Zpb_Fmt(ZuDeclVal<ZuUnder<O> *>()));
 
+template <unsigned Code>
+using ObjectCode = ZuBool<Code == ZfFieldTC::UDT || Code == ZfFieldTC::UDTVec>;
+
+template <typename F, unsigned = F::Code>
+struct FieldFmt_ { using T = As<ObjectType<typename F::T>>; };
+template <typename F>
+struct FieldFmt_<F, ZfFieldTC::UDTVec> { using T = AsArray; };
+template <typename F> using FieldFmt = FieldFmt_<F>::T;
+
 template <typename Map>
 struct AsMapped {
   using Wire = Map::T;
@@ -813,9 +820,8 @@ struct AsMap<Name, KC, VC, KP, VP>::Handler {
   }
 };
 
-template <ZuString Name>
 template <typename O, typename Facet>
-struct AsArray<Name>::Handler {
+struct AsArray::Handler {
   using E = ZuTraits<O>::Elem;
   using T = ObjectType<E>;
   using H = As<T>::template Handler<T, Facet>;
@@ -926,7 +932,7 @@ class AsMessage<Name, Meta...>::Handler {
   using CtorFields = ZuTypeSort<CtorIndex, CtorFields_>;
   using InitFields = ZuTypeGrep<ZfFieldFilter::Init, Fields>;
   template <typename F> using PointerField = ZuBool<
-    F::Code == ZfFieldTC::UDT && ZuTraits<typename F::T>::IsPointer>;
+    ObjectCode<F::Code>{} && ZuTraits<typename F::T>::IsPointer>;
 
   template <typename F, unsigned = F::Code>
   struct CtorArg {
@@ -1121,16 +1127,16 @@ public:
 	[&seen, &nested, depth]<typename F>(auto alt, ZuBSpan data, unsigned &pos,
 	  Wire::T type) {
 	  seen[ZuTypeIndex<F, Fields>{}] = 1;
-	  if constexpr (F::Code == ZfFieldTC::UDT) {
+	  if constexpr (ObjectCode<F::Code>{}) {
 	    if (type != Wire::Length) return false;
 	    ZuBSpan raw;
 	    if (!Wire::readLength(data, pos, raw)) return false;
 	    using T = ObjectType<typename F::T>;
-	    if constexpr (As<T>::Union)
+	    if constexpr (FieldFmt<F>::Union)
 	      nested.push(Part{ZuType<decltype(alt){} - 1,
-		typename As<T>::Types>::Field, raw});
-	    else if constexpr (As<T>::Repeated)
-	      return As<T>::template Handler<T, Facet>::template verify<Required>(
+		typename FieldFmt<F>::Types>::Field, raw});
+	    else if constexpr (FieldFmt<F>::Repeated)
+	      return FieldFmt<F>::template Handler<T, Facet>::template verify<Required>(
 		raw, depth);
 	    else nested.push(Part{number<F>(), raw});
 	    return true;
@@ -1151,16 +1157,16 @@ public:
       if constexpr (Required &&
 	ZuTypeIn<ZuFieldProp::Required, typename F::Props>{})
 	if (!seen[ZuTypeIndex<F, Fields>{}]) return false;
-      if constexpr (F::Code == ZfFieldTC::UDT) {
+      if constexpr (ObjectCode<F::Code>{}) {
 	using T = ObjectType<typename F::T>;
-	if constexpr (As<T>::Union) {
+	if constexpr (FieldFmt<F>::Union) {
 	  if (seen[ZuTypeIndex<F, Fields>{}])
-	    return As<T>::template Handler<T, Facet>::template verifyParts<Required>(
+	    return FieldFmt<F>::template Handler<T, Facet>::template verifyParts<Required>(
 	      nested.data(), nested.length(), depth);
-	} else if constexpr (!As<T>::Repeated)
+	} else if constexpr (!FieldFmt<F>::Repeated)
 	  if (seen[ZuTypeIndex<F, Fields>{}]) {
 	    if (!depth) return false;
-	    return As<T>::template Handler<T, Facet>::template verifyParts<Required>(
+	    return FieldFmt<F>::template Handler<T, Facet>::template verifyParts<Required>(
 	      nested.data(), nested.length(), number<F>(), depth - 1);
 	  }
       } else if constexpr (MappedCode<F::Code>{}) {
@@ -1252,13 +1258,13 @@ private:
 	  return readField<false, F>(bytes, pos, type,
 	    [&state, &seen](const auto &value) {
 	    (void)seen;
-	    if constexpr (F::Code == ZfFieldTC::UDT) {
+	    if constexpr (ObjectCode<F::Code>{}) {
 	      using T = F::T;
 	      using U = ObjectType<T>;
-	      using H = As<U>::template Handler<U, Facet>;
-	      if constexpr (As<U>::Union) {
+	      using H = FieldFmt<F>::template Handler<U, Facet>;
+	      if constexpr (FieldFmt<F>::Union) {
 		H::template loadAlt<Alt{}>(state.template get<F>(), value);
-	      } else if constexpr (As<U>::Repeated) {
+	      } else if constexpr (FieldFmt<F>::Repeated) {
 		if constexpr (ZuTraits<T>::IsPointer) {
 		  auto &out = state.template get<F>();
 		  if (!out) out = new U();
@@ -1344,27 +1350,27 @@ private:
       }
     } else if constexpr (MappedCode<code>{}) {
       saveMapped<code>(builder, value, number<F>());
-    } else if constexpr (code == ZfFieldTC::UDT) {
+    } else if constexpr (ObjectCode<code>{}) {
       using T = ObjectType<typename F::T>;
-      if constexpr (As<T>::Union) {
+      if constexpr (FieldFmt<F>::Union) {
 	if constexpr (required)
 	  if (!value.type()) { builder.fail(Error::Required); return; }
-	As<T>::template Handler<T, Facet>::save(builder, value);
-      } else if constexpr (As<T>::Repeated) {
+	FieldFmt<F>::template Handler<T, Facet>::save(builder, value);
+      } else if constexpr (FieldFmt<F>::Repeated) {
 	if constexpr (ZuTraits<typename F::T>::IsPointer)
 	  if (!value) {
 	    if constexpr (required) builder.fail(Error::Required);
 	    return;
 	  }
 	if constexpr (required) {
-	  using H = As<T>::template Handler<T, Facet>;
+	  using H = FieldFmt<F>::template Handler<T, Facet>;
 	  if constexpr (ZuTraits<typename F::T>::IsPointer) {
 	    if (!H::count(*value)) { builder.fail(Error::Required); return; }
 	  } else if (!H::count(value)) { builder.fail(Error::Required); return; }
 	}
 	if constexpr (ZuTraits<typename F::T>::IsPointer)
-	  As<T>::template Handler<T, Facet>::save(builder, *value, number<F>());
-	else As<T>::template Handler<T, Facet>::save(builder, value, number<F>());
+	  FieldFmt<F>::template Handler<T, Facet>::save(builder, *value, number<F>());
+	else FieldFmt<F>::template Handler<T, Facet>::save(builder, value, number<F>());
       } else {
 	if constexpr (ZuTraits<typename F::T>::IsPointer)
 	  if (!value) {
@@ -1373,8 +1379,8 @@ private:
 	  }
 	unsigned before = builder.size();
 	if constexpr (ZuTraits<typename F::T>::IsPointer)
-	  As<T>::template Handler<T, Facet>::save(builder, *value);
-	else As<T>::template Handler<T, Facet>::save(builder, value);
+	  FieldFmt<F>::template Handler<T, Facet>::save(builder, *value);
+	else FieldFmt<F>::template Handler<T, Facet>::save(builder, value);
 	if (builder.failed()) return;
 	builder.varint(builder.size() - before);
 	builder.tag(number<F>(), Wire::Length);
@@ -1566,7 +1572,7 @@ private:
     } else if constexpr (MappedCode<code>{}) {
       return readMapped<Validate, code, Required>(
 	bytes, pos, type, apply, depth);
-    } else if constexpr (code == ZfFieldTC::UDT) {
+    } else if constexpr (ObjectCode<code>{}) {
       if (type != Wire::Length) return false;
       ZuBSpan raw;
       if (!Wire::readLength(bytes, pos, raw)) return false;
@@ -1705,13 +1711,13 @@ private:
 	  [&o, &seen](const auto &value) {
 	  (void)o; (void)seen;
 	  if constexpr (F::ReadOnly) return true;
-	  else if constexpr (F::Code == ZfFieldTC::UDT) {
+	  else if constexpr (ObjectCode<F::Code>{}) {
 	    using T = F::T;
 	    using U = ObjectType<T>;
-	    using H = As<U>::template Handler<U, Facet>;
-	    if constexpr (As<U>::Union) {
+	    using H = FieldFmt<F>::template Handler<U, Facet>;
+	    if constexpr (FieldFmt<F>::Union) {
 	      H::template loadAlt<Alt{}>(F::get(o), value);
-	    } else if constexpr (As<U>::Repeated) {
+	    } else if constexpr (FieldFmt<F>::Repeated) {
 	      if constexpr (ZuTraits<T>::IsPointer) {
 		auto &out = F::get(o);
 		if (!seen[ZuTypeIndex<F, Fields>{}] && !Update && !Merge) {
@@ -1770,10 +1776,10 @@ private:
 
   template <typename F>
   static void loadMissing(O &o) {
-    if constexpr (F::Code == ZfFieldTC::UDT && !PointerField<F>{}) {
+    if constexpr (ObjectCode<F::Code>{} && !PointerField<F>{}) {
       using T = F::T;
-      using H = As<T>::template Handler<T, Facet>;
-      if constexpr (As<T>::Repeated &&
+      using H = FieldFmt<F>::template Handler<T, Facet>;
+      if constexpr (FieldFmt<F>::Repeated &&
 	!ZuFieldProp::HasDeflt<typename F::Props>{}) {
 	H::reset(F::get(o));
       } else F::set(o, CtorArg<F>::initial());

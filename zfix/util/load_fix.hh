@@ -18,17 +18,16 @@ ZuStructFacet(LoadText);
 
 namespace ZfixLoad {
 
-template <typename T> Zfix::Fmt::AsArray<> Zfix_Fmt(Rows<T> *);
 ZfStruct(, (SubParty, FIX), (id, (FIX::ID<523>, Required), String),
   (type, (FIX::ID<803>, Required), UInt32));
 ZfStruct(, (Party, FIX), (id, (FIX::ID<448>, Required), String),
   (source, (FIX::ID<447>, Required), String), (role, (FIX::ID<452>, Required), UInt32),
-  (subs, (FIX::ID<802>), UDT));
+  (subs, (FIX::ID<802>), UDTVec));
 ZfStruct(, (Order), (key, (FIX::ID<11>, Required), UInt64),
   (handling, (FIX::ID<21>), String), (symbol, (FIX::ID<55>, Required), String),
   (side, (FIX::ID<54>, Required), String), (time, (FIX::ID<60>, Required), DateTime),
   (qty, (FIX::ID<38>, Required), UInt32), (type, (FIX::ID<40>, Required), String),
-  (price, (FIX::ID<44>, Required), Decimal), (parties, (FIX::ID<453>), UDT),
+  (price, (FIX::ID<44>, Required), Decimal), (parties, (FIX::ID<453>), UDTVec),
   (text, (FIX::ID<58>), String));
 ZfStruct(, (Cancel), (original, (FIX::ID<41>, Required), UInt64),
   (key, (FIX::ID<11>, Required), UInt64), (symbol, (FIX::ID<55>, Required), String),

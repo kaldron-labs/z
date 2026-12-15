@@ -30,9 +30,6 @@ ZuDerive(BitmapValues,
   (ZtArray<ZtBitmap, ZtArrayHeapID<"zprotocvalues.Bitmap">>));
 ZuDerive(HwBitmapValues,
   (ZtArray<ZmBitmap, ZtArrayHeapID<"zprotocvalues.HwBitmap">>));
-Zpb::AsArray<"demo.ValueRow.ips"> Zpb_Fmt(IPValues *);
-Zpb::AsArray<"demo.ValueRow.bitmaps"> Zpb_Fmt(BitmapValues *);
-Zpb::AsArray<"demo.ValueRow.hwBitmaps"> Zpb_Fmt(HwBitmapValues *);
 
 struct HandRow {
   int128_t signedWide;
@@ -73,11 +70,11 @@ struct HandExtra {
 };
 ZfStruct(, (HandExtra, PB),
   (ip, (PB::FieldID<14>),		UDT),
-  (ips, (PB::FieldID<15>),		UDT),
+  (ips, (PB::FieldID<15>),		UDTVec),
   (bitmap, (PB::FieldID<16>),		UDT),
-  (bitmaps, (PB::FieldID<17>),		UDT),
+  (bitmaps, (PB::FieldID<17>),		UDTVec),
   (hwBitmap, (PB::FieldID<18>),		UDT),
-  (hwBitmaps, (PB::FieldID<19>),	UDT));
+  (hwBitmaps, (PB::FieldID<19>),	UDTVec));
 Zpb::AsMessage<"demo.ValueRow"> Zpb_Fmt(HandExtra *);
 
 template <typename A, typename B>

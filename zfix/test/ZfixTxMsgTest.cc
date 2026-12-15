@@ -71,14 +71,13 @@ ZfStructImpl(Party);
 ZfStructImpl(Party, FIX);
 struct Parties : ZtArray<Party, ZtArrayHeapID<"Zfix.ArchiveParties">> {
   ZuDerive_(Parties, (ZtArray<Party, ZtArrayHeapID<"Zfix.ArchiveParties">>));
-friend AsArray<> Zfix_Fmt(Parties *);
 };
 
 struct GroupOrder {
   Parties	parties;
 };
 
-ZfStruct(, (GroupOrder), (parties, (FIX::ID<453>), UDT));
+ZfStruct(, (GroupOrder), (parties, (FIX::ID<453>), UDTVec));
 using GroupOrderFIX = ZuTypeConcat<SessionFields<GroupOrder>, ZfFields_GroupOrder>;
 GroupOrderFIX ZuFields_(GroupOrder *, ZuFacet::FIX *);
 ZfStructImpl(GroupOrder);
@@ -358,14 +357,13 @@ ZfStructImpl(KeyParty);
 ZfStructImpl(KeyParty, FIX);
 struct KeyParties : ZtArray<KeyParty, ZtArrayHeapID<"Zfix.ArchiveKeys">> {
   ZuDerive_(KeyParties, (ZtArray<KeyParty, ZtArrayHeapID<"Zfix.ArchiveKeys">>));
-friend AsArray<> Zfix_Fmt(KeyParties *);
 };
 
 struct KeyOrder {
   KeyParties	parties;
 };
 
-ZfStruct(, (KeyOrder, FIX), (parties, (FIX::ID<453>), UDT));
+ZfStruct(, (KeyOrder, FIX), (parties, (FIX::ID<453>), UDTVec));
 ZfStructImpl(KeyOrder);
 ZfStructImpl(KeyOrder, FIX);
 

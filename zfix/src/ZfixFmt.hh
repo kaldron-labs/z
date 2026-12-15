@@ -165,7 +165,7 @@ struct DefltConfig {
 
 namespace Kind {
 
-  enum { Deflt, Object, String, Array, Union };
+  enum { Deflt, Object, String, Union };
 }
 
 struct AsObject { enum { Kind = Kind::Object }; };
@@ -173,12 +173,6 @@ struct AsObject { enum { Kind = Kind::Object }; };
 struct AsString { enum { Kind = Kind::String }; };
 
 struct AsUnion { enum { Kind = Kind::Union }; };
-
-template <unsigned Code = ZfFieldTC::UDT,
-  typename Props = ZuTypeList<>> struct AsArray {
-  enum { Kind = Kind::Array, ElemCode = Code };
-  using ElemProps = Props;
-};
 
 struct AsDeflt { enum { Kind = Kind::Deflt }; };
 
@@ -443,12 +437,8 @@ template <typename F, typename Facet>
 struct Component<F, Facet, true> : ZuBool<
   Format<ObjType<typename F::T>, Facet>::Kind == Kind::Object || UnionField<F, Facet>{}> { };
 
-template <typename F, typename Facet, bool = F::Type::Code == ZfFieldTC::UDT>
-struct GroupField : ZuFalse { };
-
-template <typename F, typename Facet>
-struct GroupField<F, Facet, true> :
-  ZuBool<Format<typename F::T, Facet>::Kind == Kind::Array> { };
+template <typename F>
+using GroupField = ZuBool<F::Type::Code == ZfFieldTC::UDTVec>;
 
 // A component with no selected leaves has no wire presence obligation. This
 // matters for an unsigned archive whose only component member is a signature.
@@ -517,6 +507,9 @@ inline constexpr bool ValidFieldProps = []() consteval {
   using namespace ZuFieldProp;
   if constexpr (GrepValue<P, FIX::ID>::N > 1 || GrepValue<P, FIX::Binary>::N > 1)
     return false;
+  else if constexpr (Code == ZfFieldTC::UDTVec)
+    return !ZuTypeIn<FIX::Multiple, P>{} && !HasValue<P, FIX::Binary>{} &&
+      !ZuTypeIn<FIX::Signature, P>{};
   else if constexpr (ZfFieldTC::IsVec<Code>{} && !ZuTypeIn<FIX::Multiple, P>{})
     return false;
   else if constexpr (HasValue<P, FIX::Binary>{}) {
@@ -548,7 +541,7 @@ template <typename O, typename Facet> consteval bool hasSignature() {
     ZuUnroll::all<Leaves>([&found]<typename L>() {
       using F = L::Field;
       if constexpr (Signature<F>{}) found = true;
-      if constexpr (GroupField<F, Facet>{})
+      if constexpr (GroupField<F>{})
 	if (hasSignature<GroupElem<typename F::T>, Facet>()) found = true;
     });
     return found;
@@ -558,8 +551,7 @@ template <typename O, typename Facet> consteval bool hasSignature() {
 
 template <typename T, typename Facet>
 inline constexpr bool ValidGroup = []() consteval {
-  if constexpr (Format<T, Facet>::ElemCode != ZfFieldTC::UDT) return false;
-  else if constexpr (Format<GroupElem<T>, Facet>::Kind != Kind::Object) return false;
+  if constexpr (Format<GroupElem<T>, Facet>::Kind != Kind::Object) return false;
   else return !hasSignature<GroupElem<T>, Facet>();
 }();
 
@@ -581,7 +573,7 @@ struct ScopeChecks<ZuTypeList<F...>, Facet> {
   using Tags = ZuIf<Binary<G>{}, BinaryLeafTags<G>, LeafTags<G>>::T;
   using Numbers = ZuTypeApply<ZuTLSeq, ZuTypeConcat<Tags<F>...>>;
   template <typename G> static consteval bool group() {
-    if constexpr (GroupField<G, Facet>{}) return ValidGroup<typename G::T, Facet>;
+    if constexpr (GroupField<G>{}) return ValidGroup<typename G::T, Facet>;
     else return true;
   }
   static constexpr bool valid = []() consteval {
@@ -642,7 +634,7 @@ struct Schema_ {
       ZuUnroll::all<Leaves>([this]<typename L>() {
 	using F = L::Field;
 	enum { I = ZuTypeIndex<L, Leaves>{} };
-	this->add(tag<F>(), (I << 1) | (GroupField<F, Facet>{} ? 1 : 0));
+	this->add(tag<F>(), (I << 1) | (GroupField<F>{} ? 1 : 0));
       });
     }
   };
@@ -670,7 +662,7 @@ template <int32_t Tag_, int32_t Payload_> struct WireField {
 };
 
 template <typename O, typename Facet> struct WireFields;
-template <typename F, typename Facet, bool = GroupField<F, Facet>{}>
+template <typename F, typename Facet, bool = GroupField<F>{}>
 struct WireLeaf {
   using T = ZuTypeList<WireField<tag<F>(), payloadTag<F>()>>;
 };
@@ -757,7 +749,6 @@ template <typename O, typename Facet>
 bool parseGroup(Parse &p, unsigned slot, Token &token, Scope &parent) {
   using E = GroupElem<O>;
   using S = Schema<E, Facet>;
-  ZuAssert((Format<O, Facet>::ElemCode == ZfFieldTC::UDT));
   ZuAssert((Format<E, Facet>::Kind == Kind::Object));
   ZuAssert(S::Leaves::N > 0);
   unsigned n = ZuBox<unsigned>{ZuCSpan{p.input.data() + token.offset, token.length}}.val();
@@ -839,7 +830,7 @@ bool parseScope(
 	[&p, &token, &scope, slot, value]<typename I>(I) -> unsigned {
 	  using F = typename ZuType<I{}, typename S::Leaves>::Field;
 	  if (!consume(p.input, token, p.limits, p.error, payloadTag<F>())) return 0;
-	  if constexpr (GroupField<F, Facet>{}) {
+	  if constexpr (GroupField<F>{}) {
 	    if (!parseGroup<typename F::T, Facet>(p, slot, token, scope)) return 0;
 	  } else p.positions[slot] = {token.offset, token.length, 0, 0};
 	  return token.next - value;
@@ -1301,7 +1292,7 @@ void saveObject(Out &out, const O &o) {
 	if constexpr (Track) if (!SaveValue<Out, F, O>::enabled(out, o)) return;
 	const auto &value = saveValue<Track, F>(out, o);
 	using Props = F::Props;
-	using OptProps = ZuIf<F::Type::Code == ZfFieldTC::UDT && !GroupField<F, Facet>{},
+	using OptProps = ZuIf<F::Type::Code == ZfFieldTC::UDT,
 	  ZfValueProps<typename F::T, Props>, Props>;
 	if constexpr (ZuFieldProp::FIX::GetOptional<OptProps>{}) {
 	  if constexpr (F::Type::Code != ZfFieldTC::Bool) {
@@ -1313,10 +1304,9 @@ void saveObject(Out &out, const O &o) {
 	  }
 	}
 	range.begin();
-	if constexpr (GroupField<F, Facet>{}) {
+	if constexpr (GroupField<F>{}) {
 	  using T = F::T;
 	  using E = GroupElem<T>;
-	  ZuAssert((Format<T, Facet>::ElemCode == ZfFieldTC::UDT));
 	  ZuAssert((Format<E, Facet>::Kind == Kind::Object));
 	  uint64_t n = ZuTraits<T>::length(value);
 	  if (!out.group(n)) return;
@@ -1402,7 +1392,7 @@ template <typename O, typename Facet> class ObjectView {
 	if (!present<F>()) return T{};
 	return T{child.alloc()};
       } else return T{child.ctor()};
-    } else if constexpr (GroupField<F, Facet>{}) {
+    } else if constexpr (GroupField<F>{}) {
       using E = GroupElem<T>;
       const auto &p = m_positions[m_base + I];
       T out;
@@ -1470,7 +1460,7 @@ public:
 
   template <typename F> ZuCSpan raw() const {
     ZuAssert((ZuTypeIn<F, Fields>{}));
-    ZuAssert((!Component<F, Facet>{} && !GroupField<F, Facet>{}));
+    ZuAssert((!Component<F, Facet>{} && !GroupField<F>{}));
     if (m_error) return {};
     required<ZuTypeList<F>>();
     if (m_error) return {};
@@ -1496,7 +1486,7 @@ public:
 	ObjectView<ComponentType<F, Facet>, Facet> child{
 	  m_input, m_positions, m_base + I, m_error};
 	child.template check<Filter>();
-      } else if constexpr (GroupField<F, Facet>{} && Filter<F>{}) {
+      } else if constexpr (GroupField<F>{} && Filter<F>{}) {
 	const auto &p = m_positions[m_base + I];
 	if (p.offset == UINT_MAX) return;
 	using E = GroupElem<typename F::T>;
@@ -1622,7 +1612,7 @@ consteval bool liveRead() {
     bool ok = true;
     ZuUnroll::all<typename Schema<O, Facet>::Fields>([&ok]<typename F>() {
       if constexpr (ZfFieldFilter::Ctor<F>{}) ok = false;
-      else if constexpr (Component<F, Facet>{} || GroupField<F, Facet>{}) {
+      else if constexpr (Component<F, Facet>{} || GroupField<F>{}) {
 	using R = decltype(F::get(ZuDeclVal<O &>()));
 	if constexpr (F::ReadOnly || !ZuIsLRef<R>{} || ZuIsCRef<R>{}) ok = false;
 	else if constexpr (Component<F, Facet>{}) {
@@ -1799,7 +1789,7 @@ struct ReadFields {
     } else if (!p.observe(token.tag, token.offset, token.length)) return 0;
     }
     last = I; seen.set(I);
-    if constexpr (GroupField<F, Facet>{}) {
+    if constexpr (GroupField<F>{}) {
       if constexpr (Assign && !F::ReadOnly && Filter<F>{})
 	readGroup<typename F::T, Facet, true>(
 	  p, F::get(ReadPath<typename L::Path>::get(o)), token, scope);

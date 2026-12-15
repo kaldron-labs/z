@@ -459,7 +459,7 @@ ZfStruct(, (SaveNulls, XML, JSON),
   (text,	(Mutable),			String),
   (attr,	(Mutable, XML::Attr<"attr">),	UInt32),
   (element,	(Mutable),			UInt32),
-  (optional,	(Mutable, XML::Opt, JSON::Opt),	UInt32));
+  (optional,	(Mutable, XML::Opt, Opt),	UInt32));
 
 static void saveNulls()
 {

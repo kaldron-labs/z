@@ -119,7 +119,7 @@ ZfStructImpl(Attrs, FieldFlags);
 ZuStructFacet(Bah);
 
 struct Price : public ZmHeap<Price>, public ZmObject {
-  using Props = ZfProps<ZuFieldProp::JSON::Opt, ZuFieldProp::CBOR::Tag<60000>>;
+  using Props = ZfProps<ZuFieldProp::Opt, ZuFieldProp::CBOR::Tag<60000>>;
 
   int	value = 0;
 
@@ -133,7 +133,7 @@ ZfStructRender(, Price, Bah, (value, Name<"cents">));
 
 struct OldPrice : public Price { };
 struct NewPrice : public Price {
-  friend ZfProps<ZuFieldProp::JSON::Optional<false>> ZfStruct_Props(NewPrice *);
+  friend ZfProps<ZuFieldProp::Optional<false>> ZfStruct_Props(NewPrice *);
   struct Fmt {
     template <typename O, typename Facet>
     using Handler = ZfJSON::AsObject::Handler<O, Facet>;
@@ -147,7 +147,7 @@ struct Invoice {
 };
 ZfStruct(, (Invoice, JSON),
   (bid,	(Ctor<0>, Mutable),			UDT),
-  (ask,	(Ctor<1>, JSON::Optional<false>),	UDT));
+  (ask,	(Ctor<1>, Optional<false>),		UDT));
 ZfStructRender(, Invoice, Bah, (bid, CBOR::Tag<60001>), ask);
 
 struct Quote {
@@ -164,10 +164,7 @@ ZfStruct(, (Quote, JSON),
   (right,,	Int32),
   (tail,,	UDT));
 
-struct PriceArray : public TestArray<ZmRef<Price>> {
-  ZuDerive_(PriceArray, TestArray<ZmRef<Price>>);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(PriceArray *);
-};
+using PriceArray = TestArray<ZmRef<Price>>;
 struct HexArray : public TestArray<unsigned> {
   ZuDerive_(HexArray, TestArray<unsigned>);
   friend ZfJSON::AsArray<ZfFieldTC::UInt32, ZfProps<ZuFieldProp::Hex>>
@@ -178,7 +175,7 @@ struct QuoteArrays {
   HexArray	hex;
 };
 ZfStruct(, (QuoteArrays, JSON),
-  (prices,,				UDT),
+  (prices,,				UDTVec),
   (hex,	(Name<"codes">),		UDT));
 
 using BidProps = ZfValueProps<Price, ZfField(Invoice_Bah, bid)::Props>;
@@ -188,15 +185,15 @@ ZuAssert((ZuIsSame<ZfJSON::As<Plain>, ZfJSON::AsDeflt>{}));
 ZuAssert((ZuIsSame<ZfTypeProps<Price>, Price::Props>{}));
 ZuAssert((ZuIsSame<ZfJSON::As<Price>, ZfJSON::AsDeflt>{}));
 ZuAssert((ZuIsSame<ZfTypeProps<OldPrice>, Price::Props>{}));
-ZuAssert((ZuIsSame<ZfTypeProps<NewPrice>, ZfProps<ZuFieldProp::JSON::Optional<false>>>{}));
+ZuAssert((ZuIsSame<ZfTypeProps<NewPrice>, ZfProps<ZuFieldProp::Optional<false>>>{}));
 ZuAssert((ZuIsSame<ZfJSON::As<NewPrice>, NewPrice::Fmt>{}));
 ZuAssert((ZuIsSame<
   ZfValueHandler<NewPrice::Fmt, NewPrice, ZuFacet::Bah, Price::Props>,
   NewPrice::Fmt::Handler<NewPrice, ZuFacet::Bah>>{}));
 ZuAssert((ZuIsSame<ZfTypeProps<HexArray>, ZfProps<>>{}));
 ZuAssert((!ZuIsSame<ZfJSON::As<HexArray>, ZfJSON::AsDeflt>{}));
-ZuAssert(ZuFieldProp::JSON::GetOptional<BidProps>{});
-ZuAssert(!ZuFieldProp::JSON::GetOptional<AskProps>{});
+ZuAssert(ZuFieldProp::GetOptional<BidProps>{});
+ZuAssert(!ZuFieldProp::GetOptional<AskProps>{});
 ZuAssert(ZuFieldProp::CBOR::GetTag<BidProps>{} == 60001);
 ZuAssert(ZuFieldProp::CBOR::GetTag<AskProps>{} == 60000);
 
@@ -336,17 +333,14 @@ struct Baz {
   }
   friend ZfJSON::AsString ZfJSON_Fmt(Baz *);
 };
-struct BazArray : public TestArray<Baz> {
-  ZuDerive_(BazArray, TestArray<Baz>);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(BazArray *);
-};
+using BazArray = TestArray<Baz>;
 struct Bazz {
   Baz		baz;
   BazArray	bazArray;
 };
 ZfStruct(, Bazz,
   (baz, (Ctor<0>),		UDT),
-  (bazArray, (Ctor<1>),		UDT));
+  (bazArray, (Ctor<1>),		UDTVec));
 
 struct OptFoo {
   const char	*head = nullptr;
@@ -355,9 +349,9 @@ struct OptFoo {
   const char	*tail = "tail";
 };
 ZfStruct(, (OptFoo, JSON),
-  (head,	(Ctor<0>, JSON::Opt),	CString),
-  (req,	(Ctor<1>),			CString),
-  (mid,	(Ctor<2>, JSON::Opt),		CString),
+  (head,	(Ctor<0>, Opt),		CString),
+  (req,	(Ctor<1>),		CString),
+  (mid,	(Ctor<2>, Opt),		CString),
   (tail,	(Ctor<3>),		CString));
 
 struct JSONUpdate {
@@ -488,12 +482,9 @@ struct UnionHolder {
 ZfStruct(, (UnionHolder, JSON), (u, (Ctor<0>, Mutable), UDT));
 
 using JSONValue = ZfJSON::Union<>;
-struct JSONValueVec : public TestArray<JSONValue> {
-  ZuDerive_(JSONValueVec, TestArray<JSONValue>);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(JSONValueVec *);
-};
+using JSONValueVec = TestArray<JSONValue>;
 struct JSONValueReply { JSONValueVec items; };
-ZfStruct(, (JSONValueReply, JSON), (items, (Required), UDT));
+ZfStruct(, (JSONValueReply, JSON), (items, (Required), UDTVec));
 
 struct FormatFields {
   TestArray<uint8_t>	bytes;

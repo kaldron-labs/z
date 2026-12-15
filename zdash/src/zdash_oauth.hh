@@ -81,8 +81,8 @@ struct TokenWire {
 };
 ZfStruct(, (TokenWire, JSON),
   (accessToken,	(Name<"access_token">, Required),		String),
-  (refreshToken,(Name<"refresh_token">, JSON::Opt),		String),
-  (scope,	(JSON::Opt),					String),
+  (refreshToken,(Name<"refresh_token">, Opt),			String),
+  (scope,	(Opt),						String),
   (tokenType,	(Name<"token_type">, Required),			String),
   (expiresIn,	(Name<"expires_in">, Required),			UInt32));
 
@@ -148,18 +148,18 @@ struct MetadataWire {
   StringVec codeChallengeMethods;
 };
 ZfStruct(, (MetadataWire, JSON),
-  (issuerURL, (Name<"issuer">, JSON::Opt),			String),
+  (issuerURL, (Name<"issuer">, Opt),				String),
   (authorizationEndpoint,
-    (Name<"authorization_endpoint">, JSON::Opt),		String),
+    (Name<"authorization_endpoint">, Opt),			String),
   (tokenEndpoint,
-    (Name<"token_endpoint">, JSON::Opt),			String),
-  (jwksURI, (Name<"jwks_uri">, JSON::Opt),			String),
+    (Name<"token_endpoint">, Opt),				String),
+  (jwksURI, (Name<"jwks_uri">, Opt),				String),
   (responseTypesSupported,
-    (Name<"response_types_supported">, JSON::Opt),		StringVec),
+    (Name<"response_types_supported">, Opt),			StringVec),
   (grantTypesSupported,
-    (Name<"grant_types_supported">, JSON::Opt),			StringVec),
+    (Name<"grant_types_supported">, Opt),			StringVec),
   (codeChallengeMethods,
-    (Name<"code_challenge_methods_supported">, JSON::Opt),	StringVec));
+    (Name<"code_challenge_methods_supported">, Opt),		StringVec));
 
 template <typename Fn>
 static bool formEach(ZuCSpan form, Fn &&fn)

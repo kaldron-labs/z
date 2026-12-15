@@ -33,9 +33,9 @@ ZfStruct(, (SignKeyJWK, JSON),
   (kid,		(Required),		String),
   (x,		(Required),		String),
   (y,		(Required),		String),
-  (alg,		(JSON::Opt),		String),
-  (use,		(JSON::Opt),		String),
-  (d,		(JSON::Opt),		String));
+  (alg,		(Opt),			String),
+  (use,		(Opt),			String),
+  (d,		(Opt),			String));
 
 bool signKeyPublic(const SignKey &key, Bytes &output)
 {

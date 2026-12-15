@@ -611,7 +611,7 @@ static void builder()
     ZuCheckRT(schema.storage->types.length() == types &&
       schema.storage->fields.length() == fieldsBefore);
     ZuCheckRT(schema.size == size && schema.offsets.length() == offsets);
-    ZuCheckRT(!schema.storage->ids.find("native") && schema.storage->ids.find("id"));
+    ZuCheckRT(!schema.storage->ids->find("native") && schema.storage->ids->find("id"));
   };
   rejectNative(ZfSchema<Envelope>::instance()->fields[1]->type);
   rejectNative(ZfSchema<Path>::instance()->fields[0]->type);
@@ -707,6 +707,7 @@ static void schemaData()
   ZuCheck(snapshot.storage.ptr_() == backing);
   auto records = snapshot.schemas();
   ZuCheck(records.length() == 1 && !records[0].finished && records[0].fields.length() == 2);
+  ZuCheck(!records[0].ids && !records[0].fieldPtrs.length() && !records[0].keyFields.length());
   ZfSchemaData native = *row;
   ZuCheck(!row->storage && !tuple->storage);
   ZuCheck(!native.fields[0]->writable && native.keyFields.data() == row->keyFields.data());
@@ -747,11 +748,15 @@ static void schemaData()
   auto data = loaded.schemas();
   ZuCheck(data.length() == 3);
   ZuCheck(data[0].fields[0].name == "shown");
-  ZuCheck(data[1].udts[0].id == "Point" && data[2].udts[1].id == "Point");
-  ZuCheck(data[1].udts[0].schemaIndex == 0 && data[2].udts[0].schemaIndex == 1 &&
-    data[2].udts[1].schemaIndex == 0);
-  data[2].udts[1].id = "Vertex";
-  loaded.schemas(ZuMv(data));
+  ZuCheck(data[1].udts[0]->id == "Point" && data[2].udts[1]->id == "Point");
+  ZuCheck(data[1].udts[0]->schemaIndex == 0 && data[2].udts[0]->schemaIndex == 1 &&
+    data[2].udts[1]->schemaIndex == 0);
+  auto copy = data;
+  auto refs = copy[2].savedUDTs();
+  refs[1].id = "Vertex";
+  copy[2].savedUDTs(ZuMv(refs));
+  ZuCheck(data[2].udts[1]->id == "Point");
+  loaded.schemas(ZuMv(copy));
   auto single = loaded.fields[0]->type->info.udt->schema->fields[0]->type->info.udt;
   auto vector = loaded.fields[1]->type->info.udt;
   ZuCheck(single->schema == vector->schema && single->id == "Point" && vector->id == "Vertex");
@@ -903,7 +908,7 @@ static void persist()
   auto order = ZfMkFactory<Order>();
   order.finish();
   auto maps = order.schemas();
-  ZuCheck(maps[0].enums.length() == 1 && maps[0].flags.length() == 1);
+  ZuCheck(maps[0].savedEnums().length() == 1 && maps[0].savedFlags().length() == 1);
   builder.schemas(ZuMv(maps));
   auto deflt = ZfVField::cget(ZfVFieldConstant::Deflt);
   ZuCheck(builder.fields[0]->constant.get<Int32>(deflt, 0) == Side::Sell);

@@ -280,9 +280,10 @@ fields supply the parent scope, including its group boundaries. Choose
 the facet through application/catalog discrimination before decoding.
 
 `AsMultiple<Code, Props>` explicitly selects space-delimited primitive elements
-in one UDT field. Vector type codes use the field property `FIX::Multiple`.
+in one UDT field. Primitive vector type codes use the field property `FIX::Multiple`.
 Empty input produces an empty container. Empty tokens and repeated separators
-are skipped; string elements are split on spaces. Primitive `AsArray` is rejected as a repeating-group schema.
+are skipped. String elements are split on spaces. Declare repeating groups with
+`UDTVec` and a FIX tag for the group count. The element schema defines each entry.
 
 Default pointer-to-object UDTs flatten their pointee's fields. `ZuPtr<T>` is the
 preferred owning form; pointees use their normal identified `new`/`delete`.
@@ -377,7 +378,7 @@ Unknown fields receive ordinary SOH skipping and no semantic text validation;
 all binary length tags must therefore be declared in the active schema. MessageEncoding(347) remains
 application metadata for ordinary text.
 
-Native vector codes require `FIX::Multiple`. Raw CStringVec elements use the
+Primitive vector codes require `FIX::Multiple`. Raw CStringVec elements use the
 same malloc/free ownership contract as CString fields, with every old selected
 element released before assignment and the final elements released by the
 application. Owning string elements use their ordinary container ownership.

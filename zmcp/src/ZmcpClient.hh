@@ -35,6 +35,8 @@
 
 #include <zof/ZtScratch.hh>
 
+#include <zof/ZfStruct.hh>
+
 #include <zof/ZiIOBuf.hh>
 
 #include <zof/ZhttpClient.hh>
@@ -115,7 +117,7 @@ inline void headerValue(ZuCSpan value, L &&l)
   l(ZuBSpan{buffer});
 }
 
-template <unsigned Code, bool Optional, typename L, typename V>
+template <unsigned Code, typename L, typename V>
 inline void parameterHeader(ZuCSpan name, const V &value, L &&l)
 {
   if (!validHeaderName(name)) return;
@@ -128,8 +130,7 @@ inline void parameterHeader(ZuCSpan name, const V &value, L &&l)
     });
   };
   if constexpr (Code == ZfFieldTC::CString || Code == ZfFieldTC::String) {
-    ZuCSpan rendered{value};
-    if (rendered || !Optional) emit(rendered);
+    emit(ZuCSpan{value});
   } else if constexpr (Code == ZfFieldTC::Bool) {
     emit(value ? ZuCSpan{"true"} : ZuCSpan{"false"});
   } else {
@@ -158,14 +159,19 @@ inline void parameterHeaders(const O &object, L &&l)
     using Props = Field::Props;
     using Header = ZuFieldProp::MCP::GetHeader<Props>;
     enum { Code = Field::Type::Code };
-    if constexpr (!ZuIsSame<void, Header>{}) {
-      if constexpr (IsParameterHeader<Code, Props>{})
-	parameterHeader<Code, ZuFieldProp::JSON::GetOptional<Props>{}>(
-	  Header{}(), Field::get(object), l);
-    } else if constexpr (Code == ZfFieldTC::UDT) {
+    if constexpr (!ZuIsSame<void, Header>{} && IsParameterHeader<Code, Props>{}) {
+      auto &&value = Field::get(object);
+      if constexpr (ZuFieldProp::GetOptional<Props>{})
+	if (ZfStruct_::omitField<Field>(value)) return;
+      parameterHeader<Code>(Header{}(), value, l);
+    } else if constexpr (ZuIsSame<void, Header>{} && Code == ZfFieldTC::UDT) {
       using T = Field::T;
-      if constexpr (bool(ZuFields<T, ZuFacet::JSON>::N))
-	parameterHeaders(Field::get(object), l);
+      if constexpr (bool(ZuFields<T, ZuFacet::JSON>::N)) {
+	auto &&value = Field::get(object);
+	if constexpr (ZfStruct_::fieldOptional<Field>())
+	  if (ZfStruct_::omitField<Field>(value)) return;
+	parameterHeaders(value, l);
+      }
     }
   });
 }

@@ -28,7 +28,6 @@ ZfStructImpl(Sub, FIX);
 
 struct Subs : ZtArray<Sub, ZtArrayHeapID<"Zfix.TestSubs">> {
   ZuDerive_(Subs, (ZtArray<Sub, ZtArrayHeapID<"Zfix.TestSubs">>));
-friend AsArray<> Zfix_Fmt(Subs *);
 };
 
 struct Party {
@@ -42,12 +41,11 @@ ZfStruct(, (Party, FIX),
   (id, (FIX::ID<448>, Required),		String),
   (source, (FIX::ID<447>, Required),	String),
   (role, (FIX::ID<452>, Required),		Int32),
-  (subs, (FIX::ID<802>),			UDT));
+  (subs, (FIX::ID<802>),			UDTVec));
 ZfStructImpl(Party);
 ZfStructImpl(Party, FIX);
 struct Parties : ZtArray<Party, ZtArrayHeapID<"Zfix.TestParties">> {
   ZuDerive_(Parties, (ZtArray<Party, ZtArrayHeapID<"Zfix.TestParties">>));
-friend AsArray<> Zfix_Fmt(Parties *);
 };
 
 struct Body {
@@ -57,7 +55,7 @@ struct Body {
 
 ZfStruct(, (Body, FIX),
   (id, (FIX::ID<11>),			String),
-  (parties, (FIX::ID<453>, Mutable),	UDT));
+  (parties, (FIX::ID<453>, Mutable),	UDTVec));
 ZfStructImpl(Body);
 ZfStructImpl(Body, FIX);
 
@@ -67,8 +65,8 @@ struct Dual {
 };
 
 ZfStruct(, (Dual, FIX),
-  (first, (FIX::ID<453>),			UDT),
-  (second, (FIX::ID<7000>),			UDT));
+  (first, (FIX::ID<453>),			UDTVec),
+  (second, (FIX::ID<7000>),			UDTVec));
 ZfStructImpl(Dual);
 ZfStructImpl(Dual, FIX);
 
@@ -84,7 +82,6 @@ ZfStructImpl(Flexible);
 ZfStructImpl(Flexible, FIX);
 struct Flexibles : ZtArray<Flexible, ZtArrayHeapID<"Zfix.TestFlexibles">> {
   ZuDerive_(Flexibles, (ZtArray<Flexible, ZtArrayHeapID<"Zfix.TestFlexibles">>));
-friend AsArray<> Zfix_Fmt(Flexibles *);
 };
 
 struct Inferred {
@@ -93,7 +90,7 @@ struct Inferred {
 };
 
 ZfStruct(, (Inferred, FIX),
-  (entries, (FIX::ID<7000>),		UDT),
+  (entries, (FIX::ID<7000>),		UDTVec),
   (id, (FIX::ID<11>),			String));
 ZfStructImpl(Inferred);
 ZfStructImpl(Inferred, FIX);
@@ -104,7 +101,7 @@ struct Skipped {
 };
 
 ZfStruct(, (Skipped, FIX),
-  ((parties, Rd), (FIX::ID<453>),		UDT),
+  ((parties, Rd), (FIX::ID<453>),		UDTVec),
   (id, (FIX::ID<11>),			String));
 ZfStructImpl(Skipped);
 ZfStructImpl(Skipped, FIX);
@@ -115,7 +112,7 @@ struct Shared {
 };
 
 ZfStruct(, (Shared, FIX),
-  (parties, (FIX::ID<453>),			UDT),
+  (parties, (FIX::ID<453>),			UDTVec),
   (role, (FIX::ID<452>),			Int32));
 ZfStructImpl(Shared);
 ZfStructImpl(Shared, FIX);
@@ -141,7 +138,6 @@ ZfStructImpl(Dynamic);
 ZfStructImpl(Dynamic, FIX);
 struct Dynamics : ZtArray<Dynamic, ZtArrayHeapID<"Zfix.TestDynamics">> {
   ZuDerive_(Dynamics, (ZtArray<Dynamic, ZtArrayHeapID<"Zfix.TestDynamics">>));
-friend AsArray<> Zfix_Fmt(Dynamics *);
 };
 
 struct DynamicBody {
@@ -149,7 +145,7 @@ struct DynamicBody {
 };
 
 ZfStruct(, (DynamicBody, FIX),
-  (entries, (FIX::ID<7002>),	UDT));
+  (entries, (FIX::ID<7002>),	UDTVec));
 ZfStructImpl(DynamicBody);
 ZfStructImpl(DynamicBody, FIX);
 
@@ -280,10 +276,9 @@ struct SignedRow { int value = 0; };
 ZfStruct(, (SignedRow, FIX), (value, (FIX::ID<-11>, Required), Int32));
 struct SignedRows : ZtArray<SignedRow, ZtArrayHeapID<"Zfix.TestSigned">> {
   ZuDerive_(SignedRows, (ZtArray<SignedRow, ZtArrayHeapID<"Zfix.TestSigned">>));
-friend AsArray<> Zfix_Fmt(SignedRows *);
 };
 struct SignedBody { SignedRows rows; };
-ZfStruct(, (SignedBody, FIX), (rows, (FIX::ID<-453>), UDT));
+ZfStruct(, (SignedBody, FIX), (rows, (FIX::ID<-453>), UDTVec));
 
 static void signedGroups()
 {
@@ -306,7 +301,6 @@ ZfStruct(, (BinaryDetail, FIX),
   (data, (FIX::ID<212>, FIX::Binary<213>, Required), Bytes));
 struct BinaryDetails : ZtArray<BinaryDetail, ZtArrayHeapID<"Zfix.BinaryDetails">> {
   ZuDerive_(BinaryDetails, (ZtArray<BinaryDetail, ZtArrayHeapID<"Zfix.BinaryDetails">>));
-friend AsArray<> Zfix_Fmt(BinaryDetails *);
 };
 struct BinaryEntry {
   ZuBSpan key;
@@ -316,12 +310,11 @@ struct BinaryEntry {
 };
 ZfStruct(, (BinaryEntry, FIX),
   (key, (FIX::ID<95>, FIX::Binary<96>, Required), Bytes),
-  (details, (FIX::ID<7000>), UDT),
+  (details, (FIX::ID<7000>), UDTVec),
   (extra, (FIX::ID<4200>, FIX::Binary<4201>), String),
   (tail, (FIX::ID<5000>, Required), String));
 struct BinaryEntries : ZtArray<BinaryEntry, ZtArrayHeapID<"Zfix.BinaryEntries">> {
   ZuDerive_(BinaryEntries, (ZtArray<BinaryEntry, ZtArrayHeapID<"Zfix.BinaryEntries">>));
-friend AsArray<> Zfix_Fmt(BinaryEntries *);
 };
 struct BinaryOuter {
   BinaryEntries entries;
@@ -329,7 +322,7 @@ struct BinaryOuter {
   int end = 0;
 };
 ZfStruct(, (BinaryOuter, FIX),
-  (entries, (FIX::ID<6000>), UDT),
+  (entries, (FIX::ID<6000>), UDTVec),
   (parent, (FIX::ID<95>, FIX::Binary<96>), Bytes),
   (end, (FIX::ID<9100>), Int32));
 struct BinarySkipped {
@@ -338,11 +331,11 @@ struct BinarySkipped {
   int end = 0;
 };
 ZfStruct(, (BinarySkipped, FIX),
-  ((entries, Rd), (FIX::ID<6000>), UDT),
+  ((entries, Rd), (FIX::ID<6000>), UDTVec),
   (parent, (FIX::ID<95>, FIX::Binary<96>), Bytes),
   (end, (FIX::ID<9100>), Int32));
 struct BinaryOnly { BinaryEntries entries; };
-ZfStruct(, (BinaryOnly, FIX), (entries, (FIX::ID<6000>), UDT));
+ZfStruct(, (BinaryOnly, FIX), (entries, (FIX::ID<6000>), UDTVec));
 
 static void binaryGroups()
 {

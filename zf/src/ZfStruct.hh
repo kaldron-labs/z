@@ -290,6 +290,13 @@ template <> struct Elem<TimeVec> : public ZuUnsigned<Time> { };
 template <> struct Elem<DateTimeVec> : public ZuUnsigned<DateTime> { };
 template <> struct Elem<UDTVec> : public ZuUnsigned<UDT> { };
 
+// Decoders need the concrete record or boxed integer type from the destination.
+template <unsigned Code, typename Array,
+  typename Actual = ZuDecay<decltype(ZuDeclVal<const Array &>()[0])>>
+using LoadElem = ZuIf<Code == UDT ||
+  (Code >= Int8 && Code <= UInt128 && bool(ZuIsBoxed<Actual>{})),
+  ZuStrip_<Actual>, Type_<Code>>::T;
+
 // test if type code is vector
 template <unsigned, typename = void> struct IsVec : public ZuFalse { };
 template <unsigned TC>
@@ -1215,6 +1222,9 @@ bool equalValue(const L &l, const R &r)
     return l == r;
 }
 
+ZuFalse voidUnion(...);
+template <typename ...Ts> ZuTrue voidUnion(const ZuUnion<void, Ts...> *);
+
 // The caller checks whether the field is optional before testing omission.
 template <typename Field, typename T>
 bool omitField(const T &v)
@@ -1238,10 +1248,15 @@ bool omitField(const T &v)
       }
       return true;
     }
-  } else if constexpr (Code == UDT && !ZuIsDefltConstructible<T>{} &&
-      !ZuFieldProp::HasDeflt<Props>{})
-    return ZuNull(v);
-  else
+  } else if constexpr (Code == UDT && !ZuFieldProp::HasDeflt<Props>{}) {
+    // A shim can compute a different value type from its declaration.
+    if constexpr (!ZuIsSame<T, typename Field::T>{} || !ZuIsDefltConstructible<T>{})
+      return ZuNull(v);
+    else if constexpr (decltype(voidUnion(&v)){})
+      return !v.type();
+    else
+      return equalValue<Code>(v, Field::deflt());
+  } else
     return equalValue<Code>(v, Field::deflt());
 }
 
@@ -4600,8 +4615,6 @@ struct ZfVSchemaMapT : public Base {
   }
 };
 
-struct ZfVSchemaRecords;
-
 // Compiled schemas borrow their views. Builders and loaded schemas own the
 // backing descriptors and ID index together so that moves preserve addresses.
 struct ZfAPI ZfSchemaData {
@@ -4728,18 +4741,44 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
   struct ZfAPI Storage : public ZmHeap<Storage> {
 friend inline ZuStringT<"ZfSchema.Storage"> ZmHeapID(Storage *);
 
+    struct Index : public ZmHeap<Index>, public IDs {
+friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
+
+      Index() : IDs{ZmHashParams{16}} { }
+    };
+    ZuDerive(EnumArray, (ZtArray<Enum, ZtArrayHeapID<"ZfSchema.EnumArray">>));
+    ZuDerive(FlagArray, (ZtArray<Flags, ZtArrayHeapID<"ZfSchema.FlagArray">>));
+    ZuDerive(UDTArray, (ZtArray<UDT, ZtArrayHeapID<"ZfSchema.UDTArray">>));
+
     Enums	  enums;
     FlagMaps	  flags;
     UDTs	  udts;
     Types	  types;
     Fields	  fields;
-    IDs		  ids{ZmHashParams{16}};
+    bool	  finished = false;
+
+    Storage() = default;
+    Storage(const Storage &);
+    Storage(Storage &&) = default;
+    Storage &operator =(const Storage &);
+    Storage &operator =(Storage &&) = default;
+
+    EnumArray savedEnums() const;
+    void savedEnums(EnumArray);
+    FlagArray savedFlags() const;
+    void savedFlags(FlagArray);
+    UDTArray savedUDTs() const;
+    void savedUDTs(UDTArray);
+
+    // Only live schemas need an ID index and the published views.
+    ZuPtr<Index>  ids;
     KeyFields	  keyFields;
     FieldPtrs	  fieldPtrs;
-    bool	  finished = false;
 
     static int match(const ZfVSchema *, ZuCSpan);
   };
+  // Each nested schema precedes its uses. The root comes last.
+  ZuDerive(Schemas, (ZtArray<Storage, ZtArrayHeapID<"ZfSchema.Schemas">>));
 
   ZuPtr<Storage>	storage;
   ZfVFieldSpan		fields;
@@ -4751,14 +4790,15 @@ friend inline ZuStringT<"ZfSchema.Storage"> ZmHeapID(Storage *);
   ZfSchemaData &operator =(const ZfSchemaData &);
   virtual ~ZfSchemaData() = default;
 
-  ZfVSchemaRecords schemas() const;
-  virtual void schemas(ZfVSchemaRecords);
+  Schemas schemas() const;
+  virtual void schemas(Schemas);
 
   static bool validProps(int, ZfVFieldProp::T);
   void publish();
 };
 
 // ZfStruct uses unqualified names to form its field declarations.
+using ZfSchemaStorage = ZfSchemaData::Storage;
 using ZfVSchemaEnum = ZfSchemaData::Enum;
 using ZfVSchemaFlags = ZfSchemaData::Flags;
 using ZfVSchemaUDT = ZfSchemaData::UDT;
@@ -4819,31 +4859,13 @@ ZfStruct(ZfAPI, (ZfVSchemaField, JSON),
   ((save, AliasFn, isSaved, isSaved),,			Bool),
   ((boxed, AliasFn, isBoxed, isBoxed),,			Bool));
 
-struct ZfVSchemaRecord {
-  ZuDerive(Enums, (ZtArray<ZfVSchemaEnum, ZtArrayHeapID<"ZfVSchema.Enums">>));
-  ZuDerive(Flags, (ZtArray<ZfVSchemaFlags, ZtArrayHeapID<"ZfVSchema.Flags">>));
-  ZuDerive(UDTs, (ZtArray<ZfVSchemaUDT, ZtArrayHeapID<"ZfVSchema.UDTs">>));
-  using Types = ZfSchemaData::Types;
-  using Fields = ZfSchemaData::Fields;
-
-  Enums		enums;
-  Flags		flags;
-  UDTs		udts;
-  Types		types;
-  Fields	fields;
-  bool		finished = false;
-};
-
-ZfStruct(ZfAPI, (ZfVSchemaRecord, JSON),
-  (enums, (Mutable),	UDTVec),
-  (flags, (Mutable),	UDTVec),
-  (udts, (Mutable),	UDTVec),
-  (types, (Mutable),	UDTVec),
-  (fields, (Mutable),	UDTVec),
-  (finished,,		Bool));
-
-// Each nested schema precedes its uses. The root comes last.
-ZuDerive(ZfVSchemaRecords, (ZtArray<ZfVSchemaRecord, ZtArrayHeapID<"ZfVSchema.Schemas">>));
+ZfStruct(ZfAPI, (ZfSchemaStorage, JSON),
+  ((enums, AliasFn, savedEnums, savedEnums), (Mutable),	UDTVec),
+  ((flags, AliasFn, savedFlags, savedFlags), (Mutable),	UDTVec),
+  ((udts, AliasFn, savedUDTs, savedUDTs), (Mutable),	UDTVec),
+  (types, (Mutable),					UDTVec),
+  (fields, (Mutable),					UDTVec),
+  (finished,,						Bool));
 
 ZfStruct(ZfAPI, (ZfSchemaData, JSON), ((schemas, Fn), (Mutable), UDTVec));
 
@@ -4872,7 +4894,7 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
   size_t		alignment = 1;
 
   using ZfSchemaData::schemas;
-  void schemas(ZfVSchemaRecords) override;
+  void schemas(Schemas) override;
 
   void *alloc() { return allocFn(this, nullptr); }
   void free(void *o) const { if (o) freeFn(o); }

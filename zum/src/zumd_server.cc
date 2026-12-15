@@ -31,7 +31,7 @@ struct PasskeyStartReq {
 };
 ZfStruct(, (PasskeyStartReq, JSON),
   (purpose,		(Required),	String),
-  (capability,	(JSON::Opt),		String));
+  (capability,	(Opt),			String));
 struct PasskeyStartTypes {
   using Keys = ZuStringTL<"enrollment", "bootstrap", "add", "recovery">;
 };

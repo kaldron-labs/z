@@ -121,7 +121,6 @@ ZfStruct(, (EntryType, FIX), (type, (FIX::ID<269>, Required), UInt32));
 ZfStructImpl(EntryType); ZfStructImpl(EntryType, FIX);
 struct EntryTypes : ZtArray<EntryType, ZtArrayHeapID<"Zfix.Bench.EntryTypes">> {
   ZuDerive_(EntryTypes, (ZtArray<EntryType, ZtArrayHeapID<"Zfix.Bench.EntryTypes">>));
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(EntryTypes *);
 };
 
 struct RelatedSymbol { ZuCSpan symbol = "TEST"; };
@@ -129,7 +128,6 @@ ZfStruct(, (RelatedSymbol, FIX), (symbol, (FIX::ID<55>, Required), String));
 ZfStructImpl(RelatedSymbol); ZfStructImpl(RelatedSymbol, FIX);
 struct RelatedSymbols : ZtArray<RelatedSymbol, ZtArrayHeapID<"Zfix.Bench.Symbols">> {
   ZuDerive_(RelatedSymbols, (ZtArray<RelatedSymbol, ZtArrayHeapID<"Zfix.Bench.Symbols">>));
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(RelatedSymbols *);
 };
 
 struct MarketRequest : Business {
@@ -142,8 +140,8 @@ ZfStruct(, (MarketRequest),
   (mdReqID, (FIX::ID<262>, Required), String),
   (subscription, (FIX::ID<263>, Required), UInt32),
   (depth, (FIX::ID<264>, Required), UInt32),
-  (types, (FIX::ID<267>, Required), UDT),
-  (symbols, (FIX::ID<146>, Required), UDT));
+  (types, (FIX::ID<267>, Required), UDTVec),
+  (symbols, (FIX::ID<146>, Required), UDTVec));
 using MarketRequestFields = ZuTypeConcat<Zfix::SessionFields<MarketRequest>,
   ZfFields_MarketRequest>;
 MarketRequestFields ZuFields_(MarketRequest *, ZuFacet::FIX *);
@@ -161,7 +159,6 @@ ZfStruct(, (SnapshotEntry, FIX),
 ZfStructImpl(SnapshotEntry); ZfStructImpl(SnapshotEntry, FIX);
 struct SnapshotEntries : ZtArray<SnapshotEntry, ZtArrayHeapID<"Zfix.Bench.Snapshot">> {
   ZuDerive_(SnapshotEntries, (ZtArray<SnapshotEntry, ZtArrayHeapID<"Zfix.Bench.Snapshot">>));
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(SnapshotEntries *);
 };
 struct Snapshot : Business {
   ZuCSpan mdReqID, symbol = "TEST";
@@ -170,7 +167,7 @@ struct Snapshot : Business {
 ZfStruct(, (Snapshot),
   (mdReqID, (FIX::ID<262>, Required), String),
   (symbol, (FIX::ID<55>, Required), String),
-  (entries, (FIX::ID<268>, Required), UDT));
+  (entries, (FIX::ID<268>, Required), UDTVec));
 using SnapshotFields = ZuTypeConcat<Zfix::SessionFields<Snapshot>, ZfFields_Snapshot>;
 SnapshotFields ZuFields_(Snapshot *, ZuFacet::FIX *);
 ZfStructImpl(Snapshot); ZfStructImpl(Snapshot, FIX);
@@ -191,7 +188,6 @@ ZfStruct(, (UpdateEntry, FIX),
 ZfStructImpl(UpdateEntry); ZfStructImpl(UpdateEntry, FIX);
 struct UpdateEntries : ZtArray<UpdateEntry, ZtArrayHeapID<"Zfix.Bench.Update">> {
   ZuDerive_(UpdateEntries, (ZtArray<UpdateEntry, ZtArrayHeapID<"Zfix.Bench.Update">>));
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(UpdateEntries *);
 };
 struct Update : Business {
   ZuCSpan mdReqID;
@@ -199,7 +195,7 @@ struct Update : Business {
 };
 ZfStruct(, (Update),
   (mdReqID, (FIX::ID<262>, Required), String),
-  (entries, (FIX::ID<268>, Required), UDT));
+  (entries, (FIX::ID<268>, Required), UDTVec));
 using UpdateFields = ZuTypeConcat<Zfix::SessionFields<Update>, ZfFields_Update>;
 UpdateFields ZuFields_(Update *, ZuFacet::FIX *);
 ZfStructImpl(Update); ZfStructImpl(Update, FIX);

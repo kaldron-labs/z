@@ -116,9 +116,8 @@ Zpb::AsMessage<"demo.ExportChildMapRow">
   Zpb_Fmt(ExportChildMapRow *);
 ZuDerive(ExportArray,
   (ZtArray<ExportA, ZtArrayHeapID<"ZpbReflectTest.ExportArray">>));
-Zpb::AsArray<"demo.ExportArray"> Zpb_Fmt(ExportArray *);
 struct ExportArrayRow { ExportArray items; };
-ZfStruct(, (ExportArrayRow, PB), (items,, UDT));
+ZfStruct(, (ExportArrayRow, PB), (items,, UDTVec));
 Zpb::AsMessage<"demo.ExportArrayRow"> Zpb_Fmt(ExportArrayRow *);
 ZuDerive(ExportFixedVec,
   (ZtArray<ZuFixed, ZtArrayHeapID<"ZpbReflectTest.ExportFixedVec">>));

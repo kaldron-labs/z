@@ -96,14 +96,14 @@ public:
     m_sink << value; return *this;
   }
   template <typename F, typename O> decltype(auto) value(const O &o) {
-    if constexpr (!Fmt::Component<F, Facet>{} && !Fmt::GroupField<F, Facet>{}) {
+    if constexpr (!Fmt::Component<F, Facet>{} && !Fmt::GroupField<F>{}) {
       if constexpr (sessionTag(Fmt::tag<F>()))
 	return sessionValue<Fmt::tag<F>()>(m_config, m_context);
       else return F::get(o);
     } else return F::get(o);
   }
   template <typename F, typename O> bool enabled(const O &) {
-    if constexpr (!Fmt::Component<F, Facet>{} && !Fmt::GroupField<F, Facet>{}) {
+    if constexpr (!Fmt::Component<F, Facet>{} && !Fmt::GroupField<F>{}) {
       if constexpr (sessionTag(Fmt::tag<F>())) return sessionEnabled<F>(m_config, m_context);
       else return true;
     } else return true;

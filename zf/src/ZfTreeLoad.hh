@@ -704,10 +704,7 @@ inline auto loadValue(const ZfTree::AnyNode *node)
 	  Policy, Facet, Filter, ElemCode, Props, Elem>(nodes[i]));
       return out;
     } else {
-      using Actual = ZuDecay<decltype(ZuDeclVal<const T &>()[0])>;
-      using Elem = ZuIf<
-	ElemCode >= ZfFieldTC::Int8 && ElemCode <= ZfFieldTC::UInt128 &&
-	bool(ZuIsBoxed<Actual>{}), Actual, ZfFieldTC::Type<ElemCode>>;
+      using Elem = ZfFieldTC::LoadElem<ElemCode, T>;
       using LoadVec_ = LoadVec<
 	Policy, Facet, Filter, ElemCode, Props, Elem>;
       if (ZuUnlikely(!node || !node->has<AnyNode::Array>()))

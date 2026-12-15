@@ -1252,13 +1252,9 @@ struct Rep<T, ZfFieldTC::String> : public String { };
 template <typename T>
 struct Rep<T, ZfFieldTC::Bytes> : public Vector<Scalar<uint8_t>> { };
 
-template <typename T, bool = ZuTraits<T>::IsArray>
-struct UDTValue : public As<ObjectType<T>>::template Value<ObjectType<T>> { };
 template <typename T>
-struct UDTValue<T, true> :
-  public Vector<Value<typename ZuTraits<T>::Elem, ZfFieldTC::UDT>> { };
-template <typename T>
-struct Rep<T, ZfFieldTC::UDT> : public UDTValue<T> { };
+struct Rep<T, ZfFieldTC::UDT> :
+  public As<ObjectType<T>>::template Value<ObjectType<T>> { };
 
 template <typename T, unsigned Code>
 struct Rep<T, Code, ZuIfT<ZfFieldTC::IsVec<Code>{}>> :

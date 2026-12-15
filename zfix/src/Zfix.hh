@@ -109,7 +109,7 @@ consteval bool rootSelector() {
     using F = typename L::Field;
     if constexpr (Nested)
       if (Fmt::tag<F>() == Tag || Fmt::payloadTag<F>() == Tag) ok = false;
-    if constexpr (Fmt::GroupField<F, Facet>{})
+    if constexpr (Fmt::GroupField<F>{})
       if (!rootSelector<Fmt::GroupElem<typename F::T>, Facet, Tag, true>()) ok = false;
   });
   return ok;

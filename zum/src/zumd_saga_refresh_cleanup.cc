@@ -9,7 +9,7 @@
 namespace Zum {
 
 ZfStruct(, (RefreshCleanupSaga, FB),
-  (refreshes,	(Ctor<0>),	UDT),
+  (refreshes,	(Ctor<0>),	UDTVec),
   (updated,	(Ctor<1>),	Int64));
 
 RefreshCleanupSaga::RefreshCleanupSaga(RefreshDeleteVec refreshes_, int64_t updated_) :

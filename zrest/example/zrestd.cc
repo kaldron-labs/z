@@ -213,11 +213,11 @@ friend inline ZuStringT<"zrestd.TokenForm"> ZmHeapID(TokenForm *);
 
 ZfStruct(, (TokenForm, URI),
   (grantType, (URI::ID<"grant_type">, Required),		String),
-  (code, (JSON::Opt),						String),
-  (redirectURI, (URI::ID<"redirect_uri">, JSON::Opt),		String),
-  (codeVerifier, (URI::ID<"code_verifier">, JSON::Opt),		String),
-  (refreshToken, (URI::ID<"refresh_token">, JSON::Opt),		String),
-  (scope, (JSON::Opt),						String),
+  (code, (Opt),							String),
+  (redirectURI, (URI::ID<"redirect_uri">, Opt),			String),
+  (codeVerifier, (URI::ID<"code_verifier">, Opt),		String),
+  (refreshToken, (URI::ID<"refresh_token">, Opt),		String),
+  (scope, (Opt),						String),
   (clientID, (URI::ID<"client_id">, Required),			String));
 
 struct JWTHeader {

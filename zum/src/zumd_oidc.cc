@@ -66,7 +66,7 @@ ZfStruct(, (OIDCID, JSON),
   (issuer,		(Name<"iss">, Required),		String),
   (subject,		(Name<"sub">, Required),		String),
   (audience,		(Name<"aud">, Required),		UDT),
-  (authorizedParty, (Name<"azp">, JSON::Opt),			String),
+  (authorizedParty, (Name<"azp">, Opt),				String),
   (nonce,		(Required),				String),
   (iat,		(Required),					Int64),
   (expires,		(Name<"exp">, Required),		Int64),
@@ -75,7 +75,7 @@ ZfStruct(, (OIDCID, JSON),
 struct OIDCToken { String idToken; String accessToken; };
 ZfStruct(, (OIDCToken, JSON),
   (idToken,		(Name<"id_token">, Required),		String),
-  (accessToken,	(Name<"access_token">, JSON::Opt),		String));
+  (accessToken,	(Name<"access_token">, Opt),			String));
 struct OIDCUserInfo { String subject; };
 ZfStruct(, (OIDCUserInfo, JSON),
   (subject,		(Name<"sub">, Required),	String));
@@ -92,19 +92,15 @@ ZfStruct(, (OIDCJWK, JSON),
   (kid,		(Required),		String),
   (kty,		(Required),		String),
   (crv,		(Required),		String),
-  (use,		(JSON::Opt),		String),
-  (alg,		(JSON::Opt),		String),
+  (use,		(Opt),			String),
+  (alg,		(Opt),			String),
   (x,		(Required),		String),
   (y,		(Required),		String));
-ZuDerive(OIDCJWKWireArray, (ZtArray<OIDCJWK,
+ZuDerive(OIDCJWKWireVec, (ZtArray<OIDCJWK,
   ZtArrayHeapID<"Zum.OIDC.JWKs">>));
-struct OIDCJWKWireVec : public OIDCJWKWireArray {
-  ZuDerive_(OIDCJWKWireVec, OIDCJWKWireArray);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(OIDCJWKWireVec *);
-};
 struct OIDCJWKSResponse { OIDCJWKWireVec keys; };
 ZfStruct(, (OIDCJWKSResponse, JSON),
-  (keys,		(Required),	UDT));
+  (keys,		(Required),	UDTVec));
 struct OIDCDiscovery {
   String issuer;
   String authorize;
@@ -125,7 +121,7 @@ ZfStruct(, (OIDCDiscovery, JSON),
     Required),									StringVec),
   (methods,		(Name<"token_endpoint_auth_methods_supported">,
     Required),									StringVec),
-  (userinfo,		(Name<"userinfo_endpoint">, JSON::Opt),			String));
+  (userinfo,		(Name<"userinfo_endpoint">, Opt),			String));
 struct OIDCEssential { bool essential = true; };
 ZfStruct(, (OIDCEssential, JSON),
   (essential,	(Required),		Bool));

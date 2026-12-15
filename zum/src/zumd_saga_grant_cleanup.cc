@@ -9,7 +9,7 @@
 namespace Zum {
 
 ZfStruct(, (GrantCleanupSaga, FB),
-  (grants,	(Ctor<0>),	UDT),
+  (grants,	(Ctor<0>),	UDTVec),
   (updated,	(Ctor<1>),	Int64),
   (request,	(Ctor<2>),	UDT));
 

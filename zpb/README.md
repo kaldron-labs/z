@@ -31,8 +31,8 @@ fields are collected before construction; writable fields are then applied.
 
 `PB::ZigZag` selects signed zigzag encoding where appropriate. Nested messages,
 repeated fields, maps and unions use the mappings described in the
-[implementation contract](#typed-mapping-and-wire-behavior). `AsArray`, `AsMap` and `AsUnion` provide
-explicit schema associations for those forms.
+[implementation contract](#typed-mapping-and-wire-behavior). Use `UDTVec` for repeated
+messages and `AsMap` or `AsUnion` for maps and unions.
 
 ## Writing, verifying and reading
 
@@ -183,9 +183,10 @@ unless required. Raw-pointer replacement deletes
 the old pointee, while wrapper assignment follows native ownership. A finite
 recursive `ZuPtr` chain has save, verification, and load coverage.
 
-`Zpb::AsArray<"name"> Zpb_Fmt(ArrayType *)` selects a repeated native
-message field. Each element uses the containing field number and its own
-length-delimited child payload; validation checks each child independently.
+Declare a repeated native message field with the `UDTVec` type code.
+The adapter resolves each element through its own `Zpb_Fmt` mapping. Each
+element uses the containing field number and its own length-delimited child
+payload. Validation checks each child independently.
 Value, raw-pointer, and `ZuPtr` arrays have focused save/load/update coverage.
 `ZpbTest::testArrays` also checks that a rendered custom facet reaches each
 child by asserting the reordered child wire and its typed load.
@@ -343,8 +344,8 @@ accept structurally valid bitmap contents without parsing their native domains.
 
 ### Native vocabulary
 
-The source of truth is `ZfFieldTC` in `zf/src/ZfStruct.hh`. `UDT` is dispatched
-recursively or through an ADL mapping; all other codes below require native
+The source of truth is `ZfFieldTC` in `zf/src/ZfStruct.hh`. `UDT` and `UDTVec` elements use
+recursive dispatch or an ADL mapping. The other codes below require native
 codec, reflection, schema, and interop coverage. Generated C++ uses the
 canonical type selected by a protobuf schema: a `string` cannot identify
 `CString` versus `String`, and `int32` cannot identify a native 8- or 16-bit
@@ -525,9 +526,8 @@ not duplicate native wire messages. The separately compiled `zprotocvalues`
 consumer exchanges all six values with a handwritten PB mapping. The generator
 also recognizes `Zi.IP`, `Zf.Bitmap`, and `Zf.HwBitmap` after validating their
 single-field shapes. It uses `ZiIP`, dynamic `ZtBitmap`, and `ZmBitmap` for
-singular, repeated, and map values, with value-owning `AsArray` metadata for
-repeated fields. Protobuf `Zf.Bitmap` does not carry a fixed width, so generated
-code selects the dynamic native bitmap. The consumer imports both canonical
+singular, repeated, and map values, with `UDTVec` for repeated records.
+Protobuf `Zf.Bitmap` does not carry a fixed width, so generated code selects the dynamic native bitmap. The consumer imports both canonical
 packages and exchanges these fields with handwritten PB mappings.
 Proto2 `optional`, `required`, and `repeated` fields generate with decimal
 integer, floating-point (including infinities), bool, enum, escaped string

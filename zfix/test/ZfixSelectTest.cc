@@ -288,11 +288,10 @@ ZfStruct(, (GroupItem, FIX),
   (role, (FIX::ID<452>, Required), Int32));
 struct GroupItems : ZtArray<GroupItem, ZtArrayHeapID<"Zfix.SelectGroups">> {
   ZuDerive_(GroupItems, (ZtArray<GroupItem, ZtArrayHeapID<"Zfix.SelectGroups">>));
-friend AsArray<> Zfix_Fmt(GroupItems *);
 };
 struct GroupOrder { GroupItems items; ZuCSpan id; };
 ZfStruct(, (GroupOrder, FIX),
-  (items, (FIX::ID<453>), UDT), (id, (FIX::ID<11>, Required), String));
+  (items, (FIX::ID<453>), UDTVec), (id, (FIX::ID<11>, Required), String));
 using GroupSelected = MT<GroupOrder, "G", ZuFacet::FIX, Discrim<9000, "B">>;
 static void binaryGroupSelector()
 {

@@ -51,7 +51,7 @@ struct Policy {
   }
 
   template <typename Props>
-  using GetTimeFmt = ZuFieldProp::JSON::GetTimeFmt<Props>;
+  using GetTimeFmt = ZuFieldProp::GetTimeFmt<Props>;
 
   [[noreturn]] static void badType(const AnyNode *, ZuCSpan) {
     ++badTypes;

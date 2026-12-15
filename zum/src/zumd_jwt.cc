@@ -102,8 +102,8 @@ ZfStruct(, (AccessClaims, JSON),
   (jti,		(Required),							String),
   (scope,		(Required),						String),
   (actions,		(Required),						StringVec),
-  (authTime,		(Name<"auth_time">, JSON::Opt),				Int64),
-  (amr,		(JSON::Opt),							StringVec));
+  (authTime,		(Name<"auth_time">, Opt),				Int64),
+  (amr,		(Opt),								StringVec));
 
 ZfStruct(, (IDClaims, JSON),
   (issuerURL,	(Name<"iss">, Required),				String),
@@ -113,10 +113,10 @@ ZfStruct(, (IDClaims, JSON),
   (exp,		(Required),						Int64),
   (authTime,		(Name<"auth_time">, Required),			Int64),
   (amr,		(Required),						StringVec),
-  (nonce,		(JSON::Opt),					String),
-  (name,		(JSON::Opt),					String),
-  (preferredUserName, (Name<"preferred_username">, JSON::Opt),		String),
-  (email,		(JSON::Opt),					String));
+  (nonce,		(Opt),						String),
+  (name,		(Opt),						String),
+  (preferredUserName, (Name<"preferred_username">, Opt),		String),
+  (email,		(Opt),						String));
 
 struct UserInfo {
   String subject;
@@ -126,9 +126,9 @@ struct UserInfo {
 };
 ZfStruct(, (UserInfo, JSON),
   (subject,		(Name<"sub">, Required),			String),
-  (name,		(JSON::Opt),					String),
-  (preferredUserName, (Name<"preferred_username">, JSON::Opt),		String),
-  (email,		(JSON::Opt),					String));
+  (name,		(Opt),						String),
+  (preferredUserName, (Name<"preferred_username">, Opt),		String),
+  (email,		(Opt),						String));
 
 bool scopeContains(ZuCSpan scopes, ZuCSpan name)
 {

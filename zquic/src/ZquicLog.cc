@@ -138,10 +138,10 @@ inline QLogCommonFieldsJSON ZfJSON_Fmt(QLogCommonFields *);
 
 namespace Zquic {
 ZfStruct(, (LinkInfo, JSON),
-  (origDCID, (Name<"ODCID">, JSON::Hex, JSON::Opt),		Bytes),
-  (groupID, (Name<"group_id">, JSON::Hex, JSON::Opt),		Bytes),
-  (dcid, (Name<"DCID">, JSON::Hex, JSON::Opt),			Bytes),
-  (scid, (Name<"SCID">, JSON::Hex, JSON::Opt),			Bytes));
+  (origDCID, (Name<"ODCID">, JSON::Hex, Opt),			Bytes),
+  (groupID, (Name<"group_id">, JSON::Hex, Opt),			Bytes),
+  (dcid, (Name<"DCID">, JSON::Hex, Opt),			Bytes),
+  (scid, (Name<"SCID">, JSON::Hex, Opt),			Bytes));
 }
 
 template <typename Event>
@@ -263,7 +263,6 @@ ZfStruct(, (QLogRawInfo, JSON),
 
 ZuDerive(QLogRawInfoArray,
   (ZuArray<QLogRawInfo, 1>));
-inline ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(QLogRawInfoArray *);
 
 ZuDerive(QLogECNArray,
   (ZuArray<Zquic::EcnMark::T, 1>));
@@ -278,7 +277,6 @@ inline ZfJSON::AsArray<ZfFieldTC::UInt64> ZfJSON_Fmt(QLogAckRange *);
 
 ZuDerive(QLogAckRangeArray,
   (ZuArray<QLogAckRange, AckRangeMax>));
-inline ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(QLogAckRangeArray *);
 
 struct QLogDatagramData {
 	uint16_t	count = 0;
@@ -288,7 +286,7 @@ struct QLogDatagramData {
 
 ZfStruct(, (QLogDatagramData, JSON),
   (count,,	UInt16),
-  (raw,,	UDT),
+  (raw,,	UDTVec),
   (ecn,,	UDT));
 
 struct QLogDatagramEvt {
@@ -332,7 +330,6 @@ inline QLogFrameDataJSON ZfJSON_Fmt(QLogFrameData *);
 
 ZuDerive(QLogFrameArray,
   (ZuArray<QLogFrameData, FrameMax>));
-inline ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(QLogFrameArray *);
 
 struct QLogPacketHeader {
 	Zquic::PktType::T packetType = Zquic::PktType::Initial;
@@ -434,7 +431,7 @@ struct QLogMarkRetransData {
 };
 
 ZfStruct(, (QLogMarkRetransData, JSON),
-  (frames,,	UDT));
+  (frames,,	UDTVec));
 
 struct QLogMarkRetransEvt {
   uint64_t	time = 0;
@@ -593,10 +590,10 @@ ZfStruct(, (QLogSecData, JSON),
   (kind, (Enum<SecKind::JSON>),							Int8),
   (packetSpace, (Name<"packet_number_space">,
     Enum<Zquic::PktNumSpace::JSON>),						Int8),
-  (keyType, (Name<"key_type">, JSON::Opt, Enum<SecKeyType::JSON>),		Int8),
-  (trigger, (JSON::Opt, Enum<SecTrigger::JSON>),				Int8),
-  (alpn, (JSON::Opt),								String),
-  (reason, (JSON::Opt, Enum<SecReason::JSON>),					Int8),
+  (keyType, (Name<"key_type">, Opt, Enum<SecKeyType::JSON>),			Int8),
+  (trigger, (Opt, Enum<SecTrigger::JSON>),					Int8),
+  (alpn, (Opt),									String),
+  (reason, (Opt, Enum<SecReason::JSON>),					Int8),
   (value,,									UInt64),
   (success,,									Bool));
 
@@ -727,7 +724,7 @@ struct QLogMTUData {
 
 ZfStruct(, (QLogMTUData, JSON),
   (newMTU, (Name<"new">),				UInt32),
-  (attemptID, (Name<"attempt_id">, JSON::Opt),		UInt64),
+  (attemptID, (Name<"attempt_id">, Opt),		UInt64),
   (done,,						Bool));
 
 struct QLogMTUEvt {
@@ -747,7 +744,7 @@ struct QLogPathValidData {
 
 ZfStruct(, (QLogPathValidData, JSON),
   (success,,						Bool),
-  (attemptID, (Name<"attempt_id">, JSON::Opt),		UInt64),
+  (attemptID, (Name<"attempt_id">, Opt),		UInt64),
   (vantage, (Name<"vantage">,
     Enum<Zquic::Vantage::JSON>),			Int8));
 
@@ -846,7 +843,7 @@ ZfStruct(, (QLogStreamData, JSON),
     Enum<StreamState::JSON>),				Int8),
   (streamSide, (Name<"stream_side">,
     Enum<StreamSide::JSON>),				Int8),
-  (reason, (JSON::Opt, Enum<StreamReason::JSON>),	Int8),
+  (reason, (Opt, Enum<StreamReason::JSON>),		Int8),
   (streamID, (Name<"stream_id">),			UInt64),
   (offset,,						UInt64),
   (length,,						UInt64),
@@ -877,7 +874,7 @@ ZfStruct(, (QLogStreamMovedData, JSON),
   (from, (Enum<StreamDataLoc::JSON>),		Int8),
   (to, (Enum<StreamDataLoc::JSON>),		Int8),
   (additionalInfo, (Name<"additional_info">,
-    JSON::Opt, Enum<StreamDataInfo::JSON>),	Int8),
+    Opt, Enum<StreamDataInfo::JSON>),		Int8),
   (raw,,					UDT));
 
 struct QLogStreamMovedEvt {
@@ -1730,7 +1727,7 @@ struct QLogPacketDataJSON {
 	s, comma, "frame_count", packet.frameCount);
       qlogJSONField<Facet, Filter, ZfFieldTC::Bool>(
 	s, comma, "frames_truncated", packet.framesTruncated);
-      qlogJSONField<Facet, Filter, ZfFieldTC::UDT>(
+      qlogJSONField<Facet, Filter, ZfFieldTC::UDTVec>(
 	s, comma, "frames", packet.frames);
       qlogJSONField<Facet, Filter, ZfFieldTC::Bool>(
 	s, comma, "ack_eliciting", packet.ackEliciting);
@@ -1762,7 +1759,7 @@ struct QLogFrameDataJSON {
 	    qlogJSONField<Facet, Filter, ZfFieldTC::Float>(
 	      s, comma, "ack_delay", frame.ackDelay);
 	  if (frame.ackdRanges)
-	    qlogJSONField<Facet, Filter, ZfFieldTC::UDT>(
+	    qlogJSONField<Facet, Filter, ZfFieldTC::UDTVec>(
 	      s, comma, "acked_ranges", frame.ackdRanges);
 	  if (frame.ect0)
 	    qlogJSONField<Facet, Filter, ZfFieldTC::UInt64>(

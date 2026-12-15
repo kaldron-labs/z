@@ -33,7 +33,6 @@ ZfStructImpl(Scalar, PrivateFIX);
 
 struct Entries : public ZtArray<Scalar> {
   ZuDerive_(Entries, ZtArray<Scalar>);
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(Entries *);
 };
 
 struct Group {
@@ -41,13 +40,12 @@ struct Group {
 };
 
 ZfStruct(, (Group, FIX),
-  (entries, (FIX::ID<2000>),	UDT));
+  (entries, (FIX::ID<2000>),	UDTVec));
 ZfStructImpl(Group);
 ZfStructImpl(Group, FIX);
 
 struct Groups : public ZtArray<Group> {
   ZuDerive_(Groups, ZtArray<Group>);
-friend Zfix::Fmt::AsArray<> Zfix_Fmt(Groups *);
 };
 
 struct Nested {
@@ -55,7 +53,7 @@ struct Nested {
 };
 
 ZfStruct(, (Nested, FIX),
-  (groups, (FIX::ID<2001>),	UDT));
+  (groups, (FIX::ID<2001>),	UDTVec));
 ZfStructImpl(Nested);
 ZfStructImpl(Nested, FIX);
 
@@ -82,8 +80,7 @@ int main(int argc, char **argv)
     ZuFieldProp::FIX::ID>{} == 4200));
   ZuCheck((ZuFieldProp::GetValue<ZuType<0, ZuFields<Scalar, ZuFacet::PrivateFIX>>::Props,
     ZuFieldProp::FIX::ID>{} == 1000000));
-  ZuCheck((ZuIsSame<decltype(Zfix_Fmt(ZuDeclVal<Entries *>())),
-    Zfix::Fmt::AsArray<>>{}));
+  ZuCheck((ZuType<0, ZuFields<Group, ZuFacet::FIX>>::Code == ZfFieldTC::UDTVec));
   ZuCheck((ZuIsSame<decltype(Zfix_Fmt(ZuDeclVal<Choice *>())),
     Zfix::Fmt::AsUnion>{}));
   return 0;

@@ -16,7 +16,6 @@ using namespace Zfix::Fmt;
 using Text = ZtString<ZtStringHeapID<"Zfix.DispatchTest">>;
 template <typename T> struct Rows : ZtArray<T, ZtArrayHeapID<"Zfix.DispatchTest.Rows">> {
   ZuDerive_(Rows, (ZtArray<T, ZtArrayHeapID<"Zfix.DispatchTest.Rows">>));
-friend AsArray<> Zfix_Fmt(Rows *);
 };
 
 struct Sub {
@@ -35,7 +34,7 @@ struct PartyA {
 
 ZfStruct(, (PartyA, FIX), (id, (FIX::ID<448>, Required), String),
   (rank, (FIX::ID<452>), Int32), (kind, (FIX::ID<9003>), String),
-  (subs, (FIX::ID<802>), UDT));
+  (subs, (FIX::ID<802>), UDTVec));
 ZfStructImpl(PartyA); ZfStructImpl(PartyA, FIX);
 struct PartyB {
   ZuCSpan	id, extra;
@@ -46,7 +45,7 @@ struct PartyB {
 
 ZfStruct(, (PartyB, FIX), (id, (FIX::ID<448>, Required), String),
   (extra, (FIX::ID<447>), String), (rank, (FIX::ID<452>), Int32),
-  (kind, (FIX::ID<9003>), String), (subs, (FIX::ID<802>), UDT));
+  (kind, (FIX::ID<9003>), String), (subs, (FIX::ID<802>), UDTVec));
 ZfStructImpl(PartyB); ZfStructImpl(PartyB, FIX);
 struct A {
   ZuCSpan	sender, target;
@@ -58,7 +57,7 @@ struct A {
 
 ZfStruct(, (A), (kind, (FIX::ID<150>, Required), String),
   (id, (FIX::ID<11>, Required), String), (amount, (FIX::ID<44>), Int32),
-  (parties, (FIX::ID<453>), UDT));
+  (parties, (FIX::ID<453>), UDTVec));
 using AFIXFields = ZuTypeConcat<SessionFields<A>, ZfFields_A>;
 AFIXFields ZuFields_(A *, ZuFacet::FIX *);
 ZfStructImpl(A); ZfStructImpl(A, FIX);
@@ -69,7 +68,7 @@ struct B {
   Rows<PartyB>	parties;
 };
 
-ZfStruct(, (B), (parties, (FIX::ID<453>), UDT),
+ZfStruct(, (B), (parties, (FIX::ID<453>), UDTVec),
   (id, (FIX::ID<11>, Required), String), (text, (FIX::ID<58>, Required), String),
   (kind, (FIX::ID<150>, Required), String));
 using BFIXFields = ZuTypeConcat<SessionFields<B>, ZfFields_B>;
@@ -532,10 +531,10 @@ ZfStruct(, (BinaryParty, FIX),
   (role, (FIX::ID<452>, Required), Int32));
 struct BinaryGrouped { Rows<BinaryParty> parties; ZuCSpan id; };
 ZfStruct(, (BinaryGrouped, FIX),
-  (parties, (FIX::ID<453>), UDT), (id, (FIX::ID<11>, Required), String));
+  (parties, (FIX::ID<453>), UDTVec), (id, (FIX::ID<11>, Required), String));
 struct BinaryOtherGroup { Rows<BinaryParty> parties; ZuCSpan id, text; };
 ZfStruct(, (BinaryOtherGroup, FIX),
-  (parties, (FIX::ID<453>), UDT), (id, (FIX::ID<11>, Required), String),
+  (parties, (FIX::ID<453>), UDTVec), (id, (FIX::ID<11>, Required), String),
   (text, (FIX::ID<58>), String));
 static void binaryRootScope()
 {

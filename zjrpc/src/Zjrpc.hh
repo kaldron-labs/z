@@ -141,7 +141,7 @@ struct IDFmt {
 	  s << "null";
 	else if constexpr (I == ID::Index<int64_t>{})
 	  ZfJSON::saveValue<Facet, Filter,
-	    ZfFieldTC::Int64, ZuTypeList<ZuFieldProp::JSON::Opt>>(s, value);
+	    ZfFieldTC::Int64, ZuTypeList<ZuFieldProp::Opt>>(s, value);
 	else if constexpr (I == ID::Index<IDString>{})
 	  ZfJSON::saveValue<Facet, Filter,
 	    ZfFieldTC::String, Props>(s, value);
@@ -190,7 +190,7 @@ struct Error {
 ZfStruct(ZjrpcAPI, (Error, JSON),
   (code, (Mutable),		Int32),
   (message, (Mutable),		String),
-  (data, (Mutable, JSON::Opt),	UDT));
+  (data, (Mutable, Opt),	UDT));
 
 struct EmptyObject {
   explicit operator bool() const { return true; }

@@ -65,8 +65,8 @@ ZfStruct(, (TokenResponse, JSON),
   (tokenType,	(Name<"token_type">, Required),				String),
   (expiresIn,	(Name<"expires_in">, Required),				UInt64),
   (scope,		(Required),					String),
-  (idToken,		(Name<"id_token">, JSON::Opt),			String),
-  (refreshToken,	(Name<"refresh_token">, JSON::Opt),		String));
+  (idToken,		(Name<"id_token">, Opt),			String),
+  (refreshToken,	(Name<"refresh_token">, Opt),			String));
 
 inline void tokenClear(TokenResponse &response) {
   if (response.accessToken && response.accessToken.mutable_())

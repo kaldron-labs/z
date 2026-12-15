@@ -8,7 +8,9 @@
 #include <zof/ZmHash.hh>
 #include <zof/ZfCf.hh>
 #include <zof/ZfCLI.hh>
+#include <zof/ZfStruct.hh>
 #include <zof/ZfTOML.hh>
+#include <zof/ZfTuple.hh>
 #include <zof/ZfTree.hh>
 #include <zof/ZfYAML.hh>
 
@@ -55,23 +57,12 @@ struct InlineEndpoints { Endpoints endpoints; };
 ZfStruct(, (InlineEndpoints, TOML),
   (endpoints, (Ctor<0>, TOML::Inline),	UDT));
 
-struct EndpointList : public TestArray<Endpoint> {
-  using TestArray<Endpoint>::ZtArray;
-  friend ZfTOML::AsArray<ZfFieldTC::UDT> ZfTOML_Fmt(EndpointList *);
-};
-struct EndpointTables : public TestArray<Endpoint> {
-  using TestArray<Endpoint>::ZtArray;
-  friend ZfTOML::AsArray<ZfFieldTC::UDT,
-    ZfProps<ZuFieldProp::TOML::InlineTable<false>>>
-      ZfTOML_Fmt(EndpointTables *);
-};
 struct EndpointArrays {
-  EndpointList		list;
-  EndpointTables	tables;
+  TestArray<Endpoint> list, tables;
 };
 ZfStruct(, (EndpointArrays, TOML),
-  (list, (Ctor<0>),	UDT),
-  (tables, (Ctor<1>),	UDT));
+  (list, (Ctor<0>),				UDTVec),
+  (tables, (Ctor<1>, TOML::InlineTable<false>),	UDTVec));
 
 struct EndpointChoice { ZfTOML::Union<Endpoint, Endpoints> endpoint; };
 ZfStruct(, (EndpointChoice, TOML), (endpoint, (Ctor<0>), UDT));
@@ -154,6 +145,15 @@ static void inlineTables()
   auto round = ZfTOML::handler<EndpointArrays>(tree.p<1>()).ctor();
   ZuCheck(round.list.length() == 1 && round.list[0].port == 8000);
   ZuCheck(round.tables.length() == 1 && round.tables[0].port == 8001);
+
+  auto factory = ZfMkFactory<EndpointArrays, ZuFacet::TOML>();
+  factory.finish();
+  auto tuple = ZfLocal(&factory);
+  TestText native, restored;
+  ZfSchema<EndpointArrays, ZuFacet::TOML>::instance()->print(native, &round);
+  ZuCheck(factory.scan(tuple.ptr(), native) == int(native.length()));
+  factory.print(restored, tuple.ptr());
+  ZuCheck(restored == native, log_(restored));
 
   EndpointChoice choice;
   choice.endpoint = endpoints.primary;

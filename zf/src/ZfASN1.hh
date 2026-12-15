@@ -1404,14 +1404,8 @@ inline void saveValue1(Stash &stash, const T_ &v)
       sv.oid.n = l;
     } else if constexpr (ASNType{} == Sequence) {
       enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
-      using ElemProps = ZuFieldProp::ASN1::GetElemProps<Props>;
-      constexpr bool Optional = ZuFieldProp::ASN1::GetOptional<Props>{};
-
-      SaveContext outer{stash};
-      outer.template begin<0>();
-      for (unsigned i = 0; i < n; i++)
-	saveValue1_<Facet, ElemCode, ElemProps>(*stash.push(), v[i]);
-      outer.template end<Fmt::InnerTag, 0, Optional>();
+      using Handler = AsArray<ElemCode>::template Handler<T, Facet, Props>;
+      Handler::save1(stash, v);
     }
   }
 }
@@ -1748,14 +1742,8 @@ inline void saveValue2(S &s, const T_ &v, SaveSpan stash)
       }
     } else if constexpr (ASNType{} == Sequence) {
       enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
-      using ElemProps = ZuFieldProp::ASN1::GetElemProps<Props>;
-
-      const auto &sv = stash[0];
-      if (!sv.length) return;
-      saveTL<Fmt::InnerTag, Sequence>(s, sv.constructed.n);
-      stash.offset(1);
-      for (unsigned i = 0; i < n; i++)
-	saveValue2_<Facet, ElemCode, ElemProps>(s, v[i], stash[i]);
+      using Handler = AsArray<ElemCode>::template Handler<T, Facet, Props>;
+      Handler::save2(s, v, stash);
     }
   }
 }
@@ -1962,7 +1950,7 @@ inline auto loadValue(ZuSpan<char> span)
     } else {
       enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
       using ElemProps = ZuFieldProp::ASN1::GetElemProps<Props>;
-      using Elem = ZfFieldTC::Type<ElemCode>;
+      using Elem = ZfFieldTC::LoadElem<ElemCode, T>;
       using LoadVec_ = LoadVec<Facet, ElemCode, ElemProps, Elem>;
       return LoadVec_(span);
     }

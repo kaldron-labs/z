@@ -661,14 +661,13 @@ ZfStruct(, (SessionRow, FIX),
   (seqNo, (FIX::ID<34>, Required), UInt64),
   (data, (FIX::ID<95>, FIX::Binary<96>, Required), Bytes));
 struct SessionRows : ZtArray<SessionRow, ZtArrayHeapID<"Zfix.SignRows">> {
-friend AsArray<> Zfix_Fmt(SessionRows *);
 };
 struct GroupedSigned {
   SessionRows rows;
   ZuBSpan signature;
 };
 ZfStruct(, (GroupedSigned),
-  (rows, (FIX::ID<453>, Required), UDT),
+  (rows, (FIX::ID<453>, Required), UDTVec),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
 using GroupedFIXFields = ZuTypeConcat<SessionFields<GroupedSigned>, ZfFields_GroupedSigned>;
 GroupedFIXFields ZuFields_(GroupedSigned *, ZuFacet::FIX *);

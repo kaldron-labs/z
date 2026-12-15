@@ -35,7 +35,7 @@ struct Quote {
 };
 ZfStruct(, (Quote, SBE),
   (quoteId,	(SBE::ID<1>),				UInt64),
-  (levels,	(SBE::ID<2>, SBE::Group<Level>),		UDT),
+  (levels,	(SBE::ID<2>, SBE::Group<Level>),		UDTVec),
   (symbol,	(SBE::ID<7>, SBE::VarData<uint16_t>),	String),
   (note,	(SBE::ID<8>, SBE::VarData<uint16_t>),	String));
 
@@ -56,7 +56,7 @@ struct Market {
 };
 ZfStruct(, (Market, SBE),
   (marketId,	(SBE::ID<3>),				UInt16),
-  (orders,	(SBE::ID<4>, SBE::Group<Order>),		UDT),
+  (orders,	(SBE::ID<4>, SBE::Group<Order>),		UDTVec),
   (marker,	(SBE::ID<8>, SBE::VarData<uint16_t>),	Bytes));
 
 struct Check {
@@ -72,8 +72,8 @@ struct Book {
 };
 ZfStruct(, (Book, SBE),
   (catalogId,	(SBE::ID<1>),				UInt32),
-  (markets,	(SBE::ID<2>, SBE::Group<Market>),	UDT),
-  (checks,	(SBE::ID<9>, SBE::Group<Check>),		UDT),
+  (markets,	(SBE::ID<2>, SBE::Group<Market>),	UDTVec),
+  (checks,	(SBE::ID<9>, SBE::Group<Check>),		UDTVec),
   (payload,	(SBE::ID<11>, SBE::VarData<uint16_t>),	Bytes));
 
 static Quote sampleQuote()

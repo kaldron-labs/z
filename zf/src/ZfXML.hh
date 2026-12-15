@@ -313,8 +313,8 @@ struct Location {
 
 template <typename Props>
 using ScalarProps = ZuTypeConcat<Props, ZfProps<
-  ZuFieldProp::JSON::NumberFmt<NumberFmt<Props>>,
-  ZuFieldProp::JSON::TimeFmt<TimeFmt<Props>>>>;
+  ZuFieldProp::NumberFmt<NumberFmt<Props>>,
+  ZuFieldProp::TimeFmt<TimeFmt<Props>>>>;
 
 template <unsigned Fmt>
 ZuBSpan decodeBytes(ZuSpan<char> text) {

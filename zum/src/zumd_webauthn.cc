@@ -182,12 +182,8 @@ struct CredentialParam { String type; int32_t alg = 0; };
 ZfStruct(, (CredentialParam, JSON),
   (type,		(Required),	String),
   (alg,		(Required),		Int32));
-ZuDerive(CredentialParamArray, (ZtArray<CredentialParam,
+ZuDerive(CredentialParamVec, (ZtArray<CredentialParam,
   ZtArrayHeapID<"Zum.WebAuthn.Params">>));
-struct CredentialParamVec : public CredentialParamArray {
-  ZuDerive_(CredentialParamVec, CredentialParamArray);
-  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(CredentialParamVec *);
-};
 
 struct AuthenticatorSelection {
   String residentKey;
@@ -212,7 +208,7 @@ ZfStruct(, (RegistrationPublicKey, JSON),
   (challenge,		(Required),		String),
   (rp,		(Required),			UDT),
   (user,		(Required),		UDT),
-  (pubKeyCredParams,	(Required),		UDT),
+  (pubKeyCredParams,	(Required),		UDTVec),
   (timeout,		(Required),		UInt64),
   (authenticatorSelection,(Required),		UDT),
   (attestation,	(Required),			String));
@@ -257,7 +253,7 @@ ZfStruct(, (ClientData, JSON),
   (type,		(Required),			String),
   (challenge,	(Required),				String),
   (origin,		(Required),			String),
-  (crossOrigin,	(JSON::Opt),		Bool));
+  (crossOrigin,	(Opt),			Bool));
 
 static int clientData(
     ZuSpan<char> json, ZuCSpan type, ZuBSpan challenge,

@@ -66,7 +66,7 @@ struct Leaf { ZuBSpan payload; };
 ZfStruct(, (Leaf, SBE), (payload, (SBE::VarData<uint8_t>), Bytes));
 
 struct Grouped { ZtArray<Leaf> entries; };
-ZfStruct(, (Grouped, SBE), (entries, (SBE::Group<Leaf>), UDT));
+ZfStruct(, (Grouped, SBE), (entries, (SBE::Group<Leaf>), UDTVec));
 using GroupedMessage = MT<Grouped, 7, 45>;
 
 using Bare = StreamFrame<Header4>;
