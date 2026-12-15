@@ -2414,8 +2414,11 @@ inline void Select<Tuple>::receive(TupleResult result)
     ZiLOG(Fatal, "Zdb", ([id = this->table->id()](auto &s) {
       s << "select from " << id << " failed";
     }));
-    db->run([db]() { db->fail(); });
-    this->fn(Result{}, 0);
+    // Invalidate the activation before releasing the failed scan.
+    db->run([db, context = ZmRef(this)]() mutable {
+      db->fail();
+      context->fn(Result{}, 0);
+    });
     return;
   }
   if (ZuUnlikely(!result.is<TupleData>())) { // end of results

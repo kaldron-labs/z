@@ -242,8 +242,8 @@ from a key using `nextKeys` or `nextRows` with `(key, inclusive, limit, fn)`.
 The callback receives `(ZuUnion<void, Tuple>, unsigned count)`, with a typed
 tuple for each result and a `void`/zero-count end marker. `count` is the number
 of results emitted so far for that query. A select error also delivers the empty
-marker, logs diagnostics, and triggers DB failure; that marker alone does not
-distinguish successful exhaustion from failure.
+marker after processing DB failure and logging diagnostics; that marker alone
+does not distinguish successful exhaustion from failure.
 
 These queries access the backing store, bypassing the row cache. They are ordered
 on its work queue after writes already enqueued when the query is issued. This
