@@ -10,3 +10,4 @@
 - [007 Guarded member alignment](007_guarded_members/index.md)
 - [008 Array heap identification](008_array_heap_id/index.md)
 - [009 Heap and reference-counted base order](009_base_class_order/index.md)
+- [010 String template arguments](010_string_arguments/index.md)

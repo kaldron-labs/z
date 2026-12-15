@@ -2923,7 +2923,10 @@ struct ZfField_Time : public ZfField_<Base> {
     using namespace ZfVFieldConstant;
     return {.get_ = {.time = [](const void *o, unsigned) -> ZuTime {
       switch (int(reinterpret_cast<uintptr_t>(o))) {
-	case Deflt:   return deflt();
+	case Deflt: {
+	  using Value = ZuIf<ZuIsConstructible<decltype(deflt()), ZuTime>{}, ZuTime, ZuCSpan>;
+	  return ZuTime{Value{deflt()}};
+	}
 	default:      return {};
       }
     }}};

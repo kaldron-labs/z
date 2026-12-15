@@ -16,7 +16,7 @@ function typeName(type) {
   return depth === 0 && /^(?:::)?\w+(?:::\w+)*$/.test(name) ? name : undefined;
 }
 
-function scope(node, text) {
+export function scope(node, text) {
   const parts = [];
   for (let p = node.parent; p; p = p.parent) {
     if (records.test(p.kind) || p.kind === 'namespace_definition') {
@@ -27,7 +27,7 @@ function scope(node, text) {
   return parts.join('::');
 }
 
-function arms(node, guard) {
+export function arms(node, guard) {
   const result = [];
   const replaced = new Set();
   for (let p = node.parent; p; p = p.parent) {

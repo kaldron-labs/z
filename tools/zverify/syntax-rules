@@ -1,5 +1,5 @@
 import { advanceColumn, cInterface, isHeader } from './source';
-import { inheritanceFacts, inspectBaseOrder } from './base-order';
+import { arms, inheritanceFacts, inspectBaseOrder, scope } from './base-order';
 
 const naming = 'docs/style.md#length-and-abbreviations';
 const shape = 'docs/style.md#class-and-struct-shape';
@@ -86,6 +86,29 @@ function untaggedArray(type, text) {
   if (args.length) return untaggedArray(args[0], text);
 }
 
+function stringParameter(node, text) {
+  if (!/^(?:::)?ZuString$/.test(text(field(node, 'type')))) return false;
+  const d = field(node, 'declarator');
+  return !d || d.kind === 'identifier' || d.kind === 'variadic_declarator';
+}
+
+const argumentsOf = list => list.children.filter(n => n.kind !== 'comment');
+
+function templateFact(node, text, guard) {
+  const params = field(node, 'parameters');
+  if (!params || params.damaged || arms(node, guard).length) return;
+  const target = node.children.find(n => recordType.test(n.kind) ||
+    /^(?:alias_declaration|function_definition|declaration)$/.test(n.kind));
+  const id = field(target, 'name') ?? declared(field(target, 'declarator'));
+  if (!id || !identifier.test(id.kind)) return;
+  const owner = scope(node, text);
+  if (owner.includes('$')) return;
+  const name = owner ? owner + '::' + text(id) : text(id);
+  const args = argumentsOf(params);
+  return { kind: 'template', name, strings: args.map(p => stringParameter(p, text)),
+    pack: args.at(-1)?.kind === 'variadic_parameter_declaration' };
+}
+
 export function declarationFacts(file, rows, text, location, guard) {
   const facts = [];
   const records = new Map();
@@ -130,8 +153,15 @@ export function declarationFacts(file, rows, text, location, guard) {
           fn[2].split(',').length - 1 : -1 });
     }
   }
-  facts.push(...inheritanceFacts(file, tree(rows), n => n ? text.slice(n.start, n.end) : '',
-    location, rows[guard]?.[3]));
+  const nodes = tree(rows);
+  const spelling = n => n ? text.slice(n.start, n.end) : '';
+  const guardStart = rows[guard]?.[3];
+  for (const node of nodes) {
+    if (node.kind !== 'template_declaration') continue;
+    const fact = templateFact(node, spelling, guardStart);
+    if (fact) facts.push({ ...fact, site: location(file, node.start) });
+  }
+  facts.push(...inheritanceFacts(file, nodes, spelling, location, guardStart));
   return facts;
 }
 
@@ -165,6 +195,33 @@ export function inspectSyntax(context, file, rows, facts) {
   for (const fact of facts) {
     const key = fact.kind + ':' + fact.name;
     imported.set(key, imported.has(key) ? null : fact);
+  }
+  function checkSuffix(literal) {
+    const suffix = literal.children.at(-1);
+    if (text(suffix) !== '_z' || !/^(?:raw_)?string_literal$/.test(literal.children[0].kind)) return;
+    const list = literal.parent;
+    if (list.kind === 'optional_parameter_declaration' && list.parent.kind === 'template_parameter_list') {
+      if (!stringParameter(list, text)) return;
+    } else {
+      if (list.kind !== 'template_argument_list' || list.damaged) return;
+      const id = field(list.parent, 'name');
+      if (!id) return;
+      let root = list.parent;
+      while (root.parent?.kind === 'qualified_identifier') root = root.parent;
+      const name = source.slice(root.start, id.end).replace(/\s+/g, '');
+      const parts = name.startsWith('::') ? [] : scope(root, text).split('::').filter(Boolean);
+      let key;
+      do {
+        key = 'template:' + [...parts, name.replace(/^::/, '')].join('::');
+        if (imported.has(key)) break;
+      } while (parts.pop());
+      const fact = imported.get(key);
+      if (!fact || (fact.site.file === file && fact.site.line > site(literal).line)) return;
+      const i = argumentsOf(list).indexOf(literal);
+      if (!(fact.strings[i] ?? (fact.pack && fact.strings.at(-1)))) return;
+    }
+    report('redundant_z_suffix', suffix, 'docs/cpp.md#constant-literals',
+      'Omit _z for a ZuString template parameter');
   }
   const bindings = new Map();
   function noteName(node) {
@@ -630,6 +687,9 @@ export function inspectSyntax(context, file, rows, facts) {
   for (const n of nodes) {
     if (inMacro(n.start)) continue;
     switch (n.kind) {
+      case 'user_defined_literal':
+        if (cpp) checkSuffix(n);
+        break;
       case 'alias_declaration': {
         const array = untaggedArray(field(n, 'type'), text);
         if (array) report('array_heap_id', array, storage, 'Give this ZtArray a named heap with ZtArrayHeapID');

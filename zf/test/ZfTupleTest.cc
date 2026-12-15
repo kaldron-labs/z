@@ -705,6 +705,43 @@ ZuAssert((ZuIsConvertible<ZfVSchema::Flags *, ZfVFieldFlags *>{}));
 ZuAssert((ZuIsConvertible<ZfVSchema::Type *, ZfVFieldType *>{}));
 ZuAssert((ZuIsConvertible<ZfVSchema::Field *, ZfVField *>{}));
 
+struct TimeDefaults {
+  ZuTime	historical;
+  ZuTime	frame;
+  ZuTime	absent;
+  ZuTime	zero;
+};
+ZfStruct(, TimeDefaults,
+  (historical, (Deflt<"2019/01/01"_z>),	Time),
+  (frame, (Deflt<"2020/01/01"_z>),	Time),
+  (absent, (Opt),			Time),
+  (zero, (Deflt<0>),			Time));
+
+static void timeDefaults()
+{
+  ZuTestScope(timeDefaults);
+  auto native = ZfSchema<TimeDefaults>::instance();
+  ZfFactory direct, restored;
+  direct = *native;
+  auto meta = ZfSchema<ZfSchemaData>::instance();
+  TestText text;
+  meta->print(text, native);
+  ZuCheck(meta->scan(&restored, text) == int(text.length()));
+  auto check = [](const ZfVSchema &schema) {
+    ZuTestScope(check);
+    auto value = [&schema](unsigned i) {
+      return schema.fields[i]->constant.get<Time>(ZfVField::cget(ZfVFieldConstant::Deflt), i);
+    };
+    ZuCheck(value(0) == ZuTime{1546300800});
+    ZuCheck(value(1) == ZuTime{1577836800});
+    ZuCheck(!*value(2));
+    ZuCheck(value(3) == ZuTime{0});
+  };
+  ZuTestCall(check, *native);
+  ZuTestCall(check, direct);
+  ZuTestCall(check, restored);
+}
+
 static void schemaData()
 {
   ZuTestScope(schemaData);
@@ -1440,6 +1477,7 @@ int main(int argc, char **argv)
   ZuTestCall(TupleTest::nestedFacet);
   ZuTestCall(TupleTest::mkFactory);
   ZuTestCall(TupleTest::invalidSchema);
+  ZuTestCall(TupleTest::timeDefaults);
   ZuTestCall(TupleTest::schemaData);
   ZuTestCall(TupleTest::formats);
   ZuTestCall(TupleTest::persist);

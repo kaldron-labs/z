@@ -37,3 +37,4 @@
 - [034 · Dependent field declarations and adapters](034_dependents/index.md) · 2026-12-15
 - [035 · Schema serialization accessors](035_schema_accessors/index.md) · 2026-12-15
 - [036 · Direct schema assignment](036_direct_schema_assignment/index.md) · 2026-12-15
+- [037 · Time defaults in native schemas](037_time_defaults/index.md) · 2026-12-15

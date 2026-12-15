@@ -3,6 +3,36 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, rules } from './fixture';
 
+test('omits _z only for direct ZuString template arguments and defaults', t => {
+  const f = fixture(t);
+  f.write('zu/src/ZuNames.hh', [
+    '#ifndef ZuNames_HH', '#define ZuNames_HH',
+    'namespace Tags { template <auto V, ZuString S> struct Named {}; }',
+    'template <ZuString ...S> using Names = List<S...>;',
+    '#endif'
+  ].join('\n'));
+  const file = 'zf/test/ZfNames.cc';
+  f.write(file, [
+    '#include <zof/ZuNames.hh>',
+    'template <auto Def> struct Deflt {};',
+    'template <ZuString S = "fallback"_z> void show() {}',
+    'using A = Tags::Named<"keep"_z, /* name */ "drop"_z>;',
+    'using B = Names<"one", "two"_z>;',
+    'using C = Deflt<"2019/01/01"_z>;',
+    'using D = Tags::Named<0, "prefix"_z + "suffix"_z>;',
+    'using E = Unknown<"keep"_z>;',
+    'constexpr auto text = "keep"_z;',
+    'void call() { show<"drop"_z>(); }',
+    'using F = Names<"skip"_z>; // @z{suppress: redundant_z_suffix}',
+    'template <auto S> struct Named {};',
+    'using G = Named<"keep"_z>;'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  const findings = report.findings.filter(f => f.rule === 'redundant_z_suffix');
+  assert.deepEqual(findings.map(f => f.location.line), [3, 4, 5, 10]);
+});
+
 test('orders heap and all intrusive object bases before ordinary bases', t => {
   const f = fixture(t);
   const file = 'zf/test/ZfOrder.cc';

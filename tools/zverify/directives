@@ -23,6 +23,7 @@ export const cppChecks = [
   'mixed_member_access',
   'friend_member_access',
   'constexpr_span',
+  'redundant_z_suffix',
   'singleton_lookup',
   'nonnull_heap_check',
   'array_heap_id',

@@ -163,6 +163,9 @@ this metadata.
     - if callers need name lookup at run-time
 
 ### Constant literals
+- Pass plain string literals to `ZuString` non-type template parameters,
+  including their defaults. Use `"text"_z` when an `auto` parameter such as
+  `Deflt` needs a structural string value.
 - when a constant literal is integral or boolean and does not need to be wider than `int`, use `enum { X = 42 };` in favor of `static constexpr T = 42`
 - When an operation needs a structural compile-time string, declare it as
   `constexpr auto name = "text"_z`. For a named literal consumed at run time,
