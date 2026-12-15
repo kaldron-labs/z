@@ -4,7 +4,7 @@ z_add_library(Zf
     ZfLib.cc
     ZfStruct.cc
     ZfTuple.cc
-    ZfVSchemaData.cc
+    ZfSchemaData.cc
     ZfJSON.cc
     ZfXML.cc
     ZfURI.cc

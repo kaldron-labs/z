@@ -76,6 +76,51 @@ ZfStruct(, (EndpointArrays, TOML),
 struct EndpointChoice { ZfTOML::Union<Endpoint, Endpoints> endpoint; };
 ZfStruct(, (EndpointChoice, TOML), (endpoint, (Ctor<0>), UDT));
 
+struct Defaults {
+  int32_t		port = 8000;
+  bool			enabled = true;
+  TestText		name = "local";
+  TestArray<int32_t>	values;
+};
+
+ZfStruct(, (Defaults, JSON, Cf, YAML, TOML),
+  (port, (Opt, Deflt<8000>),		Int32),
+  (enabled, (Opt, Deflt<true>),		Bool),
+  (name, (Opt, Deflt<"local"_z>),	String),
+  (values, (Opt),			Int32Vec));
+
+static void optionalDefaults()
+{
+  ZuTestScope(optionalDefaults);
+  Defaults row;
+  auto schema = ZfSchema<Defaults>::instance();
+  TestText native, typed, json, cf, yaml, toml;
+  schema->print(native, &row);
+  ZfStructPrint::print<ZtFmt::Default>(typed, row);
+  ZuCheck(native == "{}" && typed == native, log_(native));
+  ZfJSON::save(json, row);
+  ZuCheck(json == "{}", log_(json));
+  row.port = 0;
+  ZfCf::save(cf, row);
+  ZfYAML::save(yaml, row);
+  ZfTOML::save(toml, row);
+  ZuCheck(cf == "{\"port\":0}", log_(cf));
+  ZuCheck(yaml == "port: 0", log_(yaml));
+  ZuCheck(toml == "port = 0\n", log_(toml));
+
+  row.port = ZuCmp<int32_t>::null();
+  row.enabled = false;
+  row.name.null();
+  row.values.push(7);
+  json.null();
+  ZfJSON::save(json, row);
+  ZuCheck(json == R"({"port":null,"enabled":false,"name":"","values":[7]})", log_(json));
+  auto parsed = ZfJSON::scan(json);
+  ZuCheck(parsed.p<1>());
+  auto restored = ZfJSON::handler<Defaults>((*parsed.p<1>())[0]).ctor();
+  ZuCheck(ZuNull(restored.port) && !restored.enabled && !restored.name);
+}
+
 static void inlineTables()
 {
   ZuTestScope(inlineTables);
@@ -193,6 +238,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(optionalDefaults);
   ZuTestCall(inlineTables);
   ZuTestCall(paths, ZfCf::scan("id: 1, items: [{}, {id: 2, port: 80}]").p<1>());
   ZuTestCall(paths, ZfTOML::scan("id = 1\n[[items]]\n[[items]]\nid = 2\nport = 80\n").p<1>());

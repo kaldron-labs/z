@@ -635,10 +635,7 @@ void saveUnquoted(S &s, const T &v)
 template <unsigned TypeCode, typename Props, typename T>
 bool scalarPresent(const T &v_)
 {
-  if constexpr (ZuFieldProp::GetOptional<Props>{}) {
-    return true;
-  } else if constexpr (
-      TypeCode >= ZfFieldTC::Int8 && TypeCode <= ZfFieldTC::UInt128) {
+  if constexpr (TypeCode >= ZfFieldTC::Int8 && TypeCode <= ZfFieldTC::UInt128) {
     using V = ZuDecay<T>;
     if constexpr (ZuIsBoxed<V>{}) {
       if constexpr (ZuFieldProp::HasEnum<Props>{}) return v_ >= 0;
@@ -874,22 +871,10 @@ bool fieldPresent(const O &o)
   enum { TypeCode = Field::Type::Code };
   using Props = ValueProps<TypeCode, typename Field::Props,
     decltype(Field::get(o))>;
-  if constexpr (!ZuFieldProp::GetOptional<Props>{}) {
+  if constexpr (ZuFieldProp::GetOptional<Props>{})
+    return !ZfStruct_::omitField<Field>(Field::get(o));
+  else
     return true;
-  } else if constexpr (TypeCode == ZfFieldTC::CString ||
-      TypeCode == ZfFieldTC::String) {
-    return bool(ZuCSpan{Field::get(o)});
-  } else if constexpr (TypeCode == ZfFieldTC::Bytes) {
-    return bool(ZuBSpan{Field::get(o)});
-  } else if constexpr (
-      (TypeCode >= ZfFieldTC::Int8 && TypeCode <= ZfFieldTC::UInt128) ||
-      TypeCode == ZfFieldTC::Float || TypeCode == ZfFieldTC::Fixed ||
-      TypeCode == ZfFieldTC::Decimal || TypeCode == ZfFieldTC::Time ||
-      TypeCode == ZfFieldTC::DateTime || TypeCode == ZfFieldTC::UDT) {
-    return !ZuNull(Field::get(o));
-  } else {
-    return true;
-  }
 }
 
 template <

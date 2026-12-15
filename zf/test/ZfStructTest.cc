@@ -517,12 +517,14 @@ static void fieldFormats()
   FormatFields row;
   auto bytes = fields[0];
   ZuCheck(bytes->id == "bytes" && bytes->name == "data");
-  ZuCheck(bytes->fmt->bytesFmt == ZfFieldFmt::Base64URL && bytes->optional);
+  ZuCheck(bytes->fmt->bytesFmt == ZfFieldFmt::Base64URL &&
+    (bytes->props & ZfVFieldProp::Optional()));
   ZuCheck(bytes->fmt->omit && bytes->fmt->omit(&row));
   row.bytes.push(0);
   ZuCheck(!bytes->fmt->omit(&row));
   auto values = fields[1];
-  ZuCheck(values->boxed && !values->optional && values->fmt->numberString);
+  ZuCheck(values->boxed && !(values->props & ZfVFieldProp::Optional()) &&
+    values->fmt->numberString);
   ZuCheck(values->fmt->number.width() == 9);
   auto time = fields[2];
   ZuCheck(time->fmt->timeFmt == ZfFieldFmt::Unix);
@@ -535,8 +537,8 @@ static void fieldFormats()
   ZuCheck(plain[ZfFieldIndex(Attrs, readProps)]->save);
   auto invoice = ZfVFields<Invoice>();
   Invoice empty;
-  ZuCheck(invoice[0]->optional && invoice[0]->fmt->omit(&empty));
-  ZuCheck(!invoice[1]->optional && !invoice[1]->fmt->omit);
+  ZuCheck((invoice[0]->props & ZfVFieldProp::Optional()) && invoice[0]->fmt->omit(&empty));
+  ZuCheck(!(invoice[1]->props & ZfVFieldProp::Optional()) && !invoice[1]->fmt->omit);
 
   using Fmt = ZtFmt::QuoteKeys<ZtFmt::Compact<ZtFmt::Flags<flagsPlus>>>;
   auto schema = ZfSchema<FormatFields>::instance();
@@ -628,7 +630,7 @@ static void schemas()
   ZuCheck(parent.keyFields[0].length() == 2 && !parent.keyFields[1].length());
   ZuCheck(parent.keyFields[63][0] == parent.fields[1]);
 
-  auto row = static_cast<ZfAnyTuple *>(parent.alloc());
+  auto row = static_cast<ZfVTuple *>(parent.alloc());
   ZuCheck(row->schema == &parent);
   auto fields = parent.fields;
   fields[0]->set.set<Int32>(row, 0, 12);
@@ -640,7 +642,7 @@ static void schemas()
   child.fields[1]->set.set<UInt128>(source, 1, 56);
   fields[2]->set.set<UDT>(row, 2, source);
   child.free(source);
-  auto nested = static_cast<const ZfAnyTuple *>(fields[2]->get.get<UDT>(row, 2));
+  auto nested = static_cast<const ZfVTuple *>(fields[2]->get.get<UDT>(row, 2));
   ZuCheck(nested == parent.ptr(row, 2) && nested->schema == &child);
   ZuCheck(!(reinterpret_cast<uintptr_t>(child.ptr(nested, 1)) % alignof(uint128_t)));
   ZuCheck(child.fields[0]->get.get<String>(nested, 0) == "test");
@@ -994,7 +996,7 @@ static void codeLayout()
     if (!field) return;
   }
   row.finish();
-  auto tuple = static_cast<ZfAnyTuple *>(row.alloc());
+  auto tuple = static_cast<ZfVTuple *>(row.alloc());
   for (unsigned i = 0; i < N; ++i) {
     auto field = row.fields[i];
     ZuSwitch::dispatch<N>(i, [field](auto code) {

@@ -115,7 +115,7 @@ Use `ZfMkFactory<Config, Facet>()` to start with the writable fields of
 `ZfTuple<Config, Facet>` in facet order. The facet defaults to `ZuFacet::Core`.
 A bare `ZfVFieldSpan` loses the object type and cannot seed a factory.
 The factory owns its metadata, accepts more fields until `finish()` and
-creates `ZfAnyTuple` rows. To allocate native records, use the original schema.
+creates `ZfVTuple` rows. To allocate native records, use the original schema.
 
 ```cpp
 auto factory = ZfMkFactory<Config>();
@@ -143,22 +143,22 @@ conflicting properties abort in all build modes, including conflicts
 introduced when adding a field. Use type and field pointers immediately
 while building, and publish their views after `finish()`.
 
-`ZfVSchemaData` holds the field and key views shared by native schemas,
+`ZfSchemaData` holds the field and key views shared by native schemas,
 typed tuples and runtime factories. Compiled schemas borrow their descriptors.
 Loaded schemas and factories own their descriptors, maps and nested schemas
 in one place. `ZfVSchema` adds lookup, access to live objects and their
 lifetime operations. A factory adds tuple allocation and field offsets.
 
-Save any live schema through its `ZfVSchemaData` base reference.
+Save any live schema through its `ZfSchemaData` base reference.
 
 ```cpp
-const ZfVSchemaData &data = *ZfSchema<Config>::instance();
+const ZfSchemaData &data = *ZfSchema<Config>::instance();
 ZtString<ZtStringHeapID<"App.JSON">> json;
 ZfJSON::save(json, data);
 auto parsed = ZfJSON::scan(json);
-ZfVSchemaData loaded;
+ZfSchemaData loaded;
 if (auto &doc = parsed.p<1>())
-  ZfJSON::handler<ZfVSchemaData>((*doc)[0]).load(loaded);
+  ZfJSON::handler<ZfSchemaData>((*doc)[0]).load(loaded);
 ```
 
 Inspect `loaded.fields` and `loaded.keyFields` directly. The standalone
@@ -168,7 +168,7 @@ To restore a tuple factory, load directly into the destination factory.
 It supplies the allocation and free functions for root and nested tuples.
 
 ```cpp
-auto schema = ZfSchema<ZfVSchemaData>::instance();
+auto schema = ZfSchema<ZfSchemaData>::instance();
 ZtString<ZtStringHeapID<"App.Schema">> text;
 schema->print(text, &factory);
 ZfFactory restored{MyHeap::alloc, MyHeap::free};
@@ -191,19 +191,22 @@ factory owns the restored maps, nested schemas, field names, explicit
 defaults and range bounds. Loading rebuilds the ID index, layout and
 field pointer views.
 
-Factory conversion and persistence retain field precision (`ndp`) and
-series properties. They omit per-field number, time and byte formats.
-Runtime fields use the default format. Pass a format to `print` or
-`scan` to select different settings for an operation.
+Factory conversion and persistence retain field precision (`ndp`), series
+properties and per-field formatting. A field with default settings omits
+`fmt`. A custom `fmt` records only the settings that differ from their
+defaults, including number formatting and quoting, the flags delimiter,
+time format and units, and byte encoding. Default number and time settings
+use the format passed to `print` or `scan`, even when explicitly specified.
+Schemas saved without `fmt` load with defaults.
 
 Both schema forms expose `ZfVSchema`. Each tuple borrows its schema.
 A factory borrows any nested schema registered manually with `addUDT`.
 Keep each schema alive for as long as anything borrows it. Release an
 allocated runtime tuple through `schema.free()` or let its
-`ZuPtr<ZfAnyTuple>` release it. A tuple destroys inline records in place
+`ZuPtr<ZfVTuple>` release it. A tuple destroys inline records in place
 and releases owned vector elements through their allocating schema.
 
-Copy and move assignment through `ZfAnyTuple` require both objects to
+Copy and move assignment through `ZfVTuple` require both objects to
 have the same schema. Use `tuple.copy()` or `tuple.move()` to obtain a new
 owning tuple with storage sized by its schema. Runtime copies own
 independent values. Moves transfer owned values and leave the source
@@ -386,13 +389,18 @@ lifetimes are needed.
 
 Use core `Name<"...">` to override a field's serialized name in a facet.
 `ZfVField::name` exposes it at runtime and defaults to the reflected `id`.
-The descriptor also exposes the resolved formatting properties through `fmt`,
-along with optionality, numeric boxing and membership in the save filter.
+The descriptor exposes the resolved formatting properties through `fmt`.
 Fields with the same format settings can share one format descriptor.
 Reflection print and scan use the field's bytes, number and time settings
-for scalar values and vector elements. An omitted optional field leaves
-its destination unchanged on scan. Select record and vector tokens, flags
+for scalar values and vector elements. Select record and vector tokens, flags
 delimiters, spacing and key quoting through `ZtFmt` or `ZtVFmt`.
+
+`Opt` is shorthand for `Optional<true>`. Native printing, JSON, Cf, TOML
+and YAML omit an optional field when its value equals the field default.
+For example, `(port, (Opt, Deflt<8000>), Int32)` omits 8000 and emits 0.
+Without `Deflt`, the field type supplies the default. At runtime, test
+`field->props & ZfVFieldProp::Optional()` for the resolved setting.
+An omitted field leaves its destination unchanged on `ZfVSchema::scan`.
 
 For JSON, use `Opt`, byte encodings (`Base64`, `Base64URL`, `Base32`, `Hex`,
 `Raw`), and number/time formatting properties to control fields. UDTs with

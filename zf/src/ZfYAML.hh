@@ -735,40 +735,11 @@ bool saveField(S &s, const O &o, unsigned indent_, bool first)
     return true;
   };
   if constexpr (ZuFieldProp::GetOptional<ValueProps>{}) {
-    if constexpr (
-	TypeCode == ZfFieldTC::CString ||
-	TypeCode == ZfFieldTC::String) {
-      ZuCSpan v = Field::get(o);
-      if (!v) return false;
-      return save(v);
-    } else if constexpr (TypeCode == ZfFieldTC::Bytes) {
-      ZuBSpan v = Field::get(o);
-      if (!v) return false;
-      return save(v);
-    } else if constexpr (
-	TypeCode == ZfFieldTC::Int8 || TypeCode == ZfFieldTC::Int16 ||
-	TypeCode == ZfFieldTC::Int32 || TypeCode == ZfFieldTC::Int64 ||
-	TypeCode == ZfFieldTC::Int128 || TypeCode == ZfFieldTC::UInt8 ||
-	TypeCode == ZfFieldTC::UInt16 || TypeCode == ZfFieldTC::UInt32 ||
-	TypeCode == ZfFieldTC::UInt64 || TypeCode == ZfFieldTC::UInt128) {
-      auto &&v = Field::get(o);
-      if constexpr (ZuFieldProp::HasEnum<Props>{}) {
-	if (v < 0) return false;
-      } else if (ZuNull(v)) return false;
-      return save(v);
-    } else if constexpr (
-	TypeCode == ZfFieldTC::Float || TypeCode == ZfFieldTC::Fixed ||
-	TypeCode == ZfFieldTC::Decimal || TypeCode == ZfFieldTC::Time ||
-	TypeCode == ZfFieldTC::DateTime || TypeCode == ZfFieldTC::UDT) {
-      auto &&v = Field::get(o);
-      if (ZuNull(v)) return false;
-      return save(v);
-    } else {
-      return save(Field::get(o));
-    }
-  } else {
+    auto &&v = Field::get(o);
+    if (ZfStruct_::omitField<Field>(v)) return false;
+    return save(v);
+  } else
     return save(Field::get(o));
-  }
 }
 
 struct AsObject {

@@ -40,48 +40,52 @@
 // A tuple borrows its schema. Only heap tuples go to free().
 struct ZfFactory;
 
-struct ZfAPI ZfAnyTuple {
+struct ZfAPI ZfVTuple {
 friend struct ZfFactory;
 friend struct ZfTupleTest;
 template <typename, typename> friend struct ZfTuple;
 
   ZfVSchema	*schema;
 
-  ZfAnyTuple(const ZfAnyTuple &) = delete;
-  ZfAnyTuple(ZfAnyTuple &&) = delete;
+  ZfVTuple(const ZfVTuple &) = delete;
+  ZfVTuple(ZfVTuple &&) = delete;
   // Assignment reconstructs the destination. A distinct source and its payload
   // must remain valid after destination destruction. Use the returned reference
-  // to access a replaced typed tuple through its ZfAnyTuple base.
-  ZfAnyTuple &operator =(const ZfAnyTuple &);
-  ZfAnyTuple &operator =(ZfAnyTuple &&);
-  ~ZfAnyTuple() { if (schema->finalTuple) schema->finalTuple(this); }
+  // to access a replaced typed tuple through its ZfVTuple base.
+  ZfVTuple &operator =(const ZfVTuple &);
+  ZfVTuple &operator =(ZfVTuple &&);
+  ~ZfVTuple() { if (schema->finalTuple) schema->finalTuple(this); }
 
   // The schema supplies the storage for the complete tuple.
-  ZuPtr<ZfAnyTuple> copy() const;
-  ZuPtr<ZfAnyTuple> move();
+  ZuPtr<ZfVTuple> copy() const;
+  ZuPtr<ZfVTuple> move();
 
-  void operator delete(ZfAnyTuple *o, std::destroying_delete_t) noexcept {
+  void operator delete(ZfVTuple *o, std::destroying_delete_t) noexcept {
     o->schema->free(o);
   }
 
-  static const void *ptr(const ZfAnyTuple *, unsigned);
+  static const void *ptr(const ZfVTuple *, unsigned);
   static void assign(void *, const void *);
 
 private:
-  explicit ZfAnyTuple(ZfVSchema *s) : schema{s} { }
+  explicit ZfVTuple(ZfVSchema *s) : schema{s} { }
   template <typename Init>
-  ZfAnyTuple(ZfFactory *s, Init &&init);
+  ZfVTuple(ZfFactory *s, Init &&init);
 };
+
+namespace ZfFieldTC {
+  template <> struct VType_<UDTVec, true> { using T = VArray<ZuPtr<ZfVTuple>>; };
+}
 
 template <unsigned Code, typename T_, typename Layout_>
 struct ZfTupleField {
-  using O = ZfAnyTuple;
+  using O = ZfVTuple;
   using T = T_;
   using Props = ZfProps<>;
   enum { ReadOnly = false };
 
   static T get(const void *o_, unsigned i) {
-    auto o = static_cast<const ZfAnyTuple *>(o_);
+    auto o = static_cast<const ZfVTuple *>(o_);
     auto p = Layout_::ptr(o, i);
     if constexpr (Code == ZfFieldTC::UDT)
       return p;
@@ -91,18 +95,18 @@ struct ZfTupleField {
     }
   }
   static T getVec(const void *o_, unsigned i, bool writable) {
-    auto o = static_cast<const ZfAnyTuple *>(o_);
+    auto o = static_cast<const ZfVTuple *>(o_);
     using Value = ZfFieldTC::VType<Code>;
     auto &value = *static_cast<const Value *>(Layout_::ptr(o, i));
     return ZfStruct_::vecView<T>(value, writable);
   }
   static void set(void *o_, unsigned i, T v) {
-    auto o = static_cast<ZfAnyTuple *>(o_);
+    auto o = static_cast<ZfVTuple *>(o_);
     auto p = const_cast<void *>(Layout_::ptr(o, i));
     if constexpr (Code == ZfFieldTC::UDT) {
       if (!v || p == v) return;
-      if constexpr (ZuIsSame<Layout_, ZfAnyTuple>{})
-	ZfAnyTuple::assign(p, v);
+      if constexpr (ZuIsSame<Layout_, ZfVTuple>{})
+	ZfVTuple::assign(p, v);
       else {
 	using Value = Layout_::Type::T;
 	*static_cast<Value *>(p) = *static_cast<const Value *>(v);
@@ -166,7 +170,7 @@ struct ZfTuple_<ZuTypeList<Fields...>> {
 template <typename O_, typename Facet = ZuDefaultFacet<O_>>
 struct ZfTuple :
     public ZmHeap<ZfTuple<O_, Facet>>,
-    public ZfAnyTuple,
+    public ZfVTuple,
     public ZfTuple_<ZuActiveFields<O_, Facet>>::T {
 friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTuple *);
 
@@ -198,7 +202,7 @@ friend inline ZuStringT<"ZfTuple"> ZmHeapID(ZfTuple *);
     using Adapted = Field::template Adapt<Adapter>;
     struct T : public Adapted {
       using Access = ZfTupleAccess<Field::Code, T>;
-      static const void *ptr(const ZfAnyTuple *o, unsigned) {
+      static const void *ptr(const ZfVTuple *o, unsigned) {
 	return &T::get(*static_cast<const ZfTuple *>(o));
       }
       static ZfVFieldGet getFn() {
@@ -223,12 +227,12 @@ friend ZfTuple ZuStructured_(ZfTuple *);
       (!ZuIsSame<ZuDecay<Args>, ZfTuple>{} && ...), int> = 0,
     decltype(Values(ZuDeclVal<Args &&>()...), int()) = 0>
   ZfTuple(Args &&...args) :
-    ZfAnyTuple{Schema::instance()}, Values(ZuFwd<Args>(args)...) { }
+    ZfVTuple{Schema::instance()}, Values(ZuFwd<Args>(args)...) { }
 
   ZfTuple(const ZfTuple &o) :
-    ZfAnyTuple{Schema::instance()}, Values(static_cast<const Values &>(o)) { }
+    ZfVTuple{Schema::instance()}, Values(static_cast<const Values &>(o)) { }
   ZfTuple(ZfTuple &&o) :
-    ZfAnyTuple{Schema::instance()}, Values(ZuMv(static_cast<Values &>(o))) { }
+    ZfVTuple{Schema::instance()}, Values(ZuMv(static_cast<Values &>(o))) { }
   ZfTuple &operator =(const ZfTuple &o) {
     Values::operator =(static_cast<const Values &>(o));
     return *this;
@@ -242,11 +246,11 @@ friend ZfTuple ZuStructured_(ZfTuple *);
 // Registered metadata stays at a stable address. Consume type and field
 // pointers immediately and publish views after finish().
 struct ZfAPI ZfFactory : public ZfVSchema {
-friend struct ZfAnyTuple;
+friend struct ZfVTuple;
 friend struct ZfTupleTest;
 template <unsigned, typename, typename> friend struct ZfTupleField;
 
-  using Object = ZfAnyTuple;
+  using Object = ZfVTuple;
   using AllocFn_ = void *(*)(size_t);
   using FreeFn_ = void (*)(const void *, size_t);
   using Heap = ZmVHeap<"ZfTuple">;
@@ -291,12 +295,12 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
   void bind(Field *);
   void finish();
 
-  const void *ptr(const ZfAnyTuple *o, unsigned i) const {
+  const void *ptr(const ZfVTuple *o, unsigned i) const {
     auto base = (reinterpret_cast<uintptr_t>(o + 1) + alignment - 1) & ~(alignment - 1);
     return reinterpret_cast<const void *>(base + offsets[i]);
   }
-  void *ptr(ZfAnyTuple *o, unsigned i) const {
-    return const_cast<void *>(ptr(static_cast<const ZfAnyTuple *>(o), i));
+  void *ptr(ZfVTuple *o, unsigned i) const {
+    return const_cast<void *>(ptr(static_cast<const ZfVTuple *>(o), i));
   }
 
 private:
@@ -307,7 +311,7 @@ private:
 
   static void init(void *p, const ZfVFieldType *type);
   static void finalField(void *p, const ZfVFieldType *type);
-  void finalFields(ZfAnyTuple *o, unsigned n) const;
+  void finalFields(ZfVTuple *o, unsigned n) const;
   template <typename Init>
   void *construct(void *dst, Init &&init);
   template <typename Src>
@@ -315,7 +319,7 @@ private:
   template <typename Src>
   static void *transfer(const ZfVSchema *, void *dst, Src *src);
 
-  static ZuPtr<ZfAnyTuple> clone(const ZfVSchema *nested, const void *src);
+  static ZuPtr<ZfVTuple> clone(const ZfVSchema *nested, const void *src);
   static Owners copyVec(const ZfVSchema *, ZfStruct_::UDTVec);
   static void *vecFn(void *o, unsigned field, uint64_t i);
   static ZfStruct_::UDTVec getVec(const void *o, unsigned i, bool writable);
@@ -340,13 +344,13 @@ ZfFactory ZfMkFactory()
 }
 
 template <>
-struct ZfTupleField<ZfFieldTC::UDTVec, ZfStruct_::UDTVec, ZfAnyTuple> {
+struct ZfTupleField<ZfFieldTC::UDTVec, ZfStruct_::UDTVec, ZfVTuple> {
   static constexpr auto getVec = ZfFactory::getVec;
   static constexpr auto set = ZfFactory::setVec;
 };
 
 template <typename Init>
-ZfAnyTuple::ZfAnyTuple(ZfFactory *s, Init &&init) : schema{s} {
+ZfVTuple::ZfVTuple(ZfFactory *s, Init &&init) : schema{s} {
   unsigned i = 0;
   try {
     for (; i < s->fields.length(); ++i) init(s->ptr(this, i), s->fields[i]->type);
@@ -356,7 +360,7 @@ ZfAnyTuple::ZfAnyTuple(ZfFactory *s, Init &&init) : schema{s} {
   }
 }
 
-inline const void *ZfAnyTuple::ptr(const ZfAnyTuple *o, unsigned i) {
+inline const void *ZfVTuple::ptr(const ZfVTuple *o, unsigned i) {
   return static_cast<const ZfFactory *>(o->schema)->ptr(o, i);
 }
 

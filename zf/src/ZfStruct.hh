@@ -146,6 +146,7 @@
 #include <zof/ZuVArray.hh>
 #include <zof/ZuID.hh>
 #include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
 #include <zof/ZuVStream.hh>
 #include <zof/ZuMatcher.hh>
 
@@ -197,8 +198,6 @@ struct ZfValueHandler_<Fmt, T, Facet, Props,
 };
 template <typename Fmt, typename T, typename Facet, typename Props>
 using ZfValueHandler = ZfValueHandler_<Fmt, T, Facet, Props>::H;
-
-struct ZfAPI ZfAnyTuple;
 
 namespace ZfFieldTC {
 
@@ -309,14 +308,16 @@ template <> struct VType_<Bytes> { using T = VArray<uint8_t>; };
 template <unsigned I> struct VType_<I, true> {
   using T = VArray<typename VType_<Elem<I>{}>::T>;
 };
-template <> struct VType_<UDTVec, true> { using T = VArray<ZuPtr<ZfAnyTuple>>; };
 template <unsigned I> using VType = VType_<I>::T;
 
 // A UDT has no storage layout determined by its type code alone.
+// A UDT vector stores its elements out of line, so only the array header matters.
 inline unsigned alignof_(unsigned i) {
   return ZuSwitch::dispatch<N>(i, [](auto I) -> unsigned {
     if constexpr (I == UDT)
       return 0;
+    else if constexpr (I == UDTVec)
+      return alignof(VArray<void *>);
     else
       return alignof(VType<I>);
   });
@@ -325,6 +326,8 @@ inline unsigned sizeof_(unsigned i) {
   return ZuSwitch::dispatch<N>(i, [](auto I) -> unsigned {
     if constexpr (I == UDT)
       return 0;
+    else if constexpr (I == UDTVec)
+      return sizeof(VArray<void *>);
     else
       return sizeof(VType<I>);
   });
@@ -567,7 +570,8 @@ namespace ZfVFieldProp {
     Flags,
     Range,
     Deflt,
-    NDP);
+    NDP,
+    Optional);
 
   using V = T;
 
@@ -603,6 +607,8 @@ namespace ZfVFieldProp {
   struct Value_<_::Range<Min, Max>>       { using T = Constant<Range()>; };
   template <auto I>
   struct Value_<_::NDP<I>>                { using T = Constant<NDP()>; };
+
+  template <> struct Value_<_::Opt>       { using T = Constant<Optional()>; };
 
   // Value<List>::N - return bitfield for property list
   template <typename ...> struct Or_;
@@ -1125,6 +1131,19 @@ struct ZfVFieldFmt {
   uint8_t	bytesFmt;
   bool		numberString;
 
+  bool defaultNumber() const {
+    return number.justification() == ZuFmt::Just::None && !number.hex() &&
+      !number.alt() && !number.comma() && number.ndp() == -ZuFmt::MaxNDP &&
+      !number.trim();
+  }
+  bool defaultTime() const {
+    return timeFmt == ZfFieldFmt::ISO && timeUnit == ZfFieldFmt::Sec && timeNDP == 3;
+  }
+  bool isDefault() const {
+    return defaultNumber() && defaultTime() && !numberString &&
+      bytesFmt == ZfFieldFmt::Base64 && flagsDelim == ZtFmt::Default::FlagsDelim();
+  }
+
   template <typename Fmt, typename = void>
   struct FlagsDelim {
     static ZuCSpan get() { return ZtFmt::Default::FlagsDelim(); }
@@ -1169,26 +1188,61 @@ constexpr bool fieldOptional()
     return ZuFieldProp::GetOptional<Props>{};
 }
 
-// The caller checks whether the field is optional before testing omission.
-template <unsigned Code, typename Props, typename T>
-bool omitField(const T &v)
+template <typename T, typename = void>
+struct Comparable : public ZuFalse { };
+template <typename T>
+struct Comparable<T, decltype(
+  ZuDeclVal<const T &>() == ZuDeclVal<const T &>(), void())> : public ZuTrue { };
+
+ZfExtern bool equalRecord(const ZfVSchema *, const void *, const void *);
+template <typename T> bool equalUDT(const T &, const T &);
+
+template <unsigned Code, typename L, typename R>
+bool equalValue(const L &l, const R &r)
 {
   using namespace ZfFieldTC;
   if constexpr (Code == CString || Code == String)
-    return !ZuCSpan{v};
+    return ZuCSpan{l} == ZuCSpan{r};
   else if constexpr (Code == Bytes)
-    return !ZuBSpan{v};
-  else if constexpr (Code >= Int8 && Code <= UInt128) {
-    if constexpr (ZuFieldProp::HasEnum<Props>{})
-      return v < 0;
-    else
-      return ZuNull(v);
-  } else if constexpr (
-      Code == Float || Code == Fixed || Code == Decimal ||
-      Code == Time || Code == DateTime || Code == UDT)
+    return ZuBSpan{l} == ZuBSpan{r};
+  else if constexpr (Code == Float)
+    return l == r || (ZuNull(l) && ZuNull(r));
+  else if constexpr (Code == UDT && !Comparable<L>{})
+    return equalUDT(l, r);
+  else if constexpr (Code == Bool)
+    return bool(l) == bool(r);
+  else
+    return l == r;
+}
+
+// The caller checks whether the field is optional before testing omission.
+template <typename Field, typename T>
+bool omitField(const T &v)
+{
+  using namespace ZfFieldTC;
+  enum { Code = Field::Type::Code };
+  using Props = Field::Props;
+  if constexpr (IsVec<Code>{}) {
+    if constexpr (ZuTraits<T>::IsPointer)
+      return !v || omitField<Field>(*v);
+    else if constexpr (!ZuFieldProp::HasDeflt<Props>{})
+      return !ZuTraits<T>::length(v);
+    else {
+      const auto &d = Field::deflt();
+      auto n = ZuTraits<T>::length(v);
+      if (n != d.length()) return false;
+      for (uint64_t i = 0; i < n; ++i) {
+	if constexpr (Code == ZfFieldTC::UDTVec) {
+	  if (!equalValue<UDT>(v[i], d[i])) return false;
+	} else if (!equalValue<Elem<Code>{}>(v[i], d[i].get())) return false;
+      }
+      return true;
+    }
+  } else if constexpr (Code == UDT && !ZuIsDefltConstructible<T>{} &&
+      !ZuFieldProp::HasDeflt<Props>{})
     return ZuNull(v);
   else
-    return false;
+    return equalValue<Code>(v, Field::deflt());
 }
 
 template <typename Field, typename Facet, int Code = Field::Type::Code, typename = void>
@@ -1261,10 +1315,7 @@ struct ZfVField {
   int8_t		ndp;	// defaults to sentinel null
   uint8_t		writable : 1 = true,
 			save : 1 = true,
-			optional : 1 = false,
-			boxed : 1 = false,	// scalar or vector element
-			hasNumberFmt : 1 = false,
-			hasTimeFmt : 1 = false;
+			boxed : 1 = false;	// scalar or vector element
 
   ZfVField() = default;
   ZfVField(ZfVFieldType *type_, ZuCSpan id_, ZfVFieldProp::T props_) :
@@ -1299,18 +1350,18 @@ struct ZfVField {
     using namespace ZfFieldTC;
     enum { Code = Field::Type::Code };
     constexpr bool opt = ZfStruct_::fieldOptional<Field>();
-    optional = opt;
-    hasNumberFmt = ZuFieldProp::HasType<Props, ZuFieldProp::NumberFmt>{};
-    hasTimeFmt = ZuFieldProp::HasType<Props, ZuFieldProp::TimeFmt>{};
+    // A UDT may supply Optional as a type default, overridden at the use site.
+    if constexpr (opt) props |= ZfVFieldProp::Optional();
+    else props &= ~ZfVFieldProp::Optional();
     if constexpr (IsVec<Code>{})
       boxed = ZuIsBoxed<ZuDecay<decltype(ZuDeclVal<const T &>()[0])>>{};
     else
       boxed = ZuIsBoxed<T>{};
 
     constexpr ZfVFieldFmt::Omit omit = []() constexpr -> ZfVFieldFmt::Omit {
-      if constexpr (opt && !IsVec<Code>{} && Code != Bool) {
+      if constexpr (opt) {
 	return [](const void *o) {
-	  return ZfStruct_::omitField<Code, Props>(
+	  return ZfStruct_::omitField<Field>(
 	    Field::get(*static_cast<const typename Field::O *>(o)));
 	};
       } else
@@ -1372,8 +1423,15 @@ ZfExtern void printTime(ZuVStream &, const ZuDateTime &, const ZfVFieldFmt &);
 ZfExtern int scanTime(ZuDateTime &, ZuCSpan, const ZfVFieldFmt &);
 ZfExtern uint64_t scanBytes(ZuSpan<uint8_t>, ZuCSpan, unsigned);
 
+inline ZtVFmt flagsFmt(const ZfVField *field, ZtVFmt fmt)
+{
+  if (field->fmt->flagsDelim != ZtFmt::Default::FlagsDelim())
+    fmt.flagsDelim = field->fmt->flagsDelim;
+  return fmt;
+}
+
 inline const ZuVFmt &numberFmt(const ZfVField *field, const ZtVFmt &fmt) {
-  return field->hasNumberFmt ? field->fmt->number : fmt.scalar;
+  return field->fmt->defaultNumber() ? fmt.scalar : field->fmt->number;
 }
 
 template <typename S, typename T>
@@ -1382,18 +1440,19 @@ void printNumber(S &s, const T &v, const ZfVField *field, const ZtVFmt &fmt)
   bool quoted = field->fmt->numberString;
   if (quoted) s << '"';
   auto ndp = field->ndp;
-  const auto &scalar = numberFmt(field, fmt);
-  if (!ZuNull(ndp) && !field->hasNumberFmt)
-    s << v.vfmt(scalar).fp(ndp);
+  if (!field->fmt->defaultNumber())
+    s << v.vfmt(field->fmt->number);
+  else if (!ZuNull(ndp))
+    s << v.vfmt(fmt.scalar).fp(ndp);
   else
-    s << v.vfmt(scalar);
+    s << v.vfmt(fmt.scalar);
   if (quoted) s << '"';
 }
 
 template <typename S>
 void printDateTime(S &s, const ZuDateTime &v, const ZfVField *field, const ZtVFmt &fmt)
 {
-  if (field->hasTimeFmt) {
+  if (!field->fmt->defaultTime()) {
     ZuVStream stream{s};
     printTime(stream, v, *field->fmt);
   } else
@@ -1411,7 +1470,7 @@ inline void ZfVField_printInt_(
     s << field->type->info.enum_->print(v);
   } else if (ZuUnlikely(field->props & ZfVFieldProp::Flags())) {
     ZuVStream stream{s};
-    field->type->info.flags->print(v, stream, fmt);
+    field->type->info.flags->print(v, stream, flagsFmt(field, fmt));
   } else if (field->props & ZfVFieldProp::Hex()) {
     s << v.vfmt(numberFmt(field, fmt)).hex();
   } else {
@@ -1702,7 +1761,7 @@ T ZfVField_scanInt_(ZuCSpan s, const ZfVField *field, const ZtVFmt &fmt)
   if (ZuUnlikely(field->props & ZfVFieldProp::Enum()))
     return field->type->info.enum_->scan(s);
   if (ZuUnlikely(field->props & ZfVFieldProp::Flags()))
-    return field->type->info.flags->scan(s, fmt);
+    return field->type->info.flags->scan(s, flagsFmt(field, fmt));
   if ((field->props & ZfVFieldProp::Hex()) || numberFmt(field, fmt).hex())
     return ZuBox<T>{ZuFmt::Hex<>{}, s};
   if (auto delim = numberFmt(field, fmt).comma()) {
@@ -1724,7 +1783,7 @@ int ZfVField_scanIntVec_(
     return int(s.length());
   }
   if (ZuUnlikely(field->props & ZfVFieldProp::Flags())) {
-    auto v_ = field->type->info.flags->scan(s, fmt);
+    auto v_ = field->type->info.flags->scan(s, flagsFmt(field, fmt));
     v = v_;
     if (!v_) return -1;
     return int(s.length());
@@ -1799,7 +1858,7 @@ VSet::scan(
     set_.decimal(o, i, v);
   } else if constexpr (Code == ZfFieldTC::Time || Code == ZfFieldTC::DateTime) {
     ZuDateTime v;
-    if (field->hasTimeFmt) {
+    if (!field->fmt->defaultTime()) {
       s.trim();
       scanTime(v, s, *field->fmt);
     } else
@@ -1876,7 +1935,8 @@ VSet::scan(
 	int n;
 	if constexpr (ElemCode == ZfFieldTC::Time || ElemCode == ZfFieldTC::DateTime) {
 	  ZuDateTime v;
-	  n = field->hasTimeFmt ? scanTime(v, s, *field->fmt) : v.scan(fmt.dateScan, s);
+	  n = field->fmt->defaultTime() ?
+	    v.scan(fmt.dateScan, s) : scanTime(v, s, *field->fmt);
 	  if (n <= 0) return false;
 	  if constexpr (ElemCode == ZfFieldTC::Time)
 	    push(v.as_time());
@@ -4391,7 +4451,7 @@ void ZfStructPrint::print(S &s, const O &o)
   bool first = true;
   ZuUnroll::all<Fields>([&s, &o, &first]<typename Field>() {
     if constexpr (ZfStruct_::fieldOptional<Field>())
-      if (ZfStruct_::omitField<Field::Type::Code, typename Field::Props>(Field::get(o))) return;
+      if (ZfStruct_::omitField<Field>(Field::get(o))) return;
     if (!first)
       ZfStruct_::printDelim(s, Fmt::KVDelim(), Fmt::Compact_);
     else
@@ -4544,7 +4604,7 @@ struct ZfVSchemaRecords;
 
 // Compiled schemas borrow their views. Builders and loaded schemas own the
 // backing descriptors and ID index together so that moves preserve addresses.
-struct ZfAPI ZfVSchemaData {
+struct ZfAPI ZfSchemaData {
   struct Enum : public ZfVSchemaMapT<ZfVFieldEnum> {
     using ZfVSchemaMapT::ZfVSchemaMapT;
     ZuCSpan print(int i) const final { return map.name(i); }
@@ -4574,17 +4634,52 @@ struct ZfAPI ZfVSchemaData {
       ZfVFieldType{code, props, info} { }
   };
 
+  struct SavedFmt {
+    ZfVSchemaString	flagsDelim{ZtFmt::Default::FlagsDelim()};
+    int			just = ZuFmt::Just::None;
+    unsigned		width = 0;
+    int			pad = 0;
+    int			ndp = -ZuFmt::MaxNDP;
+    int			trim = 0;
+    int			comma = 0;
+    unsigned		timeFmt = ZfFieldFmt::ISO;
+    unsigned		timeUnit = ZfFieldFmt::Sec;
+    int			timeNDP = 3;
+    uint8_t		bytesFmt = ZfFieldFmt::Base64;
+    bool		hex = false;
+    bool		upper = false;
+    bool		alt = false;
+    bool		numberString = false;
+
+    bool operator ==(const SavedFmt &) const = default;
+  };
+  struct Fmt : public ZfVFieldFmt {
+    ZfVSchemaString	delim;
+
+    explicit Fmt(const ZfVFieldFmt &src) : ZfVFieldFmt{src}, delim{src.flagsDelim} {
+      flagsDelim = delim;
+      omit = nullptr;	// The source accessor only works on its original object.
+    }
+    explicit Fmt(SavedFmt &&);
+  };
+
   struct Text : public ZmHeap<Text>, public ZmObject {
 friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
 
     using Values = ZfVFieldConstant::Values;
+    using Format = ZuUnion<SavedFmt, Fmt>;
 
-    ZfVSchemaString	  id;
-    ZfVSchemaString	  name;
-    ZfVSchemaString	  deflt;
-    ZfVSchemaString	  minimum;
-    ZfVSchemaString	  maximum;
-    ZuPtr<Values>	  values;
+    ZfVSchemaString	id;
+    ZfVSchemaString	name;
+    ZfVSchemaString	deflt;
+    ZfVSchemaString	minimum;
+    ZfVSchemaString	maximum;
+    ZuPtr<Values>	values;
+
+    // A record holds portable settings until it becomes a live field.
+    Format		format;
+
+    SavedFmt &savedFmt() { return format.p<SavedFmt>(); }
   };
   struct ZfAPI Field : public ZfVField {
     ZmRef<Text>	  text;
@@ -4599,8 +4694,8 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
     }
     Field(const ZfVField &, unsigned typeIndex, unsigned slot);
 
-    void constants(const ZfVField &, unsigned);
-    void constants();
+    void seed(const ZfVField &, unsigned);
+    void restore();
 
     ZuCSpan fieldID() const { return id; }
     void fieldID(ZuCSpan s) { text->id = s; id = text->id; }
@@ -4611,8 +4706,6 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
     void isWritable(bool v) { writable = v; }
     bool isSaved() const { return save; }
     void isSaved(bool v) { save = v; }
-    bool isOptional() const { return optional; }
-    void isOptional(bool v) { optional = v; }
     bool isBoxed() const { return boxed; }
     void isBoxed(bool v) { boxed = v; }
   };
@@ -4652,11 +4745,11 @@ friend inline ZuStringT<"ZfSchema.Storage"> ZmHeapID(Storage *);
   ZfVFieldSpan		fields;
   ZfVKeyFieldSpan	keyFields;
 
-  ZfVSchemaData() = default;
-  ZfVSchemaData(const ZfVSchemaData &);
-  ZfVSchemaData(ZfVSchemaData &&) = default;
-  ZfVSchemaData &operator =(const ZfVSchemaData &);
-  virtual ~ZfVSchemaData() = default;
+  ZfSchemaData() = default;
+  ZfSchemaData(const ZfSchemaData &);
+  ZfSchemaData(ZfSchemaData &&) = default;
+  ZfSchemaData &operator =(const ZfSchemaData &);
+  virtual ~ZfSchemaData() = default;
 
   ZfVSchemaRecords schemas() const;
   virtual void schemas(ZfVSchemaRecords);
@@ -4666,11 +4759,12 @@ friend inline ZuStringT<"ZfSchema.Storage"> ZmHeapID(Storage *);
 };
 
 // ZfStruct uses unqualified names to form its field declarations.
-using ZfVSchemaEnum = ZfVSchemaData::Enum;
-using ZfVSchemaFlags = ZfVSchemaData::Flags;
-using ZfVSchemaUDT = ZfVSchemaData::UDT;
-using ZfVSchemaType = ZfVSchemaData::Type;
-using ZfVSchemaField = ZfVSchemaData::Field;
+using ZfVSchemaEnum = ZfSchemaData::Enum;
+using ZfVSchemaFlags = ZfSchemaData::Flags;
+using ZfVSchemaUDT = ZfSchemaData::UDT;
+using ZfVSchemaType = ZfSchemaData::Type;
+using ZfVSchemaFmt = ZfSchemaData::SavedFmt;
+using ZfVSchemaField = ZfSchemaData::Field;
 
 ZfStruct(ZfAPI, (ZfVSchemaEnum, JSON),
   (name, (Name<"id">),					String),
@@ -4690,9 +4784,27 @@ ZfStruct(ZfAPI, (ZfVSchemaType, JSON),
   (props,,			UInt16),
   ((info, Alias, infoIndex),,	UInt32));
 
+ZfStruct(ZfAPI, (ZfVSchemaFmt, JSON),
+  (flagsDelim, (Opt, Deflt<"|"_z>),		String),
+  (just, (Opt, Deflt<ZuFmt::Just::None>),	Int32),
+  (width, (Opt, Deflt<0>),			UInt32),
+  (pad, (Opt, Deflt<0>),			Int32),
+  (ndp, (Opt, Deflt<-ZuFmt::MaxNDP>),		Int32),
+  (trim, (Opt, Deflt<0>),			Int32),
+  (comma, (Opt, Deflt<0>),			Int32),
+  (timeFmt, (Opt, Deflt<ZfFieldFmt::ISO>),	UInt32),
+  (timeUnit, (Opt, Deflt<ZfFieldFmt::Sec>),	UInt32),
+  (timeNDP, (Opt, Deflt<3>),			Int32),
+  (bytesFmt, (Opt, Deflt<ZfFieldFmt::Base64>),	UInt8),
+  (hex, (Opt),					Bool),
+  (upper, (Opt),				Bool),
+  (alt, (Opt),					Bool),
+  (numberString, (Opt),				Bool));
+
 ZfStruct(ZfAPI, (ZfVSchemaField, JSON),
   ((id, AliasFn, fieldID, fieldID),,			String),
   ((name, AliasFn, fieldName, fieldName),,		String),
+  ((fmt, Alias, text->savedFmt()), (Opt),		UDT),
   ((deflt, Alias, text->deflt), (Opt),			String),
   ((minimum, Alias, text->minimum), (Opt),		String),
   ((maximum, Alias, text->maximum), (Opt),		String),
@@ -4705,15 +4817,14 @@ ZfStruct(ZfAPI, (ZfVSchemaField, JSON),
   (ndp,,						Int8),
   ((writable, AliasFn, isWritable, isWritable),,	Bool),
   ((save, AliasFn, isSaved, isSaved),,			Bool),
-  ((optional, AliasFn, isOptional, isOptional),,	Bool),
   ((boxed, AliasFn, isBoxed, isBoxed),,			Bool));
 
 struct ZfVSchemaRecord {
   ZuDerive(Enums, (ZtArray<ZfVSchemaEnum, ZtArrayHeapID<"ZfVSchema.Enums">>));
   ZuDerive(Flags, (ZtArray<ZfVSchemaFlags, ZtArrayHeapID<"ZfVSchema.Flags">>));
   ZuDerive(UDTs, (ZtArray<ZfVSchemaUDT, ZtArrayHeapID<"ZfVSchema.UDTs">>));
-  using Types = ZfVSchemaData::Types;
-  using Fields = ZfVSchemaData::Fields;
+  using Types = ZfSchemaData::Types;
+  using Fields = ZfSchemaData::Fields;
 
   Enums		enums;
   Flags		flags;
@@ -4734,13 +4845,13 @@ ZfStruct(ZfAPI, (ZfVSchemaRecord, JSON),
 // Each nested schema precedes its uses. The root comes last.
 ZuDerive(ZfVSchemaRecords, (ZtArray<ZfVSchemaRecord, ZtArrayHeapID<"ZfVSchema.Schemas">>));
 
-ZfStruct(ZfAPI, (ZfVSchemaData, JSON), ((schemas, Fn), (Mutable), UDTVec));
+ZfStruct(ZfAPI, (ZfSchemaData, JSON), ((schemas, Fn), (Mutable), UDTVec));
 
 // Compiled schemas borrow all metadata from the field factories.
 // A move-only object has no copy callback.
 // Construction in supplied storage and destruction must complete without
 // throwing. Constructors may omit noexcept, but must not throw regardless.
-struct ZfAPI ZfVSchema : public ZfVSchemaData {
+struct ZfAPI ZfVSchema : public ZfSchemaData {
   using Object = void;
   using AllocFn = void *(*)(ZfVSchema *, void *);
   using FreeFn = void (*)(void *);
@@ -4760,7 +4871,7 @@ struct ZfAPI ZfVSchema : public ZfVSchemaData {
   size_t		size = 0;
   size_t		alignment = 1;
 
-  using ZfVSchemaData::schemas;
+  using ZfSchemaData::schemas;
   void schemas(ZfVSchemaRecords) override;
 
   void *alloc() { return allocFn(this, nullptr); }
@@ -4791,7 +4902,7 @@ struct ZfAPI ZfVSchema : public ZfVSchemaData {
     for (unsigned i = 0; i < fields.length(); ++i) {
       auto field = fields[i];
       if (field->props & ZfVFieldProp::Hidden()) continue;
-      if (field->optional && omit(o, i)) continue;
+      if ((field->props & ZfVFieldProp::Optional()) && omit(o, i)) continue;
       if (!first)
 	ZfStruct_::printDelim(s, fmt.kvDelim, fmt.compact);
       else
@@ -4902,6 +5013,15 @@ struct ZfSchema : public ZfVSchema {
 
   static ZfSchema *instance() { return ZmSingleton<ZfSchema>::instance(); }
 };
+
+template <typename T>
+bool ZfStruct_::equalUDT(const T &l, const T &r)
+{
+  if constexpr (ZfReflected<T>{})
+    return equalRecord(ZfSchema<T>::instance(), &l, &r);
+  else
+    return ZuNull(l) && ZuNull(r);
+}
 
 // A computed vector has no live elements to patch. Commit through its setter.
 template <typename Base>

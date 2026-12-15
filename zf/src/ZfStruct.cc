@@ -362,20 +362,47 @@ static bool scanFields(
   return true;
 }
 
+namespace ZfStruct_ {
+
+// A missing right-hand object selects the field's default constant.
+static bool equalField(const ZfVField *field, unsigned i, const void *l, const void *r)
+{
+  using namespace ZfFieldTC;
+  return ZuSwitch::dispatch<N>(field->type->code, [field, i, l, r](auto code) {
+    auto a = field->get.get<code>(l, i);
+    auto b = r ? field->get.get<code>(r, i) :
+      field->constant.get<code>(ZfVField::cget(ZfVFieldConstant::Deflt), i);
+    if constexpr (IsVec<code>{}) {
+      if (a.length() != b.length()) return false;
+      for (uint64_t j = 0; j < a.length(); ++j) {
+	if constexpr (code == ZfFieldTC::UDTVec) {
+	  if (!equalRecord(field->type->info.udt->schema, a[j].get(), b[j].get())) return false;
+	} else if (!equalValue<Elem<code>{}>(a[j].get(), b[j].get())) return false;
+      }
+      return true;
+    } else if constexpr (code == UDT)
+      return equalRecord(field->type->info.udt->schema, a, b);
+    else
+      return equalValue<code>(a, b);
+  });
+}
+
+bool equalRecord(const ZfVSchema *schema, const void *l, const void *r)
+{
+  if (l == r) return true;
+  if (!schema || !l || !r) return false;
+  for (unsigned i = 0; i < schema->fields.length(); ++i)
+    if (!equalField(schema->fields[i], i, l, r)) return false;
+  return true;
+}
+
+} // ZfStruct_
+
 bool ZfVSchema::omit(const void *o, unsigned i) const
 {
   auto field = fields[i];
   if (auto omit = field->fmt->omit) return omit(o);
-  // A persisted optional field has no compiled accessor.
-  return ZuSwitch::dispatch<ZfFieldTC::N>(field->type->code, [field, o, i](auto code) {
-    if constexpr (code == ZfFieldTC::UDT || ZfFieldTC::IsVec<code>{}) return false;
-    else {
-      auto value = field->get.get<code>(o, i);
-      if constexpr (code >= ZfFieldTC::Int8 && code <= ZfFieldTC::UInt128)
-	if (field->props & ZfVFieldProp::Enum()) return value < 0;
-      return ZfStruct_::omitField<code, ZfProps<>>(value);
-    }
-  });
+  return ZfStruct_::equalField(field, i, o, nullptr);
 }
 
 void ZfVSchema::scanBody(void *o, ZuCSpan body, const ZtVFmt &fmt) const

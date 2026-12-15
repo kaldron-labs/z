@@ -20,14 +20,14 @@
 ZfVFieldUDT ZfFactory::Borrowed::descriptor(ZfFactory *s)
 {
   return {
-    .id = "ZfAnyTuple",
-    .info = &typeid(ZfAnyTuple),
+    .id = "ZfVTuple",
+    .info = &typeid(ZfVTuple),
     .schema = s,
     .vecFn = ZfFactory::vecFn,
     .print = Borrowed::print,
     .scan = [](void (*)(void *, unsigned, const void *),
       void *o, unsigned i, ZuCSpan body, const ZtVFmt &fmt) {
-      auto tuple = static_cast<ZfAnyTuple *>(o);
+      auto tuple = static_cast<ZfVTuple *>(o);
       auto field = tuple->schema->fields[i];
       auto nested = const_cast<void *>(field->get.get<ZfFieldTC::UDT>(o, i));
       field->type->info.udt->schema->scanBody(nested, body, fmt);
@@ -37,7 +37,7 @@ ZfVFieldUDT ZfFactory::Borrowed::descriptor(ZfFactory *s)
 
 void ZfFactory::Borrowed::print(const void *o_, ZuVStream &out, const ZtVFmt &fmt)
 {
-  auto o = static_cast<const ZfAnyTuple *>(o_);
+  auto o = static_cast<const ZfVTuple *>(o_);
   o->schema->print(out, o, fmt);
 }
 
@@ -130,9 +130,8 @@ static void mkFactory(
     field->ctor = src->ctor;
     field->ndp = src->ndp;
     field->save = src->save;
-    field->optional = src->optional;
     field->boxed = src->boxed;
-    field->constants(*src, i);
+    field->seed(*src, i);
   }
 }
 
@@ -166,10 +165,10 @@ void ZfFactory::bind(Field *field)
   if (type->code == ZfFieldTC::UDT) {
     // The nested tuple size includes padding for its own aligned payload.
     size = type->info.udt->schema->size;
-    alignment = alignof(ZfAnyTuple);
+    alignment = alignof(ZfVTuple);
   }
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [field, &size, &alignment](auto I) {
-    using Access = ZfTupleAccess<I, ZfAnyTuple>;
+    using Access = ZfTupleAccess<I, ZfVTuple>;
     field->get = Access::getFn();
     field->set = Access::setFn();
     field->constant = Access::constantFn();
@@ -189,10 +188,10 @@ void ZfFactory::bind(Field *field)
 template <typename Init>
 void *ZfFactory::construct(void *dst, Init &&init)
 {
-  if (dst) return ::new (dst) ZfAnyTuple{this, ZuFwd<Init>(init)};
+  if (dst) return ::new (dst) ZfVTuple{this, ZuFwd<Init>(init)};
   auto p = allocFn_(size);
   try {
-    return ::new (p) ZfAnyTuple{this, ZuFwd<Init>(init)};
+    return ::new (p) ZfVTuple{this, ZuFwd<Init>(init)};
   } catch (...) {
     freeFn_(p, size);
     throw;
@@ -205,23 +204,23 @@ void ZfFactory::finish()
   publish();
   matcher = Storage::match;
   // A heap or inline header can precede a more strictly aligned payload.
-  if (alignment < alignof(ZfAnyTuple)) alignment = alignof(ZfAnyTuple);
-  size += sizeof(ZfAnyTuple) + alignment - alignof(ZfAnyTuple);
+  if (alignment < alignof(ZfVTuple)) alignment = alignof(ZfVTuple);
+  size += sizeof(ZfVTuple) + alignment - alignof(ZfVTuple);
   allocFn = [](ZfVSchema *schema, void *dst) -> void * {
     return static_cast<ZfFactory *>(schema)->construct(dst, init);
   };
   freeFn = [](void *obj) {
-    auto o = static_cast<ZfAnyTuple *>(obj);
+    auto o = static_cast<ZfVTuple *>(obj);
     auto s = static_cast<ZfFactory *>(o->schema);
     auto size = s->size;
-    o->~ZfAnyTuple();
+    o->~ZfVTuple();
     s->freeFn_(o, size);
   };
   dtorFn = [](void *obj) {
-    static_cast<ZfAnyTuple *>(obj)->~ZfAnyTuple();
+    static_cast<ZfVTuple *>(obj)->~ZfVTuple();
   };
   finalTuple = [](void *obj) {
-    auto o = static_cast<ZfAnyTuple *>(obj);
+    auto o = static_cast<ZfVTuple *>(obj);
     auto s = static_cast<ZfFactory *>(o->schema);
     s->finalFields(o, s->fields.length());
   };
@@ -250,7 +249,7 @@ void ZfFactory::init(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT)
-      ::new (p) ZfAnyTuple{static_cast<ZfFactory *>(type->info.udt->schema), init};
+      ::new (p) ZfVTuple{static_cast<ZfFactory *>(type->info.udt->schema), init};
     else
       ::new (p) ZfFieldTC::VType<I>{};
   });
@@ -260,7 +259,7 @@ void ZfFactory::finalField(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
-      static_cast<ZfAnyTuple *>(p)->~ZfAnyTuple();
+      static_cast<ZfVTuple *>(p)->~ZfVTuple();
     } else {
       using V = ZfFieldTC::VType<I>;
       static_cast<V *>(p)->~V();
@@ -268,7 +267,7 @@ void ZfFactory::finalField(void *p, const ZfVFieldType *type)
   });
 }
 
-void ZfFactory::finalFields(ZfAnyTuple *o, unsigned n) const
+void ZfFactory::finalFields(ZfVTuple *o, unsigned n) const
 {
   while (n) {
     --n;
@@ -276,9 +275,9 @@ void ZfFactory::finalFields(ZfAnyTuple *o, unsigned n) const
   }
 }
 
-ZuPtr<ZfAnyTuple> ZfFactory::clone(const ZfVSchema *nested, const void *src_)
+ZuPtr<ZfVTuple> ZfFactory::clone(const ZfVSchema *nested, const void *src_)
 {
-  auto src = static_cast<const ZfAnyTuple *>(src_);
+  auto src = static_cast<const ZfVTuple *>(src_);
   ZmAssert_(src && src->schema == nested);
   return src->copy();
 }
@@ -290,7 +289,7 @@ static const void *ownerAt(const void *ptr, uint64_t i)
 
 ZfStruct_::UDTVec ZfFactory::getVec(const void *o_, unsigned i, bool writable)
 {
-  auto o = static_cast<const ZfAnyTuple *>(o_);
+  auto o = static_cast<const ZfVTuple *>(o_);
   auto schema = static_cast<const ZfFactory *>(o->schema);
   auto &owners = *static_cast<const Owners *>(schema->ptr(o, i));
   if (!writable) return {owners, owners.length(), ownerAt};
@@ -299,7 +298,7 @@ ZfStruct_::UDTVec ZfFactory::getVec(const void *o_, unsigned i, bool writable)
       auto &owners = *static_cast<Owners *>(ptr);
       auto n = owners.length();
       // Leave room for the owning array's capacity rounding and heap header.
-      constexpr auto limit = (uint64_t(-1) >> 1) / sizeof(ZuPtr<ZfAnyTuple>);
+      constexpr auto limit = (uint64_t(-1) >> 1) / sizeof(ZuPtr<ZfVTuple>);
       if (i >= limit) return n;
       auto nested = static_cast<const ZfVFieldUDT *>(context)->schema;
       auto copy = clone(nested, src);
@@ -310,7 +309,7 @@ ZfStruct_::UDTVec ZfFactory::getVec(const void *o_, unsigned i, bool writable)
 	  owners.ensure(i + 1);
 	  try {
 	    while (owners.length() < i) {
-	      ZuPtr<ZfAnyTuple> gap{static_cast<ZfAnyTuple *>(nested->alloc())};
+	      ZuPtr<ZfVTuple> gap{static_cast<ZfVTuple *>(nested->alloc())};
 	      owners.push(ZuMv(gap));
 	    }
 	  } catch (...) {
@@ -326,7 +325,7 @@ ZfStruct_::UDTVec ZfFactory::getVec(const void *o_, unsigned i, bool writable)
 
 void ZfFactory::setVec(void *o_, unsigned i, ZfStruct_::UDTVec view)
 {
-  auto o = static_cast<ZfAnyTuple *>(o_);
+  auto o = static_cast<ZfVTuple *>(o_);
   auto schema = static_cast<ZfFactory *>(o->schema);
   auto nested = schema->fields[i]->type->info.udt->schema;
   *static_cast<Owners *>(schema->ptr(o, i)) = copyVec(nested, view);
@@ -342,14 +341,14 @@ ZfFactory::Owners ZfFactory::copyVec(const ZfVSchema *nested, ZfStruct_::UDTVec 
 
 void *ZfFactory::vecFn(void *o_, unsigned field, uint64_t i)
 {
-  auto o = static_cast<ZfAnyTuple *>(o_);
+  auto o = static_cast<ZfVTuple *>(o_);
   auto schema = static_cast<ZfFactory *>(o->schema);
   auto &owners = *static_cast<Owners *>(schema->ptr(o, field));
   auto n = owners.length();
   ZmAssert_(i <= n);
   if (i == n) {
     auto nested = schema->fields[field]->type->info.udt->schema;
-    ZuPtr<ZfAnyTuple> value{static_cast<ZfAnyTuple *>(nested->alloc())};
+    ZuPtr<ZfVTuple> value{static_cast<ZfVTuple *>(nested->alloc())};
     owners.push(ZuMv(value));
   }
   return owners[i].ptr_();
@@ -359,7 +358,7 @@ template <typename Src>
 void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
 {
   constexpr bool Copy = ZuIsConst<Src>{};
-  using Tuple = ZuIf<Copy, const ZfAnyTuple, ZfAnyTuple>;
+  using Tuple = ZuIf<Copy, const ZfVTuple, ZfVTuple>;
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [l, r, type](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
       auto &nested = *static_cast<Tuple *>(r);
@@ -389,7 +388,7 @@ void ZfFactory::transferField(void *l, Src *r, const ZfVFieldType *type)
 template <typename Src>
 void *ZfFactory::transfer(const ZfVSchema *expected, void *dst, Src *src_)
 {
-  using Tuple = ZuIf<ZuIsConst<Src>{}, const ZfAnyTuple, ZfAnyTuple>;
+  using Tuple = ZuIf<ZuIsConst<Src>{}, const ZfVTuple, ZfVTuple>;
   auto src = static_cast<Tuple *>(src_);
   auto schema = static_cast<ZfFactory *>(src->schema);
   ZmAssert_(schema == expected);
@@ -400,7 +399,7 @@ void *ZfFactory::transfer(const ZfVSchema *expected, void *dst, Src *src_)
     });
 }
 
-ZfAnyTuple &ZfAnyTuple::operator =(const ZfAnyTuple &src)
+ZfVTuple &ZfVTuple::operator =(const ZfVTuple &src)
 {
   auto s = schema;
   ZmAssert_(s == src.schema);
@@ -410,7 +409,7 @@ ZfAnyTuple &ZfAnyTuple::operator =(const ZfAnyTuple &src)
   return *ZuLaunder(this);
 }
 
-ZfAnyTuple &ZfAnyTuple::operator =(ZfAnyTuple &&src)
+ZfVTuple &ZfVTuple::operator =(ZfVTuple &&src)
 {
   auto s = schema;
   ZmAssert_(s == src.schema);
@@ -420,19 +419,19 @@ ZfAnyTuple &ZfAnyTuple::operator =(ZfAnyTuple &&src)
   return *ZuLaunder(this);
 }
 
-ZuPtr<ZfAnyTuple> ZfAnyTuple::copy() const
+ZuPtr<ZfVTuple> ZfVTuple::copy() const
 {
   ZmAssert_(schema->copyFn);
-  return ZuPtr<ZfAnyTuple>{static_cast<ZfAnyTuple *>(schema->copy(this))};
+  return ZuPtr<ZfVTuple>{static_cast<ZfVTuple *>(schema->copy(this))};
 }
 
-ZuPtr<ZfAnyTuple> ZfAnyTuple::move()
+ZuPtr<ZfVTuple> ZfVTuple::move()
 {
   ZmAssert_(schema->moveFn);
-  return ZuPtr<ZfAnyTuple>{static_cast<ZfAnyTuple *>(schema->move(this))};
+  return ZuPtr<ZfVTuple>{static_cast<ZfVTuple *>(schema->move(this))};
 }
 
-void ZfAnyTuple::assign(void *dst, const void *src)
+void ZfVTuple::assign(void *dst, const void *src)
 {
-  *static_cast<ZfAnyTuple *>(dst) = *static_cast<const ZfAnyTuple *>(src);
+  *static_cast<ZfVTuple *>(dst) = *static_cast<const ZfVTuple *>(src);
 }

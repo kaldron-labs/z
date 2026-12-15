@@ -966,12 +966,10 @@ inline void saveValue_(S &s, const T_ &v_)
     } else {
       using B = ZuBox<ZfFieldTC::Type<TypeCode>>;
       auto v = B{v_};
-      if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{}) {
-	if constexpr (ZuFieldProp::HasEnum<Props>{}) {
-	  if (v < 0) { s << "null"; return; }
-	} else {
-	  if (!*v) { s << "null"; return; }
-	}
+      if constexpr (ZuFieldProp::HasEnum<Props>{}) {
+	if (v < 0) { s << "null"; return; }
+      } else {
+	if (!*v) { s << "null"; return; }
       }
       if constexpr (
 	  Fmt::String ||
@@ -986,8 +984,7 @@ inline void saveValue_(S &s, const T_ &v_)
   } else if constexpr (TypeCode == ZfFieldTC::Float) {
     using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
     double v = v_;
-    if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{})
-      if (ZuNull(v)) { s << "null"; return; }
+    if (ZuNull(v)) { s << "null"; return; }
     if constexpr (Fmt::String) s << '"';
     bool negative = v < 0;
     if (negative) { s << '-'; v = -v; }
@@ -1005,16 +1002,14 @@ inline void saveValue_(S &s, const T_ &v_)
   } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
     using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
     ZuFixed v = v_;
-    if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{})
-      if (!*v) { s << "null"; return; }
+    if (!*v) { s << "null"; return; }
     if constexpr (Fmt::String) s << '"';
     s << v.fmt<typename Fmt::Fmt>();
     if constexpr (Fmt::String) s << '"';
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     using Fmt = ZuFieldProp::JSON::GetNumberFmt<Props>;
     ZuDecimal v = v_;
-    if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{})
-      if (!*v) { s << "null"; return; }
+    if (!*v) { s << "null"; return; }
     if constexpr (Fmt::String) s << '"';
     s << v.fmt<typename Fmt::Fmt>();
     if constexpr (Fmt::String) s << '"';
@@ -1024,8 +1019,7 @@ inline void saveValue_(S &s, const T_ &v_)
     using Fmt = ZuFieldProp::JSON::GetTimeFmt<Props>;
     if constexpr (Fmt::Fmt == ZfJSON::Unix) {
       ZuTime v{v_};
-      if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{})
-	if (!*v) { s << "null"; return; }
+      if (!*v) { s << "null"; return; }
       if constexpr (Fmt::Unit == ZfJSON::Sec) {
 	s << '"' << ZuBoxed(v.sec());
 	if constexpr (Fmt::NDP)
@@ -1056,21 +1050,18 @@ inline void saveValue_(S &s, const T_ &v_)
       }
     } else if constexpr (Fmt::Fmt == ZfJSON::CSV) {
       ZuDateTime v{v_};
-      if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{})
-	if (!*v) { s << "null"; return; }
+      if (!*v) { s << "null"; return; }
       auto &fmt = ZmTLS<ZuDateTimeFmt::CSV, (int Props::*){}>();
       s << '"' << v.fmt(fmt) << '"';
     } else if constexpr (Fmt::Fmt == ZfJSON::FIX) {
       auto &fmt = ZmTLS<ZuDateTimeFmt::FIX<Fmt::NDP>, (int Props::*){}>();
       ZuDateTime v{v_};
-      if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{})
-	if (!*v) { s << "null"; return; }
+      if (!*v) { s << "null"; return; }
       s << '"' << v.fmt(fmt) << '"';
     } else if constexpr (Fmt::Fmt == ZfJSON::ISO) {
       auto &fmt = ZmTLS<ZuDateTimeFmt::ISO, (int Props::*){}>();
       ZuDateTime v{v_};
-      if constexpr (!ZuFieldProp::JSON::GetOptional<Props>{})
-	if (!*v) { s << "null"; return; }
+      if (!*v) { s << "null"; return; }
       s << '"' << v.fmt(fmt) << '"';
     }
   } else if constexpr (TypeCode == ZfFieldTC::UDT) {
@@ -1124,7 +1115,7 @@ inline bool saveField(S &s, const O &o, bool first)
   };
   if constexpr (ZuFieldProp::JSON::GetOptional<OptProps>{}) {
     auto &&v = Field::get(o);
-    if (ZfStruct_::omitField<TypeCode, Props>(v)) return false;
+    if (ZfStruct_::omitField<Field>(v)) return false;
     return save(v);
   } else
     return save(Field::get(o));
