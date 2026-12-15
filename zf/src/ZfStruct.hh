@@ -4806,21 +4806,12 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
   ZfVFieldSpan		fields;
   ZfVKeyFieldSpan	keyFields;
 
-  // Decode into a detached graph. Loading consumes it even on failure.
-  struct Record {
-    ZmRef<Storage> schema;
-
-    Record() = default;
-    Record(Record &&) = default;
-  };
-
   ZfSchemaData() = default;
   ZfSchemaData(ZfSchemaData &&) = default;
   virtual ~ZfSchemaData() = default;
 
   [[nodiscard]] virtual ZfSchemaResult assign(const ZfSchemaData &);
-  [[nodiscard]] ZuUnion<Record, ZeException> saveSchema() const;
-  [[nodiscard]] virtual ZfSchemaResult loadSchema(Record &&);
+  [[nodiscard]] virtual ZfSchemaResult loadSchema(ZmRef<Storage>);
   [[nodiscard]] ZfSchemaResult scanSchema(ZuCSpan, const ZtVFmt & = ZtVFmt{});
   template <typename S>
   [[nodiscard]] ZfSchemaResult printSchema(S &, const ZtVFmt & = ZtVFmt{}) const;
@@ -4830,6 +4821,10 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
 
 private:
   friend struct ZfVSchema;
+  friend struct ZuField(ZfSchemaData, schema);
+  ZfSchemaResult saveSchema(ZmRef<Storage> &) const;
+  ZmRef<Storage> schema() const;
+  void schema(ZmRef<Storage> data) { (void)loadSchema(ZuMv(data)); }
   ZfSchemaData(const ZfSchemaData &) = default;
   ZfSchemaData &operator =(const ZfSchemaData &) = default;
 };
@@ -4905,9 +4900,8 @@ ZfStruct(ZfAPI, (ZfSchemaStorage, JSON),
   (fields, (Mutable),					UDTVec),
   (finished,,						Bool));
 
-using ZfSchemaRecord = ZfSchemaData::Record;
-ZfStruct(ZfAPI, (ZfSchemaRecord, JSON),
-  (schema, (Mutable), UDT));
+ZfStruct(ZfAPI, (ZfSchemaData, JSON),
+  ((schema, AliasFn, schema, schema), (Mutable), UDT));
 
 // Compiled schemas borrow all metadata from the field factories.
 // Copy and move callbacks are present only for supported operations.
@@ -4933,7 +4927,7 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
   size_t		size = 0;
   size_t		alignment = 1;
 
-  [[nodiscard]] ZfSchemaResult loadSchema(Record &&) override;
+  [[nodiscard]] ZfSchemaResult loadSchema(ZmRef<Storage>) override;
   [[nodiscard]] ZfSchemaResult assign(const ZfSchemaData &) override;
 
   void *alloc() { return allocFn(this, nullptr); }
@@ -5084,9 +5078,15 @@ struct ZfSchema : public ZfVSchema {
 template <typename S>
 ZfSchemaResult ZfSchemaData::printSchema(S &s, const ZtVFmt &fmt) const
 {
-  auto saved = saveSchema();
-  if (saved.type()) return ZuMv(saved.p<1>());
-  ZfSchema<ZfSchemaRecord>::instance()->print(s, &saved.p<0>(), fmt);
+  ZmRef<Storage> data;
+  auto result = saveSchema(data);
+  if (result.type()) return result;
+  s << fmt.udtOpen;
+  ZfStruct_::printName(
+    s, ZfSchema<ZfSchemaData>::instance()->fields[0]->name, fmt.quoteKeys);
+  ZfStruct_::printDelim(s, fmt.keyDelim, fmt.compact);
+  ZfSchema<Storage>::instance()->print(s, data.ptr_(), fmt);
+  s << fmt.udtClose;
   return {};
 }
 

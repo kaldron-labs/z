@@ -183,25 +183,30 @@ ZfFactory restored{MyHeap::alloc, MyHeap::free};
 if (auto result = restored.scanSchema(text); result.type()) return result;
 ```
 
-For JSON, serialize the detached `ZfSchemaRecord` returned by `saveSchema()`.
-Decode into a fresh record and pass it to `loadSchema()` for validation.
-The record has the same `schema` field in both formats. A field must supply
-its type index explicitly, including index zero.
+The reflected `schema` field belongs to `ZfSchemaData`. Both `ZfVSchema` and
+`ZfFactory` inherit it. JSON and native text use the same field names. Each
+field must supply its type index explicitly, including index zero.
 
 ```cpp
-auto saved = factory.saveSchema();
-if (saved.type()) return ZuMv(saved.p<1>());
+ZfVSchema view = *ZfSchema<Config>::instance();
+ZfJSON::save<>(std::cout, view);
+```
+
+The JSON handler's `load()` returns void. The setter validates the graph
+before publishing it. Load into fresh metadata to detect a rejected schema
+by checking whether it acquired storage.
+
+```cpp
 ZtString<ZtStringHeapID<"App.JSON">> json;
-ZfJSON::save(json, saved.p<0>());
+ZfJSON::save<>(json, factory);
 auto parsed = ZfJSON::scan(json);
 auto &doc = parsed.p<1>();
 if (!doc) return ZeEXCEPT(Error, "App", "invalid JSON");
-auto handler = ZfJSON::handler<ZfSchemaRecord>((*doc)[0]);
-if (!handler.valid) return ZeEXCEPT(Error, "App", "invalid schema record");
-ZfSchemaRecord record;
-handler.load(record);
+auto handler = ZfJSON::handler<ZfSchemaData>((*doc)[0]);
+if (!handler.valid) return ZeEXCEPT(Error, "App", "invalid JSON object");
 ZfSchemaData loaded;
-if (auto result = loaded.loadSchema(ZuMv(record)); result.type()) return result;
+handler.load(loaded);
+if (!loaded.storage) return ZeEXCEPT(Error, "App", "invalid schema");
 ```
 
 `ZfVSchema::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the

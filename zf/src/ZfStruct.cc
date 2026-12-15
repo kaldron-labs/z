@@ -317,8 +317,9 @@ void ZfStruct_::VecScan::scanUDT(
   });
 }
 
+template <typename Fn>
 static bool scanFields(
-  const ZfVSchema *schema, void *o, ZuCSpan body, const ZtVFmt &fmt)
+  const ZfVSchema *schema, ZuCSpan body, const ZtVFmt &fmt, Fn fn)
 {
   using namespace ZfStruct_::Scan;
   body.trim();
@@ -334,7 +335,7 @@ static bool scanFields(
     body.trim();
     auto end = boundary(body, fmt, Body, fmt.kvDelim);
     if (end.token != End && end.token != Delim) return false;
-    if (o) {
+    if (schema) {
       int i;
       if (id.length() >= 2 && id[0] == '"' && id[id.length() - 1] == '"') {
 	auto buf = ZmScratch(char, unsigned(id.length())); // scan bounded by INT_MAX
@@ -348,10 +349,7 @@ static bool scanFields(
 	if (field->writable) {
 	  auto value = body;
 	  value.trunc(end.pos);
-	  ZuSwitch::dispatch<ZfFieldTC::N>(
-	    field->type->code, [field, o, i, value, &fmt](auto Code) {
-	      field->set.scan<Code>(o, i, value, field, fmt);
-	    });
+	  if (!fn(field, i, value)) return false;
 	}
       }
     }
@@ -360,6 +358,37 @@ static bool scanFields(
     body.trim();
   }
   return true;
+}
+
+static bool scanFields(
+  const ZfVSchema *schema, void *o, ZuCSpan body, const ZtVFmt &fmt)
+{
+  return scanFields(o ? schema : nullptr, body, fmt, [o, &fmt](
+    const ZfVField *field, unsigned i, ZuCSpan value) {
+    ZuSwitch::dispatch<ZfFieldTC::N>(
+      field->type->code, [field, o, i, value, &fmt](auto Code) {
+	field->set.scan<Code>(o, i, value, field, fmt);
+      });
+    return true;
+  });
+}
+
+ZfSchemaResult ZfSchemaData::scanSchema(ZuCSpan input, const ZtVFmt &fmt)
+{
+  ZuCSpan body, value;
+  if (!ZfStruct_::Scan::udt(input, fmt, body) || input ||
+      !scanFields(ZfSchema<ZfSchemaData>::instance(), body, fmt,
+	[&value](const ZfVField *, unsigned, ZuCSpan field) {
+	  if (value) return false;
+	  value = field;
+	  return true;
+	}) || !value)
+    return ZeEXCEPT(Error, "ZfVSchema", "invalid schema text");
+  ZmRef<Storage> data = new Storage{};
+  auto meta = ZfSchema<Storage>::instance();
+  if (meta->scan(data.ptr_(), value, fmt) != int(value.length()))
+    return ZeEXCEPT(Error, "ZfVSchema", "invalid schema storage");
+  return loadSchema(ZuMv(data));
 }
 
 namespace ZfStruct_ {

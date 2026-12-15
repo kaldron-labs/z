@@ -23,7 +23,7 @@ ZfVSchema_Impl(ZfVSchemaFmt)
 ZfVSchema_Impl(ZfVSchemaField)
 ZfVSchema_Impl(ZfVSchemaType)
 ZfVSchema_Impl(ZfSchemaStorage)
-ZfVSchema_Impl(ZfSchemaRecord)
+ZfVSchema_Impl(ZfSchemaData)
 #undef ZfVSchema_Impl
 
 ZfVSchemaMap::ZfVSchemaMap(const ZfVSchemaMap &src) : m_valid{src.m_valid}
@@ -777,30 +777,25 @@ ZfSchemaResult ZfFactory::assign(const ZfSchemaData &src)
   return {};
 }
 
-ZuUnion<ZfSchemaRecord, ZeException> ZfSchemaData::saveSchema() const
+ZfSchemaResult ZfSchemaData::saveSchema(ZmRef<Storage> &data) const
 {
   ZfVSchema_::Index seen;
   unsigned next = 0;
-  Record record;
-  auto result = ZfVSchema_::save(*this, seen, next, record.schema);
-  if (result.type()) return ZuMv(result.p<1>());
-  return ZuMv(record);
+  return ZfVSchema_::save(*this, seen, next, data);
 }
 
-ZfSchemaResult ZfSchemaData::scanSchema(ZuCSpan input, const ZtVFmt &fmt)
+ZmRef<ZfSchemaData::Storage> ZfSchemaData::schema() const
 {
-  Record record;
-  auto meta = ZfSchema<Record>::instance();
-  if (meta->scan(&record, input, fmt) != int(input.length()))
-    return ZeEXCEPT(Error, "ZfVSchema", "invalid schema text");
-  return loadSchema(ZuMv(record));
+  ZmRef<Storage> data;
+  if (saveSchema(data).type()) return nullptr;
+  return data;
 }
 
-ZfSchemaResult ZfSchemaData::loadSchema(Record &&record)
+ZfSchemaResult ZfSchemaData::loadSchema(ZmRef<Storage> data)
 {
   ZfSchemaData root;
   UDTs seen;
-  auto result = ZfVSchema_::load(root, ZuMv(record.schema), seen);
+  auto result = ZfVSchema_::load(root, ZuMv(data), seen);
   if (result.type()) return result;
   storage = ZuMv(root.storage);
   fields = root.fields;
@@ -808,16 +803,16 @@ ZfSchemaResult ZfSchemaData::loadSchema(Record &&record)
   return {};
 }
 
-ZfSchemaResult ZfVSchema::loadSchema(Record &&)
+ZfSchemaResult ZfVSchema::loadSchema(ZmRef<Storage>)
 {
   return ZeEXCEPT(Error, "ZfVSchema", "cannot replace compiled schema");
 }
 
-ZfSchemaResult ZfFactory::loadSchema(Record &&record)
+ZfSchemaResult ZfFactory::loadSchema(ZmRef<Storage> data)
 {
   ZfFactory root{allocFn_, freeFn_};
   UDTs seen;
-  auto result = ZfVSchema_::load(root, ZuMv(record.schema), seen);
+  auto result = ZfVSchema_::load(root, ZuMv(data), seen);
   if (result.type()) return result;
   *this = ZuMv(root);
   return {};

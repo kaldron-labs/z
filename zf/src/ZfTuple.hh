@@ -281,7 +281,7 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
   ZfFactory &operator =(ZfFactory &&);
 
   [[nodiscard]] ZfSchemaResult assign(const ZfSchemaData &) final;
-  [[nodiscard]] ZfSchemaResult loadSchema(Record &&) final;
+  [[nodiscard]] ZfSchemaResult loadSchema(ZmRef<Storage>) final;
 
   ZfVFieldType *addType(
     int code, ZfVFieldProp::T props = 0, ZfVFieldType::Info info = {.null = nullptr});
