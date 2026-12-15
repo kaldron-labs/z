@@ -34,6 +34,7 @@
 
 #include <zof/ZfJSON.hh>
 #include <zof/ZfTuple.hh>
+#include <zof/ZfYAML.hh>
 
 using namespace ZuTestUtil;
 
@@ -829,6 +830,15 @@ static void schemaData()
   viewHandler.load(view);
   ZuCheck(view.validate().is<ZeException>());
   ZuCheck(view.fields.data() == row->fields.data() && view.lookup("count") == 1);
+  TestText yaml;
+  ZfYAML::save<ZuFacet::JSON>(yaml, view);
+  auto yamlDoc = ZfYAML::scan(yaml);
+  ZuCheck(yamlDoc.p<1>());
+  ZfFactory fromYAML;
+  ZfYAML::handler<ZfFactory, ZuFacet::JSON>(yamlDoc.p<1>()).load(fromYAML);
+  ZuCheck(!fromYAML.validate().type() && fromYAML.lookup("count") == 1);
+  ZuCheck(ZuNull(fromYAML.fields[1]->ndp));
+
   view = *row;
   ZuCheck(view.fields[1]->get.get<UInt64>(&value, 1) == 9);
   row->fields[0]->set.set<Int32>(&value, 0, 11);
@@ -992,7 +1002,7 @@ static void schemaErrors()
   ZuCheck(dst.validate().is<ZeException>() && unchanged());
   ZuCheck(dst.scanSchema("{fields: []} trailing").is<ZeException>() && unchanged());
 
-  TestText badJSON{R"({"fields":[{"id":"bad","type":1}],"types":[],"finished":true})"};
+  char badJSON[] = R"({"fields":[{"id":"bad","type":1}],"types":[],"finished":true})";
   auto parsed = ZfJSON::scan(badJSON);
   ZuCheck(parsed.p<1>());
   auto handler = ZfJSON::handler<ZfFactory>((*parsed.p<1>())[0]);

@@ -4947,7 +4947,7 @@ ZfStruct(ZfAPI, (ZfVSchemaField, JSON),
   ((type, Alias, typeIndex),,				UInt32),
   (props,,						UInt16),
   (ctor,,						Int16),
-  (ndp,,						Int8),
+  (ndp, (Opt),						Int8),
   ((writable, AliasFn, isWritable, isWritable),,	Bool),
   ((save, AliasFn, isSaved, isSaved),,			Bool),
   ((boxed, AliasFn, isBoxed, isBoxed),,			Bool));

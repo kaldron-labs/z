@@ -221,6 +221,11 @@ handler.load(loaded);
 if (auto result = loaded.validate(); result.type()) return result;
 ```
 
+For YAML, select the schema's JSON facet explicitly with
+`ZfYAML::save<ZuFacet::JSON>(text, view)` and
+`ZfYAML::handler<ZfFactory, ZuFacet::JSON>(node)`. Call `validate()` on
+the factory after loading. Fields without a precision omit `ndp`.
+
 `ZfVSchema::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the
 corresponding runtime descriptors. `ZfStruct` describes their persistent
 fields. Each entry in `udts` carries its own ID and scan settings. The
