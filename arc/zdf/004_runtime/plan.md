@@ -1,28 +1,28 @@
 # Runtime dataframe schemas in Zdf
 
 * **Author:** hrogers-kaldron
-* **Status:** Approved
+* **Status:** Approved for implementation
 * **Date:** 2026-12-14
-* **Revised:** 2026-12-15 · Native and runtime row bindings
+* **Revised:** 2026-12-15 · Runtime schema and reader contracts
 
 ## Overview
 
 An importer should be able to discover columns in a file, describe them
-with a `ZfFactory`, write `ZfAnyTuple` rows and exit. A second process
-should need only the namespace, dataframe name and version to inspect the
-schema, read historical rows and follow new ones. Neither process needs a
-C++ row type compiled for that file.
+with a `ZfFactory`, write `ZfVTuple` rows and exit. A second process
+needs only the namespace and dataframe name to inspect the schema,
+read historical rows and follow new ones. It may require a minimum
+version. Neither process needs a C++ row type compiled for that file.
 
 An application that already has a reflected C++ type `X` can write and
 receive `X` directly. One reader can follow the frame as `X` while another
 receives runtime tuples. They share the stored columns, offsets and writer
 claims. Each chooses its own representation of a row.
 
-Zdf keeps one history per namespace, name and major version. A later
-program run can add columns in a minor release. Earlier rows remain
-readable, with nulls in the new columns. Existing columns retain their
-positions, meanings and time origin (epoch). A reader built for an
-older minor must upgrade before it can reopen the changed frame.
+Zdf keeps one history per namespace and name. A database has one major
+version. A later program run can add columns in a minor release. Opening
+with that schema updates the catalog even if the application only reads
+rows. Earlier rows remain readable with nulls in the new columns. Existing
+columns retain their positions, meanings and time origin (epoch).
 
 ## The Problem
 
@@ -40,16 +40,17 @@ long as the stored columns keep their positions and meanings.
 
 ## Goals
 
-* Use one runtime `DataFrame`. Persist a portable, finished `ZfFactory`.
+* Use one runtime `DataFrame`. Save the supplied schema directly as JSON.
+  Load it into the frame's `ZfFactory` and call `validate()` once before use.
   Bind each reader or writer to the `ZfVSchema` of its actual objects.
   Support native records, compiled tuples and runtime tuples. Use the
   same binding for historical and live delivery.
-* Reopen by namespace, name and semantic version alone. Keep major versions
-  0 and 1 independent and isolate dataframe columns from standalone series.
-  Preserve the saved factory on ordinary reopens and across patch changes.
-* Allow a higher minor to append series at startup. Preserve earlier rows,
-  series IDs and the epoch. Return nulls at offsets before each new series
-  began. Accept any patch of the same minor with matching series.
+* Open by namespace and name with an optional minimum version. Keep the
+  same key, routing and component names across releases. Isolate
+  dataframe columns from standalone series.
+* Apply a compatible higher-minor schema at open. Preserve earlier rows,
+  series IDs and the epoch. Return nulls before each added series begins.
+  A schema with the same major and minor may use any patch.
 * Reject incompatible schemas before changing storage. Compare the ordered
   series by ID, logical type (including width and signedness), effective
   precision and codec, index and primary time roles, and enum and flag
@@ -62,19 +63,19 @@ long as the stored columns keep their positions and meanings.
   index. Preserve the requested order and return values from the same row
   offset across fixed-point and floating-point columns, through both
   historical reads and live delivery.
-* Allow a compatible create to finish interrupted setup by creating only
-  missing series. Preserve existing IDs and values. A find-only open must
-  fail without changes if any declared series is missing.
+* Recover interrupted creation using the stored definition and existing
+  series. A key-only open requires every declared series to exist.
 
 ## Non-Goals
 
 * Parquet import and export are separate work.
 * This change provides no legacy API adapter, old store migration or
   schema inference from uncatalogued series.
-* Live schema changes are out of scope. Each program run uses a stable
-  version for a given dataframe.
-* Preserve existing rules for stored nulls and end-of-history signals.
-  Only dataframe reads of rows predating a column supply historical nulls.
+* Major-version migration and live schema changes are out of scope.
+  Each run uses a stable application version. Existing test names,
+  programs and organization need not be preserved.
+* Keep stored null conventions and codec formats. Readers report the
+  transition to live delivery explicitly.
 * Creation does not guarantee that all records survive a crash together.
   Recreating an empty series cannot restore its historical values.
 
@@ -110,36 +111,45 @@ in question 5.
 
 ### 3. How should a pending open handle a backend query failure?
 
-**Resolved.** Keep the existing Zdb and Zdf failure contracts. Zdb reports
-database failure to the application through [`downFn(db, true)`](../../../zdb/src/Zdb.cc#L1032-L1117).
-The application stops Zdf work and must abandon pending creation on
-failure. Do not add a second query error API or retry on the caller's
-behalf. A [shard mismatch](../../../zdb/src/Zdb.cc#L2188-L2204) is an
-application programming error. Use the same shard mapping across opens
-and restarts.
+**Resolved.** Keep the existing Zdb failure contract. For an active
+application Zdb calls [`downFn(db, true)`](../../../zdb/src/Zdb.cc#L1032-L1117)
+before completing the failed query. Stop Zdf admission and drain pending
+work. A failed startup cannot publish success, even if the application
+never became active. Keep Zdb's public callbacks unchanged. A
+[shard mismatch](../../../zdb/src/Zdb.cc#L2188-L2204) is an application
+programming error. Use the same shard mapping across opens and restarts.
 
 ### 4. Which version changes preserve history?
 
-**Resolved during drafting.** Use the repository's 64-bit
+**Resolved.** Use the repository's 64-bit
 [`ZuSemVer`](../../../zu/src/ZuSemVer.hh). Major occupies bits 62–42,
 minor bits 41–21 and patch bits 20–0. Bit 63 stays clear. Each part
 accepts 0 through 2,097,151. The following rules refine the original
 [scope decisions](./decisions.md) about version identity, series count
 and historical nulls.
 
-| Requested version relative to storage | Result |
-| --- | --- |
-| Different major | Independent frame. A find-only open needs an existing catalog for that major. |
-| Lower minor in the same major | Fail without changes. The caller must upgrade. |
-| Same major and minor, any patch | Accept a matching series list in either patch direction. Retain the saved factory and version. |
-| Higher minor, find only | Read the saved schema and history. No new columns exist until a writer upgrades the catalog. |
-| Higher minor, create with a new schema | Require the exact existing series as an ordered prefix. Append new series at the common next row. |
+The catalog contains one row per `(namespace, name)`. Store the full
+version in that row. Each database uses a single major version. A
+schema-supplied open must match the database major, including when
+creating another frame. Migration between majors is out of scope.
 
-The application chooses a version before starting work and keeps it fixed
-for that run. Upgrade between runs, after the previous run has stopped.
-There is no negotiation, live invalidation or waiting for old handles.
-Changing an existing series or inserting a series before it requires a
-new major. A patch cannot add a series.
+| Request | Result |
+| --- | --- |
+| Key only, no version | Return the existing stored version and schema unchanged. |
+| Key only, minimum version | Require `stored >= minimum` using the full version, including patch. A lower minimum from another major is valid. |
+| Supplied schema, different major | Reject without changes. |
+| Supplied schema, lower minor | Reject without changes. |
+| Supplied schema, same minor | Require matching series, accept either patch direction and retain the saved schema and version. |
+| Supplied schema, higher minor | Require the stored series as an exact ordered prefix. Save the new version, schema JSON and starts on open, even with no appends. |
+
+A key-only request cannot create or extend a frame. For schema-supplied
+opens the mode controls creation of an absent dataframe. Both modes
+apply the same compatibility and upgrade rules to an existing frame.
+Only an append writes a dataframe row.
+
+Choose the application version before starting work and keep it fixed
+for the run. Perform upgrades at startup. There is no live schema
+replacement or negotiation between applications.
 
 ### 5. Can the same frame deliver native objects and runtime tuples?
 
@@ -168,7 +178,7 @@ containing only two doubles has no implicit time index.
   as `Series` of type `Float`, a writer creates the frame using
   `ZfSchema<X>::instance()` and appends `X{1.0, 2.0}`.
 * **When** another process opens by key and binds the saved factory,
-  it receives a `ZfAnyTuple` with the same two values. It writes a second
+  it receives a `ZfVTuple` with the same two values. It writes a second
   row using that factory.
 * **Then** a native reader receives both rows as `X`. Native and runtime
   followers of the next append see the same offset and values once each.
@@ -185,7 +195,7 @@ containing only two doubles has no implicit time index.
 ### Reopen and follow a selection
 
 * **Given** an importer stores `event`, `price` and `quantity` in that order
-  and exits, a reader starts with only the three parts of the identifier.
+  and exits, a reader starts with just the namespace and name.
 * **When** the reader opens the frame and selects `quantity` and `price`,
   it resolves them to indexes 2 and 1.
 * **Then** it receives quantity first and price second for each complete
@@ -204,17 +214,19 @@ containing only two doubles has no implicit time index.
 
 ### Retry an interrupted create
 
-* **Given** creation stopped after saving the factory, `event` and `price`,
-  a find-only open fails and leaves the frame untouched.
-* **When** a caller retries creation with a compatible schema, Zdf reuses
-  the saved epoch and both existing series and creates an empty `quantity`.
-* **Then** a find-only open succeeds even if the series have different
-  lengths. Earlier rows have no recovered quantity values.
+* **Given** creation stopped after saving the schema, `event` and `price`,
+  a key-only open fails and leaves the frame untouched.
+* **When** the application retries with the matching schema, Zdf reuses
+  the saved epoch and existing series and creates an empty `quantity`.
+* **Then** a key-only open succeeds even if the lengths differ. Missing
+  values after a column's start still require repair.
 
 ### Add a column between runs
 
 * **Given** version `1.0.0` wrote 100 rows of `event, price` and exited,
-  the next run opens `1.1.0` with `quantity` appended and writes one row.
+  the next run opens `1.1.0` with `quantity` appended. It can exit without
+  writing any rows. The next process sees the new schema and an empty
+  `quantity` starting at 100, then appends one row.
 * **When** an upgraded reader selects `quantity, price` from offset 98,
   it receives the following rows, assuming the example prices below.
 
@@ -225,27 +237,28 @@ containing only two doubles has no implicit time index.
   | 100 | 7 | 102.0 |
 
 * **Then** the batch reports `filled = 3` and `next = 101`. Replay returns
-  those same three rows before following new writes. A subsequent
-  `1.0.0` open fails. A `1.1.1` reader can open the same history.
+  those same three rows before following new writes. Supplying the
+  old `1.0.0` schema now fails. A key-only minimum of `1.0.0` succeeds.
+  A minimum of `1.1.1` fails while the stored version is `1.1.0`.
 
 ## Technical Plan
 
 ### Open a dataframe by key
 
-Replace `DataFrame<O, TimeIndex>` with `DataFrame`. The caller supplies a
-namespace, name and version as separate values. The same application can
-use a known layout or discover the columns through the opened frame.
+Replace `DataFrame<O, TimeIndex>` with `DataFrame`. The key consists of
+namespace and name. Pass version constraints separately. A caller can
+bind a known layout or discover columns through the opened frame.
 
 ```text
 Importer                                         Reader
-row schema + key + optional epoch                key alone
+key + version + schema + optional epoch          key + optional minimum
                   |                                  |
                   +---------- Store::openDF ---------+
                                    |
                          queue on owning shard
                                    |
                         Zdb dataframe catalog
-                  version, factory, epoch, start rows
+                     version, schema JSON, epoch, starts
                                    |
                       series in declaration order
                       /            |            \
@@ -267,8 +280,9 @@ with a frame reference on success and an empty reference on failure.
 
 | Operation | Behavior |
 | --- | --- |
-| `openDF(key, ready)` | Find only. Require the catalog and every declared series. |
-| `openDF(key, schema, mode, epoch, ready)` | Check a complete native schema, compiled tuple schema or finished factory. Only create-if-missing may add a catalog or absent series. The epoch is optional. |
+| `openDF(key, ready)` | Return the existing frame with its saved schema. Require every declared series. |
+| `openDF(key, minimum, ready)` | As above, provided `version() >= minimum`. |
+| `openDF(key, version, schema, mode, epoch, ready)` | Check a complete native schema, compiled tuple schema or finished factory. Apply compatible higher minors on open. Only create-if-missing may create an absent frame. The proposed epoch is optional. |
 | `factory()`, `schema()`, `version()`, `epoch()`, `shard()` | Borrow the frame-owned factory or its base schema view and inspect the stored version, effective time origin and owner. |
 | `start(index)` | Return the frame offset of physical value zero for that series. |
 | `seriesIndex(id)`, `series(index)` | Resolve a stored field once and obtain its typed series for direct access. An unknown or ignored field has no series index. |
@@ -283,10 +297,10 @@ with a frame reference on success and an empty reference on failure.
 ### Persist the frame and isolate its columns
 
 Add a Zdf-owned catalog table in [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh).
-Use namespace, name and major as the composite primary key. Store the
-full version, current finished factory as native Zf text, effective epoch
-and ordered starting rows in the same record. Initially all starts are
-zero. Register, initialize and release the table alongside the five
+Use namespace and name as the composite primary key. Store the full
+version, schema JSON, effective epoch and ordered starting rows in the
+same record. Initially all starts are zero. Register, initialize and
+release the table alongside the five
 existing tables in [ZdfStore.cc](../../../zdf/src/ZdfStore.cc). Keep the
 existing numeric series IDs and block tables.
 
@@ -301,8 +315,8 @@ any collision or a catalog record too large for Zdb before the first
 insert. Never truncate a key.
 
 Route the primary key to one logical shard using a stable hash and the
-configured shard count. Exclude minor and patch from routing, component
-names and queue identity so upgrades reach the same data. Keep the mapping
+configured shard count. Exclude the entire version from routing,
+component names and queue identity. Keep the mapping
 and shard count stable across restarts, as required by
 [Zdb](../../../zdb/README.md#tables-rows-and-shard-ownership). The catalog,
 all components and their callbacks share that owner. Standalone series
@@ -310,35 +324,31 @@ retain their existing shard argument.
 
 ### Serialize opens and recover interrupted creation
 
-Extend the existing per-shard open queue to cover every open for the key,
-including find-only opens and frames without time columns. Leave unrelated
-keys free to proceed. Hold the key through validation, inserts and opening
-the component indexes. Release it on every exit and complete each request
-once. A waiting request checks its own schema and mode when it runs.
+Extend the per-shard open queue to cover every open for the key, including
+frames without time columns. Leave unrelated keys free to proceed. Hold
+the key through validation, catalog updates, component creation and index
+loads. Release it on every exit and complete each request once. A waiting
+request checks its own arguments against the state it finds.
 
-1. Look up the catalog. On a hit, restore the factory into frame-owned
-   storage using [native Zf scan](../../../zf/README.md#tuple-schemas-and-vector-ownership).
-   Require complete input consumption, a finished root and a valid series
-   list. Fail on malformed text or a load exception. Never replace damaged
-   metadata with a caller's factory.
-2. On a miss, fail a find-only request. For creation, validate the input,
-   build the portable definition described below, print the finished
-   factory and check the encoded record size. Use an
-   explicit epoch if provided, including Unix zero. Otherwise take the
-   earliest effective time-field default, using `DefltEpoch()` for an
-   unspecified default. Check that the chosen time origin survives storage
-   and retrieval. A frame without time fields needs no time conversion.
-3. Apply the version rules in question 4 to any existing record. Validate
-   any supplied schema against the stored series list. Inspect every
-   component before inserting anything. Reject a conflicting time origin,
-   an unexpected series at a reserved key, or components without a catalog.
-   A find-only open fails on any missing component. A compatible create
-   uses the stored epoch even if the caller supplied a different one.
-4. Insert a new catalog or commit the startup upgrade described below
-   before creating any absent components, in order.
-   Stop on failure and retain completed inserts. A retry repeats the lookup
-   and checks. It reuses IDs and values and leaves freshly created series
-   empty. Local commits provide no cross-record crash guarantee.
+1. Look up the catalog. On a hit apply the [version rules](#4-which-version-changes-preserve-history).
+   Reuse the active frame. On a cold open load the saved JSON into the
+   frame's factory and call `factory.validate()`. Require successful
+   validation, a finished factory and a valid series list. Never replace
+   damaged metadata with the caller's definition.
+2. On a miss require create-if-missing and a schema. Establish the epoch
+   from an explicit proposal, including Unix zero, or the earliest effective
+   time-field default. Use `DefltEpoch()` for an unspecified default or
+   a frame without time fields. Verify the epoch survives storage.
+3. Compare any supplied schema with the stored series. Inspect the expected
+   and opposite series tables before mutation. Reject orphans and collisions.
+   On open, check that every stored time series has the dataframe epoch.
+   Log any mismatch as a fatal internal error and fail the open.
+4. Create the catalog or apply a higher minor before creating the required
+   empty components in order. A key-only open fails on missing components.
+   A compatible schema retry uses the saved starts, creates only missing
+   components and preserves completed inserts. Check each callback row and
+   local commit. On failure stop, release the request and let a later retry
+   look up the key afresh. Persistence proceeds asynchronously.
 5. Share the live series, writer claims and follower list across opens of
    the same key. A second handle must see a busy writer and receive rows
    appended through the first. Keep active state alive through direct
@@ -352,31 +362,30 @@ failure uses the application lifecycle described in question 3.
 
 ### Add series at startup
 
-For a higher minor, validate every existing descriptor in order, including
-type, codec, precision, indexes and map meanings. Require a complete,
-aligned prior frame before extending it. If setup or a write was
-interrupted, finish the previous setup or repair the short series first.
-Use the saved epoch, including for added time series. Choose and retain
-the default epoch at initial creation even for a frame with no time fields
-so a future time column has a defined origin.
+For a supplied higher minor, validate every existing descriptor in
+order, including type, codec, precision, indexes and map meanings.
+Require a complete, aligned prior frame before adding columns. Finish
+interrupted setup or repair short series first. Added time series use
+the dataframe epoch.
 
 Read the next logical row from the existing series. Keep all earlier
 starts and assign that next row to every added series. Check the new
-names, catalog size and factory round trip before mutation. Commit the
-new version, factory and starts together in the existing catalog row.
-Create the new components empty. If creation stops there, a compatible
-retry uses the saved starts even if some new components already exist.
+names, catalog size and schema round trip before mutation. Commit the
+new version, schema JSON and starts together on open. Keep all starts
+when the minor advances without adding columns. Create new components
+empty. If creation stops there, a compatible retry uses the saved
+starts even if some new components already exist.
 Never recompute a boundary from a partially completed upgrade.
 
 The start row is permanent. A later upgrade can introduce another group
 at a different row. Recreating a missing component preserves its original
 start. Missing values after that start require the same manual repair
-as an interrupted append. An older minor cannot reopen the upgraded
-catalog, even while a retry is needed.
+as an interrupted append. A caller supplying an older minor cannot
+open the upgraded frame, even while a retry is needed.
 
 ### Compare the stored series and the supplied schema
 
-Walk the finished [`ZfVSchema`](../../../zf/src/ZfStruct.hh#L4491-L4533)
+Walk the finished [`ZfVSchema`](../../../zf/src/ZfStruct.hh#L4975-L4996)
 in declaration order. Keep only fields marked `Series`. Require at least
 one and reject unsupported series types or ambiguous primary time roles.
 The ordered list supplies the index, field ID, effective type and codec,
@@ -385,15 +394,26 @@ meanings in those mappings. Use the same list for comparison and access.
 Schema lookup returns a field slot, so map it to a series position before
 giving it to a reader.
 
-Compare these descriptors directly on ordinary opens, including opens
-that reuse active state. Never build a temporary factory just to compare
-schemas. On creation or upgrade use a supplied finished factory directly.
-For a native or compiled tuple schema, convert the full field span with
-`ZfMkFactory(schema->fields)` and call `finish()`. The typed builder
-`ZfMkFactory<X, Facet>()` can also supply the definition for the same
-facet. Preserve non-series metadata. Before any mutation, save and
-restore the definition and compare its series descriptors with the
-source. The catalog stores portable metadata only.
+Compare these descriptors directly, including on active-frame hits.
+A compatibility check needs no temporary factory. For creation and
+extension, [save the supplied schema directly](../../../zf/src/ZfJSON.hh#L1383-L1399).
+[`ZfSchemaData`](../../../zf/src/ZfStruct.hh#L4963-L4969) reflects `enums`,
+`flags`, `udts`, `types`, `fields` and `finished` directly on the JSON root.
+Preserve non-series metadata and ignore presentation settings when
+comparing columns.
+
+Load the candidate JSON into the frame-owned `ZfFactory`. The decoded
+fields stay pending until [`factory.validate()`](../../../zf/src/ZfSchemaData.cc#L857-L865)
+consumes them. Call it once per load. Zf resolves type indexes, restores
+constants and validates the nested schema DAG, including references from
+ignored fields. Only successful validation replaces the live schema.
+An already bound factory needs no further validation on an active-frame
+hit. Keep the [compiled schema](../../../zf/src/ZfSchemaData.cc#L851-L855)
+for native objects.
+
+Require a finished factory and compare the restored series with the
+source before mutation. Compare only the storage properties above because
+runtime tuple fields are writable even when native fields are getter-only.
 
 | Input | Stored representation and column read type |
 | --- | --- |
@@ -405,8 +425,8 @@ source. The catalog stores portable metadata only.
 Keep plain, delta and double-delta integer codecs. Reject conflicting
 codec settings. Only a stored `Time` field marked `Index` can be primary.
 With none, time-based operations fail while ordinary reads remain available.
-Preserve null handling, including the existing end-of-history sentinels
-for `seek` and `find`.
+Null values are data. Both series and dataframe readers report
+`caughtUp()` separately from values.
 
 ### Bind each row layout once
 
@@ -419,8 +439,8 @@ The shared frame never adopts a caller's row layout.
 | --- | --- | --- |
 | `ZfSchema<X, Facet>::instance()` | Native `X` | Schema singleton |
 | `ZfSchema<ZfTuple<X, Facet>>::instance()` | Compiled `ZfTuple<X, Facet>` | Tuple schema singleton |
-| `df->factory()` | Runtime `ZfAnyTuple` | Shared frame |
-| Application's finished `ZfFactory` | Runtime `ZfAnyTuple` | Application |
+| `df->factory()` | Runtime `ZfVTuple` | Shared frame |
+| Application's finished `ZfFactory` | Runtime `ZfVTuple` | Application |
 
 For example, two readers of the same two-column frame can bind independently.
 
@@ -440,9 +460,10 @@ layout, even if the series match.
 A full binding requires an exact series match in order. For an explicit
 projection, resolve each requested field by ID once and check its storage
 properties. Reject missing or repeated destinations. Validate getters
-when claiming a writer and setters before starting a read or subscription.
-A computed field can supply a write even when it cannot receive a value.
-Leave ignored fields at their constructed defaults.
+when claiming a writer. Once per output binding check `field->writable`
+on the actual destination for each selected field before issuing any
+I/O. A callable setter can be a no-op on a native getter-only field.
+Such a field can supply a write. Leave ignored fields at their defaults.
 
 Return an empty binding on a layout mismatch and report the first
 difference through the frame diagnostic path. Reject invalid writer
@@ -462,10 +483,10 @@ Create or open with the complete declared schema. For `bindTime`, resolve
 the primary time index once. Compare the remaining columns with the
 native series in order, skipping exactly that index. Reject an absent or
 non-primary index, a duplicate source for time or any other missing field.
-The provider belongs to the writer. It receives the row and returns a
-`ZuTime` once per attempted write after the binding check. Validate it
-with the other fields before advancing any tail. Never choose a clock
-implicitly. An ordinary binding reads its timestamps from row fields.
+The provider belongs to the writer. Invoke it once per attempted append
+after the binding check. Convert its `ZuTime` at the declared position
+as the writer reaches that series. Never choose a clock implicitly.
+An ordinary binding reads its timestamps from row fields.
 
 Include the time column in the aligned selection for a `bindTime` reader.
 Deliver the reconstructed timestamp beside the object on both replay and
@@ -486,17 +507,12 @@ The reference expires on callback return. For an owning result, pair
 `schema->alloc()` with `schema->free()` and retain the schema owner
 through destruction. Never keep stack storage across asynchronous work.
 
-For a historical prefix, use null `ZuFixed` or NaN where representable.
-For other destinations, including an external timestamp, require a
-validity mask when the requested range can include such a prefix.
-Reject an unmasked request before object delivery. In masked delivery,
-clear the bit for each absent value and skip its setter or time conversion.
-Index bits by selection position, including any external time column
-at its catalog position for a full binding. Set each bit for a present
-row position. Determine historical absence from the logical offset
-and column start, never by inspecting a stored value.
-A default zero alone cannot distinguish an absent value from a real zero.
-Keep stored null and direct-reader end markers unchanged.
+Determine historical absence from the logical offset and series start.
+Deliver the destination type's intrinsic null through its setter, even if
+the constructor supplied a different default. Use [`ZuCmp<T>::null()`](../../../zu/src/ZuCmp.hh#L87-L184)
+for integers, NaN for floating point, `ZuFixed{}` or `ZuDecimal{}` for
+fixed-point values and `ZuTime{}` for timestamps, including external time.
+Skip epoch conversion for an absent timestamp. A stored zero remains zero.
 
 ### Append and repair
 
@@ -507,14 +523,14 @@ Claim every series in order before starting preparation. Release earlier
 claims if a later one is busy. Account for both inline completion and
 asynchronous block loads. Deliver a ready writer only after all are ready.
 
-Before appending any column of each row, convert the row into reusable writer
-storage. Use [`TimeSeries::timeOffset`](../../../zdf/src/ZdfSeries.hh#L1211-L1223)
-for every timestamp. A conversion failure leaves all tails unchanged.
-Append sequentially with the existing series writers. On failure, stop
-the writer, report the field and offset once and suppress the dataframe
-notification. Earlier series may already have advanced. On success,
-notify followers only after the last column. Keep delivered values stable
-if a callback writes another row before returning.
+After checking the binding, visit each series once in order. Fetch,
+convert and append its value immediately through the existing writer.
+Use [`TimeSeries::timeOffset`](../../../zdf/src/ZdfSeries.hh#L1211-L1223)
+when reaching a timestamp. Do not prevalidate or stage the whole row.
+On conversion or write failure stop at that series, report the field
+and offset once and suppress the partial row notification. Earlier
+columns can have advanced. On success notify followers only after the
+last column. Keep callback values stable across reentrant appends.
 
 For manual repair, subtract the series start from the target frame offset
 to determine the required physical count. Write only the missing suffix
@@ -555,19 +571,29 @@ Wait for every started read. Return one `ReadRange` with `filled` and
 `next` only if all ranges agree, otherwise return the error. Discard
 partial buffer contents on error.
 
-For ordered lookup, validate the index role and key type before the search.
+For ordered lookup, validate the index role and key type before searching.
 Search only stored values with the existing lower-bound search. Add the
-index's start to the physical result, including its no-match end. The
-caller maintains nondecreasing order. Preserve the current retention and
-epoch boundary rules.
-The search column can be outside the returned selection.
+index start to the physical result, including its no-match end. The
+caller maintains nondecreasing order. Preserve retention and epoch
+boundary rules. Keep the match status separate from the offset.
 
-For subscriptions, copy the selection at setup. Replay through the same
-logical read path, including nulls. Row delivery and the separate
-`caughtUp()` callback distinguish missing values from the end of history.
-Keep [direct series callbacks](../../../zdf/src/ZdfSeries.hh#L1441-L1465)
-on physical values so their existing end markers remain unambiguous.
-Return the control handle before starting callbacks. Reuse the
+On no match return a finite range with `filled = 0` and `next` at the
+captured logical index end. A subscriber signals `caughtUp()` once and
+keeps the lower bound pending. On notification resume searching from
+that end, respecting retention. Suppress delivery until a qualifying
+value exists. Never deliver a row beyond the available search index,
+even if the selection excludes it.
+
+Dataframe `seek` includes a historical null prefix. Dataframe `find`
+searches stored values. Translate seek, reposition, stop and resume
+positions to logical offsets. Direct series controls use physical offsets.
+For both series and dataframe subscriptions, including `seek` and `find`,
+deliver `caughtUp()` once at the end of replay before live delivery.
+Continue to deliver null and NaN as values. Finite reads complete via
+`ReadRange`.
+
+For subscriptions, copy the selection at setup. Return the control
+handle before starting callbacks. Reuse the
 [follower](../../../zdf/src/Zdf.hh#L575-L745)
 with space for 32 values per selected column. Replay the retained range,
 advance the next offset before each callback and signal caught-up once.
@@ -587,11 +613,10 @@ Keep the [Zdb activation contract](../../../zdb/README.md#replication-and-activa
 The application admits work while active. On deactivation it stops new
 requests, stops its readers and writers and drains outstanding work before
 releasing the store. A late completion must not restart application work.
-The [lookup](../../../zdb/src/Zdb.cc#L2154-L2181) and
-[scan](../../../zdb/src/Zdb.hh#L2408-L2427) callbacks have different timing
-relative to deactivation. Their empty results alone do not diagnose a
-backend error. Keep failure notification in Zdb and test application
-shutdown with outstanding work.
+Zdb processes failure before completing a failed [lookup](../../../zdb/src/Zdb.cc#L2171-L2179)
+or [scan](../../../zdb/src/Zdb.hh#L2424-L2442). The terminal callback
+allows the outstanding work to retire. An empty result alone cannot
+distinguish exhaustion from failure. Keep failure handling in Zdb.
 
 Update [zdfimport.cc](../../../zdf/example/zdfimport.cc) to write `event`
 and `source` in one tuple, with only `event` indexed. Update
@@ -610,7 +635,7 @@ already compiled into the application.
 **Rejected by author:** Each new layout would still need a compiled row
 type. An importer has to handle a schema it first sees when it opens a file.
 
-### Compare the entire serialized factory
+### Compare the entire serialized schema
 
 Comparing the saved bytes would make an exact match easy to detect.
 
@@ -632,19 +657,19 @@ keeps indexes stable while allowing ignored tuple fields to move.
 Zdf could continue recording ingestion time for applications that omit
 it from their input.
 
-**Rejected by author:** The saved factory would omit a stored column.
+**Rejected by author:** The saved schema would omit a stored column.
 Reopening would require a separate rule to reconstruct it and shift
 every declared series index. Applications can declare the time series
 and bind it to a field or to an explicit provider as in question 6.
 
-### Tighten null handling during migration
+### Use data values to signal end of history
 
-Rejecting nullable schemas or reserved values could prevent some data
-values from being confused with end-of-history signals.
+A null or NaN sentinel can mark the end of replay only when callers
+cannot receive those values as data.
 
-**Rejected by author:** New checks would change which schemas or values
-existing callers can use. Changing null handling also requires a decision
-about the `seek` and `find` callbacks. This migration preserves those rules.
+**Rejected by author:** Historical prefixes and stored values can
+contain nulls. Use `caughtUp()` for subscriptions and the finite
+range completion for batch reads.
 
 ### Track interrupted creation with a pending state or recovery saga
 
@@ -652,9 +677,9 @@ A pending marker could record unfinished setup. A recovery saga could
 also track and resume individual creation steps.
 
 **Rejected by author:** Both require extra state and recovery rules.
-The stored factory already lists every required series. A compatible
-create can find the absent ones and create just those. A find-only open
-can report an incomplete frame without changing it.
+The saved schema lists every required series. A compatible retry can
+create the missing ones. A key-only open reports an incomplete frame
+without changing it.
 
 ### Add a dedicated repair operation
 
@@ -710,56 +735,40 @@ checks before advancing.
 
 ### Milestone 1 · Create, write and reopen by key
 
-**Prepare the Zf conversion used by steps 4 and 5.** In
-[`zf/src/ZfTuple.hh`](../../../zf/src/ZfTuple.hh), declare the exported
-`ZfFactory ZfMkFactory(ZfVFieldSpan fields)` before its templated caller.
-Implement it in [`zf/src/ZfTuple.cc`](../../../zf/src/ZfTuple.cc).
-Construct the factory locally. Iterate fields by their original slot
-and dispatch on runtime type codes and properties. Keep the typed
-builder for facet-specific information unavailable from a span. Both
-paths return an extensible factory. Call `finish()` after adding any
-extra fields and before publishing, saving or allocating.
+**Use the existing Zf API.** Follow the [schema JSON contract](../../../zf/README.md#tuple-schemas-and-vector-ownership)
+and [factory round trip](../../../zf/test/ZfTupleTest.cc#L1062-L1075).
+For native `X`, compiled `ZfTuple<X, Facet>` and runtime `ZfVTuple`, use
+the supplied `ZfVSchema *` to inspect fields and the bound schema to
+allocate, populate and release that layout. A manually built factory
+must be finished before use. No field-span factory builder is required.
 
-Use `addType` and `addField` to install runtime tuple accessors. Keep
-field IDs, names, keys, ordering, precision, defaults, ranges, formats,
-series roles and enum and flag meanings. Copy constants using
-`Field::constants(*src, slot)`. Own metadata borrowed from a transient
-source. In [`zf/src/ZfFactoryData.cc`](../../../zf/src/ZfFactoryData.cc),
-share format and nested schema conversion logic with the span builder
-through `ZfFactory` helpers declared in `ZfTuple.hh`. Never copy an omission
-predicate or getter that casts its input to a native type. Obtain each
-nested schema through its field metadata. Build it once per conversion
-and finish it before registering it. Throw `ZeException` for unavailable
-or cyclic nested schemas before writing the catalog. Keep the existing
-serialized format.
-
-Extend [`zf/test/ZfTupleTest.cc`](../../../zf/test/ZfTupleTest.cc).
-Compare typed and span builders for the same facet, including renamed
-and computed fields, defaults, enum and flag maps and nested records.
-Extend the result before finishing. After destroying a temporary source,
-allocate, set, print, scan and free runtime rows through the new factory.
-Check rejection of unsupported nested schemas and a save/load round trip.
-Document both paths in [`zf/README.md`](../../../zf/README.md).
+Keep isolated memory cases under `zdf/test`. Move end-to-end SQLite
+scenarios to `zdf/itest` following the [test layout rules](../../../docs/build.md#module-layout).
+The existing test paths below identify coverage to migrate. Reorganize
+or rename fixtures as needed, updating registrations and build commands
+together.
 
 1. **Define the stored identity.** Modify
-   [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh) to define the owned frame
-   key, the find-only and create-if-missing modes, and a series index.
-   Use [ZuSemVer](../../../zu/src/ZuSemVer.hh) for the request. Store
+   [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh) to define the owned
+   `(namespace, name)` key, find-only and create-if-missing modes and a
+   series index. Pass [ZuSemVer](../../../zu/src/ZuSemVer.hh) separately.
+   A schema-supplied request carries a version. A key-only request may
+   omit the minimum, including when zero is a valid version. Store
    its packed value as `UInt64` without narrowing. Reject bit 63 before
    constructing a version from stored bytes, since the constructor masks it
    off. Validate external numeric components before construction because
    [numeric inputs are masked](../../zu/020_semver_64/index.md). For text,
    require a nonzero scan consuming the entire input. Round-trip `0.0.0`,
-   `1.0.0` and `2097151.2097151.2097151` through the catalog. Check for
-   truncation by comparing the full packed value after reopening.
+   `1.0.0` and `2097151.2097151.2097151` in separate databases. Check
+   the full packed value after reopening.
    Keep the key fields separate in [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh).
-   Declare `DB::Frame` with namespace, name and major in primary key 0.
-   Store the accepted full version, factory text and one starting row per
-   series (`UInt64Vec`) as mutable fields for startup upgrades. Keep the
+   Declare `DB::Frame` with only namespace and name in primary key 0.
+   Store the full version, schema JSON and ordered starting rows
+   (`UInt64Vec`) as mutable attributes. Keep the
    `ZuDateTime` epoch stable. Use the same reflected table declaration
    and derived Zdb row types as its neighbors.
-   Use an owned, heap-tagged string for factory text. Keep the existing
-   fixed, floating-point and block records unchanged.
+   Use an owned, heap-tagged string for JSON. Keep existing fixed,
+   floating-point and block records unchanged.
 
 2. **Register the catalog.** Modify
    [ZdfStore.cc](../../../zdf/src/ZdfStore.cc) to define the native and
@@ -770,24 +779,27 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
    for the greatest numeric series ID across both series tables. The
    catalog does not consume a series ID. Keep the existing Zdb, Zf and
    Zfb dependencies. Zdb derives the table schema from the row declaration.
+   Establish the database major from an existing catalog row at startup.
+   In an empty database serialize the first creation across shards until
+   the first accepted catalog insert establishes the major. Apply the
+   guard to schema-supplied requests for every name. Key-only minimums
+   compare directly with the full stored version.
 
 3. **Make naming and routing repeatable.** In `ZdfStore.cc`, format a
-   canonical frame key with the reserved prefix `@df/`, each string's
-   decimal byte length followed by a colon and its bytes, then a slash
-   and the major.
-   For namespace `foo`, name `bar` and version `1.1.0`, use
-   `@df/3:foo3:bar/1`.
+   canonical frame key with the reserved prefix `@df/` followed by
+   each string's decimal byte length, a colon and its bytes. For
+   namespace `foo` and name `bar`, use `@df/3:foo3:bar`.
    Append a slash and the decimal series index only for component lookup.
    Use Z string formatting. Hash the frame part with
    [`ZuCharSpanHash`](../../../zu/src/ZuHash.hh#L262-L327) and mask by
    the shard count minus one. Test known byte strings and shard results
-   to catch mapping changes. Compare all three identity fields in
-   the queue and catalog.
+   to catch mapping changes. Compare both key fields in the queue and
+   catalog. Changing the version must leave every name and shard unchanged.
    Check the longest component name against `IDSize_` and the encoded
    record including overhead against the
    [Zdb buffer limit](../../../zdb/src/ZdbBuf.hh#L32-L36) before inserts.
-   Reject `@df/` in the two public standalone open paths. Keep the
-   internal component open path private.
+   Reject names beginning with `@df/` in the two public standalone
+   open paths. Keep the internal component open path private.
 
 4. **Compile the ordered series list once per schema.** Replace the
    field packs, synthetic time field and template-specific aliases in
@@ -810,15 +822,20 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
    Keep bound accessors out of the shared catalog descriptors. In
    `Zdf.hh`, infer `Schema::Object` from the concrete pointer passed
    to `bind`. Forward row operations to one implementation in `Zdf.cc`.
-   Keep separate overloads for a supplied factory and a general schema
-   so the Store never downcasts an arbitrary schema to `ZfFactory`.
-   Start with one numeric series, then support native and runtime
-   objects and the time fixtures in step 7. Implement whole-row
-   validation, two-column `readTime`, `followTime`, replay and live
-   delivery for these fixtures before the first handoff. Steps 10
-   and 16 extend these paths to additional types and projections.
-   Use the frame's first series for `count()` as today. Compute
-   projection bounds and writer alignment from all relevant series.
+   Accept all supplied layouts through one `ZfVSchema *` argument to the
+   Store. Keep schema-specific row access in the binding. Check
+   `field->writable` for selected object destinations at bind time.
+   A getter-only native field can supply an input.
+
+   Implement finite `binding.read(first, count, row, done)` in this
+   milestone. Bound the requested interval by the common retained range.
+   Deliver full rows using the [object lifetime rules](#deliver-objects-from-the-existing-read-path).
+   Report one final `ReadRange` or error. Keep direct operations alive
+   through completion. Support the numeric and time fixtures in step 7,
+   including single-pass writes, two-column `readTime`, `followTime`,
+   replay and live delivery. Steps 10 and 16 extend these paths to
+   additional types and projections. Use the first series for `count()`
+   and all relevant series for selection bounds and writer alignment.
 
 5. **Finish each open on its owner shard.** In `ZdfStore.hh` and
    `ZdfStore.cc`, replace the recursive compile-time field walk with a
@@ -828,19 +845,44 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
    the next request on success, rejection or failure. Avoid unbounded
    recursion when cached lookups complete inline.
 
-   Load native text into a fresh factory at its final address. Catch
-   `ZeException`, reject partial scans and check the finished state
-   [saved by Zf](../../../zf/src/ZfFactoryData.cc#L265). Compare each
-   supplied schema directly with the stored descriptors on a hit.
-   For a new frame or upgrade, obtain the finished portable factory
-   as specified in [schema comparison](#compare-the-stored-series-and-the-supplied-schema).
-   Verify the restored descriptors before mutation. Read each time
-   default through the field's constant getter with its original slot.
-   Check the expected and opposite series tables for every reserved
-   name before writes.
-   Reject orphans, opposite-table hits and conflicting epochs. Complete
-   validation before saving the catalog and creating missing series. On a reopen
-   without an upgrade, retain the factory, epoch, IDs and data.
+   Compare the ordered series directly on an ordinary open. On creation
+   or extension call [`ZfJSON::save(json, *schema)`](../../../zf/src/ZfJSON.hh#L1383-L1399)
+   with the supplied `ZfVSchema` and an empty, heap-tagged string.
+   The return value is the output stream. Check the encoded catalog row
+   size and load the new JSON through the same path as a cold open.
+
+   [Scan](../../../zf/src/ZfJSON.cc#L594-L632) a writable copy made from
+   a `ZuCSpan` of the JSON bytes. The scanner [modifies its input](../../../zf/src/ZfJSON.cc#L30-L40).
+   Keep the copy alive through loading. Require a document, complete
+   input consumption and exactly one root value before indexing it.
+   Build `auto handler = ZfJSON::handler<ZfFactory>((*doc)[0])` and check
+   [`handler.valid`](../../../zf/src/ZfJSON.hh#L458-L476) before calling
+   [`handler.load(factory)`](../../../zf/src/ZfJSON.hh#L574-L583) on the
+   frame-owned factory at its final address.
+
+   Immediately call `auto result = factory.validate()` once. If
+   `result.type()` is nonzero, pass the returned `ZeException` to the open
+   failure path. [Validation consumes the pending fields](../../../zf/src/ZfSchemaData.cc#L820-L825).
+   On failure the previous schema remains intact. Never use it to satisfy
+   the failed open.
+
+   After validation succeeds require [`factory.allocFn`](../../../zf/src/ZfTuple.cc#L206-L216).
+   Zf also accepts [unfinished builders](../../../zf/src/ZfSchemaData.cc#L524-L529),
+   which cannot allocate tuples. Reject those before inspecting series.
+   Check the ordered series list and, for new JSON, compare it with the
+   supplied definition. Complete these checks before changing storage.
+
+   Read time defaults through the constant getter with the original
+   field slot. Check both series tables for each reserved name. Reject
+   orphans and opposite-table hits. On open, log a stored time series
+   epoch mismatch as a fatal internal error, including the frame key,
+   series ID and both epochs. Fail the open. Keep this check off the
+   append and read paths.
+
+   For each catalog and component mutation check the callback row,
+   commit inside the callback and require local acceptance before
+   proceeding. Stop on failure. Follow the [Zdb mutation contract](../../../zdb/README.md#ordinary-operations)
+   and reacquire the row by key on retry. Leave rollback to Zdb.
 
 6. **Share active state without retaining idle frames.** Keep one active
    entry per key on its shard alongside the open queue. Each returned
@@ -854,100 +896,99 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
    `Store::final`. Use tagged `ZmHeap` objects, `ZmRef`, `ZmFn` and
    heap-tagged `ZtArray` storage for work that crosses callbacks.
 
-7. **Prove persistence and retry behavior.** Modify
-   [ZdfTestCf.hh](../../../zdf/test/ZdfTestCf.hh) so the fixture can
-   exercise multiple logical shards while retaining its single-shard
-   default. In [ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc)
-   replace the templated open helpers and hardcoded shard-zero dispatch.
-   Migrate all cases in this executable together. Start with a scalar,
-   then carry the two time columns through the same runtime writer,
-   read and follow paths so the time tests still build. Use the existing
-   seed and reopen modes. Seed a single numeric column, close its writer
-   and exit. The reopen process receives just the key
-   and checks the saved field ID, type, index zero and values. Build
-   factories both manually and through `ZfMkFactory` followed by `finish()`.
+7. **Prove persistence and retry behavior.** Adapt
+   [ZdfTestCf.hh](../../../zdf/test/ZdfTestCf.hh) for multiple logical
+   shards. Migrate the isolated cases from [ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc)
+   to runtime bindings and remove hardcoded shard-zero dispatch. Test
+   native and manually built schemas, indexed timestamps, explicit Unix
+   zero, absent and earliest defaults, duplicate-time lower bounds,
+   rollover and live reads. Keep the date literals in the time fixtures.
+   A bad second timestamp can leave the first series advanced. Check
+   the error, notification suppression and repair.
 
-   In the same persistent fixture, use a separate key to seed native
-   `X{1.0, 2.0}` through `ZfSchema<X>::instance()`. Reopen by key alone,
-   inspect `foo` and `bar`, read a `ZfAnyTuple` and append another tuple.
-   Add a third process mode `native_reopen` that reads both rows as `X`
-   and checks the same series IDs, offsets and catalog bytes. Also create
-   a frame from a manually finished factory and read it as native `X`.
-   Verify a compiled `ZfTuple<X>` uses its own schema. Reject a width
-   change on a fresh open and while a compatible handle remains active.
+   Add a ZuTest TAP driver in `zdf/itest/zdfpersistencetest.cc`. Build and
+   register it as `ZdfPersistenceTest` in `zdf/itest/CMakeLists.txt` with
+   the required test support and the `ZdbSL` target dependency. Supply the
+   [SQLite environment](../../../zdf/test/README.md) through the harness.
+   Start a fresh process per phase and one disposable database per
+   scenario. Run the complete sequence through the integration suite.
 
-   Verify that a declared indexed time field survives native save and load.
-   Replace synthetic event time with an explicit first field. Preserve the
-   explicit Unix zero and earliest default cases. Replace the old
-   `epochOnReopen` extension with a rejected same-minor change. Require
-   one winner for conflicting layouts in `concurrentEpoch`. In `timeFloor`,
-   a bad second timestamp must leave both counts at one. Keep the
-   duplicate-time lower bound, rollover and live checks in `sourceTimestamps`.
+   Seed a numeric column and verify its ID, index and values by key alone.
+   On a separate key write `X{1.0, 2.0}` through `ZfSchema<X>::instance()`.
+   In a second process open by key alone, inspect `foo` and `bar`, read
+   a `ZfVTuple` and append another tuple. In a third process read both
+   rows as `X` and compare series IDs, offsets and catalog bytes. Also
+   create from a manual factory and read as `X`. Verify a compiled
+   `ZfTuple<X>` uses its own schema. Reject a width change on a fresh
+   open and while a compatible handle is active.
 
-   Exercise independent majors 0 and 1, separators in names, the exact byte limit
-   and one byte over, reserved names, oversized records, corrupt text and
-   unfinished factories. Queue competing compatible and incompatible
-   creates with and without time fields. Check that unrelated opens finish
-   while the first key waits. Seed interrupted states through the fixture
-   tables after the catalog alone and after one populated series. Compare
-   catalog bytes, IDs, epochs, counts and values before and after find-only
-   and incompatible attempts. A compatible retry creates each missing
-   series once. A later find-only open must succeed.
+   Test separators, the name limit and one byte over, the reserved
+   prefix and unfinished factories. Exercise the oversized record
+   [stress phase](../../../zdf/test/README.md) separately. Require key-only
+   failure without mutation for incomplete or trailing JSON, a missing
+   root `fields` member, missing or misspelled field type indexes and
+   invalid nested references. Explicit type index zero must work.
+   Cover a syntactically valid object with an invalid type index that
+   [fails validation](../../../zf/test/ZfTupleTest.cc#L1005-L1012) and a
+   valid schema with `finished` set to false that fails the allocator
+   check. Neither failure may publish a frame.
+   Queue compatible and incompatible creates with competing epochs.
+   Check one winner, progress on unrelated keys, one callback per
+   request and no abandoned waiters. Simulate interrupted
+   setup after the catalog and after one populated series. Key-only
+   and incompatible attempts leave storage unchanged. A matching schema
+   retry creates each missing series once and preserves data and IDs.
 
 8. **First handoff.** Build the initial targets with
-   `cmake --build build/clang-debug --target ZfTupleTest ZdfStoreTest ZuSemVerTest ZdbSL`.
-   Run [ZfTupleTest](../../../zf/test/README.md), the version test and
-   the memory store test from `build/clang-debug/bin`. Using the
-   [SQLite environment](../../../zdf/test/README.md), run `ZdfStoreTest -q`
-   in three processes on one fresh database with `ZDF_TEST_PERSISTENCE`
-   set to `seed`, `reopen` and `native_reopen` in order. Require all
-   three to pass with no source schema provided to the second. Record
-   the key, differing field, property and both values for each mismatch.
-   Verify one callback per open and no leftover waiters after failed opens.
+   `cmake --build build/clang-debug --target ZfTupleTest ZdfStoreTest ZuSemVerTest ZdbSL ZdfPersistenceTest`.
+   Run the [Zf tuple test](../../../zf/test/README.md), version test,
+   memory store test and registered persistence driver. Verify that the
+   second process in the three-process case has no supplied schema.
+   Check mismatch diagnostics for the key, position, field, property
+   and expected and supplied values.
 
 ### Milestone 2 · Upgrade between runs and write compatible layouts
 
-9. **Extend the stored schema.** In `ZdfStore.cc`, check the packed
-   version against the key's major and apply question 4 before collecting
-   any inserts. Check that the starts vector has one entry per series,
-   begins at zero and never decreases. Reject an invalid start, an offset
-   sum that would reach the reserved `MaxOffset`, or a mismatched version.
-   A supplied find-only schema must describe the series actually stored.
-   It cannot declare future columns. A matching patch open never rewrites
-   the catalog. An older minor fails even when no schema is supplied.
+9. **Extend the stored schema.** In `ZdfStore.cc` apply the
+   [version rules](#4-which-version-changes-preserve-history) before
+   any mutation. Require one start per series, beginning at zero and
+   never decreasing. Reject sums reaching the reserved `MaxOffset`.
+   A key-only minimum never changes the saved version. Schema-supplied
+   opens at the same minor retain the stored patch and JSON.
 
-   On an upgrade, finish loading every old block index before measuring
-   the common end. Verify the old ordered prefix, preflight all new keys
-   and validate the larger record. Use the existing Zdb row update to
-   replace the version, native factory text and starts together. Check the
-   update callback before committing. Leave existing series rows alone.
-   On retry, use the recorded starts from the committed row. A missing
-   component with a nonzero start still begins at that recorded boundary.
+   For a higher minor verify the exact ordered prefix in either mode.
+   Finish loading the existing block indexes before measuring the
+   common end for added series. Check the new component names and encoded
+   row size. Use step 5's load and validation sequence for the candidate
+   schema. Commit version, JSON and starts together during open using
+   step 5's commit checks. Keep all earlier
+   starts and assign the common end to each added series. Create the
+   empty series using those starts. A retry after interruption must use
+   the committed boundaries. No application append is required.
 
-10. **Bind and validate each writer.** In `Zdf.hh` and `Zdf.cc`, build
-    one input binding per series. Use the input field's
-    [typed getter](../../../zf/src/ZfStruct.hh#L925-L936) with its original
-    layout slot. Implement the [row binding rules](#bind-each-row-layout-once)
-    for native objects, compiled tuples and runtime tuples. Only inspect
-    `row.schema` for tuples. Validate erased schema identity before access.
-    For `bindTime`, keep the provider with the writer, invoke it once
-    and place its converted value at the declared primary index. Reject
-    invalid time bindings before claiming writers. Reject invalid
-    provider values before appending any field.
-    Compare normalized enum names and values and flag names and bit
-    positions. Time always uses nine places and the time decoder. For
-    fixed and decimal values use the effective declared scale, defaulting
-    to zero. Floating-point presentation precision does not alter Chimp
-    encoding. Validate conversions and integer bounds under existing
-    series rules before advancing any column.
+10. **Bind each writer once.** In `Zdf.hh` and `Zdf.cc`, select each
+    series' getter, source slot, conversion, precision and codec at
+    binding. Use the [row binding rules](#bind-each-row-layout-once)
+    for native objects, compiled tuples and runtime tuples. Check the
+    actual schema pointer for erased input and tuples before field access.
+    Reject invalid time bindings before claiming writers. For `bindTime`
+    call the provider once per attempted append after the binding check.
+
+    In a single pass fetch, convert and immediately append each value.
+    Use the existing series writers' conversion and range rules. Time
+    uses nine places and the time decoder. Fixed and decimal use their
+    effective declared scale, defaulting to zero. Floating-point display
+    precision does not change Chimp encoding. On the first error stop,
+    identify the field and row and suppress live notification. Follow
+    [manual repair](#append-and-repair) if earlier series advanced.
 
     Claim the writers in index order only after the logical ends agree.
-    If a claim fails, release earlier claims without invoking callbacks. Initialize
-    the pending count before preparation can complete inline. On error,
-    stop all acquired writers and signal one error. Ignore late ready
-    results after cancellation. Reuse converted values for notification.
-    Preserve a row under delivery across a nested append using scoped
-    [scratch storage](../../../docs/framework.md#storage-and-lifetime).
+    If a claim fails, release earlier claims without invoking callbacks.
+    Initialize the pending count before preparation can complete inline.
+    On error, stop all acquired writers and signal one error. Ignore late ready
+    results after cancellation. When followers need live delivery, reuse
+    values produced during that pass. Keep a row under delivery stable
+    across reentrant appends with scoped [scratch storage](../../../docs/framework.md#storage-and-lifetime).
     Keep the append path free of ID lookup, object copies and per-row
     heap allocation. Account separately for object construction requested
     by subscribers. Wait for the series stop callbacks before releasing the
@@ -958,44 +999,47 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
     start, clamp the null prefix to the requested length and issue only
     the nonempty physical reads. Count completed null-only spans in the
     same join as asynchronous reads. Check both the returned physical
-    length and the translated next offset. Keep the null fixed-point
-    value and NaN in output memory only. Never encode a null time offset,
-    call the timestamp conversion on a null, or allocate a buffer as
-    large as the entire history. Map each indexed search result back to
-    the same frame coordinate system.
+    length and the translated next offset. Generate historical nulls
+    only in output. Skip time conversion for a missing timestamp. Limit
+    temporary storage to the current batch. Dataframe `seek` includes
+    the historical prefix. `find` searches stored values only. Translate
+    all results and reader controls into logical frame offsets.
 
-12. **Test changes across process boundaries.** Extend `ZdfStoreTest.cc`
-    with separate fixture modes for the following sequence. Start a
-    fresh process for each row on one disposable SQLite database. Keep
-    the original seed and reopen checks. No process changes its frame
-    version while running.
+12. **Test changes across process boundaries.** Extend the registered
+    SQLite driver. Run the following steps in fresh processes on one
+    database, keeping the requested application version stable in each.
 
-    | Fixture mode | Version | Required observation |
+    | Step | Request | Required observation |
     | --- | --- | --- |
-    | `base` | `1.0.0` | Write 100 rows. Save known prices and check the original series IDs and epoch. |
-    | `extend` | `1.1.0` | Add `quantity` at 100. Verify the two historical nulls and the real value in the three-row example. |
-    | `stale` | `1.0.0` | Both open modes fail and leave the catalog and data unchanged. |
-    | `patch` | `1.1.1` | Open the matching layout and append another row. An extra series at this patch fails. |
-    | `prior_patch` | `1.1.0` | Read all 102 rows with the same starts and IDs. |
-    | `extend_again` | `1.2.0` | Add a floating-point series at 102. Check its NaN prefix and the unchanged quantity start at 100. |
-    | `new_major` | `2.0.0` | Use an incompatible layout with separate IDs. |
-    | `check_major` | `1.2.0` | Confirm the original history and starts `[0, 0, 100, 102]` survived the independent major. |
+    | Seed | Schema `1.0.0` | Write 100 rows of `event, price`. Record IDs and epoch. |
+    | Extend | Schema `1.1.0`, find-only | Add `quantity` at 100 and exit without appending. |
+    | Inspect | Key only | Read version `1.1.0`, updated JSON, 100 rows and an empty `quantity` starting at 100. |
+    | Append | Schema `1.1.0` | Append row 100. Verify the three-row read starting at 98. |
+    | Stale schema | Schema `1.0.0` | Both modes fail without changes. |
+    | Patch | Schema `1.1.1` | Open the matching layout, retain stored `1.1.0` and append row 101. Reject an extra series. |
+    | Minimum | Key only | Accept no minimum, `0.9.0` and `1.1.0`. Reject `1.1.1` and `2.0.0`. Leave the catalog unchanged. |
+    | Extend again | Schema `1.2.0`, create-if-missing | Add a floating-point series at 102. Check starts `[0, 0, 100, 102]`. |
+    | Different major | Schema `2.0.0` | Reject for both the original key and a new name in the same database. Preserve the original history. |
 
-    Pass each mode in `ZDF_TEST_PERSISTENCE` to `ZdfStoreTest -q`.
-    Also seed a catalog initially at `1.1.1` and open it at `1.1.0` to
-    exercise a lower patch against a higher **stored** patch. Interrupt
-    an upgrade after the catalog update and after one of two new series.
-    Reopen and verify the saved boundaries survive both retries.
-    Check a full batch before a start, exactly at a start, across two
-    starts and after a purge. Exercise a selection containing only the
-    new column and a lookup on an added index.
+    In separate scenarios verify that a stored `1.1.1` accepts a matching
+    schema at `1.1.0`, and that an unchanged list can advance its minor
+    without changing starts. Interrupt an extension after the catalog
+    update and after one of two added components. Retry both and verify
+    the saved boundaries. Cover batches before, at and across starts,
+    an added index and a selection containing only the new column.
+
+    Separately adapt the [retention fixture](../../../zdf/test/ZdfTest.cc#L455-L479).
+    Generate at least 513 blocks in a series with a nonzero start and
+    purge it. Require its physical head to advance while another head
+    stays fixed. Check the translated logical head, exclusion of purged
+    values from the null prefix and a subsequent aligned append.
 
 13. **Check compatibility and repair.** In `ZdfStoreTest.cc`, vary one
     property at a time. Cover missing, added, renamed, reordered and
     inserted series, width, sign, effective precision, codec, index role,
     primary time role, enum values and flag bits. Accept changes to ignored
-    fields, formatting, defaults and ranges. Verify the saved factory
-    stays byte-for-byte unchanged on ordinary opens. Write with an ignored
+    fields, formatting, defaults and ranges. Verify that ordinary opens
+    leave the saved JSON byte-for-byte unchanged. Write with an ignored
     field between `event` and `price`. Read back the expected quantity
     and price. Reject a tuple with a different schema pointer before
     using its slots. Accept it across bindings of the same schema.
@@ -1007,8 +1051,10 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
     Check the provider call count, timestamp metadata and key-only
     three-field read. Repeat with a non-leading primary time column.
     Reject duplicate, missing and non-primary time sources, a timestamp
-    before the epoch and a writer missing any other series. Verify
-    unchanged counts and no notification on conversion failure.
+    before the epoch and a writer missing any other series. Check that
+    a conversion failure stops the writer without notifying followers.
+    Test a stored time series with a mismatched epoch and verify the
+    fatal diagnostic at open.
 
     In [ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc), migrate
     `FaultFrame` to the runtime factory. Retain the controlled block load,
@@ -1027,12 +1073,12 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
     so a separate process verifies their IDs, order and timestamps.
 
 15. **Second handoff.** Incrementally build `ZdfStoreTest`,
-    `ZdfSeriesTest` and `zdfimport` together. Run both memory tests,
-    the version sequence and both [CSV example modes](../../../zdf/example/README.md).
-    Require identical reconstructed timestamps in each mode, unchanged
-    storage on incompatible opens and unchanged counts on conversion
-    failure. Verify the provider and row-field paths produce the same
-    stored time offsets and read results for identical timestamps.
+    `ZdfSeriesTest`, `ZdfPersistenceTest` and `zdfimport`. Run the isolated
+    tests, integration scenarios and both [CSV example modes](../../../zdf/example/README.md).
+    Require identical reconstructed timestamps in each mode and unchanged
+    storage on incompatible opens. Check the actual tails after a failed
+    conversion, then repair any short series. Verify the provider and
+    row-field paths produce identical stored time offsets and read results.
     A new column with zero physical values must accept the next aligned
     append immediately. A real missing suffix must still block it.
 
@@ -1052,22 +1098,29 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
     Replace field-pack dispatch in the range join and follower with the
     bound column operations. Check and translate offsets before indexing
     spans. Preserve single-column reads, typed direct series access,
-    `seek`, `find`, pause, resume, stop, and explicit notification of
-    direct writes. Use the existing follower control and reentrant
-    dispatch traversal. Advance before delivery. While a batch is
-    outstanding, extend the logical end without starting another load.
-    Use the same translated read for replay and catch-up after a pause.
+    pause, resume, stop and explicit notification of direct writes.
+    In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh#L1441-L1465), replace
+    null and NaN completion markers for `seek` and `find` with the same
+    explicit `caughtUp()` notification used for frame subscriptions.
+    Migrate every caller. Keep direct offsets physical. Test logical
+    seeks to 98, 100 and 101 for a column starting at 100, including
+    stop and resume. At 98 deliver two nulls before the first stored value.
+
+    Preserve reentrant dispatch. Advance before delivery and extend the
+    end during a pending batch without starting another load. Use the
+    translated reads for replay and catch-up. Keep an unmatched search
+    pending as specified in [ordered selection](#read-and-follow-an-ordered-selection).
     Never forward a partial row through the live path.
 
     Use the same completed values for object reads, replay and live
-    delivery. Bind the destination's [typed setter](../../../zf/src/ZfStruct.hh#L1001-L1006)
-    and inverse conversion once per selected field. For example, use
+    delivery. Bind each selected destination's typed setter and inverse
+    conversion once. For example, use
     `field->set.set<ZfFieldTC::Float>(dst, slot, value)` for a double.
     Build the object only after the full row succeeds. Apply the
-    [object lifetime and validity rules](#deliver-objects-from-the-existing-read-path).
+    [object lifetime and null rules](#deliver-objects-from-the-existing-read-path).
     Deliver `(offset, const Object &)` for ordinary bindings and
     `(offset, eventTime, const Object &)` for external time bindings.
-    In masked mode append the borrowed validity mask to the arguments.
+    Use the same intrinsic nulls for historical and live delivery.
     Keep completion, error, pause and stop on the existing control path.
 
 17. **Exercise alignment and cancellation.** In
@@ -1085,22 +1138,33 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
     known projection and one built by inspecting the saved schema. Read
     quantity then price in reversed index order. Exercise unequal
     capacities, type rejection before I/O, duplicate search keys,
-    no match, block rollover, continuation and live delivery. In
-    `ZdfStoreTest.cc`, follow across the upgrade boundary from row 98
-    through a later append. Verify the nulls count as values, one
-    caught-up signal and no duplicate offsets. In `ZdfSeriesTest.cc`,
-    stop during a held load and release it with both success and failure.
+    no match, block rollover, continuation and live delivery. Give an
+    unselected search index an end of 100 and selected prices an end of
+    102. An unmatched batch returns zero rows and `next = 100`. A follower
+    reports `caughtUp()` once without delivering prices 100 or 101. Repair
+    the index with a value below the key followed by a match at 101.
+    Notify after repair. Require delivery from 101 with no second signal.
+
+    In the persistence driver follow across the extension boundary from
+    row 98 through a later append. Verify the nulls count as values,
+    one `caughtUp()` and no duplicate offsets. In `ZdfSeriesTest.cc` test
+    stored nulls and NaNs during replay and live delivery. Verify a
+    single `caughtUp()` even for an empty history. Stop during a held
+    load and release it with both success and failure.
     Require no later value callbacks and exactly one stop completion.
 
     In `ZdfFloatTest.cc`, follow the same key simultaneously as native
     `X` and as a runtime tuple. Compare replay and live offsets, values
     and one caught-up signal per follower. Include a reversed projection
     and a nested append. Confirm that the outer object stays unchanged.
-    In `ZdfStoreTest.cc`, read across a nonzero start into both layouts.
-    Distinguish historical absence from a real integer zero with the
-    validity mask and reject an unmasked, unrepresentable prefix.
-    Repeat for external time. In `ZdfSeriesTest.cc`, release the last
-    application frame handle during a held read. Check cancellation,
+    Test a signed and an unsigned series starting at 100 with stored
+    zero at 100 and 42 at 101. In native and runtime objects expect the
+    type's null sentinel at 99, zero at 100 and 42 at 101. For external
+    time verify `ZuTime{}` before the start and a real Unix zero at the
+    boundary with a suitable epoch.
+
+    In `ZdfSeriesTest.cc`, release the last application frame handle
+    during a held read. Check cancellation,
     destruction through the allocating schema and release of the frame
     only after the final owned runtime row and callback have gone away.
 
@@ -1108,59 +1172,64 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
     [zdfexample.hh](../../../zdf/example/zdfexample.hh) and the affected
     test drivers, use the existing Zdb down callback to stop admission,
     settle waiters once and drain active users before finalization.
-    Reuse the memory-store fault fixture in `ZdfSeriesTest.cc` to return
-    a backend error during a pending request. Verify failure reaches the
-    application, late completions cannot resume its work and teardown
-    finishes. Test ordinary missing data separately. Keep Zdb's public
-    callbacks and failure handling unchanged.
+    Inject backend errors during startup ID lookup, a catalog lookup and
+    a block-index scan after a partial page. Use separate database and
+    shard workers. Require failure processing before terminal delivery,
+    no startup success or catalog mutation from partial results, no
+    restart from a late callback and a clean drain. Check `downFn(db, true)`
+    for active applications. Cover ordinary missing data separately.
 
 19. **Update the projection and guides.** In
     [zdfprojection.cc](../../../zdf/example/zdfprojection.cc), resolve
     sequence, price and quantity once and follow from sequence 20.
-    Check the existing two output rows in price, quantity order. Update
-    [zdf/README.md](../../../zdf/README.md) for the six tables, version
-    rules, binding and row lifetimes, physical and logical offsets,
-    historical nulls, validity masks, indexes, failure handling and
-    repair. Show native and runtime subscribers sharing one frame.
+    Check the two output rows in price, quantity order. Update
+    [zdf/README.md](../../../zdf/README.md) for the six tables, key-only
+    minimums, schema compatibility, row lifetimes, physical and logical
+    offsets, intrinsic nulls, `caughtUp()`, failure handling and repair.
+    Show native and runtime subscribers sharing one frame.
     Include an unchanged native type using an explicit time provider.
     Replace old template examples.
     Update [example/README.md](../../../zdf/example/README.md) with the
     two declared timestamps and projection output. In
-    [test/README.md](../../../zdf/test/README.md), document the new
-    fixture modes, environment, database reuse and expected results.
+    [test/README.md](../../../zdf/test/README.md), document the split
+    between isolated tests and the registered SQLite scenarios, including
+    the environment, database reuse and expected results.
     Update [zdf/EGM.md](../../../zdf/EGM.md) and
     [src/EGM.md](../../../zdf/src/EGM.md) so future work starts with
     the runtime API, catalog, version and lifetime rules. Remove stale
     references to the synthetic field and old build manifest.
 
-20. **Final handoff.** Use the current build tree throughout. The only
-    new source file is `../../../zdf/src/Zdf.cc`. No file deletions,
-    additional dependencies or changes to Zdb or Zu are planned.
-    Limit Zf changes to the field-span builder, its metadata conversion,
-    tests and documentation in milestone 1.
+20. **Final handoff.** Use the current build tree throughout. Include
+    `zdf/src/Zdf.cc`, the integration driver and its CMake registration.
+    Keep Zdf's existing library dependencies. Use the current public
+    Zdb and Zf contracts.
     Run these checks after the final batch of source changes.
 
-    * Build the enabled dependents with `make`. Run `make -C zf test`
-      and `make -C zdf test`. Build
-      `cmake --build build/clang-debug --target zdf-examples ZdbSL`.
-      Run all four examples, including the two unchanged standalone
-      callers. Require all six registered Zdf tests and the documented
-      example outputs to pass.
+    * Build the enabled dependents with `make`. Run `make -C zf test`,
+      `make -C zdf test` and the registered Zdf integration suite.
+      Build `cmake --build build/clang-debug --target zdf-examples ZdbSL`.
+      Require all migrated test coverage and documented example outputs
+      to pass, including standalone readers.
     * Repeat the persistent fixture runs with fresh databases per
       scenario. Reuse each database only for the related processes.
       Confirm no uncatalogued series are silently adopted, no older
       minor can mutate the frame and no reopened frame loses its starts.
-    * In `ZdfStoreTest.cc` record time to open by key with and without
-      an active frame. In `ZdfTest.cc` repeat subscribe, replay and stop
-      with a fixed selection. Compare tagged heap counts after warm-up
-      and after draining. Require bounded storage per subscriber, no
-      accumulating live allocations and no field-ID searches per row.
-      Record the build and dataset with the measurements.
+    * Record time to open by key with and without an active frame.
+    * Inspect the follower implementation to confirm replay buffers
+      hold at most 32 values per selected series per subscriber,
+      independent of history length. Inspect the bound append, replay
+      and live delivery paths for field-ID searches. All ID resolution
+      must finish at binding. Record the relevant source locations.
+    * Use existing tagged heap telemetry after warm-up and after repeated
+      subscribe, replay, stop and drain cycles with a fixed selection.
+      Require the live allocation count to return to its steady-state
+      baseline. Record the build and dataset. No new instrumentation
+      is required.
     * Reserve Valgrind for corruption diagnosis and this final check.
-      Run the four changed Zdf test binaries under
+      Run the affected Zdf tests under
       `valgrind --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect`.
-      Investigate any invalid access or lost allocation. Repeat the
-      persistent upgrade and the seed, reopen and native reopen modes under the
+      Investigate invalid access or lost allocations. Include the
+      persistent upgrade and native and runtime round trips under the
       same checks. Run `ZfTupleTest` following the
       [Zf Memcheck instructions](../../../zf/test/README.md).
     * Search the live headers, examples, guides and tests for the removed
@@ -1171,7 +1240,7 @@ Document both paths in [`zf/README.md`](../../../zf/README.md).
 
 ## Additional Resources
 
-* [Concepts brief](./concepts_brief.md)
-* [Scope decisions](./decisions.md)
-
-*Drafted with EGM*
+* [Goal](./goal.md)
+* [Implementation readiness decisions](./goldfish_review_report.md)
+* [Original concepts brief](./concepts_brief.md)
+* [Original scope decisions](./decisions.md)

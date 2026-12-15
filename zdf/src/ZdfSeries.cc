@@ -4,10 +4,14 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/ZdfSeries.hh>
+#include <zof/Zdf.hh>
 
 namespace Zdf {
 
 ZtEnumImplNS(RdrState);
+
+SeriesOwner::SeriesOwner(DataFrame *frame) : m_frame{frame} { }
+
+SeriesOwner::~SeriesOwner() = default;
 
 } // namespace Zdf

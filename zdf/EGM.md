@@ -2,7 +2,7 @@
 
 ## Overview
 
-Compressed typed dataframes, time series, historical/live readers, and statistics over Zdb storage.
+Runtime dataframes with compressed columns, time series, historical/live readers, and statistics over Zdb storage.
 
 ## Subdirectories & Boundaries
 
@@ -10,16 +10,20 @@ Compressed typed dataframes, time series, historical/live readers, and statistic
 
 ## Interface
 
-`Store` opens named `Series` and reflected `DataFrame` instances; `Stats` and `StatsTree` provide incremental aggregation and ordering. [src/ZdfStore.hh:Store] [src/ZdfSeries.hh:Series] [src/Zdf.hh:DataFrame] [src/ZdfStats.hh:Stats]
+`Store` opens named `Series` and catalogued `DataFrame` instances; `Stats` and `StatsTree` provide incremental aggregation and ordering. [src/ZdfStore.hh:Store] [src/ZdfSeries.hh:Series] [src/Zdf.hh:DataFrame] [src/ZdfStats.hh:Stats]
 
 ## Invariants
 
-Keep parent store/series/dataframe owners alive through use, respect shard affinity, and use monotonically increasing values for value-based searches. Storage row callbacks do not imply cross-row durable transactions. [src/ZdfSeries.hh:Series::invoked] [src/ZdfSeries.hh:Reader::Ctrl] [src/ZdfSeries.hh:Series::saveBlk]
+One catalog row identifies a dataframe by namespace and name. Readers and
+writers bind the schema of the objects they use. Keep the frame or a retaining
+handle alive through callbacks and respect shard affinity. Ordered lookup
+requires nondecreasing values. A failed append can leave series at different
+logical offsets. [src/ZdfStore.cc:Store::Open] [src/Zdf.hh:Binding]
 
 ## Side Effects
 
-Creates and updates Zdb metadata/payload rows, posts shard work, mutates compressed blocks, and invokes reader/writer callbacks. [src/ZdfStore.hh:Store::openSeries_] [src/ZdfSeries.hh:Series::saveBlk] [src/ZdfSeries.hh:Series::write_notify]
+Creates and updates Zdb metadata/payload rows, posts shard work, mutates compressed blocks, and invokes reader/writer callbacks. [src/ZdfStore.cc:Store::Open] [src/ZdfSeries.hh:Series::saveBlk] [src/ZdfSeries.hh:Series::write_notify]
 
 ## Verification
 
-From the configured repository root, run `make -j8 && make -C zdf test`. No builds or tests were run for this documentation change.
+From the configured repository root, run `make -j8 && make -C zdf test`. Run `make -C zdf itest` for cross-process SQLite persistence.

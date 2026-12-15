@@ -6,14 +6,14 @@ block metadata in memory, and loads block payloads through the `Zdb` row
 cache. Readers can scan a column's history and continue receiving new values
 after a separate caught-up signal.
 
-Applications can open series directly or use a typed dataframe to group
+Applications can open series directly or use a runtime dataframe to group
 related columns. Appending an object through the dataframe writes each field
 marked `Series` to its own column. Applications can read columns
 independently or select fields together in a row-aligned projection.
 
 ## Features
 
-- Typed dataframes generated from `ZfStruct` metadata.
+- Runtime dataframe schemas with native C++ and runtime tuple bindings.
 - Standalone fixed-point, integer, floating-point, and time series.
 - Append-only writers with one active writer per series.
 - Asynchronous historical reads, forward and reverse repositioning, and live
@@ -46,10 +46,10 @@ type APIs. Include `ZdfStats.hh` separately for rolling statistics.
 
 The principal types are:
 
-- `Zdf::Store`: owns the five `Zdb` tables and maps logical shards to
+- `Zdf::Store`: owns the six `Zdb` tables and maps logical shards to
   `ZiMultiplex` threads.
-- `Zdf::DataFrame<O, TimeIndex>`: typed collection of the `Series` fields in
-  reflected object `O`.
+- `Zdf::DataFrame` holds the ordered series and stored schema for a dataframe.
+  Bindings determine the row layout used by each reader or writer.
 - `Zdf::Series<Decoder>` and `Zdf::TimeSeries`: independently openable series.
 - `Zdf::Writer<Decoder>`: one append session for one series.
 - `Zdf::Reader<Decoder>` and `Reader::Ctrl`: asynchronous read stream and its
@@ -76,15 +76,11 @@ ZfStruct(, Tick,
   (price,  (Ctor<2>, Series),							Float),
   (size,   (Ctor<3>, Series, Delta),						Int64));
 
-using TickDF = Zdf::DataFrame<Tick, false>;
 ```
 
-For a dataframe named `ticks`, these fields are persisted as the independent
-series `ticks/seqNo`, `ticks/time`, `ticks/price`, and `ticks/size`. The
-combined dataframe name, slash, and field ID must fit in `Zdf::IDSize_` bytes.
-There is no persisted dataframe catalog or runtime row schema: reopening a
-dataframe requires the same C++ object definition, field IDs, and codec
-properties.
+The catalog stores the schema JSON, full version, epoch and logical starting
+row of every series. Component names come from the namespace, name and
+zero-based position. The same key and shard mapping apply across versions.
 
 ### Field and codec mapping
 
@@ -116,6 +112,7 @@ to the field's declared `NDP`, avoiding mixed scales within ordinary writes.
 Call `Zdf::Store::dbCf()` before `Zdb::init()` so that the following tables are
 present in the database configuration:
 
+- `zdf.frame` stores the schema catalog keyed by namespace and name.
 - `zdf.series_fixed`: fixed/integer/time series identity, first value, epoch,
   and logical head block.
 - `zdf.series_float`: floating-point series identity, first value, and logical
@@ -155,7 +152,7 @@ ZuPtr<Zdf::Store> store = new Zdf::Store;
 mx->start();
 
 ZdbCf dbCf{cf->resolve("zdb")};
-Zdf::Store::dbCf(cf, dbCf);       // inject/configure the five Zdf tables
+Zdf::Store::dbCf(cf, dbCf);       // inject/configure the six Zdf tables
 db->init(ZuMv(dbCf), mx, handler, backingStore);
 store->init(db);
 
@@ -178,8 +175,8 @@ success.
 For shutdown, stop dataframe writers and readers, wait for their stop
 callbacks, and release their references before stopping `Zdb`. Then stop the
 database, call `store->final()` to release table references, finalize `Zdb`,
-and stop the multiplexer. `Store::close()` is declared but is not implemented
-at present; do not call it.
+and stop the multiplexer. Use `Store::close()` to stop admission on database
+deactivation.
 
 ## Shards and callbacks
 
@@ -213,128 +210,107 @@ returns.
 
 ## Opening a dataframe
 
-The last `openDF` template argument selects find-only or create-if-missing
-behavior:
+Open a dataframe by namespace and name. A reader can specify a minimum
+`ZuSemVer` and use the stored layout. A writer can supply a compiled schema
+or a finished factory.
 
-```c++
-// Called after Store::open() succeeded.
-store->openDF<Tick, false, true>(
-  0, "ticks",
-  [](ZmRef<TickDF> df) {
-    if (!df) {
-      // At least one underlying series could not be opened or created.
-      return;
-    }
-    // Callback runs on dataframe shard 0.
+```cpp
+store->openDF({"market", "ticks"}, ZuSemVer{1, 0, 0},
+  ZfSchema<Tick>::instance(), Zdf::OpenMode::CreateIfMissing, {},
+  [](ZmRef<Zdf::DataFrame> df) {
+    if (!df) return;
+    auto native = df->bind(ZfSchema<Tick>::instance());
+    auto runtime = df->bind(df->factory());
   });
 ```
 
-- `Create == true` creates missing component series.
-- `Create == false` returns a null dataframe if any component series is absent.
-- `df->name()` returns the dataframe name and `df->shard()` its logical shard.
-- `df->series<Field>()` returns the typed component series.
-- `df->count()` returns the first component series' count.
-
-The implementation assumes all component series remain offset-aligned. It
-does not validate equal counts when opening a dataframe.
+A key-only open leaves the catalog unchanged and accepts any stored version
+at or above the requested minimum. A supplied schema must match the database
+major. The same minor accepts a compatible ordered list of series at any
+patch. A higher minor may append new series and saves its definition during
+open. Existing rows expose nulls in the new columns. Versions stay fixed
+during an application run. Major-version migration is outside the catalog
+contract.
 
 ## Writing rows
 
-Acquire a dataframe writer asynchronously, append objects on the dataframe
-shard, and stop it when the batch is complete:
+Bind the schema for the objects the application will append and acquire
+a writer on the dataframe shard.
 
-```c++
-df->write(
-  [df](ZmRef<TickDF::Writer> writer) {
-    Tick tick{
-      .seqNo = 42,
-      .time = Zm::now(),
-      .price = 101.25,
-      .size = 500
-    };
-
-    writer->write(tick);
-
-    // Flush every component's active block and wait for persistence.
-    df->stopWriting([] {
-      // The dataframe has no active writers here.
-    });
+```cpp
+auto binding = df->bind(ZfSchema<Tick>::instance());
+binding.write(
+  [tick](Zdf::FrameWriter<Tick> writer) {
+    if (writer.write(tick)) writer.stop([] { /* Writes have settled. */ });
   },
-  [](ZeException error) {
-    ZiLogEvent(ZuMv(error));
-  });
+  [](ZeException error) { ZiLogEvent(ZuMv(error)); });
 ```
 
-Only one writer may be active for a series. An acquisition that encounters
-a busy slot returns `false` synchronously without a callback. An accepted
-acquisition returns `true`. Its ready continuation may run inline or after
-block loading, and its error callback receives a `ZeException`.
-`Writer::write()` returns `false` after failure. The dataframe
-`Writer::write()` marks the whole dataframe writer failed if any component
-write returns false. Destroying a dataframe writer also stops its component
-writers, but an explicit `stopWriting(completion)` is preferable whenever
-subsequent work depends on persistence completing.
-
-Rows are not transactional across component series. The fields are appended
-sequentially, so a process error or component failure can leave series with
-different counts. Applications that require atomic row commits must layer
-their own sequence/commit protocol above `Zdf`.
+A busy series makes acquisition return false. An accepted request completes
+through its ready or error callback. Columns append in order. An error
+can leave an earlier column advanced, and followers receive only completed
+rows. Repair a short series with its direct writer, stop that writer, and
+acquire a new dataframe writer once all logical ends agree.
 
 ## Reading and aligning columns
 
-Use `series->read(first, span, done)` for a finite read. The shard captures
-the available end when the read starts. Keep the typed writable span alive
-through completion. The result contains either a `ZeException` or a
-`ReadRange` with `filled` values and the next unread offset in `next`.
+Use dataframe `read` with ordered `ReadColumn` entries containing indexes
+and typed spans. `readBy` looks up an ordered index and `readTime` uses
+the primary timestamp. The finite completion returns either a `ReadRange`
+or a `ZeException`. Keep the buffers alive through completion.
 
-Use `series->follow(first, receiver)` for replay and live delivery. A
-receiver provides `value(ctrl, value)`, `error(ZeException)`, and optionally
-`caughtUp()`. Keep the returned reader handle to pause, resume, reposition,
-or stop. `Zdf::MaxOffset` starts at the current tail, including an empty
-series. The handle is available before the first receiver call. Stop
-suppresses later receiver calls, including those from a pending block load.
+Use `follow` with an ordered span of indexes and a callback receiving the
+control, row offset and borrowed `RowView`. Use `followBy` or `followTime`
+to start from an indexed value. Readers of the same frame can also bind
+different object layouts.
 
-Dataframe `read<Field...>` and `follow<Field...>` select fields at a common
-row offset. `readBy<Index, Field...>` and `followBy<Index, Field...>` start at
-the first matching row of a monotonic index. `readTime<Field...>` and `followTime<Field...>` use the primary
-time index. A projected follow receives one `value(ctrl, rowOffset, values...)`
-call after each completed dataframe append. Independent series subscribers
-receive their values when each column is written. For a standalone write,
-call the dataframe reader's `notify()` inline to explicitly forward it.
+```cpp
+auto native = df->bind(ZfSchema<Tick>::instance());
+auto runtime = df->bind(df->factory());
+auto nativeReader = native.follow(0, [](Zdf::Offset offset, const Tick &tick) {
+  // Use tick during the callback.
+});
+auto tupleReader = runtime.follow(0, [](Zdf::Offset offset, const ZfVTuple &row) {
+  // Use row during the callback.
+});
+```
 
-The `seek<Field>(offset, ...)` and `find<Field>(value, ...)` controls also
-remain available. Their value callbacks receive the historical end
-sentinel, a null fixed-point value or floating-point NaN. A callback can
-return false to yield or use `Ctrl::stop()` to detach. `Ctrl::ref()` retains
-the reader for a later resume or stop. `seekFwd`, `seekRev`, `findFwd`, and
-`findRev` reposition it within the corresponding range. `stop(completion)`
-returns the next unread offset and completes after pending loads settle.
+Dataframe offsets are logical. Direct series offsets begin at each
+column's first stored value. A dataframe read returns intrinsic nulls
+before a column's start, including `ZuCmp<T>::null()` for integers and
+NaN for doubles. Purged rows remain outside the retained range.
 
-See [the examples](example/README.md) for bounded reads, series
-subscriptions, and dataframe projections.
+Series and dataframe subscriptions signal `caughtUp()` once at the end
+of replay. Null and NaN can appear in both historical and live values.
+Keep the control to pause, resume or stop. The stop callback runs after
+outstanding reads settle. After direct series repair, use the dataframe
+control's `notify()` to make completed rows visible to its follower.
 
 ## Time series
 
-Every time field in a dataframe shares an inclusive epoch. Its stored
-mantissa is the nonnegative nanosecond offset from the epoch. Use
-`TimeSeries::timeOffset(when, offset)` for checked conversion and
-`TimeSeries::time(offset)` to reconstruct a timestamp. A dataframe may
-have zero time fields or one primary time index and additional time
-fields. Primary time must be nondecreasing for ordered lookup, including
-across writer sessions. Secondary timestamps may go backward or repeat.
+Each time series records nanoseconds from the dataframe epoch. Declare
+the primary timestamp with both `Series` and `Index`. A caller supplying
+an epoch can pass Unix zero explicitly. The default is the earliest
+effective time-field default, or `Zdf::DefltEpoch()` when unspecified.
+On open every stored time series must agree with the catalog epoch.
 
-To create a historical frame, call
-`openDF<O, TimeIndex, true>(shard, name, epoch, ready)`. An explicit Unix
-epoch is valid. With no explicit epoch, a new time-indexed frame uses the
-earliest effective time field default, with `Zdf::DefltEpoch()` for
-unspecified defaults. Reopening recovers the persisted epoch before
-creating missing time fields. An append-open with inconsistent persisted
-epochs fails before creating columns.
+An application can keep its native type unchanged by declaring the time
+column in the catalog schema and binding it separately. The provider runs
+once per attempted append.
 
-`DataFrame<O, true>` prepends the synthetic primary `_time` field. Its
-writer uses the ingestion clock for `write(row)` and the supplied
-timestamp for `write(row, eventTime)`. Declared time fields take their
-values from the row in either form.
+```cpp
+auto binding = df->bindTime(ZfSchema<Quote>::instance(), df->seriesIndex("event"));
+binding.write(
+  [](const Quote &) { return Zm::now(); },
+  [quote](Zdf::FrameWriter<Quote> writer) {
+    writer.write(quote);
+    writer.stop();
+  },
+  [](ZeException error) { ZiLogEvent(ZuMv(error)); });
+```
+
+Readers using this binding receive `(offset, eventTime, const Quote &)`.
+Readers using the full stored schema receive the timestamp as a tuple field.
 
 ## Standalone series
 
@@ -434,19 +410,18 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
 - Unsigned integer values must fit in signed 64 bits; `ZuFixedNull` is
   reserved.
 - Purge is logical and coarse-grained, not physical database reclamation.
-- Schema/codec changes are not versioned or migrated automatically.
-- `Store::close()` is not implemented; use orderly reader/writer shutdown,
-  `Zdb` stop, and `Store::final()`.
+- Compatible schema changes take effect on open between runs.
+- Stop readers and writers and drain outstanding work before `Store::final()`.
 
 ## Source map
 
-- `src/Zdf.hh`: reflected field selection, codec mapping, dataframe, and
-  dataframe writer.
+- `src/Zdf.hh` and `src/Zdf.cc` define the runtime frame and row bindings.
+- `src/ZdfRead.hh` and `src/ZdfRead.cc` handle column reads and followers.
 - `src/ZdfSeries.hh`: block index, series, asynchronous reader/writer state
   machines, live delivery, and purge.
 - `src/ZdfCompress.hh`: integer/RLE/delta and floating-point codecs.
 - `src/ZdfBlk.hh`: compact in-memory block header and payload access.
-- `src/ZdfSchema.hh` and `src/fbs/`: persisted `Zdb` table records.
+- `src/ZdfSchema.hh`: persisted `Zdb` table records.
 - `src/ZdfStore.hh` / `src/ZdfStore.cc`: table injection, lifecycle, shard
   dispatch, and series/dataframe open.
 - `src/ZdfStats.hh` / `src/ZdfStatsTree.hh`: rolling and order statistics.

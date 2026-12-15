@@ -14,6 +14,10 @@
 #endif
 
 #include <zof/ZuUnion.hh>
+#include <zof/ZuSemVer.hh>
+
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
 #include <zof/ZePlatform.hh>
 
@@ -30,13 +34,26 @@ enum { MaxBlkCount = 0x1000 };		// 4K values (i.e. 1 per byte)
 
 using Shard = uint8_t;			// shard
 
-using DFID = uint32_t;			// data frame ID
+using SeriesIndex = unsigned;
 
 using SeriesID = uint32_t;		// series ID
 
 using BlkOffset = uint64_t;		// block offset
 using Offset = uint64_t;		// value offset
 constexpr Offset MaxOffset = ~Offset(0);
+constexpr SeriesIndex NoSeries = ~SeriesIndex(0);
+
+ZuDerive(FrameString, (ZtString<ZtStringHeapID<"Zdf.Frame.String">>));
+ZuDerive(Starts, (ZtArray<Offset, ZtArrayHeapID<"Zdf.Frame.Starts">>));
+
+struct FrameKey {
+  FrameString	ns;
+  FrameString	name;
+};
+
+ZtEnumNS(ZdfAPI, OpenMode, int8_t, FindOnly, CreateIfMissing);
+
+using OpenEpoch = ZuUnion<void, ZuTime>;
 
 struct ReadRange {
   Offset	filled;

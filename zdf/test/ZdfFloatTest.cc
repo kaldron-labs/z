@@ -73,13 +73,13 @@ static void finish()
 
 struct Frame {
   uint64_t	seqNo;
-  ZuTime	time;
   double	price;
+  uint64_t	quantity;
 };
 ZfStruct(, Frame,
-  (seqNo,	(Ctor<0>, Series, Index, Delta),				UInt64),
-  (time,	(Ctor<1>, Series, Index, Delta, Deflt<"2020/01/01"_z>),		Time),
-  (price,	(Ctor<2>, Series, NDP<9>),					Float));
+  (seqNo,	(Ctor<0>, Series, Index, Delta),	UInt64),
+  (price,	(Ctor<1>, Series),			Float),
+  (quantity,	(Ctor<2>, Series, Delta),		UInt64));
 
 void usage()
 {
@@ -100,209 +100,196 @@ void usage()
   Zm::exit(1);
 }
 
-using DF = Zdf::DataFrame<Frame, false>;
-using DFWriter = DF::Writer;
-using Seq = ZfField(Frame, seqNo);
-using Price = ZfField(Frame, price);
+using namespace Zdf;
+using FrameRef = ZmRef<DataFrame>;
+using TradeWriter = FrameWriter<Frame>;
 
 struct Test {
-  ZmRef<DF>		df;
-  ZmQueue<double>	queue{ZmQueueParams{}.initial(100)};
-  Zdf::StatsTree<>	stats;
-  ZuFixed		seq[2];
+  FrameRef		frame;
+  TradeWriter		writer;
+  ZmRef<FollowCtrl>	selection, native, runtime;
+  ZuFixed		qty[2];
   double		prices[1];
+  SeriesIndex		seqID, priceID, qtyID;
+  unsigned		projected = 0, nativeRows = 0, tupleRows = 0;
+  unsigned		handoffs = 0, unchanged = 0;
 
-  static double price(double i) {
-    return (i * 42) * .000000001;
+  static double price(Offset offset) { return double(offset) * 0.125; }
+
+  static void error(ZeException error) {
+    ZiLogEvent(ZuMv(error));
+    failure = "floating-point dataframe error";
+    finish();
   }
 
   void run() {
-    store->openDF<Frame, false, true>(
-      0, "frame", {this, ZmFnPtr<&Test::run_opened>{}});
-  }
-  void run_opened(ZmRef<DF> df_) {
-    if (!df_) {
-      ZiLOG(Fatal, "ZdfFloatTest", "data frame open failed");
-      failure = "data frame open failed";
-      finish();
-      return;
-    }
-    df = ZuMv(df_);
-    auto count = df->series<ZfField(Frame, seqNo)>()->count();
-    if (count) {
-      df->run([this]() { matchedProjection(); });
-    } else
-      df->write({this, ZmFnPtr<&Test::run_write>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame write failed";
-	finish();
+    store->openDF({"unit", "mixed"}, {1, 0, 0}, ZfSchema<Frame>::instance(),
+      OpenMode::CreateIfMissing, [this](auto df) {
+	if (!df) { failure = "dataframe open failed"; finish(); return; }
+	frame = ZuMv(df);
+	seqID = frame->seriesIndex("seqNo");
+	priceID = frame->seriesIndex("price");
+	qtyID = frame->seriesIndex("quantity");
+	auto accepted = frame->bind(ZfSchema<Frame>::instance()).write(
+	  [this](TradeWriter w) {
+	    writer = ZuMv(w);
+	    auto end = frame->count();
+	    if (!end) {
+	      constexpr Offset rows = MaxBlkCount + 32;
+	      for (Offset i = 0; i < rows; ++i) {
+		if (!writer.write({i/2, price(i), i + 10})) return;
+	      }
+	    }
+	    matchedProjection();
+	  }, ZmFnPtr<&Test::error>{});
+	if (!accepted) { failure = "dataframe writer busy"; finish(); }
       });
   }
-  void run_write(ZmRef<DFWriter> w) {
-    Frame frame;
-    for (int64_t i = 0; i < 100000; i++) { // 10000; i++) {
-      frame.seqNo = i;
-      frame.time = Zm::now();
-      frame.price = price(i);
-      w->write(frame);
-    }
-    df->run([this]() { matchedProjection(); });
-  }
+
   void matchedProjection() {
-    df->readBy<Seq, Seq, Price>(ZuFixed{20, 0},
-      ZuTuple{ZuSpan<ZuFixed>{seq}, ZuSpan<double>{prices}}, [this](Zdf::ReadResult result) {
-	if (!result.is<Zdf::ReadRange>()) {
-	  failure = "matchedProjection lookup failed";
-	  finish();
-	  return;
-	}
-	auto [filled, next] = result.p<Zdf::ReadRange>();
-	ZdfTestCheck(filled == 1 && next == 21);
-	ZdfTestCheck(seq[0].mantissa == 20 && ZuBoxed(prices[0]).feq(price(20)));
-	df->read<Price>(next, ZuSpan<double>{prices}, [this](Zdf::ReadResult nextResult) {
-	  ZdfTestCheck(nextResult.is<Zdf::ReadRange>());
-	  if (nextResult.is<Zdf::ReadRange>()) {
-	    auto [filled, next] = nextResult.p<Zdf::ReadRange>();
-	    ZdfTestCheck(filled == 1 && next == 22);
-	    ZdfTestCheck(ZuBoxed(prices[0]).feq(price(21)));
-	  }
-	  run_read1();
+    // Runtime indexes resolve against the saved layout. Request reversed order.
+    const ReadColumn columns[]{
+      {qtyID, ZuSpan<ZuFixed>{qty}},
+      {priceID, ZuSpan<double>{prices}}
+    };
+    frame->readBy(seqID, ZuFixed{20, 0}, columns, [this](ReadResult result) {
+      ZdfTestCheck(result.is<ReadRange>());
+      if (result.is<ReadRange>()) {
+	auto [filled, next] = result.p<ReadRange>();
+	ZdfTestCheck(filled == 1 && next == 41);
+	ZdfTestCheck(qty[0].mantissa == 50 && prices[0] == price(40));
+      }
+      const ReadColumn known[]{
+	{2, ZuSpan<ZuFixed>{qty}},
+	{1, ZuSpan<double>{prices}}
+      };
+      frame->read(41, known, [this](ReadResult next) {
+	ZdfTestCheck(next.is<ReadRange>() && next.p<ReadRange>().next == 42);
+	ZdfTestCheck(qty[0].mantissa == 51 && prices[0] == price(41));
+	const ReadColumn bad[]{{qtyID, ZuSpan<double>{prices}}};
+	frame->read(0, bad, [this](ReadResult invalid) {
+	  ZdfTestCheck(invalid.is<ZeException>());
+	  follow();
 	});
       });
-  }
-  void run_read1() {
-    using Field = ZfField(Frame, seqNo);
-    using Ctrl = Zdf::FieldRdrCtrl<Field>;
-    df->find<Field>(
-      ZuFixed{20, 0}, {this, ZmFnPtr<&Test::run_read2<Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read2 failed";
-	finish();
-      });
-  }
-  template <typename Ctrl>
-  bool run_read2(Ctrl &rc, ZuFixed) {
-    using Field = ZfField(Frame, price);
-    using V2Ctrl = Zdf::FieldRdrCtrl<Field>;
-    df->seek<Field>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read3<V2Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read3 failed";
-	finish();
-      });
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read3(Ctrl &rc, double v) {
-    ZdfTestCheck(ZuBoxed(v).feq(0.00000084));
-    rc.fn({this, ZmFnPtr<&Test::run_read4<Ctrl>>{}});
-    rc.findFwd(0.0000084);
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read4(Ctrl &rc, double v) {
-    ZdfTestCheck(ZuBoxed(v).feq(0.0000084));
-    using Field = ZfField(Frame, seqNo);
-    using V1Ctrl = Zdf::FieldRdrCtrl<Field>;
-    df->seek<Field>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read5<V1Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read5 failed";
-	finish();
-      });
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read5(Ctrl &rc, ZuFixed) {
-    rc.fn({this, ZmFnPtr<&Test::run_read6<Ctrl>>{}});
-    rc.findRev(ZuFixed{100, 0});
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read6(Ctrl &rc, ZuFixed) {
-    using Field = ZfField(Frame, price);
-    using V2Ctrl = Zdf::FieldRdrCtrl<Field>;
-    df->seek<Field>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read7<V2Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read7 failed";
-	finish();
-      });
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read7(Ctrl &rc, double v) {
-    ZdfTestCheck(ZuBoxed(v).feq(0.0000042));
-    rc.fn({this, ZmFnPtr<&Test::run_read8<Ctrl>>{}});
-    rc.seekRev(0);
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read8(Ctrl &rc, double v) {
-    queue.push(v);
-    stats.add(v);
-
-    if (queue.count_() < 100) return true;
-
-    v = queue.shift();
-    stats.del(v);
-    ZeString text;
-    text << "min=" << ZuBoxed(stats.minimum()) <<
-      " max=" << ZuBoxed(stats.maximum()) <<
-      " mean=" << ZuBoxed(stats.mean()) <<
-      " stdev=" << ZuBoxed(stats.std()) <<
-      " median=" << ZuBoxed(stats.median()) <<
-      " 95%=" << ZuBoxed(stats.rank(0.95));
-    ZiLOG(Info, "ZdfFloatTest", ([text = ZuMv(text)](auto &s) { s << text; }));
-
-    if (rc.reader.offset() < 110) return true;
-    df->run([this]() { run_read9(); });
-    return false;
-  }
-  void run_read9() {
-    using Field = ZfField(Frame, price);
-    using Ctrl = Zdf::FieldRdrCtrl<Field>;
-    df->seek<Field>(
-      Zdf::MaxOffset,
-      {this, ZmFnPtr<&Test::run_read10<Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read10 failed";
-	finish();
-      });
-  }
-  template <typename Ctrl>
-  bool run_read10(Ctrl &rc, double v) {
-    auto j = rc.reader.offset() - 1;
-    if (ZuCmp<double>::null(v)) {
-      df->run([this]() { run_live_write(); });
-    } else {
-      ZdfTestCheck(ZuBoxed(v).feq(price(j)));
-    }
-    return true;
-  }
-  void run_live_write() {
-    df->write({this, ZmFnPtr<&Test::run_live_write2>{}}, [](ZeException error) {
-      ZiLogEvent(ZuMv(error));
-      failure = "data frame live_write2 failed";
-      finish();
     });
   }
-  void run_live_write2(ZmRef<DFWriter> w) {
-    auto end = df->count();
-    Frame frame;
-    for (uint64_t i = 0; i < 10; i++) {
-      auto j = i + end;
-      frame.seqNo = j;
-      frame.time = Zm::now();
-      frame.price = price(j);
-      w->write(frame);
-    }
-    df->stopWriting([]{
-      completed = 1;
-      finish();
+
+  void follow() {
+    auto first = frame->count() - 2;
+    const SeriesIndex ids[]{qtyID, priceID};
+    selection = frame->follow(first, ids,
+      [this, first](FollowCtrl &, Offset offset, RowView row) {
+	ZdfTestCheck(offset == first + projected++);
+	ZdfTestCheck(row.fixed(0).mantissa == int64_t(offset + 10));
+	ZdfTestCheck(row.floating(1) == price(offset));
+      }, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
+    auto factory = frame->factory();
+    auto priceSlot = factory->lookup("price"), qtySlot = factory->lookup("quantity");
+    runtime = frame->bind(factory).follow(first,
+      [this, first, factory, priceSlot, qtySlot](Offset offset, const ZfVTuple &row) {
+	ZdfTestCheck(offset == first + tupleRows++);
+	ZdfTestCheck(factory->fields[priceSlot]->get.get<ZfFieldTC::Float>(&row, priceSlot)
+	  == price(offset));
+	ZdfTestCheck(factory->fields[qtySlot]->get.get<ZfFieldTC::UInt64>(&row, qtySlot)
+	  == offset + 10);
+      }, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
+    native = frame->bind(ZfSchema<Frame>::instance()).follow(first,
+      [this, first](Offset offset, const Frame &row) {
+	ZdfTestCheck(offset == first + nativeRows++);
+	ZdfTestCheck(row.price == price(offset) && row.quantity == offset + 10);
+	if (offset != first + 2) return;
+	auto copy = row;
+	auto nested = offset + 1;
+	ZdfTestCheck(writer.write({nested/2, price(nested), nested + 10}));
+	ZdfTestCheck(copy.price == row.price && copy.quantity == row.quantity);
+	++unchanged;
+      }, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
+    frame->run([this, first] {
+      ZdfTestCheck(handoffs == 3);
+      auto live = first + 2;
+      if (!writer.write({live/2, price(live), live + 10})) return;
+      ZdfTestCheck(projected == 4 && nativeRows == 4 && tupleRows == 4 && unchanged == 1);
+      selection->stop([this] {
+	native->stop([this] {
+	  runtime->stop([this] {
+	    selection = {};
+	    native = {};
+	    runtime = {};
+	    writer.stop([this] {
+	      writer = {};
+	      frame = {};
+	      shortIndex();
+	    });
+	  });
+	});
+      });
     });
-    df->stopReading();
   }
+
+  void shortIndex() {
+    store->openDF({"unit", "shortIndex"}, {1, 0, 0}, ZfSchema<Frame>::instance(),
+      OpenMode::CreateIfMissing, [this](FrameRef df) {
+	if (!df) { failure = "short index fixture open failed"; finish(); return; }
+	frame = ZuMv(df);
+	ZdfTestCheck(frame->bind(ZfSchema<Frame>::instance()).write([this](TradeWriter writer) {
+	  for (Offset i = 0; i < 100; ++i)
+	    if (!writer.write({i, price(i), i + 10})) return;
+	  writer.stop([this] { lengthenPrice(); });
+	}, ZmFnPtr<&Test::error>{}));
+      });
+  }
+
+  void lengthenPrice() {
+    auto column = frame->series<Series<FloatDecoder>>(priceID);
+    ZdfTestCheck(column->write([this](auto writer) {
+      ZdfTestCheck(writer->write(price(100)) && writer->write(price(101)));
+      writer->stop([this] { unmatched(); });
+    }, ZmFnPtr<&Test::error>{}));
+  }
+
+  void unmatched() {
+    const ReadColumn columns[]{{priceID, ZuSpan<double>{prices}}};
+    frame->readBy(seqID, ZuFixed{100, 0}, columns, [this](ReadResult result) {
+      ZdfTestCheck(result.is<ReadRange>() && !result.p<ReadRange>().filled &&
+	result.p<ReadRange>().next == 100);
+      projected = handoffs = 0;
+      const SeriesIndex ids[]{priceID};
+      selection = frame->followBy(seqID, ZuFixed{100, 0}, ids,
+	[this](FollowCtrl &, Offset offset, RowView row) {
+	  ZdfTestCheck(++projected == 1 && offset == 101 && row.floating(0) == price(101));
+	}, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
+      frame->run([this] {
+	ZdfTestCheck(handoffs == 1 && !projected);
+	auto index = frame->series<Series<DeltaDecoder<>>>(seqID);
+	ZdfTestCheck(index->write([this](auto writer) {
+	  ZdfTestCheck(writer->write(99));
+	  selection->notify();
+	  ZdfTestCheck(!projected && handoffs == 1);
+	  ZdfTestCheck(writer->write(100));
+	  selection->notify();
+	  writer->stop([this] { finishShortIndex(); });
+	}, ZmFnPtr<&Test::error>{}, 0));
+      });
+    });
+  }
+
+  void finishShortIndex() {
+    // Resume can require an asynchronous index lookup. Enqueue a finite query
+    // for the new match before stopping the follower.
+    const ReadColumn columns[]{{priceID, ZuSpan<double>{prices}}};
+    frame->readBy(seqID, ZuFixed{100, 0}, columns, [this](ReadResult result) {
+      ZdfTestCheck(result.is<ReadRange>() && result.p<ReadRange>().next == 102);
+      ZdfTestCheck(projected == 1 && handoffs == 1);
+      selection->stop([this] {
+	selection = {};
+	frame = {};
+	completed = 1;
+	finish();
+      });
+    });
+  }
+
 };
 
 Test test;
@@ -340,7 +327,7 @@ int main(int argc_, char **argv)
   if (options.help) usage();
   ZuTestMain();
   if (!options.connect) options.connect = getenv("ZDB_CONNECT");
-  auto module = options.module ? ZtString<>{options.module} : zdftest::storeModule();
+  auto module = options.module ? zdftest::Module{options.module} : zdftest::storeModule();
 
   ZiLog::start();
 
@@ -368,6 +355,7 @@ int main(int argc_, char **argv)
 	done.post();
       },
       .downFn = [](Zdb *, bool) {
+	store->close();
 	ZiLOG(Info, "ZdfFloatTest", "Zdb INACTIVE");
       }
     }, zdftest::testStore(module));
@@ -403,6 +391,7 @@ int main(int argc_, char **argv)
 
     db->stop(); // closes all tables
 
+    store->final();
     db->final();
     lifecycleOK = true;
   } catch (ZeException &e) {

@@ -39,8 +39,8 @@ matched row and one subsequent append.
 103.5 8
 ```
 
-`zdfimport` loads UTC event and source times. Its synthetic time index uses
-event time, and the declared source time can move backward. Run without an
+`zdfimport` declares two UTC time series. The event column is indexed, and
+the source column can move backward. Run without an
 epoch to scan for the minimum timestamp and reopen the file for the write pass.
 An explicit epoch enables a single pass.
 
@@ -61,5 +61,5 @@ Both runs print the reconstructed event and source times in input order.
 2001-01-01T00:00:00.00000025Z 2001-01-01T00:00:00Z
 ```
 
-Empty input prints `no rows`. Invalid or unrepresentable timestamps report
-the one-based data row and field name.
+Empty input prints `no rows`. A timestamp error identifies the input row.
+A conversion error from the dataframe also identifies its field.

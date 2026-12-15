@@ -22,6 +22,26 @@
 
 namespace Zdf::DB {
 
+struct Frame {
+friend ZfStructPrint ZuPrintType(Frame *);
+friend Zfb::AsTable<"Zdf.DB.fbs.Frame"> ZfbFmt(Frame *);
+
+  FrameString	ns;
+  FrameString	name;
+  uint64_t	version;
+  FrameString	json;
+  ZuDateTime	epoch;
+  Starts	starts;
+};
+
+ZfStruct(ZdfAPI, (Frame, FB),
+  (ns,		(Ctor<0>, Keys<0>),	String),
+  (name,	(Ctor<1>, Keys<0>),	String),
+  (version,	(Ctor<2>, Mutable),	UInt64),
+  (json,	(Ctor<3>, Mutable),	String),
+  (epoch,	(Ctor<4>),		DateTime),
+  (starts,	(Ctor<5>, Mutable),	UInt64Vec));
+
 struct SeriesFixed {
 friend ZfStructPrint ZuPrintType(SeriesFixed *);
 friend Zfb::AsTable<"Zdf.DB.fbs.SeriesFixed"> ZfbFmt(SeriesFixed *);
@@ -114,6 +134,7 @@ ZfStruct(ZdfAPI, (BlkData, FB),
   (blkOffset,	(Ctor<0>, Keys<0>, Descend<0>),			UInt64),
   (buf,		(Mutable),					Bytes));
 
+ZdbTableDerive(FrameTable, Frame);
 ZdbTableDerive(SeriesFixedTable, SeriesFixed);
 ZdbTableDerive(SeriesFloatTable, SeriesFloat);
 ZdbTableDerive(BlkFixedTable, BlkFixed);

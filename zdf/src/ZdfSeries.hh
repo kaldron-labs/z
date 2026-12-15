@@ -40,6 +40,19 @@
 namespace Zdf {
 
 template <typename> class Series;
+class DataFrame;
+class DFWriter;
+
+// DataFrame supplies its own reference retirement. Keep the exact type
+// while deferring construction and destruction until DataFrame is defined.
+class ZdfAPI SeriesOwner {
+public:
+  explicit SeriesOwner(DataFrame *);
+  ~SeriesOwner();
+
+private:
+  ZmRef<DataFrame>	m_frame;
+};
 
 namespace RdrState {
   ZtEnum(ZdfAPI, RdrState, int8_t,
@@ -59,6 +72,7 @@ namespace RdrState {
 // invoking the stop continuation.
 using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
 using StopFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.StopFn">>;
+using CaughtUpFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.CaughtUpFn">>;
 
 // the decoder determines the value type (fixed or floating point)
 template <typename Decoder_>
@@ -156,7 +170,8 @@ friend Ctrl;
   Offset stop(StopFn = {});
 
 protected:
-  Reader(const Series *series, Offset first) : m_series{series}, m_next{first} { }
+  Reader(const Series *series, Offset first) :
+    m_owner{series->frameOwner()}, m_series{series}, m_next{first} { }
 
 private:
   void seek(BlkOffset, Offset, Target = {});
@@ -198,25 +213,29 @@ private:
     start();
     schedule();
   }
-  void legacy(Fn fn, ErrorFn errorFn, bool paused) {
+  void subscribe(Fn fn, ErrorFn errorFn, CaughtUpFn caughtUp, bool paused) {
     m_fn = ZuMv(fn);
     m_errorFn = ZuMv(errorFn);
+    m_caughtUpFn = ZuMv(caughtUp);
     m_paused = paused;
     start();
     schedule();
   }
-  void legacy(
-    BlkOffset blkOffset, Value value, Fn fn, ErrorFn errorFn, bool paused) {
+  void subscribe(
+    BlkOffset blkOffset, Value value, Fn fn, ErrorFn errorFn,
+    CaughtUpFn caughtUp, bool paused
+  ) {
     m_blkOffset = blkOffset;
     m_target = value;
-    legacy(ZuMv(fn), ZuMv(errorFn), paused);
+    subscribe(ZuMv(fn), ZuMv(errorFn), ZuMv(caughtUp), paused);
   }
   void notify() {
     if (m_state == RdrState::Live) nextValue();
   }
 
 private:
-  const Series		*m_series;
+  SeriesOwner		m_owner;
+  ZmRef<const Series>	m_series;
   Offset		m_next;
   Offset		m_end = MaxOffset;
   Offset		m_blkFirst = 0;
@@ -228,6 +247,7 @@ private:
   Decoder		m_decoder;
   Fn			m_fn;
   ErrorFn		m_errorFn;
+  CaughtUpFn		m_caughtUpFn;
   FollowFn		m_followFn;
   StopFn		m_stopFn;
   ReadDoneFn		m_doneFn;
@@ -266,7 +286,8 @@ private:
 
 protected:
   Writer__(Series *series, Offset offset, ErrorFn errorFn) :
-    m_series{series}, m_offset{offset}, m_errorFn{ZuMv(errorFn)} { }
+    m_owner{series->frameOwner()}, m_series{series},
+    m_offset{offset}, m_errorFn{ZuMv(errorFn)} { }
 public:
   virtual ~Writer__() = default;
 
@@ -304,7 +325,8 @@ private:
   }
   bool encode(PValue value) { return m_encoder.write(value); }
 
-  Series	*m_series = nullptr;
+  SeriesOwner	m_owner;
+  ZmRef<Series>	m_series;
   Offset	m_offset = 0;
   Encoder	m_encoder;
   ErrorFn	m_errorFn;
@@ -361,7 +383,6 @@ template <typename Decoder>
 ZuDerive(Writer, (Writer_<Decoder>));
 
 class Store;
-template <typename O, bool TimeIndex> class DataFrame;
 
 // each IndexBlk contains Blk[512]
 constexpr unsigned IndexBlkShift = 9;
@@ -416,9 +437,13 @@ protected:
 
 private:
 friend Store;
-template <typename, bool> friend class DataFrame;
+friend DataFrame;
+friend DFWriter;
 template <typename> friend class Zdf::Reader;
 template <typename, typename> friend class Writer__;
+
+  DataFrame *frameOwner() const { return m_frameOwner; }
+  void frameOwner(DataFrame *owner) { m_frameOwner = owner; }
 
 protected:
   Series(Store *store, ZdbRowRef<DBSeries> dbSeries, bool timeSeries = false) :
@@ -517,20 +542,32 @@ public:
   // Locate the first value >= target in a monotonic series.
   // An absent match returns the captured end.
   void lookup(Value value, LookupFn fn) const {
+    lookup(0, value, ZuMv(fn));
+  }
+
+  void lookup(Offset first, Value value, LookupFn fn) const {
     ZmAssert(invoked());
     Offset end = count();
+    if (first >= end) {
+      fn(end);
+      return;
+    }
     BlkOffset blkOffset;
     try {
       blkOffset = findBlk(head(), blkCount(), value);
+      if (first && blkOffset <= m_lastBlkOffset) {
+	auto firstBlk = seekBlk(head(), blkCount(), first);
+	if (blkOffset < firstBlk) blkOffset = firstBlk;
+      }
     } catch (const ZeException &e) {
       fn(e);
       return;
     }
-    if (blkOffset > m_lastBlkOffset || !end) {
+    if (blkOffset > m_lastBlkOffset) {
       fn(end);
       return;
     }
-    ZmRef<Reader> reader = new RdrNode{this, Offset(0)};
+    ZmRef<Reader> reader = new RdrNode{this, first};
     reader->lookup(blkOffset, value, end, [fn = ZuMv(fn)](ReadResult result) {
       if (result.template is<ReadRange>())
 	fn(result.template p<ReadRange>().next);
@@ -561,45 +598,51 @@ public:
 
   // Reader seek/find
   template <bool Paused = false>
-  void seek(Offset offset, ReadFn readFn, ErrorFn errorFn = {}) const {
+  ZmRef<Reader> seek(
+    Offset offset, ReadFn readFn, ErrorFn errorFn = {},
+    CaughtUpFn caughtUp = {}
+  ) const {
     ZmAssert(invoked());
     const auto end = count();
     if (offset > end) offset = end;
     ZmRef<Reader> reader = new RdrNode{this, offset};
-    reader->legacy(ZuMv(readFn), ZuMv(errorFn), Paused);
+    reader->subscribe(ZuMv(readFn), ZuMv(errorFn), ZuMv(caughtUp), Paused);
+    return reader;
   }
 
   template <bool Paused = false>
-  void find(Value value, ReadFn readFn, ErrorFn errorFn = {}) const {
+  ZmRef<Reader> find(
+    Value value, ReadFn readFn, ErrorFn errorFn = {},
+    CaughtUpFn caughtUp = {}
+  ) const {
     ZmAssert(invoked());
-    BlkOffset blkOffset;
+    auto end = count();
+    ZmRef<Reader> reader = new RdrNode{this, Offset(0)};
+    BlkOffset blkOffset = MaxOffset;
     try {
       blkOffset = findBlk(head(), blkCount(), value);
     } catch (const ZeException &e) {
-      errorFn(e);
-      return;
+      reader->m_errorFn = ZuMv(errorFn);
+      reader->start();
+      run([reader, error = e]() mutable { reader->fail(ZuMv(error)); });
+      return reader;
     }
-    auto end = count();
     if (blkOffset > m_lastBlkOffset || !end) {
-      ZmRef<Reader> reader = new RdrNode{this, end};
-      reader->legacy(ZuMv(readFn), ZuMv(errorFn), Paused);
-      return;
+      reader->m_next = end;
+      blkOffset = MaxOffset;
     }
-    ZmRef<Reader> reader = new RdrNode{this, Offset(0)};
-    reader->legacy(blkOffset, value, ZuMv(readFn), ZuMv(errorFn), Paused);
+    reader->subscribe(
+      blkOffset, value, ZuMv(readFn), ZuMv(errorFn), ZuMv(caughtUp), Paused);
+    return reader;
   }
 
-  template <typename Vec, typename L, bool Live = false>
+  template <typename Vec, typename L>
   auto readVec(Vec vec, unsigned n, L &&l) {
     return [
       vec = ZuMv(vec), n, l = ZuFwd<L>(l), i = 0
     ](auto &rc, Value value) mutable -> bool {
-      if (ZuUnlikely(ZuNull(value))) {
-	if constexpr (Live) return true;
-      } else {
-	vec[i++] = value;
-	if (i < n) return true;
-      }
+      vec[i++] = value;
+      if (i < n) return true;
       rc.stop();
       ZuMv(l)(ZuMv(vec));
       return false;
@@ -648,7 +691,7 @@ private:
     try {
       auto blkOffset = findBlk(first, last + 1 - first, value);
       if (blkOffset > m_lastBlkOffset || !count())
-	reader->seek(MaxOffset, count());
+	reader->seek(MaxOffset, count(), value);
       else
 	reader->seek(blkOffset, 0, value);
     } catch (ZeException &e) {
@@ -657,6 +700,8 @@ private:
   }
 
   // open() - open series and query blk table to fill index
+  bool active() const;
+
   void open(auto fn) {
     ZmAssert(invoked());
 
@@ -665,14 +710,15 @@ private:
     blkTbl()->template nextRows<0>(
       ZuFwdTuple(data.id, data.blkOffset), true, IndexBlkSize,
       ZuLambda{[
-	this_ = ZmRef(this), fn = ZuMv(fn), rowRcvd = false
+	this_ = ZmRef(this), fn = ZuMv(fn), rowRcvd = false, done = false
       ](auto &&self, auto result, unsigned) mutable {
-	if (this_->m_opened) return; // index already filled
+	if (done) return;
 	using Row = ZuStructTuple<DBBlk>;
 	if (result.template is<Row>()) { // fill index
 	  if (!this_->open_loadBlk(result.template p<Row>())) goto opened;
 	  const_cast<bool &>(rowRcvd) = true; // clang needs const_cast
 	} else { // complete
+	  if (!this_->active()) goto opened;
 	  if (!rowRcvd) goto opened;
 	  const_cast<bool &>(rowRcvd) = false; // clang needs const_cast
 	  this_->blkTbl()->template nextRows<0>(
@@ -681,9 +727,14 @@ private:
 	}
 	return;
       opened:
-	this_->m_opened = true;
+	const_cast<bool &>(done) = true; // clang needs const_cast
 	// run open callback on the correct shard
 	this_->run([this_ = ZuMv(this_), fn = ZuMv(fn)]() mutable {
+	  if (!this_->active()) {
+	    fn(nullptr);
+	    return;
+	  }
+	  this_->m_opened = true;
 	  fn(ZuMv(this_));
 	});
       }});
@@ -907,18 +958,20 @@ private:
   }
 
   // store the first value in a new series (used for subsequent searching)
-  void write_firstValue(Value value) {
-    auto &data = m_dbSeries->data();
-    if constexpr (Fixed) {
-      data.first = value.mantissa;
-      data.ndp = value.ndp;
-    } else {
-      data.first = value;
-    }
-    seriesTbl()->template update<>(m_dbSeries,
-      [](ZdbRow<DBSeries> *dbSeries) {
-	if (dbSeries) dbSeries->commit();
-      });
+  bool write_firstValue(Value value) {
+    bool committed = false;
+    seriesTbl()->template update<>(m_dbSeries, [value, &committed](ZdbRow<DBSeries> *row) {
+      if (!row) return;
+      auto &data = row->data();
+      if constexpr (Fixed) {
+	data.first = value.mantissa;
+	data.ndp = value.ndp;
+      } else {
+	data.first = value;
+      }
+      committed = bool(row->commit());
+    });
+    return committed;
   }
   // main write function
   bool write_(Writer *writer, PValue value) {
@@ -926,10 +979,10 @@ private:
     if (ZuUnlikely(!(writer->offset() + offset))) {
       if constexpr (Fixed) {
 	auto ndp = writer->ndp();
-	write_firstValue(ZuFixed{value, ndp});
+	if (!write_firstValue(ZuFixed{value, ndp})) return false;
 	m_lastBlk->ndp(ndp);
       } else {
-	write_firstValue(value);
+	if (!write_firstValue(value)) return false;
       }
     }
     if (offset < MaxBlkCount && writer->encode(value)) {
@@ -1002,8 +1055,8 @@ private:
     auto done = [
       this_ = ZmRef(this), stopping = ZuMv(stopping), blkData, blkOffset
     ](BlkData *row) {
-      if (row) row->commit();
-      else ZiLogEvent(this_->error("save block failed", blkOffset));
+      if (!row || !row->commit())
+	ZiLogEvent(this_->error("save block failed", blkOffset));
       blkData->unpin();
       if (stopping && this_->m_writer.ptr() == stopping.ptr()) this_->savedBlk();
     };
@@ -1025,8 +1078,7 @@ private:
       blkTbl()->insert(ZuMv(dbBlk), [
 	tbl = blkDataTbl(), blkData = ZuMv(blkData), done = ZuMv(done)
       ](ZdbRow<DBBlk> *row) mutable {
-	if (!row) { done(nullptr); return; }
-	row->commit();
+	if (!row || !row->commit()) { done(nullptr); return; }
 	tbl->insert(ZuMv(blkData), ZuMv(done));
       });
     } else {
@@ -1041,7 +1093,7 @@ private:
 	  data.last = last;
 	  data.count = count;
 	  if constexpr (Fixed) data.ndp = ndp;
-	  row->commit();
+	  if (!row->commit()) { done(nullptr); return; }
 	  tbl->template update<>(blkData, ZuMv(done));
 	});
     }
@@ -1150,24 +1202,28 @@ private:
     ZiAssert(prevBlk, "Zdf",
       (name = ZeString{name()}),
       name << " internal error - null prevBlk", return);
-    // Copy the boundary value before dropping the preceding index block.
-    auto &data = m_dbSeries->data();
-    if constexpr (Fixed) {
-      data.first = prevBlk->last.fixed;
-      data.ndp = prevBlk->ndp();
-    } else {
-      data.first = prevBlk->last.float_;
-    }
-    m_index.head(blkOffset);
-    data.blkOffset = blkOffset;
     seriesTbl()->template update<>(m_dbSeries,
-      [](ZdbRow<DBSeries> *dbSeries) {
-	if (dbSeries) dbSeries->commit();
+      [this, prevBlk, blkOffset](ZdbRow<DBSeries> *row) {
+	if (!row) {
+	  ZiLogEvent(error("purge update failed", blkOffset));
+	  return;
+	}
+	auto &data = row->data();
+	if constexpr (Fixed) {
+	  data.first = prevBlk->last.fixed;
+	  data.ndp = prevBlk->ndp();
+	} else {
+	  data.first = prevBlk->last.float_;
+	}
+	data.blkOffset = blkOffset;
+	if (row->commit()) m_index.head(blkOffset);
+	else ZiLogEvent(error("purge commit failed", blkOffset));
       });
   }
 
 private:
   Store			*m_store = nullptr;
+  DataFrame		*m_frameOwner = nullptr;
   ZdbRowRef<DBSeries>	m_dbSeries;
   Shard			m_shard;
   SeriesID		m_id;
@@ -1343,6 +1399,7 @@ inline Offset Reader<Decoder>::stop(StopFn fn)
   m_stopFn = ZuMv(fn);
   m_fn = {};
   m_errorFn = {};
+  m_caughtUpFn = {};
   m_followFn = {};
   m_dest = {};
   if (!m_pending) schedule();
@@ -1443,27 +1500,28 @@ inline void Reader<Decoder>::drain()
       complete(ReadRange{m_filled, m_next});
       return;
     }
-    if (m_next >= end && !m_target.template is<Value>()) {
+    if (m_next >= end) {
       if (finite) {
-	complete(ReadRange{m_filled, m_next});
+	auto next = m_target.template is<Value>() ? end : m_next;
+	complete(ReadRange{m_filled, next});
 	return;
       }
       if (m_state == Live) return;
       goLive();
-      if (auto fn = m_followFn) {
-	if (!m_caughtUp) {
-	  m_caughtUp = true;
+      if (!m_caughtUp) {
+	m_caughtUp = true;
+	if (auto fn = m_followFn)
 	  fn(ctrl, FollowEvent{});
-	}
-      } else if (auto fn = m_fn) {
-	if constexpr (Fixed)
-	  fn(ctrl, ZuFixed{});
-	else
-	  fn(ctrl, ZuFP<double>::nan());
+	else if (auto caughtUp = ZuMv(m_caughtUpFn))
+	  caughtUp();
       }
       continue;
     }
 
+    if (m_blkOffset < m_series->head()) {
+      unpin();
+      m_blkOffset = MaxOffset;
+    }
     if (m_blkOffset == MaxOffset) {
       try {
 	m_blkOffset = m_series->seekBlk(
@@ -1481,6 +1539,18 @@ inline void Reader<Decoder>::drain()
     }
     m_decoder.extend(m_series->blockEnd(blk, m_blkData));
     auto blockEnd = m_blkFirst + m_series->blockCount(blk);
+
+    if (m_next >= blockEnd) {
+      unpin();
+      ++m_blkOffset;
+      continue;
+    }
+    if (m_next < m_blkFirst) m_next = m_blkFirst;
+    auto offset = m_blkFirst + m_decoder.offset();
+    if (m_next > offset && !m_decoder.seek(m_next - offset)) {
+      fail(m_series->readError("seek within block", m_next));
+      return;
+    }
 
     if (m_target.template is<Value>()) {
       auto value = m_target.template p<Value>();
@@ -1504,24 +1574,15 @@ inline void Reader<Decoder>::drain()
 	  return;
 	}
 	m_next = blockEnd;
-	if (m_next >= end) {
-	  m_target = {};
-	  continue;
+	// Keep the lower bound pending across the transition to live.
+	if (m_next < end) {
+	  unpin();
+	  ++m_blkOffset;
 	}
+	continue;
       }
     }
 
-    if (m_next >= blockEnd) {
-      unpin();
-      ++m_blkOffset;
-      continue;
-    }
-    if (m_next < m_blkFirst) m_next = m_blkFirst;
-    auto offset = m_blkFirst + m_decoder.offset();
-    if (m_next > offset && !m_decoder.seek(m_next - offset)) {
-      fail(m_series->readError("seek within block", m_next));
-      return;
-    }
     PValue raw;
     if (!m_decoder.read(raw)) {
       fail(m_series->readError("decode block", m_next));
@@ -1568,6 +1629,7 @@ inline void Reader<Decoder>::fail(ZeException e)
   detach();
   m_state = RdrState::Stopped;
   m_fn = {};
+  m_caughtUpFn = {};
   if (auto fn = ZuMv(m_followFn)) {
     Ctrl ctrl{*this};
     fn(ctrl, ZuMv(e));
@@ -1642,7 +1704,8 @@ void Writer__<Decoder, Value>::stop(StopFn fn)
 
 template <typename Decoder, typename Value>
 void Writer__<Decoder, Value>::stopped() {
-  m_series = nullptr;
+  auto series = ZuMv(m_series);
+  m_errorFn = {};
   auto fn = ZuMv(m_stopFn);
   fn();
 }

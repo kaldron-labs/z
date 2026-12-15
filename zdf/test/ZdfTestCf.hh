@@ -13,12 +13,16 @@
 
 namespace zdftest {
 
-inline ZtString<> storeModule() {
-  if (auto path = Zt::getpath("ZDB_MODULE")) return ZtString<>{path};
+using Module = ZtString<ZtStringHeapID<"ZdfTest.Module">>;
+
+inline Module storeModule() {
+  if (auto path = Zt::getpath("ZDB_MODULE")) return Module{path};
   return {};
 }
 
-inline ZuPtr<const ZfCf::AnyNode> testCf(ZuCSpan module, ZuCSpan connect, bool debug) {
+inline ZuPtr<const ZfCf::AnyNode> testCf(
+  ZuCSpan module, ZuCSpan connect, bool debug, bool multiShard = false)
+{
   if (bool(module) != bool(connect))
     throw ZeEXCEPT(Error, "ZdfTestCf", "specify both ZDB_MODULE and ZDB_CONNECT");
 
@@ -31,7 +35,9 @@ inline ZuPtr<const ZfCf::AnyNode> testCf(ZuCSpan module, ZuCSpan connect, bool d
 
   ZeString cf;
   cf << "zdb: {\n"
-    "  thread: zdb,\n"
+    "  thread: zdb,\n";
+  if (multiShard) cf << "  shards: 2,\n  threads: [shard0, shard1],\n";
+  cf <<
     "  hostID: 0,\n"
     "  hosts: {0: {standalone: true}},\n"
     "  tables: {},\n"
@@ -41,12 +47,17 @@ inline ZuPtr<const ZfCf::AnyNode> testCf(ZuCSpan module, ZuCSpan connect, bool d
   cf << "}\n"
     "},\n"
     "mx: {\n"
-    "  nThreads: 4,\n"
+    "  nThreads: " << (multiShard ? 6 : 4) << ",\n"
     "  threads: {\n"
     "    1: {name: rx, isolated: true},\n"
     "    2: {name: tx, isolated: true},\n"
     "    3: {name: zdb, isolated: true},\n"
-    "    4: {name: zdb_store, isolated: true}\n"
+    "    4: {name: zdb_store, isolated: true}";
+  if (multiShard)
+    cf << ",\n"
+      "    5: {name: shard0, isolated: true},\n"
+      "    6: {name: shard1, isolated: true}";
+  cf << "\n"
     "  },\n"
     "  rxThread: rx,\n"
     "  txThread: tx\n"

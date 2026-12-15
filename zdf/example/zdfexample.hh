@@ -39,10 +39,14 @@ class DB : public ZmHeap<DB>, public Zdb {
 friend inline ZuStringT<"ZdfExample.DB"> ZmHeapID(DB *);
 
 public:
+  explicit DB(Zdf::Store *store) : m_store{store} { }
+
   void active() { m_active.post(); }
+  void inactive() { m_store->close(); }
   void waitActive() { m_active.wait(); }
 
 private:
+  Zdf::Store	*m_store;
   ZmSemaphore	m_active;
 };
 
@@ -62,9 +66,10 @@ public:
     m_mx = new ZiMultiplex{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
     ZdbCf dbCf{fields.zdb.p<const ZfCf::AnyNode *>()};
     Zdf::Store::dbCf(cf, dbCf);
-    m_db = new DB{};
+    m_db = new DB{&m_store};
     m_db->init(ZuMv(dbCf), m_mx, ZdbHandler{
-      .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->active(); }
+      .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->active(); },
+      .downFn = [](Zdb *db, bool) { static_cast<DB *>(db)->inactive(); }
     }, new ZdbMem::Store{});
     m_store.init(m_db);
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start()))

@@ -1,55 +1,95 @@
 # Runtime dataframe schemas
 
-The [goal](goal.md) is to let an application open and populate a dataframe
-whose columns it discovers at runtime. A later process should be able to read
-the same dataframe from its versioned name alone.
+The [goal](goal.md) is to let applications discover columns at runtime,
+store rows and read them in a later process using only a namespace and
+name. The [approved plan](plan.md) covers the runtime API, schema catalog,
+column alignment, manual repair and application shutdown.
 
-The [approved plan](plan.md) covers the runtime API, schema catalog, column
-alignment, manual repair and application shutdown. The 2026-12-15 revision
-lets callers [bind native records and runtime tuples](plan.md#bind-each-row-layout-once)
-to the same stored frame. Its
-[implementation milestones](plan.md#detailed-implementation-plan) cover
-creation, upgrades between runs, mixed reads and subscriptions.
+## Design decisions
 
-The [implementation readiness review](implementation_readiness_report.md)
-covers the revised row bindings and the current Zf factory API. Pending
-opens during database failure remain the blocker. The
-[first review](implementation_readiness_report_1.md) covers the 2026-12-14
-plan before the row binding revision.
-The [proposed edits](goldfish_review_report.md) address the second review.
-They await author approval.
+* [Bind each row layout once](plan.md#bind-each-row-layout-once).
+  A native application supplies its own schema and receives instances of
+  its own type. A runtime reader uses the frame's restored factory to
+  receive `ZfVTuple` rows. Each binding uses its own schema for allocation,
+  access and destruction. An application can [bind a declared timestamp
+  separately](plan.md#bind-an-external-timestamp).
+* [Keep one history per namespace and name](plan.md#4-which-version-changes-preserve-history).
+  A key-only open may specify a minimum version. A database has one
+  major version. A compatible higher minor updates the saved version,
+  schema JSON and column starts on open, even when the application
+  appends no rows.
+* [Read and follow a selection](plan.md#read-and-follow-an-ordered-selection).
+  Rows before a column's start contain that type's null. Series and
+  dataframe subscriptions signal `caughtUp()` once after replay.
+  An interrupted append can leave unequal ends. The caller can
+  [repair the short series](plan.md#append-and-repair) directly.
 
-The [concept brief](concepts_brief.md) records the independent review and
-proposed next steps. The [scope decisions](decisions.md) record the
-original requirements.
-Parquet import and export, legacy API support and migration from
-uncatalogued stores remain out of scope.
+## Review and implementation
 
-## Decisions since the brief
+The runtime implementation follows the [approved plan](plan.md#detailed-implementation-plan).
+The [resolution report](goldfish_review_report.md) records all 17 review
+decisions.
 
-The catalog owns the portable definition. Each operation uses its bound
-`ZfVSchema` for field access and row lifetime. A key-only reader can
-use the saved factory. An application can keep a native type unchanged
-and [bind a declared time series separately](plan.md#bind-an-external-timestamp).
-Zf added the [field-span builder](../../../zf/src/ZfTuple.hh#L372-L380)
-in `fe27566e3`. The current factory metadata keeps storage precision and
-omits presentation settings. The [implementation plan](plan.md#detailed-implementation-plan)
-still needs to reflect those changes.
+| Steps | Milestone | Acceptance check |
+| --- | --- | --- |
+| 1–8 | [Create, write and reopen by key](plan.md#milestone-1--create-write-and-reopen-by-key) | Write native rows, load the catalog in another process and read and append runtime tuples. |
+| 9–15 | [Upgrade between runs](plan.md#milestone-2--upgrade-between-runs-and-write-compatible-layouts) | Verify the saved schema and starts after an upgrade with no appends. Check alignment and repair. |
+| 16–20 | [Read and follow mixed columns](plan.md#milestone-3--read-and-follow-mixed-columns) | Verify replay, live delivery, cancellation, shutdown and bounded storage. |
 
-| Concept brief | Approved plan |
-| --- | --- |
-| “Route the full key to one stable shard” | “Zdf keeps one history per namespace, name and major version.” Minor and patch releases share that shard and history. |
-| “Reject changes to series count” | “Allow a higher minor to append series at startup.” Existing series must keep their positions and meanings. |
-| “Keep the original factory and stored epoch.” | “Commit the new version, factory and starts together in the existing catalog row.” A minor upgrade preserves the epoch. |
-| “Preserve the current handling of nulls on open, write and read.” | “Return nulls at offsets before each new series began.” An interrupted write still requires caller-supplied values. |
-| “Distinguish missing keys, storage failure and incompatibility.” | “Keep the existing Zdb and Zdf failure contracts.” The application stops Zdf work when Zdb reports failure. |
+## Implementation status
 
-The [version rules](plan.md#4-which-version-changes-preserve-history)
-use 64-bit `ZuSemVer`. Older minors must upgrade. Any patch within the
-same major and minor can open a matching series list. Versions stay fixed
-during each run.
+The runtime frame, catalog and row bindings are implemented in
+[Zdf.hh](../../../zdf/src/Zdf.hh), [Zdf.cc](../../../zdf/src/Zdf.cc) and
+[ZdfStore.cc](../../../zdf/src/ZdfStore.cc). Column reads and subscriptions
+are in [ZdfRead.cc](../../../zdf/src/ZdfRead.cc). The
+[SQLite driver](../../../zdf/itest/zdfpersistencetest.cc) exercises the
+catalog across process boundaries.
 
-The [frame API](plan.md#open-a-dataframe-by-key) exposes the saved version
-through `version()` and each series' first logical row through `start(index)`.
-The catalog saves those starting rows so readers can distinguish historical
-nulls from missing writes.
+The full configured Clang Debug build and the explicit `zdf-examples`
+and `ZdbSL` builds passed. The Zf suite passed 435 tests. The Zdf unit
+suite passed 13 tests across seven executables, including the three
+backend fault cases. The semantic-version test also passed. All 12
+registered SQLite scenarios passed with fresh databases. The separate
+oversized-catalog stress phase rejected the schema and left the catalog
+unchanged.
+
+Memcheck found no errors or definite or indirect losses in the affected
+dataframe, floating-point, series, Store and Zf tuple tests, the four
+examples, or the SQLite round trips, upgrades and interruption cases.
+Both CSV import modes produced the documented timestamps. The oversized
+stress phase was run natively.
+
+The change audit found no violations in the edited files. `zverify`
+reported existing findings in included dependency headers.
+
+## Runtime measurements
+
+A Clang Debug memory-store probe wrote 8,192 rows in two columns. Across
+1,000 key-only opens per case, mean elapsed time was 8.923 µs with an
+active frame and 167.769 µs for a cold open. All Zdf-tagged live
+allocation counts matched after 20 warm-up cycles and a further 1,000
+subscribe, replay, stop and drain cycles.
+
+The follower allocates [32 values per selected series](../../../zdf/src/ZdfRead.hh)
+and reuses that storage throughout replay. [Row bindings](../../../zdf/src/Zdf.cc)
+select fields, slot indexes and conversion functions at setup. Append and
+object delivery use those bound entries.
+
+## Schema persistence check
+
+With Zf revision `18201f86e`, a Clang Debug probe saved a native
+two-column schema directly as JSON. Loading populated pending data.
+[`factory.validate()`](../../../zf/src/ZfSchemaData.cc#L857-L865) published
+both fields and the tuple allocator. Missing `fields` and a misspelled
+type key failed validation. A failed replacement preserved the original
+fields and allocator. An unfinished factory passed validation but lacked
+an allocator. [Step 5](plan.md#milestone-1--create-write-and-reopen-by-key)
+checks `allocFn` separately after validation succeeds.
+
+## Background
+
+The [concept brief](concepts_brief.md), [original scope decisions](decisions.md),
+[first review](implementation_readiness_report_1.md) and
+[second review](implementation_readiness_report.md) record earlier
+versions of the design. Parquet import and export, legacy API support
+and migration from uncatalogued stores remain out of scope.

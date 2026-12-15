@@ -15,50 +15,44 @@ struct Trade {
 };
 ZfStruct(, Trade,
   (sequence,	(Ctor<0>, Series, Index, Delta),	UInt64),
-  (price,	(Ctor<1>, Series),		Float),
-  (quantity,	(Ctor<2>, Series, Delta),	UInt64));
+  (price,	(Ctor<1>, Series),			Float),
+  (quantity,	(Ctor<2>, Series, Delta),		UInt64));
 
-using Frame = Zdf::DataFrame<Trade>;
-using Sequence = ZfField(Trade, sequence);
-using Price = ZfField(Trade, price);
-using Quantity = ZfField(Trade, quantity);
+using namespace Zdf;
 
-struct Receiver {
-  ZmRef<Frame::Writer>	writer;
-  Zdf::StopFn		done;
-
-  bool value(Frame::FollowCtrl &ctrl, Zdf::Offset offset, double price, ZuFixed qty) {
-    std::cout << price << ' ' << qty << '\n';
-    if (offset == 2) {
-      ctrl.stop();
-      writer->stop();
-      done();
-      return false;
-    }
-    return true;
-  }
-  void caughtUp() { writer->write(Trade{30, 103.5, 8}); }
-  void error(ZeException error) { writer->fail(ZuMv(error)); }
-};
-
-int main()
+static int followTrade(Store &store)
 {
-  return zdfexample::main("zdfprojection", [](Zdf::Store &store) {
-    return zdfexample::wait<int>([&store](auto done) {
-      store.openDF<Trade, false, true>(0, "trades", [done](auto frame) {
+  FrameWriter<Trade> writer;
+  return zdfexample::wait<int>([&store, &writer](auto done) {
+    auto schema = ZfSchema<Trade>::instance();
+    store.openDF({"market", "trades"}, {1, 0, 0}, schema, OpenMode::CreateIfMissing,
+      [&writer, schema, done](auto frame) {
 	if (!frame) { done(1); return; }
-	if (!frame->write([frame, done](auto writer) {
-	  writer->write(Trade{10, 101.5, 5});
-	  if (writer->failed()) return;
-	  writer->write(Trade{20, 102.5, 7});
-	  if (writer->failed()) return;
-	  frame->template followBy<Sequence, Price, Quantity>(
-	    ZuFixed{20, 0}, Receiver{writer, [done] { done(0); }});
+	if (!frame->bind(schema).write([frame, &writer, done](auto ready) {
+	  writer = ZuMv(ready);
+	  if (!writer.write({10, 101.5, 5}) || !writer.write({20, 102.5, 7})) return;
+	  const SeriesIndex selection[]{
+	    frame->seriesIndex("price"), frame->seriesIndex("quantity")
+	  };
+	  frame->followBy(frame->seriesIndex("sequence"), ZuFixed{20, 0}, selection,
+	    [&writer, done](FollowCtrl &ctrl, Offset offset, RowView row) {
+	      std::cout << row.floating(0) << ' ' << row.fixed(1) << '\n';
+	      if (offset == 2) ctrl.stop([&writer, done] { writer.stop([done] { done(0); }); });
+	    },
+	    [&writer] { writer.write({30, 103.5, 8}); },
+	    [&writer, done](ZeException error) {
+	      zdfexample::report(ZuMv(error));
+	      writer.stop([done] { done(1); });
+	    });
 	}, [done](ZeException error) {
 	  zdfexample::report(ZuMv(error));
 	  done(1);
 	})) done(1);
       });
-    });
   });
+}
+
+int main()
+{
+  return zdfexample::main("zdfprojection", followTrade);
 }

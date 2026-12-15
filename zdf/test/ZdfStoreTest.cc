@@ -7,14 +7,18 @@
 
 #include <atomic>
 
+#include <zof/ZuHash.hh>
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
+
+#include <zof/ZfJSON.hh>
 
 #include <zof/ZiLog.hh>
 
@@ -61,426 +65,649 @@ static void finish()
   done.post();
 }
 
+using FrameRef = ZmRef<Zdf::DataFrame>;
+using Mode = Zdf::OpenMode::T;
+
 struct HistoricalRow {
   ZuTime	primary;
   ZuTime	source;
 };
 ZfStruct(, HistoricalRow,
-  (primary,	(Ctor<0>, Series, Index),				Time),
-  (source,	(Ctor<1>, Series, Deflt<"2019/01/01"_z>),		Time));
+  (primary,	(Ctor<0>, Series, Index),			Time),
+  (source,	(Ctor<1>, Series, Deflt<"2019/01/01"_z>),	Time));
 
 struct ExtendedRow {
-  ZuTime	early;
   ZuTime	primary;
   ZuTime	source;
+  ZuTime	extra;
 };
 ZfStruct(, ExtendedRow,
-  (early,	(Ctor<0>, Series),					Time),
-  (primary,	(Ctor<1>, Series, Index),				Time),
-  (source,	(Ctor<2>, Series),					Time));
+  (primary,	(Ctor<0>, Series, Index),	Time),
+  (source,	(Ctor<1>, Series),		Time),
+  (extra,	(Ctor<2>, Series),		Time));
+
+struct BadOrder {
+  ZuTime	primary;
+  ZuTime	extra;
+  ZuTime	source;
+};
+ZfStruct(, BadOrder,
+  (primary,	(Ctor<0>, Series, Index),	Time),
+  (extra,	(Ctor<1>, Series),		Time),
+  (source,	(Ctor<2>, Series),		Time));
 
 struct SourceRow {
   ZuTime	source;
 };
 ZfStruct(, SourceRow,
-  (source,	(Ctor<0>, Series),					Time));
+  (source,	(Ctor<0>, Series),		Time));
 
-using HistoricalPrimary = ZfField(HistoricalRow, primary);
-using HistoricalSource = ZfField(HistoricalRow, source);
+struct SourcePrimary {
+  ZuTime	source;
+  ZuTime	primary;
+};
+ZfStruct(, SourcePrimary,
+  (source,	(Series),		Time),
+  (primary,	(Series, Index),	Time));
+
+struct Native {
+  double	foo;
+  unsigned	ignored = 17;
+  double	bar;
+};
+ZfStruct(, Native,
+  (foo,		(Series, Mutable),	Float),
+  (ignored,,				UInt32),
+  (bar,		(Series, Mutable),	Float));
+
+struct Presentation {
+  double	foo;
+  double	bar;
+};
+ZfStruct(, (Presentation, JSON),
+  (foo, (Series, Deflt<1>, (Range<-10, 10>), JSON::String<ZuFmt::FP<4>>),	Float),
+  (bar, (Series),								Float));
+
+struct Reordered {
+  double	bar;
+  double	foo;
+};
+ZfStruct(, Reordered,
+  (bar,		(Series),	Float),
+  (foo,		(Series),	Float));
+
+struct GetterOnly {
+  double	value;
+  double foo() const { return value; }
+};
+ZfStruct(, GetterOnly,
+  ((foo, RdFn), (Series), Float));
+
+struct Tick {
+  double	price;
+};
+ZfStruct(, Tick, (price, (Series), Float));
+
+struct TickSize {
+  double	price;
+  int64_t	signedSize;
+  uint64_t	unsignedSize;
+};
+ZfStruct(, TickSize,
+  (price,	(Series),		Float),
+  (signedSize,	(Series),		Int64),
+  (unsignedSize,	(Series),	UInt64));
 
 template <typename T, typename L>
-static T awaitShard(L start)
+static auto onShard(Zdf::Shard shard, L start)
 {
-  T value{};
-  ZmAtomic<unsigned> complete = 0;
-  store->run(0, [
-    start = ZuMv(start), &value, &complete
-  ]() mutable {
-    start([&value, &complete](T result) {
-      value = ZuMv(result);
-      complete = 1;
-      done.post();
+  return ZmBlock<T>{}([shard, start = ZuMv(start)](auto done) mutable {
+    store->run(shard, [start = ZuMv(start), done = ZmFn<void(T)>{ZuMv(done)}]() mutable {
+      start(done);
     });
   });
-  waitFor(complete);
-  return value;
 }
 
-template <typename Row, bool Synthetic, bool Create, typename ...Epoch>
-static auto openFrame(Zdf::IDString name, Epoch... epoch)
+static FrameRef open(const Zdf::FrameKey &key)
 {
-  using Ref = ZmRef<Zdf::DataFrame<Row, Synthetic>>;
-  return awaitShard<Ref>([name, ...epoch = epoch](auto done) {
-    store->openDF<Row, Synthetic, Create>(0, name, epoch..., ZuMv(done));
+  return ZmBlock<FrameRef>{}([&key](auto done) { store->openDF(key, ZuMv(done)); });
+}
+
+template <typename Row>
+static FrameRef open(
+  const Zdf::FrameKey &key, ZuSemVer version,
+  Mode mode = Zdf::OpenMode::CreateIfMissing, ZuUnion<void, ZuTime> epoch = {})
+{
+  return ZmBlock<FrameRef>{}([&key, version, mode, epoch](auto done) {
+    store->openDF(key, version, ZfSchema<Row>::instance(), mode, epoch, ZuMv(done));
   });
 }
 
-template <typename DF, typename L>
-static bool append(const ZmRef<DF> &df, L write, unsigned expectedErrors = 0)
+template <typename Schema, typename L>
+static bool append(const FrameRef &frame, Schema *schema, L write, unsigned expectedErrors = 0)
 {
-  if (!df) return false;
+  if (!frame) return false;
   unsigned errors = 0;
   bool acquired = false;
-  return awaitShard<bool>([df, write = ZuMv(write), expectedErrors,
-    &acquired, &errors](auto done) mutable {
-    bool accepted = df->write(
-      [write = ZuMv(write), done, expectedErrors, &acquired, &errors](auto writer) mutable {
-	acquired = true;
-	write(writer.ptr());
-	bool ok = errors == expectedErrors && writer->failed() == bool(expectedErrors);
-	writer->stop();
-	done(ok);
-      },
-      [done, &acquired, &errors](ZeException event) {
-	if (!acquired) {
-	  ZiLogEvent(ZuMv(event));
-	  done(false);
-	} else {
-	  ++errors;
-	}
+  return onShard<bool>(frame->shard(), [
+    frame, schema, write = ZuMv(write), expectedErrors, &acquired, &errors
+  ](auto done) mutable {
+    auto binding = frame->bind(schema);
+    if (!binding.write([
+      write = ZuMv(write), done, expectedErrors, &acquired, &errors
+    ](auto writer) mutable {
+      acquired = true;
+      auto ok = write(writer);
+      writer.stop([done, ok, expectedErrors, &errors] {
+	done(ok == !expectedErrors && errors == expectedErrors);
       });
-    if (!accepted) done(false);
+    }, [done, &acquired, &errors](ZeException error) {
+      if (!acquired) {
+	ZiLogEvent(ZuMv(error));
+	done(false);
+      } else {
+	++errors;
+      }
+    })) done(false);
   });
 }
 
-static Zdf::IDString fixtureName(ZuCSpan prefix, uint64_t fixtureID)
+template <typename Row, typename L>
+static bool append(const FrameRef &frame, L write, unsigned expectedErrors = 0)
 {
-  Zdf::IDString name;
-  name << prefix << fixtureID;
-  return name;
+  return append(frame, ZfSchema<Row>::instance(), ZuMv(write), expectedErrors);
 }
 
 static auto ns(int64_t n) { return ZuTime{0, n}; }
 
-static bool checkOffsets(
-  ZmRef<Zdf::TimeSeries> series, ZuTime epoch,
-  ZuSpan<const int64_t> expected, Zdf::Offset first = 0)
+static bool timeOffsets(
+  const FrameRef &frame, unsigned i, ZuTime epoch, ZuSpan<const int64_t> expected)
 {
-  if (series->epoch() != epoch) return false;
-  return awaitShard<bool>([series, expected, first, epoch](auto done) {
-    series->seek(first, [series, expected, first, epoch, done, i = 0U](
-      auto &ctrl, ZuFixed value
-    ) mutable -> bool {
-      bool good = *value && ctrl.reader.offset() == first + i + 1 &&
-	value.mantissa == expected[i] && series->time(value.mantissa) == epoch + ns(expected[i]);
-      if (good && ++i < expected.length()) return true;
-      ctrl.stop();
-      done(good);
-      return false;
-    }, [done](ZeException event) {
-      ZiLogEvent(ZuMv(event));
-      done(false);
+  using namespace Zdf;
+  if (!frame) return false;
+  auto series = frame->series<TimeSeries>(i);
+  if (!series || series->epoch() != epoch) return false;
+  ZuFixed values[4];
+  auto result = onShard<ReadResult>(frame->shard(), [
+    series, &values, expected
+  ](auto done) {
+    series->read(0, {values, expected.length()}, [done](ReadResult result) {
+      done(ZuMv(result));
     });
   });
-}
-
-static void historicalEpoch(uint64_t fixtureID)
-{
-  ZuTestScope(historicalEpoch);
-  using P = HistoricalPrimary;
-  using S = HistoricalSource;
-  auto name = fixtureName("hist", fixtureID);
-  const ZuTime epoch{"1980/01/01"};
-  int64_t primary[]{100, 250};
-  int64_t source[]{80, 0};
-  auto df = openFrame<HistoricalRow, false, true>(name, epoch);
-  bool ok = append(df, [epoch](auto writer) {
-    writer->write({epoch + ns(100), epoch + ns(80)});
-    writer->write({epoch + ns(250), epoch});
-  });
-  ok = ok && checkOffsets(df->series<P>(), epoch, primary) &&
-    checkOffsets(df->series<S>(), epoch, source);
-  df = {};
-  df = openFrame<HistoricalRow, false, false>(name);
-  ok = ok && df && checkOffsets(df->series<P>(), epoch, primary) &&
-    checkOffsets(df->series<S>(), epoch, source);
-  ZuCHECK(ok, "historicalEpoch declared primary and source round-trip");
-
-  auto dfDefault = openFrame<HistoricalRow, false, true>(fixtureName("deflt", fixtureID));
-  const ZuTime earliest{"2019/01/01"};
-  ZuCHECK(dfDefault && dfDefault->series<P>()->epoch() == earliest &&
-    dfDefault->series<S>()->epoch() == earliest, "historicalEpoch earliest effective default");
-
-  using Time = Zdf::TimeField<SourceRow>;
-  using SyntheticSource = ZfField(SourceRow, source);
-  auto zeroName = fixtureName("zero", fixtureID);
-  auto zero = openFrame<SourceRow, true, true>(zeroName, ZuTime{0});
-  ok = append(zero, [](auto writer) {
-    writer->write({ns(80)}, ns(100));
-    writer->write({ns(0)}, ns(250));
-  });
-  zero = {};
-  zero = openFrame<SourceRow, true, false>(zeroName);
-  ZuCHECK(ok && zero && checkOffsets(zero->series<Time>(), ZuTime{0}, primary) &&
-    checkOffsets(zero->series<SyntheticSource>(), ZuTime{0}, source),
-    "historicalEpoch synthetic event time with explicit Unix zero");
-}
-
-static void epochOnReopen(uint64_t fixtureID)
-{
-  ZuTestScope(epochOnReopen);
-  using P = ZfField(ExtendedRow, primary);
-  using S = ZfField(ExtendedRow, source);
-  using Early = ZfField(ExtendedRow, early);
-  const ZuTime epoch{"1980/01/01"};
-  const ZuTime candidate{"1975/01/01"};
-  auto name = fixtureName("extend", fixtureID);
-  auto first = openFrame<HistoricalRow, false, true>(name, epoch);
-  bool ok = append(first, [epoch](auto writer) {
-    writer->write({epoch + ns(100), epoch + ns(80)});
-  });
-  first = {};
-  auto extended = openFrame<ExtendedRow, false, true>(name, candidate);
-  ok = ok && extended && extended->series<Early>()->epoch() == epoch &&
-    extended->series<P>()->epoch() == epoch && extended->series<S>()->epoch() == epoch;
-  ok = ok && append(extended, [epoch](auto writer) {
-    writer->write({epoch, epoch + ns(250), epoch});
-  });
-  int64_t primary[]{100, 250};
-  int64_t source[]{80, 0};
-  int64_t early[]{0};
-  ZuCHECK(ok && checkOffsets(extended->series<P>(), epoch, primary) &&
-    checkOffsets(extended->series<S>(), epoch, source) &&
-    checkOffsets(extended->series<Early>(), epoch, early),
-    "epochOnReopen preserves the epoch when a new field is ordered first");
-
-  auto legacy = fixtureName("legacy", fixtureID);
-  using TimeRef = ZmRef<Zdf::TimeSeries>;
-  auto openLegacy = [legacy](ZuCSpan field, ZuTime epoch) {
-    Zdf::IDString name;
-    name << legacy << '/' << field;
-    return awaitShard<TimeRef>([name, epoch](auto done) {
-      store->openTimeSeries<true>(0, name, epoch, ZuMv(done));
-    });
-  };
-  auto oldPrimary = openLegacy("primary", epoch);
-  auto oldSource = openLegacy("source", candidate);
-  auto mismatch = openFrame<ExtendedRow, false, true>(legacy, epoch);
-  auto unchanged = openFrame<HistoricalRow, false, false>(legacy);
-  Zdf::IDString missingName;
-  missingName << legacy << "/early";
-  auto missing = awaitShard<TimeRef>([missingName](auto done) {
-    store->openTimeSeries<false>(0, missingName, ZuTime{}, ZuMv(done));
-  });
-  ZuCHECK(oldPrimary && oldSource && !mismatch && !missing && unchanged &&
-    unchanged->series<HistoricalPrimary>()->epoch() == epoch &&
-    unchanged->series<HistoricalSource>()->epoch() == candidate,
-    "epochOnReopen rejects a conflicting legacy origin before metadata changes");
-}
-
-static void timeFloor(uint64_t fixtureID)
-{
-  ZuTestScope(timeFloor);
-  const ZuTime epoch{"1980/01/01"};
-  auto df = openFrame<HistoricalRow, false, true>(fixtureName("floor", fixtureID), epoch);
-  bool ok = append(df, [epoch](auto writer) {
-    writer->write({epoch, epoch});
-    writer->write({epoch - ns(1), epoch});
-  }, 1);
-  using P = HistoricalPrimary;
-  using S = HistoricalSource;
-  int64_t floor[]{0};
-  ok = ok && checkOffsets(df->series<P>(), epoch, floor) &&
-    checkOffsets(df->series<S>(), epoch, floor);
-  ZuCHECK(ok, "timeFloor includes the epoch and rejects a primary value one nanosecond below");
-  auto secondary = openFrame<HistoricalRow, false, true>(fixtureName("sfloor", fixtureID), epoch);
-  ok = append(secondary, [epoch](auto writer) {
-    writer->write({epoch, epoch});
-    writer->write({epoch + ns(1), epoch - ns(1)});
-  }, 1);
-  ok = ok && awaitShard<bool>([secondary](auto done) {
-    done(secondary->series<P>()->count() == 2 && secondary->series<S>()->count() == 1);
-  });
-  ZuCHECK(ok, "timeFloor rejects a secondary timestamp without discarding the primary append");
-}
-
-static int64_t primaryNS(Zdf::Offset row)
-{
-  return 10 + (row + 1)/2;
-}
-
-static int64_t sourceNS(Zdf::Offset row)
-{
-  constexpr int64_t offsets[]{80, 0, 0, 40};
-  return offsets[row % 4];
-}
-
-using HistoricalFrame = Zdf::DataFrame<HistoricalRow>;
-
-static bool checkProjection(
-  const ZmRef<HistoricalFrame> &df, ZuTime epoch, Zdf::Offset first,
-  unsigned expected)
-{
-  if (!df) return false;
-  ZuFixed primary[3], source[3];
-  auto columns = ZuTuple{ZuSpan<ZuFixed>{primary}, ZuSpan<ZuFixed>{source}};
-  auto result = awaitShard<Zdf::ReadResult>([df, epoch, first, columns](auto done) {
-    df->readTime<HistoricalPrimary, HistoricalSource>(
-      epoch + ns(primaryNS(first)), columns, ZuMv(done));
-  });
-  if (result.is<ZeException>()) {
-    ZiLogEvent(ZuMv(result).p<ZeException>());
+  if (!result.is<ReadRange>() || result.p<ReadRange>().filled != expected.length())
     return false;
-  }
-  const auto &range = result.p<Zdf::ReadRange>();
-  if (range.filled != expected || range.next != first + expected) return false;
-  for (unsigned i = 0; i < expected; ++i) {
-    if (primary[i].mantissa != primaryNS(first + i) ||
-	source[i].mantissa != sourceNS(first + i))
+  for (unsigned n = 0; n < expected.length(); ++n)
+    if (values[n].mantissa != expected[n] ||
+	series->time(values[n].mantissa) != epoch + ns(expected[n]))
       return false;
-  }
   return true;
 }
 
-struct TimeFollower {
-  Zdf::Offset		*next;
-  bool			*ok;
-  Zdf::Offset		catchUpOffset;
-  ZmFn<void(bool)>	ready;
-  ZuTime		epoch;
-  Zdf::TimeSeries	*primarySeries;
-  Zdf::TimeSeries	*sourceSeries;
-
-  void value(HistoricalFrame::FollowCtrl &, Zdf::Offset offset, ZuFixed primary, ZuFixed source) {
-    *ok = *ok && offset == *next &&
-      primarySeries->time(primary.mantissa) == epoch + ns(primaryNS(offset)) &&
-      sourceSeries->time(source.mantissa) == epoch + ns(sourceNS(offset));
-    ++*next;
-  }
-
-  void caughtUp() {
-    auto fn = ZuMv(ready);
-    fn(*ok && *next == catchUpOffset);
-  }
-
-  void error(ZeException event) {
-    ZiLogEvent(ZuMv(event));
-    *ok = false;
-    auto fn = ZuMv(ready);
-    fn(false);
-  }
-};
-
-static void sourceTimestamps(uint64_t fixtureID)
+static void historicalEpoch()
 {
-  ZuTestScope(sourceTimestamps);
-  auto name = fixtureName("source", fixtureID);
+  ZuTestScope(historicalEpoch);
+  Zdf::FrameKey key{"test", "history"};
   const ZuTime epoch{"1980/01/01"};
-  constexpr Zdf::Offset first = Zdf::MaxBlkCount - 1;
-  constexpr Zdf::Offset end = Zdf::MaxBlkCount + 3;
-  auto df = openFrame<HistoricalRow, false, true>(name, epoch);
-  bool ok = append(df, [epoch](auto writer) {
-    for (Zdf::Offset row = 0; row < end; ++row)
-      writer->write({epoch + ns(primaryNS(row)), epoch + ns(sourceNS(row))});
-  });
-  ok = ok && awaitShard<bool>([df](auto done) {
-    done(df->series<HistoricalPrimary>()->blkCount() > 1 &&
-      df->series<HistoricalSource>()->blkCount() > 1);
-  });
-  df = {};
-  df = openFrame<HistoricalRow, false, true>(name, ZuTime{0});
-  ZuCHECK(ok && df, "sourceTimestamps imported and reopened with a block rollover");
-  if (!ok || !df) return;
-  Zdf::Offset next = first;
-  bool valuesOK = true;
-  ZmRef<HistoricalFrame::FollowCtrl> reader;
-  bool replayOK = awaitShard<bool>([df, epoch, &reader, &next, &valuesOK](auto done) {
-    reader = df->followTime<HistoricalPrimary, HistoricalSource>(
-      epoch + ns(primaryNS(first)),
-      TimeFollower{&next, &valuesOK, end, ZuMv(done), epoch,
-	df->series<HistoricalPrimary>().ptr(), df->series<HistoricalSource>().ptr()});
-  });
-  bool appended = append(df, [epoch](auto writer) {
-    for (Zdf::Offset row = end; row < end + 3; ++row)
-      writer->write({epoch + ns(primaryNS(row)), epoch + ns(sourceNS(row))});
-  });
-  bool liveOK = awaitShard<bool>([&reader, &next, &valuesOK](auto done) {
-    reader->stop();
-    reader = {};
-    done(valuesOK && next == end + 3);
-  });
-  ZuCHECK(replayOK && appended && liveOK,
-    "sourceTimestamps lookup starts at the first equal primary and follows a later import");
-  df = {};
-  df = openFrame<HistoricalRow, false, false>(name);
-  ZuCHECK(checkProjection(df, epoch, first, 3) && checkProjection(df, epoch, end, 3),
-    "sourceTimestamps compound reads preserve both offset streams after reopen");
+  const int64_t primary[]{100, 250}, source[]{80, 0};
+  auto frame = open<HistoricalRow>(key, {1, 0, 0}, Zdf::OpenMode::CreateIfMissing, epoch);
+  ZuCheck(append<HistoricalRow>(frame, [epoch](auto &writer) {
+    return writer.write({epoch + ns(100), epoch + ns(80)}) &&
+      writer.write({epoch + ns(250), epoch});
+  }));
+  frame = {};
+  frame = open(key);
+  ZuCheck(timeOffsets(frame, 0, epoch, primary) && timeOffsets(frame, 1, epoch, source));
+
+  auto defaults = open<HistoricalRow>({"test", "default"}, {1, 0, 0});
+  const ZuTime earliest{"2019/01/01"};
+  ZuCheck(defaults && defaults->epoch() == earliest &&
+    defaults->series<Zdf::TimeSeries>(0)->epoch() == earliest &&
+    defaults->series<Zdf::TimeSeries>(1)->epoch() == earliest);
+
+  auto zero = open<HistoricalRow>(
+    {"test", "zero"}, {1, 0, 0}, Zdf::OpenMode::CreateIfMissing, ZuTime{0});
+  ZuCheck(append<HistoricalRow>(zero, [](auto &writer) {
+    return writer.write({ns(100), ns(80)}) && writer.write({ns(250), ns(0)});
+  }));
+  ZuCheck(timeOffsets(zero, 0, ZuTime{0}, primary) && timeOffsets(zero, 1, ZuTime{0}, source));
 }
 
-static void persistentReopen(uint64_t fixtureID)
+static void timeFloor()
 {
-  ZuTestScope(persistentReopen);
+  ZuTestScope(timeFloor);
+  using namespace Zdf;
   const ZuTime epoch{"1980/01/01"};
-  int64_t primary[]{100, 250};
-  int64_t source[]{80, 0};
-  auto historical = openFrame<HistoricalRow, false, false>(fixtureName("hist", fixtureID));
-  auto synthetic = openFrame<SourceRow, true, false>(fixtureName("zero", fixtureID));
-  ZuCHECK(historical && checkOffsets(historical->series<HistoricalPrimary>(), epoch, primary) &&
-    checkOffsets(historical->series<HistoricalSource>(), epoch, source),
-    "historicalEpoch reads declared timestamps from the reopened backend");
-  using Time = Zdf::TimeField<SourceRow>;
-  using Source = ZfField(SourceRow, source);
-  ZuCHECK(synthetic && checkOffsets(synthetic->series<Time>(), ZuTime{0}, primary) &&
-    checkOffsets(synthetic->series<Source>(), ZuTime{0}, source),
-    "historicalEpoch reads synthetic timestamps and Unix zero from the reopened backend");
-
-  auto rolled = openFrame<HistoricalRow, false, false>(fixtureName("source", fixtureID));
-  ZuCHECK(checkProjection(rolled, epoch, Zdf::MaxBlkCount - 1, 3) &&
-    checkProjection(rolled, epoch, Zdf::MaxBlkCount + 3, 3),
-    "sourceTimestamps finds the projected rows from the reopened backend");
+  auto frame = open<HistoricalRow>(
+    {"test", "floor"}, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
+  ZuCheck(append<HistoricalRow>(frame, [epoch](auto &writer) {
+    return writer.write({epoch, epoch}) && writer.write({epoch + ns(1), epoch - ns(1)});
+  }, 1));
+  ZuCheck(frame && onShard<bool>(frame->shard(), [frame](auto done) {
+    done(frame->series<TimeSeries>(0)->count() == 2 &&
+      frame->series<TimeSeries>(1)->count() == 1);
+  }));
 }
 
-static void concurrentEpoch(uint64_t fixtureID)
+static void nativeAndRuntime()
+{
+  ZuTestScope(nativeAndRuntime);
+  using namespace Zdf;
+  FrameKey key{"test", "native"};
+  auto frame = open<Native>(key, {1, 0, 0});
+  ZuCheck(frame && frame->seriesIndex("foo") == 0 && frame->seriesIndex("bar") == 1);
+  ZuCheck(append<Native>(frame, [](auto &writer) { return writer.write({1., 99, 2.}); }));
+  ZuCheck(ZmBlock<FrameRef>{}([&key](auto done) {
+    store->openDF(key, {1, 0, 0}, ZfSchema<Presentation, ZuFacet::JSON>::instance(),
+      OpenMode::FindOnly, {}, ZuMv(done));
+  }).ptr() == frame.ptr());
+  ZuCheck(!open<Reordered>(key, {1, 0, 0}));
+  frame = {};
+  ZuCheck(!open<Reordered>(key, {1, 0, 0}));
+  frame = open(key);
+  ZuCheck(frame);
+  if (!frame) return;
+  ZuCheck(append(frame, frame->factory(), [factory = frame->factory()](auto &writer) {
+    auto tuple = ZfLocal(factory);
+    auto foo = factory->lookup("foo"), bar = factory->lookup("bar");
+    factory->fields[foo]->set.set<ZfFieldTC::Float>(tuple.ptr(), foo, 3.);
+    factory->fields[bar]->set.set<ZfFieldTC::Float>(tuple.ptr(), bar, 4.);
+    return writer.write(*tuple);
+  }));
+  unsigned seen = 0;
+  bool ok = true;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &ok](auto done) {
+    frame->bind(ZfSchema<Native>::instance()).read(0, 2,
+      [&seen, &ok](Offset offset, const Native &row) {
+	ok = ok && offset == seen && row.foo == 1. + 2*seen &&
+	  row.bar == 2. + 2*seen && row.ignored == 17;
+	++seen;
+      }, [done, &seen, &ok](ReadResult result) {
+	done(ok && seen == 2 && result.is<ReadRange>() && result.p<ReadRange>().next == 2);
+      });
+  }));
+  bool acquired = false;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &acquired](auto done) {
+    ZfVSchema *schema = ZfSchema<Native>::instance();
+    auto binding = frame->bind(schema);
+    if (!binding->write({}, [frame, done, &acquired](ZmRef<DFWriter> writer) {
+      acquired = true;
+      Native row{5., 0, 6.};
+      const bool rejected = !writer->write(frame->schema(), &row);
+      writer->stop([frame, rejected, done] {
+	done(rejected && frame->count() == 2);
+      });
+    }, [done, &acquired](Event) {
+      if (!acquired) done(false);
+    })) done(false);
+  }));
+}
+
+static void externalTime()
+{
+  ZuTestScope(externalTime);
+  using namespace Zdf;
+  const ZuTime epoch{0};
+  auto frame = open<HistoricalRow>(
+    {"test", "external"}, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
+  ZuCheck(frame);
+  if (!frame) return;
+  ZuCheck(!frame->bindTime(ZfSchema<HistoricalRow>::instance(), NoSeries));
+  ZuCheck(!frame->bindTime(ZfSchema<HistoricalRow>::instance(), 0));
+  ZuCheck(!frame->bindTime(ZfSchema<SourceRow>::instance(), 1));
+  ZuCheck(!frame->bindTime(ZfSchema<GetterOnly>::instance(), 0));
+  unsigned providerCalls = 0;
+  auto ok = onShard<bool>(frame->shard(), [frame, &providerCalls](auto done) {
+    auto index = frame->seriesIndex("primary");
+    auto binding = frame->bindTime(ZfSchema<SourceRow>::instance(), index);
+    bool acquired = binding.write([&providerCalls](const SourceRow &) {
+      return ns(++providerCalls * 100);
+    }, [done](auto writer) {
+      bool written = writer.write({ns(80)}) && writer.write({ns(70)});
+      writer.stop([done, written] { done(written); });
+    }, [done](ZeException error) {
+      ZiLogEvent(ZuMv(error));
+      done(false);
+    });
+    if (!acquired) done(false);
+  });
+  ZuCheck(ok && providerCalls == 2);
+  unsigned seen = 0;
+  bool matches = true;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &matches](auto done) {
+    auto binding = frame->bindTime(ZfSchema<SourceRow>::instance(), 0);
+    binding.read(0, 2, [&seen, &matches](Offset offset, ZuTime event, const SourceRow &row) {
+      matches = matches && offset == seen && event == ns((seen + 1) * 100) &&
+	row.source == ns(80 - seen * 10);
+      ++seen;
+    }, [done, &seen, &matches](ReadResult result) {
+      done(matches && seen == 2 && result.is<ReadRange>());
+    });
+  }));
+  ZuCheck(providerCalls == 2);
+
+  auto reverse = open<SourcePrimary>(
+    {"test", "external-second"}, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
+  ZuCheck(reverse && reverse->seriesIndex("primary") == 1);
+  if (!reverse) return;
+  bool matched = false;
+  ZuCheck(onShard<bool>(reverse->shard(), [reverse, &matched](auto done) {
+    auto binding = reverse->bindTime(ZfSchema<SourceRow>::instance(), 1);
+    if (!binding.write(
+      [](const SourceRow &) { return ns(10); },
+      [binding, done, &matched](FrameWriter<SourceRow> writer) mutable {
+	auto ok = writer.write({ns(7)});
+	writer.stop([binding, done, ok, &matched]() mutable {
+	  if (!ok) { done(false); return; }
+	  binding.readTime(ns(10), 1,
+	    [&matched](Offset offset, ZuTime event, const SourceRow &row) {
+	      matched = offset == 0 && event == ns(10) && row.source == ns(7);
+	    }, [done, &matched](ReadResult result) {
+	      done(matched && result.is<ReadRange>() && result.p<ReadRange>().filled == 1);
+	    });
+	});
+      }, [done](Event) { done(false); })) done(false);
+  }));
+}
+
+static void getterOnly()
+{
+  ZuTestScope(getterOnly);
+  using namespace Zdf;
+  auto frame = open<GetterOnly>({"test", "getter"}, {1, 0, 0});
+  ZuCheck(append<GetterOnly>(frame, [](auto &writer) { return writer.write({42.}); }));
+  if (!frame) return;
+  ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
+    frame->bind(ZfSchema<GetterOnly>::instance()).read(0, 1,
+      [](Offset, const GetterOnly &) { }, [done](ReadResult result) {
+	done(result.is<ZeException>());
+      });
+  }));
+  bool matched = false;
+  auto factory = frame->factory();
+  ZuCheck(onShard<bool>(frame->shard(), [frame, factory, &matched](auto done) {
+    frame->bind(factory).read(0, 1,
+      [factory, &matched](Offset offset, const ZfVTuple &row) {
+	matched = offset == 0 && factory->fields[0]->get.get<ZfFieldTC::Float>(&row, 0) == 42.;
+      }, [&matched, done](ReadResult result) {
+	done(result.is<ReadRange>() && result.p<ReadRange>().filled == 1 && matched);
+      });
+  }));
+}
+
+static void versionAndRetry()
+{
+  ZuTestScope(versionAndRetry);
+  using namespace Zdf;
+  FrameKey key{"test", "upgrade"};
+  const ZuTime epoch{"1980/01/01"};
+  auto frame = open<HistoricalRow>(key, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
+  ZuCheck(append<HistoricalRow>(frame, [epoch](auto &writer) {
+    return writer.write({epoch + ns(100), epoch + ns(80)});
+  }));
+  frame = {};
+  ZuCheck(!open<BadOrder>(key, {1, 1, 0}, OpenMode::FindOnly));
+  frame = open<ExtendedRow>(key, {1, 1, 0}, OpenMode::FindOnly, ZuTime{"1975/01/01"});
+  ZuCheck(frame && frame->epoch() == epoch && frame->version() == ZuSemVer(1, 1, 0));
+  if (!frame) return;
+  ZuCheck(frame->start(2) == 1 && frame->series<TimeSeries>(2)->epoch() == epoch);
+  frame = {};
+  frame = open(key);
+  ZuCheck(frame && frame->start(2) == 1 && frame->version() == ZuSemVer(1, 1, 0));
+  ZuCheck(!open<HistoricalRow>(key, {1, 0, 0}));
+  ZuCheck(!open<ExtendedRow>({"test", "otherMajor"}, {2, 0, 0}));
+  ZuCheck(append<ExtendedRow>(frame, [epoch](auto &writer) {
+    return writer.write({epoch + ns(250), epoch, epoch});
+  }));
+  const int64_t primary[]{100, 250}, source[]{80, 0}, extra[]{0};
+  ZuCheck(timeOffsets(frame, 0, epoch, primary));
+  ZuCheck(timeOffsets(frame, 1, epoch, source));
+  ZuCheck(timeOffsets(frame, 2, epoch, extra));
+}
+
+static void prefixNulls()
+{
+  ZuTestScope(prefixNulls);
+  using namespace Zdf;
+  FrameKey key{"test", "prefixNulls"};
+  {
+    auto original = open<Tick>(key, {1, 0, 0});
+    ZuCheck(append<Tick>(original, [](auto &writer) {
+      for (unsigned i = 0; i < 100; ++i)
+	if (!writer.write({1.})) return false;
+      return true;
+    }));
+  }
+  auto frame = open<TickSize>(key, {1, 1, 0}, OpenMode::FindOnly);
+  ZuCheck(frame && frame->start(1) == 100 && frame->start(2) == 100);
+  if (!frame) return;
+  ZuCheck(append<TickSize>(frame, [](auto &writer) {
+    return writer.write({1., 0, 0}) && writer.write({1., 42, 42});
+  }));
+  unsigned seen = 0;
+  bool values = true;
+  auto check = [&seen, &values](Offset offset, int64_t signedSize, uint64_t unsignedSize) {
+    constexpr int64_t signedValues[]{ZuCmp<int64_t>::null(), 0, 42};
+    constexpr uint64_t unsignedValues[]{ZuCmp<uint64_t>::null(), 0, 42};
+    values = values && seen < 3 && offset == 99 + seen &&
+      signedSize == signedValues[seen] && unsignedSize == unsignedValues[seen];
+    ++seen;
+  };
+  auto finite = [&seen, &values](ReadResult result) {
+    return values && seen == 3 && result.is<ReadRange>() &&
+      result.p<ReadRange>().next == 102;
+  };
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &check, &finite](auto done) {
+    frame->bind(ZfSchema<TickSize>::instance()).read(99, 3,
+      [&check](Offset offset, const TickSize &row) {
+	check(offset, row.signedSize, row.unsignedSize);
+      }, [&finite, done](ReadResult result) { done(finite(ZuMv(result))); });
+  }));
+  seen = 0;
+  values = true;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &check, &finite](auto done) {
+    auto factory = frame->factory();
+    auto signedSlot = factory->lookup("signedSize");
+    auto unsignedSlot = factory->lookup("unsignedSize");
+    frame->bind(factory).read(99, 3, [factory, signedSlot, unsignedSlot, &check](
+      Offset offset, const ZfVTuple &row
+    ) {
+      check(offset,
+	factory->fields[signedSlot]->get.get<ZfFieldTC::Int64>(&row, signedSlot),
+	factory->fields[unsignedSlot]->get.get<ZfFieldTC::UInt64>(&row, unsignedSlot));
+    }, [&finite, done](ReadResult result) { done(finite(ZuMv(result))); });
+  }));
+}
+
+static void concurrentEpoch()
 {
   ZuTestScope(concurrentEpoch);
-  using Original = ZmRef<HistoricalFrame>;
-  using Extended = ZmRef<Zdf::DataFrame<ExtendedRow>>;
-  using Early = ZfField(ExtendedRow, early);
-  using Primary = ZfField(ExtendedRow, primary);
-  using Source = ZfField(ExtendedRow, source);
-  auto name = fixtureName("race", fixtureID);
+  using namespace Zdf;
+  FrameKey key{"race", "history"};
   const ZuTime epoch{"1980/01/01"};
   const ZuTime alternate{"1975/01/01"};
-
-  Original original;
-  Extended extended;
-  unsigned remaining = 2;
-  bool ok = awaitShard<bool>([
-    name, epoch, alternate, &original, &extended, &remaining
-  ](auto done) {
-    auto complete = [done, epoch, &original, &extended, &remaining]() {
-      if (--remaining) return;
-      done(original && extended && original->series<HistoricalPrimary>()->epoch() == epoch &&
-	original->series<HistoricalSource>()->epoch() == epoch &&
-	extended->series<Early>()->epoch() == epoch &&
-	extended->series<Primary>()->epoch() == epoch &&
-	extended->series<Source>()->epoch() == epoch);
-    };
-    store->openDF<HistoricalRow, false, true>(0, name, epoch,
-      [complete, &original](Original df) { original = ZuMv(df); complete(); });
-    store->openDF<ExtendedRow, false, true>(0, name, alternate,
-      [complete, &extended](Extended df) { extended = ZuMv(df); complete(); });
-  });
-  ZuCHECK(ok, "concurrent create-if-missing requests share the first accepted origin");
+  FrameRef first, second, unrelated;
+  FrameKey other{"race", "unrelated"};
+  // Select a key on the opposite shard so the queue cannot serialize it.
+  if (store->shard(key) == store->shard(other)) other.name << 'x';
+  for (unsigned i = 0; i < 32 && store->shard(key) == store->shard(other); ++i)
+    other.name << 'x';
+  ZuCheck(store->shard(key) != store->shard(other));
+  ZmSemaphore completions;
+  store->openDF(key, {1, 0, 0}, ZfSchema<HistoricalRow>::instance(),
+    OpenMode::CreateIfMissing, epoch, [&first, &completions](auto frame) {
+      first = ZuMv(frame);
+      completions.post();
+    });
+  store->openDF(key, {1, 0, 0}, ZfSchema<HistoricalRow>::instance(),
+    OpenMode::CreateIfMissing, alternate, [&second, &completions](auto frame) {
+      second = ZuMv(frame);
+      completions.post();
+    });
+  store->openDF(other, {1, 0, 0}, ZfSchema<HistoricalRow>::instance(),
+    OpenMode::CreateIfMissing, [&unrelated, &completions](auto frame) {
+      unrelated = ZuMv(frame);
+      completions.post();
+    });
+  for (unsigned i = 0; i < 3; ++i) completions.wait();
+  ZuCheck(first && second && unrelated && first.ptr() == second.ptr());
+  ZuCheck(first && second && first->epoch() == epoch && second->epoch() == epoch);
 }
 
-static void historicalStorage(ZuCSpan module)
+static void componentNames()
 {
-  ZuTestScopeRT(historicalStorage);
-  ZuCSpan mode = getenv("ZDF_TEST_PERSISTENCE");
-  if (mode && (!module || (mode != "seed" && mode != "reopen")))
-    throw ZeEXCEPT(Error, "ZdfStoreTest", "select seed or reopen with a persistent backend");
-  if (mode == "reopen") {
-    ZuTestCallRT(persistentReopen, 1);
-  } else {
-    auto now = Zm::now();
-    uint64_t fixtureID = mode ? 1 : uint64_t(now.sec()) * 1000000000 + now.nsec();
-    ZuTestCallRT(historicalEpoch, fixtureID);
-    ZuTestCallRT(epochOnReopen, fixtureID);
-    ZuTestCallRT(concurrentEpoch, fixtureID);
-    ZuTestCallRT(timeFloor, fixtureID);
-    ZuTestCallRT(sourceTimestamps, fixtureID);
+  ZuTestScope(componentNames);
+  using namespace Zdf;
+  auto a = open<Tick>({"n:a", "b/c"}, {1, 0, 0});
+  auto b = open<Tick>({"n", "a:b/c"}, {1, 0, 0});
+  ZuCheck(a && b && a.ptr() != b.ptr());
+  if (a && b) {
+    auto x = a->series<Series<FloatDecoder>>(0);
+    auto y = b->series<Series<FloatDecoder>>(0);
+    ZuCheck(x && y && x->id() != y->id());
+    constexpr char canonical[] = "@df/3:n:a3:b/c";
+    ZuCheck(a->key() == canonical && b->key() == "@df/1:n5:a:b/c");
+    ZuCheck(a->shard() == (ZuCharSpanHash::hash(canonical, sizeof(canonical) - 1) & 1));
   }
+  FrameKey longKey{"n", "123456789012345678901234567890123456"};
+  ZuCheck(open<Tick>(longKey, {1, 0, 0}));
+  longKey.name << '0';
+  ZuCheck(!open<Tick>(longKey, {1, 0, 0}));
+  using DirectRef = ZmRef<Series<Decoder>>;
+  auto reserved = ZmBlock<DirectRef>{}([](auto done) {
+    store->openSeries<Decoder, true>(0, "@df/1:n1:k/0", ZuMv(done));
+  });
+  ZuCheck(!reserved);
+}
+
+static void mismatchedEpoch()
+{
+  ZuTestScope(mismatchedEpoch);
+  using namespace Zdf;
+  const FrameKey key{"test", "wrongEpoch"};
+  auto shard = store->shard(key);
+  const ZuTime expected{"1980/01/01"}, actual{"1975/01/01"};
+  auto staged = onShard<bool>(shard, [key, shard, expected, actual](auto done) {
+    auto table = store->frameTbl();
+    ZmRef<ZdbRow<DB::Frame>> row = new ZdbRow<DB::Frame>{table, shard};
+    FrameString json;
+    ZfJSON::save(json, *ZfSchema<HistoricalRow>::instance());
+    new (row->ptr()) DB::Frame{
+      .ns = key.ns, .name = key.name,
+      .version = ZuSemVer(1, 0, 0).value(),
+      .json = ZuMv(json), .epoch = expected, .starts = {0, 0}
+    };
+    table->insert(ZuMv(row), [shard, actual, done](ZdbRow<DB::Frame> *record) {
+      if (!record || !record->commit()) { done(false); return; }
+      auto table = store->seriesFixedTbl();
+      ZmRef<ZdbRow<DB::SeriesFixed>> row = new ZdbRow<DB::SeriesFixed>{table, shard};
+      new (row->ptr()) DB::SeriesFixed{
+	.id = 0xffffU, .name = "@df/4:test10:wrongEpoch/0", .epoch = actual
+      };
+      table->insert(ZuMv(row), [done](ZdbRow<DB::SeriesFixed> *record) {
+	done(record && record->commit());
+      });
+    });
+  });
+  ZuCheck(staged);
+  ZuCheck(!open(key));
+  ZuCheck(!open<HistoricalRow>(key, {1, 0, 0}));
+}
+
+static void compatibility()
+{
+  ZuTestScope(compatibility);
+  using namespace Zdf;
+  namespace TC = ZfFieldTC;
+  namespace Prop = ZfVFieldProp;
+  enum {
+    Base, Missing, Added, Renamed, Reordered, Inserted, Width,
+    Sign, Scale, Codec, Index, Primary, EnumValue, FlagBit, Ignored
+  };
+  auto schema = [](unsigned change) {
+    ZfFactory factory;
+    auto add = [&factory](unsigned code, ZuCSpan id, ZfVFieldProp::T props = {}) {
+      return factory.addField(factory.addType(code), id, Prop::Series() | props);
+    };
+    auto addInt = [&add, change] {
+      unsigned code = change == Width ? TC::Int64 : change == Sign ? TC::UInt32 : TC::Int32;
+      add(code, change == Renamed ? "renamed" : "seq",
+	(change == Codec ? Prop::Delta() : 0) |
+	(change == Index ? 0 : Prop::Index()));
+    };
+    auto addFixed = [&add, change] {
+      add(TC::Fixed, "price")->ndp = change == Scale ? 4 : 3;
+    };
+    if (change == Reordered) {
+      addFixed();
+      addInt();
+    } else {
+      addInt();
+      if (change == Inserted) add(TC::Float, "inserted");
+      if (change == Ignored) factory.addField(factory.addType(TC::Float), "ignored");
+      if (change != Missing) addFixed();
+    }
+    ZfVSchemaEnum sides{"Side"};
+    (void)sides.map.add("Sell", change == EnumValue ? 2 : 1);
+    auto side = factory.addEnum(ZuMv(sides));
+    factory.addField(
+      factory.addType(TC::UInt8, Prop::Enum(), {.enum_ = side}), "side", Prop::Series());
+    ZfVSchemaFlags permissions{"Permissions"};
+    (void)permissions.map.add("Read", change == FlagBit ? 2 : 1);
+    auto bits = factory.addFlags(ZuMv(permissions));
+    factory.addField(
+      factory.addType(TC::UInt8, Prop::Flags(), {.flags = bits}), "flags", Prop::Series());
+    add(TC::Time, "event", change == Primary ? 0 : Prop::Index());
+    if (change == Added) add(TC::Float, "added");
+    factory.finish();
+    return factory;
+  };
+  auto base = schema(Base);
+  const FrameKey key{"test", "compatibility"};
+  auto supplied = [&key](ZfFactory &factory) {
+    return ZmBlock<FrameRef>{}([&key, &factory](auto done) {
+      store->openDF(key, {1, 0, 0}, &factory, OpenMode::CreateIfMissing, {}, ZuMv(done));
+    });
+  };
+  auto catalogJSON = [&key] {
+    return onShard<FrameString>(store->shard(key), [&key](auto done) {
+      store->frameTbl()->find<0>(store->shard(key), ZuFwdTuple(key.ns, key.name),
+	[done](ZdbRowRef<DB::Frame> row) { done(row ? row->data().json : FrameString{}); });
+    });
+  };
+  auto frame = supplied(base);
+  ZuCheck(frame && frame->columns().length() == 5);
+  auto original = catalogJSON();
+  ZuCheck(original);
+  for (unsigned variant = Missing; variant <= FlagBit; ++variant) {
+    auto candidate = schema(variant);
+    ZuCheck(!supplied(candidate), log_(variant));
+  }
+  auto ignored = schema(Ignored);
+  ZuCheck(supplied(ignored).ptr() == frame.ptr());
+  frame = {};
+  for (unsigned variant = Missing; variant <= FlagBit; ++variant) {
+    auto candidate = schema(variant);
+    ZuCheck(!supplied(candidate), log_(variant));
+  }
+  ZuCheck(supplied(ignored));
+  ZuCheck(catalogJSON() == original);
+}
+
+static void catalog()
+{
+  ZuTestScope(catalog);
+  ZuTestCall(historicalEpoch);
+  ZuTestCall(timeFloor);
+  ZuTestCall(nativeAndRuntime);
+  ZuTestCall(compatibility);
+  ZuTestCall(externalTime);
+  ZuTestCall(getterOnly);
+  ZuTestCall(versionAndRetry);
+  ZuTestCall(prefixNulls);
+  ZuTestCall(concurrentEpoch);
+  ZuTestCall(componentNames);
+  ZuTestCall(mismatchedEpoch);
 }
 
 int main(int argc, char **argv)
@@ -496,7 +723,7 @@ int main(int argc, char **argv)
 
   bool lifecycleOK = false;
   try {
-    auto cf = zdftest::testCf(module, getenv("ZDB_CONNECT"), true);
+    auto cf = zdftest::testCf(module, getenv("ZDB_CONNECT"), true, true);
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
@@ -515,6 +742,7 @@ int main(int argc, char **argv)
 	done.post();
       },
       .downFn = [](Zdb *, bool) {
+	store->close();
 	ZiLOG(Info, "ZdfStoreTest", "INACTIVE");
       }
     }, zdftest::testStore(module));
@@ -534,11 +762,12 @@ int main(int argc, char **argv)
         });
       });
       waitFor(finished);
-      if (opened) ZuTestCall(historicalStorage, module);
+      if (opened) ZuTestCall(catalog);
     }
 
     db->stop(); // closes all tables
 
+    store->final();
     db->final();
 
     ZiLOG(Debug, "ZdfStoreTest", (ZeString{} << '\n' << Ztc::hashCSV()));

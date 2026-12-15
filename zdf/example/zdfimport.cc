@@ -18,15 +18,6 @@ ZfStruct(, Input,
   (event,	(Ctor<0>, CSV::ISO),	Time),
   (source,	(Ctor<1>, CSV::ISO),	Time));
 
-struct Sample {
-  ZuTime	source;
-};
-ZfStruct(, Sample, (source, (Ctor<0>, Series), Time));
-
-using Frame = Zdf::DataFrame<Sample, true>;
-using Event = Zdf::TimeField<Sample>;
-using Source = ZfField(Sample, source);
-
 static ZeException rowError(unsigned row, const char *field, const char *reason)
 {
   return ZeEXCEPT(Error, "zdfimport", ([row, field, reason](auto &s) {
@@ -71,46 +62,54 @@ static int import(
     }
   }
 
-  auto frame = zdfexample::wait<ZmRef<Frame>>([&store, epoch](auto done) {
-    store.openDF<Sample, true, true>(0, "history", epoch, done);
+  using namespace Zdf;
+  ZfFactory schema;
+  auto type = schema.addType(ZfFieldTC::Time);
+  schema.addField(type, "event", ZfVFieldProp::Series() | ZfVFieldProp::Index());
+  schema.addField(type, "source", ZfVFieldProp::Series());
+  schema.finish();
+  auto frame = zdfexample::wait<ZmRef<DataFrame>>([&store, &schema, epoch](auto done) {
+    store.openDF({"csv", "history"}, {1, 0, 0}, &schema, OpenMode::CreateIfMissing, epoch, done);
   });
   if (!frame) return 1;
 
   bool ready = false;
-  auto writer = zdfexample::wait<ZmRef<Frame::Writer>>([frame, &ready](auto done) {
+  auto writer = zdfexample::wait<FrameWriter<ZfVTuple>>([frame, &ready](auto done) {
     frame->run([frame, &ready, done] {
-      if (!frame->write([&ready, done](auto writer) {
+      if (!frame->bind(frame->factory()).write([&ready, done](auto writer) {
 	ready = true;
 	done(ZuMv(writer));
       }, [&ready, done](ZeException error) {
 	zdfexample::report(ZuMv(error));
-	if (!ready) done(ZmRef<Frame::Writer>{});
-      })) done(ZmRef<Frame::Writer>{});
+	if (!ready) done(FrameWriter<ZfVTuple>{});
+      })) done(FrameWriter<ZfVTuple>{});
     });
   });
   if (!writer) return 1;
 
   int status = 0;
   unsigned rows = 0;
-  auto eventSeries = frame->series<Event>();
-  auto sourceSeries = frame->series<Source>();
+  const auto eventIndex = frame->seriesIndex("event");
+  const auto sourceIndex = frame->seriesIndex("source");
+  auto eventSeries = frame->series<TimeSeries>(eventIndex);
+  auto sourceSeries = frame->series<TimeSeries>(sourceIndex);
+  auto factory = frame->factory();
+  const auto eventSlot = factory->lookup("event");
+  const auto sourceSlot = factory->lookup("source");
   try {
     ZuTime prev;
     auto append = [
-      &prev, &rows, &eventSeries, &sourceSeries, &frame, &writer
+      &prev, &rows, &frame, &writer, factory, eventSlot, sourceSlot
     ](unsigned row, ZuTime event, ZuTime source) {
       if (*prev && event < prev) throw rowError(row, "event", "timestamps must be ordered");
-      int64_t offset;
-      if (!eventSeries->timeOffset(event, offset))
-	throw rowError(row, "event", "timestamp is outside the representable epoch range");
-      if (!sourceSeries->timeOffset(source, offset))
-	throw rowError(row, "source", "timestamp is outside the representable epoch range");
-      // Two nonnegative offsets at most INT64_MAX always have a representable delta.
-      if (!zdfexample::wait<bool>([frame, writer, event, source](auto done) {
-	frame->run([writer, event, source, done] {
-	  writer->write(Sample{source}, event);
-	  done(!writer->failed());
-	});
+      auto attempt = [factory, eventSlot, sourceSlot, &writer, event, source](auto done) {
+	auto tuple = ZfLocal(factory);
+	factory->fields[eventSlot]->set.set<ZfFieldTC::Time>(tuple, eventSlot, event);
+	factory->fields[sourceSlot]->set.set<ZfFieldTC::Time>(tuple, sourceSlot, source);
+	done(writer.write(*tuple));
+      };
+      if (!zdfexample::wait<bool>([frame, &attempt](auto done) {
+	frame->run([&attempt, done] { attempt(done); });
       })) throw rowError(row, "row", "append failed");
       prev = event;
       ++rows;
@@ -122,9 +121,7 @@ static int import(
   }
 
   zdfexample::wait<>([&frame, &writer](auto done) {
-    frame->run([frame, writer = ZuMv(writer), done]() mutable {
-      frame->stopWriting([writer = ZuMv(writer), done] { done(); });
-    });
+    frame->run([&writer, done] { writer.stop(done); });
   });
   if (status) return status;
   if (!rows) std::cout << "no rows\n";
@@ -132,10 +129,13 @@ static int import(
   ZuDateTimeFmt::ISO fmt;
   for (Zdf::Offset first = 0; first < rows;) {
     ZuFixed events[16], sources[16];
-    auto result = zdfexample::wait<Zdf::ReadResult>([frame, first, &events, &sources](auto done) {
-      frame->run([frame, first, &events, &sources, done] {
-	frame->read<Event, Source>(
-	  first, {ZuSpan<ZuFixed>{events}, ZuSpan<ZuFixed>{sources}}, done);
+    const ReadColumn selection[]{
+      {eventIndex, ZuSpan<ZuFixed>{events}},
+      {sourceIndex, ZuSpan<ZuFixed>{sources}}
+    };
+    auto result = zdfexample::wait<ReadResult>([frame, first, &selection](auto done) {
+      frame->run([frame, first, &selection, done] {
+	frame->read(first, selection, done);
       });
     });
     if (result.is<ZeException>()) {

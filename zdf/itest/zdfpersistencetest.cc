@@ -1,0 +1,986 @@
+//  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
+//  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
+
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details)
+
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <errno.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+#include <zof/ZuLib.hh>
+#include <zof/ZuTestUtil.hh>
+
+#include <zof/ZmSemaphore.hh>
+
+#include <zof/ZfJSON.hh>
+
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMxConfig.hh>
+
+#include <zof/ZdfStore.hh>
+
+#include "../../zi/test/ZiTest.hh"
+
+using namespace ZuTestUtil;
+using namespace Zdf;
+
+using FrameRef = ZmRef<DataFrame>;
+using TestString = ZtString<ZtStringHeapID<"Zdf.Persistence.Text">>;
+
+struct Config {
+  ZfCf::Union<>	mx;
+  ZfCf::Union<>	zdb;
+};
+ZfStruct(ZuPP_Empty(), (Config, Cf),
+  (mx,	(Ctor<0>),	UDT),
+  (zdb,	(Ctor<1>),	UDT));
+
+struct Row {
+  double	foo;
+  double	bar;
+};
+ZfStruct(ZuPP_Empty(), Row,
+  (foo,	(Series),	Float),
+  (bar,	(Series),	Float));
+
+struct WrongRow {
+  double	foo;
+  int32_t	bar;
+};
+ZfStruct(ZuPP_Empty(), WrongRow,
+  (foo,	(Series),	Float),
+  (bar,	(Series),	Int32));
+
+struct FirstField {
+  double	foo;
+};
+ZfStruct(ZuPP_Empty(), FirstField, (foo, (Series), Float));
+
+struct Scalar {
+  int64_t	value;
+};
+ZfStruct(ZuPP_Empty(), Scalar, (value, (Series), Int64));
+
+struct Original {
+  ZuTime	event;
+  double	price;
+};
+ZfStruct(ZuPP_Empty(), Original,
+  (event,	(Series, Index),	Time),
+  (price,	(Series),		Float));
+
+struct Extended {
+  ZuTime	event;
+  double	price;
+  int32_t	quantity;
+};
+ZfStruct(ZuPP_Empty(), Extended,
+  (event,	(Series, Index),	Time),
+  (price,	(Series),		Float),
+  (quantity,	(Series, Index),	Int32));
+
+struct ExtendedAgain {
+  ZuTime	event;
+  double	price;
+  int32_t	quantity;
+  double	mid;
+};
+ZfStruct(ZuPP_Empty(), ExtendedAgain,
+  (event,	(Series, Index),	Time),
+  (price,	(Series),		Float),
+  (quantity,	(Series, Index),	Int32),
+  (mid,		(Series),		Float));
+
+static const FrameKey NativeKey{"app/n:s", "native"};
+static const FrameKey ManualKey{"app/n:s", "manual"};
+static const FrameKey CompiledKey{"app/n:s", "compiled"};
+static const FrameKey ScalarKey{"app/n:s", "scalar"};
+static const FrameKey QuotesKey{"market", "quotes"};
+static constexpr ZuSemVer V10{1, 0, 0}, V11{1, 1, 0}, V111{1, 1, 1}, V12{1, 2, 0}, V20{2, 0, 0};
+static const ZuTime Epoch{"2020/01/01"};
+
+static void require(bool condition, const char *message)
+{
+  if (!condition) throw ZeEXCEPT(Error, "ZdfPersistenceTest", message);
+}
+
+template <typename T, typename Fn>
+static T wait(Fn start)
+{
+  T value{};
+  ZmSemaphore complete;
+  start([&value, &complete](T result) {
+    value = ZuMv(result);
+    complete.post();
+  });
+  complete.wait();
+  return value;
+}
+
+class Fixture {
+  class FixtureDB : public ZmHeap<FixtureDB>, public Zdb {
+    friend inline ZuStringT<"Zdf.Persistence.DB"> ZmHeapID(FixtureDB *);
+  public:
+    explicit FixtureDB(Fixture *fixture) : fixture{fixture} { }
+    Fixture *fixture;
+  };
+
+public:
+  Fixture() = default;
+  ~Fixture() { stop(); }
+
+  void start(ZuCSpan connect) {
+    ZuCSpan module = getenv("ZDB_MODULE");
+    require(module && connect, "missing SQLite module or connect path");
+    m_connect = connect;
+    ZmRef<ZfCf::Defines> defines = new ZfCf::Defines{};
+    defines->add(ZfCf::DefKey{"MODULE"}, ZfCf::DefVal{module});
+    defines->add(ZfCf::DefKey{"CONNECT"}, ZfCf::DefVal{connect});
+    auto parsed = ZfCf::scan(
+      "threads: [df0, df1],"
+      "zdb: {thread: zdb, shards: 2, hostID: self,"
+      "  hosts: {self: {standalone: true}}, tables: {},"
+      "  store: {thread: store, replicated: true, module: ${MODULE}, connect: ${CONNECT}}},"
+      "mx: {nThreads: 6, rxThread: rx, txThread: tx, threads: {"
+      "  1: {name: rx, isolated: true}, 2: {name: tx, isolated: true},"
+      "  3: {name: zdb, isolated: true}, 4: {name: store, isolated: true},"
+      "  5: {name: df0, isolated: true}, 6: {name: df1, isolated: true}}}",
+      {}, ZuMv(defines));
+    const auto *cf = parsed.p<1>().ptr();
+    require(bool(cf), "invalid fixture configuration");
+    auto config = ZfCf::handler<Config>(cf).ctor();
+    m_mx = new ZiMultiplex{ZiMxParams_load("mx", config.mx.p<const ZfCf::AnyNode *>())};
+    ZdbCf dbCf{config.zdb.p<const ZfCf::AnyNode *>()};
+    Store::dbCf(cf, dbCf);
+    m_db = new FixtureDB{this};
+    m_db->init(ZuMv(dbCf), m_mx, ZdbHandler{
+      .upFn = [](Zdb *db, ZdbHost *) { static_cast<FixtureDB *>(db)->fixture->m_active.post(); },
+      .downFn = [](Zdb *db, bool failed) {
+	auto &fixture = *static_cast<FixtureDB *>(db)->fixture;
+	fixture.m_store.close();
+	if (failed) fixture.m_failed = 1;
+	fixture.m_active.post();
+      }
+    }, {});
+    m_store.init(m_db);
+    m_initialized = true;
+    require((m_mxStarted = m_mx->start()), "multiplexer start failed");
+    require((m_dbStarted = m_db->start()), "database start failed");
+    m_active.wait();
+    require(!m_failed && on<bool>(0, [this](auto complete) {
+      m_store.open(ZuMv(complete));
+    }), "store open failed");
+  }
+
+  bool stop() {
+    bool ok = true;
+    if (m_dbStarted) {
+      m_dbStarted = false;
+      ok = m_db->stop();
+    }
+    if (m_initialized) {
+      m_initialized = false;
+      m_store.final();
+    }
+    if (m_mxStarted) {
+      m_mxStarted = false;
+      ok = m_mx->stop() && ok;
+    }
+    if (m_db) {
+      m_db->final();
+      m_db = {};
+    }
+    return ok && !m_failed;
+  }
+
+  template <typename T, typename Fn>
+  T on(Shard shard, Fn start) {
+    return wait<T>([this, shard, start = ZuMv(start)](auto complete) mutable {
+      m_store.run(shard, [start = ZuMv(start), complete]() mutable {
+	start(complete);
+      });
+    });
+  }
+
+  template <typename ...Args>
+  FrameRef open(const FrameKey &key, Args &&...args) {
+    return on<FrameRef>(m_store.shard(key), [this, &key, &args...](auto complete) {
+      m_store.openDF(key, ZuFwd<Args>(args)..., ZuMv(complete));
+    });
+  }
+
+  template <typename Schema, typename Fn>
+  bool append(DataFrame &frame, Schema *schema, Fn appender) {
+    using Object = typename Schema::Object;
+    bool acquired = false;
+    return on<bool>(frame.shard(), [
+      &frame, schema, appender = ZuMv(appender), &acquired
+    ](auto complete) mutable {
+      auto binding = frame.bind(schema);
+      if (!binding) { complete(false); return; }
+      auto accepted = binding.write(
+	[appender = ZuMv(appender), complete, &acquired](FrameWriter<Object> writer) mutable {
+	  acquired = true;
+	  bool ok = appender([&writer](const Object &row) { return writer.write(row); });
+	  writer.stop([complete, ok] { complete(ok); });
+	},
+	[complete, &acquired](ZeException event) {
+	  ZiLogEvent(ZuMv(event));
+	  if (!acquired) complete(false);
+	});
+      if (!accepted) complete(false);
+    });
+  }
+
+  template <typename Schema, typename Fn>
+  bool read(DataFrame &frame, Schema *schema, Offset first, Offset count, Fn check) {
+    Offset next = first;
+    bool ok = true;
+    auto result = on<ReadResult>(frame.shard(), [
+      &frame, schema, first, count, &next, &ok, check = ZuMv(check)
+    ](auto complete) mutable {
+      frame.bind(schema).read(first, count,
+	[&next, &ok, check = ZuMv(check)](Offset offset, const auto &row) mutable {
+	  ok = offset == next++ && check(offset, row) && ok;
+	}, ZuMv(complete));
+    });
+    return ok && !result.type() && result.template p<0>().filled == count &&
+      next == first + count && result.template p<0>().next == next;
+  }
+
+  DB::Frame catalog(const FrameKey &key) {
+    return on<DB::Frame>(m_store.shard(key), [this, &key](auto complete) {
+      m_store.frameTbl()->find<0>(
+	m_store.shard(key), ZuFwdTuple(key.ns, key.name), [complete](auto row) {
+	  complete(row ? *row->ptr() : DB::Frame{});
+	});
+    });
+  }
+
+  bool stage(const FrameKey &key, ZuSemVer version, ZuCSpan json, Starts starts, bool create) {
+    return on<bool>(m_store.shard(key), [
+      this, &key, version, json, starts = ZuMv(starts), create
+    ](auto complete) mutable {
+      auto *table = m_store.frameTbl();
+      auto shard = m_store.shard(key);
+      if (create) {
+	ZdbRowRef<DB::Frame> row = new ZdbRow<DB::Frame>{table, shard};
+	new (row->ptr()) DB::Frame{key.ns, key.name, version.value(), json, Epoch, ZuMv(starts)};
+	table->insert(ZuMv(row), [complete](ZdbRow<DB::Frame> *row) {
+	  complete(row && row->commit());
+	});
+	return;
+      }
+      table->find<0>(shard, ZuFwdTuple(key.ns, key.name), [
+	table, version, json, starts = ZuMv(starts), complete
+      ](auto row) mutable {
+	if (!row) { complete(false); return; }
+	table->update(ZuMv(row), [
+	  version, json, starts = ZuMv(starts), complete
+	](ZdbRow<DB::Frame> *row) mutable {
+	  if (!row) { complete(false); return; }
+	  row->data().version = version.value();
+	  row->data().json = json;
+	  row->data().starts = ZuMv(starts);
+	  complete(bool(row->commit()));
+	});
+      });
+    });
+  }
+
+  bool rejectsReserved() {
+    return on<bool>(0, [this](auto complete) {
+      m_store.openSeries<Decoder, true>(0, "@df/reserved", [this, complete](auto series) {
+	if (series) { complete(false); return; }
+	m_store.openTimeSeries<true>(0, "@df/reserved", Epoch, [complete](auto time) {
+	  complete(!time);
+	});
+      });
+    });
+  }
+
+  template <unsigned N>
+  void recordIDs(const char *suffix, const SeriesID (&ids)[N]) const {
+    TestString path = m_connect;
+    path << '.' << suffix;
+    constexpr unsigned flags = ZiFile::GC | ZiFile::WriteOnly | ZiFile::Create | ZiFile::Truncate;
+    ZiFile file{Zi::Path{path}, flags};
+    require(file && file.write(ids, sizeof(ids)) == Zi::OK, "record fixture series IDs");
+  }
+
+  template <unsigned N>
+  void checkIDs(const char *suffix, const SeriesID (&ids)[N]) const {
+    TestString path = m_connect;
+    path << '.' << suffix;
+    ZiFile file{Zi::Path{path}, ZiFile::GC | ZiFile::ReadOnly};
+    SeriesID expected[N];
+    require(file && file.read(expected, sizeof(expected)) == sizeof(expected),
+      "read fixture series IDs");
+    for (unsigned i = 0; i < N; ++i)
+      require(ids[i] && ids[i] == expected[i], "series ID changed across loads");
+  }
+
+private:
+  ZuPtr<ZiMultiplex>	m_mx;
+  ZmRef<Zdb>		m_db;
+  TestString		m_connect;
+  Store			m_store;
+  ZmSemaphore		m_active;
+  ZmAtomic<unsigned>	m_failed{0};
+  bool			m_initialized = false;
+  bool			m_mxStarted = false;
+  bool			m_dbStarted = false;
+};
+
+static ZuTime timestamp(Offset offset) { return Epoch + ZuTime{int64_t(offset + 1)}; }
+
+template <typename Schema>
+static FrameRef create(Fixture &fixture, const FrameKey &key, Schema *schema, ZuSemVer v = V10)
+{
+  auto frame = fixture.open(key, v, schema, OpenMode::CreateIfMissing, Epoch);
+  require(bool(frame), "schema-supplied create failed");
+  return frame;
+}
+
+static bool frameInfo(const FrameRef &frame, ZuSemVer version, Offset count)
+{
+  if (!frame) return false;
+  return wait<bool>([&frame, version, count](auto complete) {
+    frame->run([frame, version, count, complete] {
+      complete(frame->version() == version && frame->count() == count);
+    });
+  });
+}
+
+template <typename Series>
+static SeriesID seriesID(DataFrame &frame, SeriesIndex index)
+{
+  auto series = frame.series<Series>(index);
+  require(bool(series), "unexpected series decoder for stored column");
+  require(series->id() != 0, "series ID must be nonzero");
+  return series->id();
+}
+
+static void rowMetadata(DataFrame &frame)
+{
+  require(frame.seriesIndex("foo") == 0 && frame.seriesIndex("bar") == 1,
+    "stored field ordering");
+  require(seriesID<Series<FloatDecoder>>(frame, 0) != seriesID<Series<FloatDecoder>>(frame, 1),
+    "distinct stored columns share a series ID");
+}
+
+static void nativeSeed(Fixture &fixture)
+{
+  auto schema = ZfSchema<Row>::instance();
+  auto frame = create(fixture, NativeKey, schema);
+  require(fixture.append(*frame, schema, [](auto append) { return append(Row{1., 2.}); }),
+    "native row append failed");
+  rowMetadata(*frame);
+  fixture.recordIDs("native",
+    {seriesID<Series<FloatDecoder>>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
+
+  using Prop = ZfVFieldProp::T;
+  ZfFactory manually;
+  auto type = manually.addType(ZfFieldTC::Float);
+  const Prop series = ZfVFieldProp::Series();
+  manually.addField(type, "foo", series);
+  manually.addField(type, "bar", series);
+  manually.finish();
+  frame = create(fixture, ManualKey, &manually);
+  auto *factory = &manually;
+  auto tuple = ZfLocal(factory);
+  auto &record = *static_cast<ZfVTuple *>(tuple.ptr());
+  manually.fields[0]->set.set<ZfFieldTC::Float>(&record, 0, 5.);
+  manually.fields[1]->set.set<ZfFieldTC::Float>(&record, 1, 6.);
+  require(fixture.append(*frame, &manually, [&record](auto append) { return append(record); }),
+    "manual factory append failed");
+
+  using Compiled = ZfTuple<Row>;
+  auto compiled = ZfSchema<Compiled>::instance();
+  frame = create(fixture, CompiledKey, compiled);
+  auto value = ZfLocal(compiled);
+  compiled->fields[0]->set.set<ZfFieldTC::Float>(value.ptr(), 0, 7.);
+  compiled->fields[1]->set.set<ZfFieldTC::Float>(value.ptr(), 1, 8.);
+  require(fixture.append(*frame, compiled, [&value](auto append) {
+    return append(*static_cast<const Compiled *>(value.ptr()));
+  }), "compiled tuple append failed");
+
+  auto scalar = ZfSchema<Scalar>::instance();
+  frame = create(fixture, ScalarKey, scalar);
+  require(fixture.append(*frame, scalar, [](auto append) {
+    return append(Scalar{7}) && append(Scalar{42});
+  }), "append standalone numeric column");
+  fixture.recordIDs("scalar", {seriesID<Series<Decoder>>(*frame, 0)});
+}
+
+static void runtimeAppend(Fixture &fixture)
+{
+  auto frame = fixture.open(NativeKey);
+  require(frameInfo(frame, V10, 1), "native frame reopened by key");
+  rowMetadata(*frame);
+  fixture.checkIDs("native",
+    {seriesID<Series<FloatDecoder>>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
+  auto *factory = frame->factory();
+  require(fixture.read(*frame, factory, 0, 1, [factory](Offset, const ZfVTuple &row) {
+    return factory->fields[0]->get.get<ZfFieldTC::Float>(&row, 0) == 1. &&
+      factory->fields[1]->get.get<ZfFieldTC::Float>(&row, 1) == 2.;
+  }), "native row read into runtime tuple");
+  {
+    auto value = ZfLocal(factory);
+    auto &row = *static_cast<ZfVTuple *>(value.ptr());
+    factory->fields[0]->set.set<ZfFieldTC::Float>(&row, 0, 3.);
+    factory->fields[1]->set.set<ZfFieldTC::Float>(&row, 1, 4.);
+    require(fixture.append(*frame, factory, [&row](auto append) { return append(row); }),
+      "append with restored factory");
+  }
+  require(!fixture.open(NativeKey, V10, ZfSchema<WrongRow>::instance(), OpenMode::FindOnly),
+    "active frame accepted incompatible schema");
+
+  frame = fixture.open(ScalarKey);
+  require(frameInfo(frame, V10, 2) && frame->seriesIndex("value") == 0,
+    "reopen numeric column by key");
+  fixture.checkIDs("scalar", {seriesID<Series<Decoder>>(*frame, 0)});
+  factory = frame->factory();
+  require(fixture.read(*frame, factory, 0, 2, [factory](Offset index, const ZfVTuple &row) {
+    return factory->fields[0]->get.get<ZfFieldTC::Int64>(&row, 0) == (index ? 42 : 7);
+  }), "read numeric column by key");
+}
+
+static void nativeInspect(Fixture &fixture)
+{
+  auto *schema = ZfSchema<Row>::instance();
+  require(!fixture.open(NativeKey, V10, ZfSchema<WrongRow>::instance(), OpenMode::FindOnly),
+    "cold frame accepted incompatible schema");
+  auto frame = fixture.open(NativeKey, V10, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V10, 2), "native reopen after runtime append");
+  rowMetadata(*frame);
+  fixture.checkIDs("native",
+    {seriesID<Series<FloatDecoder>>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
+  require(fixture.read(*frame, schema, 0, 2, [](Offset offset, const Row &row) {
+    return row.foo == double(2 * offset + 1) && row.bar == double(2 * offset + 2);
+  }), "native rows after runtime append");
+
+  auto catalog = fixture.catalog(NativeKey);
+  TestString json;
+  ZfJSON::save(json, *schema);
+  require(catalog.json == json && catalog.version == V10.value(), "native catalog bytes");
+
+  frame = fixture.open(ManualKey, V10, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V10, 1), "manual frame native reopen");
+  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Row &row) {
+    return row.foo == 5. && row.bar == 6.;
+  }), "row created by manual factory");
+  frame = fixture.open(CompiledKey, V10, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V10, 1), "compiled frame native reopen");
+  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Row &row) {
+    return row.foo == 7. && row.bar == 8.;
+  }), "row from compiled tuple schema");
+}
+
+static void seedQuotes(Fixture &fixture)
+{
+  auto schema = ZfSchema<Original>::instance();
+  auto frame = create(fixture, QuotesKey, schema);
+  require(fixture.append(*frame, schema, [](auto append) {
+    for (Offset i = 0; i < 100; ++i)
+      if (!append(Original{timestamp(i), double(i) + .5})) return false;
+    return true;
+  }), "seed 100 rows");
+  fixture.recordIDs("seed",
+    {seriesID<TimeSeries>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
+}
+
+static void extendQuotes(Fixture &fixture)
+{
+  auto frame = fixture.open(QuotesKey, V11, ZfSchema<Extended>::instance(), OpenMode::FindOnly);
+  require(frameInfo(frame, V11, 100) && frame->start(2) == 100, "upgrade on open");
+}
+
+static void inspectExtension(Fixture &fixture)
+{
+  auto frame = fixture.open(QuotesKey);
+  require(frameInfo(frame, V11, 100), "upgrade persisted before append");
+  require(frame->epoch() == Epoch && frame->start(2) == 100 &&
+    frame->seriesIndex("quantity") == 2,
+    "old epoch and new series start");
+  fixture.checkIDs("seed",
+    {seriesID<TimeSeries>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
+  auto quantity = frame->series<Series<Decoder>>(2);
+  require(quantity && fixture.on<bool>(frame->shard(), [&quantity](auto complete) {
+    complete(quantity->count() == 0);
+  }), "new series has no rows");
+  auto catalog = fixture.catalog(QuotesKey);
+  TestString json;
+  ZfJSON::save(json, *ZfSchema<Extended>::instance());
+  require(catalog.json == json && catalog.version == V11.value() &&
+    catalog.starts.length() == 3 && catalog.starts[2] == 100, "saved extension catalog");
+}
+
+static void appendExtension(Fixture &fixture)
+{
+  auto schema = ZfSchema<Extended>::instance();
+  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V11, 100), "open for first extended append");
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(Extended{timestamp(100), 100.5, 7});
+  }), "first extended append");
+  require(fixture.read(*frame, schema, 98, 3, [](Offset offset, const Extended &row) {
+    return row.event == timestamp(offset) && row.price == double(offset) + .5 &&
+      row.quantity == (offset == 100 ? 7 : ZuCmp<int32_t>::null());
+  }), "cross-start object read");
+
+  ZuFixed quantity[3];
+  ReadColumn columns[]{{2, ZuSpan<ZuFixed>{quantity}}};
+  auto past = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
+    frame->read(97, columns, ZuMv(complete));
+  });
+  require(!past.type() && past.p<0>().filled == 3 && past.p<0>().next == 100 &&
+    !*quantity[0] && !*quantity[1] && !*quantity[2], "null-only batch in added column");
+  auto atStart = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
+    frame->readBy(2, ZuFixed{7}, columns, ZuMv(complete));
+  });
+  require(!atStart.type() && atStart.p<0>().filled == 1 && atStart.p<0>().next == 101 &&
+    quantity[0] == ZuFixed{7}, "added index searches stored values from its logical start");
+}
+
+static void staleSchema(Fixture &fixture)
+{
+  auto schema = ZfSchema<Original>::instance();
+  require(!fixture.open(QuotesKey, V10, schema, OpenMode::FindOnly) &&
+    !fixture.open(QuotesKey, V10, schema, OpenMode::CreateIfMissing), "reject stale schema");
+  require(frameInfo(fixture.open(QuotesKey), V11, 101), "stale open preserved frame");
+}
+
+static void patchWrite(Fixture &fixture)
+{
+  auto schema = ZfSchema<Extended>::instance();
+  auto frame = fixture.open(QuotesKey, V111, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V11, 101), "patch keeps stored version");
+  require(!fixture.open(QuotesKey, V111, ZfSchema<ExtendedAgain>::instance(), OpenMode::FindOnly),
+    "patch cannot add a series");
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(Extended{timestamp(101), 101.5, 8});
+  }), "patch append");
+}
+
+static void minimum(Fixture &fixture)
+{
+  require(frameInfo(fixture.open(QuotesKey), V11, 102) &&
+    frameInfo(fixture.open(QuotesKey, ZuSemVer{0, 9, 0}), V11, 102) &&
+    frameInfo(fixture.open(QuotesKey, V11), V11, 102), "minimum acceptance");
+  require(!fixture.open(QuotesKey, V111) && !fixture.open(QuotesKey, V20), "minimum rejection");
+  require(fixture.catalog(QuotesKey).version == V11.value(), "minimum request changed version");
+}
+
+static void extendAgain(Fixture &fixture)
+{
+  auto frame = create(fixture, QuotesKey, ZfSchema<ExtendedAgain>::instance(), V12);
+  require(frameInfo(frame, V12, 102), "second extension");
+  require(frame->start(0) == 0 && frame->start(1) == 0 &&
+    frame->start(2) == 100 && frame->start(3) == 102, "saved starts across two upgrades");
+}
+
+static void major(Fixture &fixture)
+{
+  auto schema = ZfSchema<ExtendedAgain>::instance();
+  require(!fixture.open(QuotesKey, V20, schema, OpenMode::FindOnly) &&
+    !fixture.open(FrameKey{"other", "quotes"}, V20, schema, OpenMode::CreateIfMissing),
+    "reject a different major for both existing and new keys");
+  require(frameInfo(fixture.open(QuotesKey), V12, 102), "different major preserved frame");
+}
+
+static void reversePatchSeed(Fixture &fixture)
+{
+  auto frame = create(fixture, QuotesKey, ZfSchema<Extended>::instance(), V111);
+  require(frameInfo(frame, V111, 0), "seed patch 1");
+}
+
+static void reversePatch(Fixture &fixture)
+{
+  auto schema = ZfSchema<Extended>::instance();
+  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V111, 0), "patch zero must open a layout stored by patch one");
+}
+
+static void unchangedMinor(Fixture &fixture)
+{
+  auto schema = ZfSchema<Extended>::instance();
+  auto frame = fixture.open(QuotesKey, V12, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V12, 0) && frame->start(0) == 0 &&
+    frame->start(1) == 0 && frame->start(2) == 0, "minor without layout changes");
+}
+
+static void followExtension(Fixture &fixture)
+{
+  auto schema = ZfSchema<Extended>::instance();
+  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V11, 101), "open history crossing an extension");
+  unsigned caughtUp = 0;
+  Offset next = 98;
+  bool ok = true;
+  ZmRef<FollowCtrl> follower;
+  ZmFn<void(bool)> replayed;
+  const SeriesIndex selection[]{2, 1};
+  require(fixture.on<bool>(frame->shard(), [
+    &frame, &selection, &follower, &caughtUp, &next, &ok, &replayed
+  ](auto complete) {
+    replayed = complete;
+    follower = frame->follow(98, selection, [&caughtUp, &next, &ok](
+      FollowCtrl &, Offset index, RowView row
+    ) {
+      ok &= row.size() == 2 && index == next++ &&
+	row.floating(1) == double(index) + .5;
+      if (index < 100) ok &= !*row.fixed(0) && caughtUp == 0;
+      else ok &= row.fixed(0) == ZuFixed{index == 100 ? 7 : 8} &&
+	caughtUp == unsigned(index == 101);
+    }, [&caughtUp, &replayed] {
+      ++caughtUp;
+      auto done = ZuMv(replayed);
+      done(true);
+    }, [&replayed, &ok](ZeException event) {
+      ZiLogEvent(ZuMv(event));
+      ok = false;
+      auto done = ZuMv(replayed);
+      done(false);
+    });
+  }), "follower failed to catch up");
+
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(Extended{timestamp(101), 101.5, 8});
+  }), "live append after replay");
+  require(fixture.on<bool>(frame->shard(), [&follower, &next, &caughtUp, &ok](auto complete) {
+    follower->stop([complete, result = ok && next == 102 && caughtUp == 1] {
+      complete(result);
+    });
+  }), "follower crossed extension boundary without duplicate offsets");
+}
+
+static void cutCreate(Fixture &fixture)
+{
+  TestString json;
+  ZfJSON::save(json, *ZfSchema<Row>::instance());
+  require(fixture.stage(NativeKey, V10, json, Starts{0, 0}, true),
+    "stage a catalog row without components");
+}
+
+static void resumeCreate(Fixture &fixture)
+{
+  require(!fixture.open(NativeKey), "key-only open accepted a cut creation");
+  auto *wrong = ZfSchema<WrongRow>::instance();
+  require(!fixture.open(NativeKey, V10, wrong, OpenMode::CreateIfMissing),
+    "incompatible schema accepted a cut creation");
+  auto schema = ZfSchema<Row>::instance();
+  auto frame = create(fixture, NativeKey, schema);
+  rowMetadata(*frame);
+  require(fixture.append(*frame, schema, [](auto append) { return append(Row{1., 2.}); }),
+    "recovered creation did not accept the first row");
+  require(frameInfo(fixture.open(NativeKey), V10, 1), "recovered creation by key");
+}
+
+static void cutPopulated(Fixture &fixture)
+{
+  auto schema = ZfSchema<FirstField>::instance();
+  auto frame = create(fixture, NativeKey, schema);
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(FirstField{1.});
+  }), "populate the first component before cutting creation");
+  fixture.recordIDs("first", {seriesID<Series<FloatDecoder>>(*frame, 0)});
+  frame = {};
+  TestString json;
+  ZfJSON::save(json, *ZfSchema<Row>::instance());
+  require(fixture.stage(NativeKey, V10, json, Starts{0, 0}, false),
+    "stage creation with one populated component and another missing");
+}
+
+static void resumePopulated(Fixture &fixture)
+{
+  require(!fixture.open(NativeKey), "key-only open accepted the missing second component");
+  auto schema = ZfSchema<Row>::instance();
+  auto frame = fixture.open(NativeKey, V10, schema, OpenMode::CreateIfMissing);
+  require(frameInfo(frame, V10, 1), "resume creation with a populated component");
+  rowMetadata(*frame);
+  fixture.checkIDs("first", {seriesID<Series<FloatDecoder>>(*frame, 0)});
+  auto second = frame->series<Series<FloatDecoder>>(1);
+  require(second && fixture.on<bool>(frame->shard(), [&second](auto complete) {
+    if (second->count() != 0) { complete(false); return; }
+    if (!second->write(
+      [complete](auto writer) {
+	bool ok = writer->write(2.);
+	writer->stop([complete, ok] { complete(ok); });
+      },
+      [complete](ZeException event) {
+	ZiLogEvent(ZuMv(event));
+	complete(false);
+      })) complete(false);
+  }), "repair the missing row in the second series");
+  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Row &row) {
+    return row.foo == 1. && row.bar == 2.;
+  }), "recover original value and new column after manual repair");
+}
+
+static void stageExtension(Fixture &fixture, bool firstAdded)
+{
+  if (firstAdded) {
+    auto frame = fixture.open(QuotesKey, V11, ZfSchema<Extended>::instance(), OpenMode::FindOnly);
+    require(frameInfo(frame, V11, 100) && frame->start(2) == 100,
+      "pre-existing component at interrupted boundary");
+    fixture.recordIDs("quantity", {seriesID<Series<Decoder>>(*frame, 2)});
+  }
+  TestString json;
+  ZfJSON::save(json, *ZfSchema<ExtendedAgain>::instance());
+  require(fixture.stage(QuotesKey, V11, json, Starts{0, 0, 100, 100}, false),
+    "stage a catalog update cut before all new components exist");
+}
+
+static void recoverExtension(Fixture &fixture, bool firstAdded)
+{
+  require(!fixture.open(QuotesKey), "key-only open accepted an incomplete extension");
+  auto schema = ZfSchema<ExtendedAgain>::instance();
+  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V11, 100) && frame->start(2) == 100 && frame->start(3) == 100,
+    "retry changed saved starts");
+  fixture.checkIDs("seed",
+    {seriesID<TimeSeries>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
+  auto quantity = seriesID<Series<Decoder>>(*frame, 2);
+  if (firstAdded) fixture.checkIDs("quantity", {quantity});
+  require(seriesID<Series<FloatDecoder>>(*frame, 3) != quantity, "retry reused a series ID");
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(ExtendedAgain{timestamp(100), 100.5, 7, 99.5});
+  }), "retry could not append at the saved boundary");
+  require(fixture.read(*frame, schema, 99, 2, [](Offset offset, const ExtendedAgain &row) {
+    return row.price == double(offset) + .5 &&
+      (offset == 100 ? row.quantity == 7 && row.mid == 99.5 :
+       row.quantity == ZuCmp<int32_t>::null() && ZuNull(row.mid));
+  }), "retry did not preserve earlier values or starts");
+}
+
+static void malformed(Fixture &fixture)
+{
+  auto catalog = fixture.catalog(NativeKey);
+  TestString broken;
+  auto check = [&fixture, &catalog](ZuCSpan json) {
+    require(fixture.stage(NativeKey, V10, json, Starts{catalog.starts}, false),
+      "stage corrupt JSON");
+    require(!fixture.open(NativeKey), "invalid catalog JSON opened");
+    require(fixture.catalog(NativeKey).json == json, "failed open modified catalog bytes");
+  };
+  check("{}");
+  broken = catalog.json;
+  broken << " trailing";
+  check(broken);
+  broken = catalog.json;
+  auto pos = broken.find("\"type\":0");
+  require(pos >= 0, "fixture has explicit type zero");
+  broken.splice(pos + 1, 4, "xype");
+  check(broken);
+  broken = catalog.json;
+  pos = broken.find("\"finished\":true");
+  require(pos >= 0, "fixture is finished");
+  broken.splice(pos + 11, 4, "false");
+  check(broken);
+  check(R"({"types":[],"fields":[{"id":"bad","type":1}],"finished":true})");
+  check(R"({"udts":[{"schema":42}],"types":[],"fields":[],"finished":true})");
+  require(fixture.stage(NativeKey, V10, catalog.json, ZuMv(catalog.starts), false),
+    "restore catalog");
+  require(frameInfo(fixture.open(NativeKey), V10, 1), "restored record with explicit zero");
+}
+
+static constexpr ZuSemVer VMax{ZuSemVer::Mask, ZuSemVer::Mask, ZuSemVer::Mask};
+
+static void maxSeed(Fixture &fixture)
+{
+  create(fixture, NativeKey, ZfSchema<Row>::instance(), VMax);
+}
+
+static void maxInspect(Fixture &fixture)
+{
+  require(frameInfo(fixture.open(NativeKey, VMax), VMax, 0) &&
+    fixture.catalog(NativeKey).version == VMax.value(),
+    "packed maximum version did not round trip");
+}
+
+static void zeroSeed(Fixture &fixture)
+{
+  create(fixture, NativeKey, ZfSchema<Row>::instance(), ZuSemVer{});
+}
+
+static void zeroInspect(Fixture &fixture)
+{
+  require(frameInfo(fixture.open(NativeKey, ZuSemVer{}), ZuSemVer{}, 0) &&
+    fixture.catalog(NativeKey).version == 0, "packed zero version did not round trip");
+}
+
+static void catalogKeys(Fixture &fixture)
+{
+  auto schema = ZfSchema<Row>::instance();
+  auto a = create(fixture, FrameKey{"a:b", "c/d"}, schema);
+  auto b = create(fixture, FrameKey{"a", "b:c/d"}, schema);
+  require(a->key() != b->key(), "component encoding distinguishes separators");
+  const FrameKey limit{"x", "012345678901234567890123456789012345"};
+  const FrameKey over{"x", "0123456789012345678901234567890123456"};
+  require(frameInfo(create(fixture, limit, schema), V10, 0), "48-byte component name rejected");
+  require(!fixture.open(over, V10, schema, OpenMode::CreateIfMissing),
+    "49-byte component name accepted");
+  require(fixture.rejectsReserved(), "standalone series accepted a reserved name");
+
+  ZfFactory unfinished;
+  unfinished.addField(unfinished.addType(ZfFieldTC::Float), "value", ZfVFieldProp::Series());
+  require(!fixture.open(FrameKey{"x", "bad"}, V10, &unfinished, OpenMode::CreateIfMissing),
+    "unfinished application factory accepted");
+}
+
+static void oversizedCatalog(Fixture &fixture)
+{
+  ZfFactory schema;
+  auto type = schema.addType(ZfFieldTC::Float);
+  schema.addField(type, "value", ZfVFieldProp::Series());
+  // Each byte becomes six JSON bytes. The ignored field makes the
+  // catalog too large without adding a series or an overlong key.
+  TestString ignored;
+  ignored.length(Zdb_::MaxBufSize / 6 + 1);
+  memset(ignored.data(), 1, ignored.length());
+  require(bool(schema.addField(type, ignored)), "construct oversized schema fixture");
+  schema.finish();
+  FrameKey key{"x", "oversized"};
+  require(!fixture.open(key, V10, &schema, OpenMode::CreateIfMissing),
+    "oversized catalog record accepted");
+  require(!fixture.catalog(key).ns, "oversized open wrote a catalog record");
+}
+
+static constexpr struct {
+  const char	*name;
+  void		(*fn)(Fixture &);
+} Phases[]{
+  {"native-seed", nativeSeed},
+  {"runtime-append", runtimeAppend},
+  {"native-inspect", nativeInspect},
+  {"quote-seed", seedQuotes},
+  {"extend", extendQuotes},
+  {"inspect-extension", inspectExtension},
+  {"append-extension", appendExtension},
+  {"stale-schema", staleSchema},
+  {"patch", patchWrite},
+  {"minimum", minimum},
+  {"extend-again", extendAgain},
+  {"major", major},
+  {"reverse-patch-seed", reversePatchSeed},
+  {"reverse-patch-open", reversePatch},
+  {"unchanged-minor", unchangedMinor},
+  {"follow", followExtension},
+  {"cut-create", cutCreate},
+  {"resume-create", resumeCreate},
+  {"cut-populated", cutPopulated},
+  {"resume-populated", resumePopulated},
+  {"cut-extension", [](Fixture &f) { stageExtension(f, true); }},
+  {"resume-extension", [](Fixture &f) { recoverExtension(f, true); }},
+  {"cut-at-catalog", [](Fixture &f) { stageExtension(f, false); }},
+  {"resume-at-catalog", [](Fixture &f) { recoverExtension(f, false); }},
+  {"malformed", malformed},
+  {"max-seed", maxSeed},
+  {"max-inspect", maxInspect},
+  {"zero-seed", zeroSeed},
+  {"zero-inspect", zeroInspect},
+  {"keys", catalogKeys},
+  {"oversized", oversizedCatalog}
+};
+
+static int dispatch(ZuCSpan phase, ZuCSpan connect)
+{
+  ZiTest::init("ZdfPersistenceTest");
+  ZiLog::start();
+  ZuGuard stopLogger{[] { ZiLog::stop(); }};
+  try {
+    for (auto &entry : Phases)
+      if (phase == entry.name) {
+	Fixture fixture;
+	fixture.start(connect);
+	entry.fn(fixture);
+	require(fixture.stop(), "fixture shutdown");
+	return 0;
+      }
+    require(false, "unknown phase");
+  } catch (ZeException &e) {
+    ZiLogEvent(ZuMv(e));
+  }
+  return 1;
+}
+
+static bool runPhase(const char *exec, const char *phase, const char *connect)
+{
+  const char *args[]{exec, "--phase", phase, connect, nullptr};
+#ifdef _WIN32
+  return _spawnv(_P_WAIT, exec, args) == 0;
+#else
+  auto pid = fork();
+  if (pid < 0) return false;
+  if (!pid) {
+    execv(exec, const_cast<char *const *>(args));
+    _exit(127);
+  }
+  int status = 0;
+  pid_t result;
+  do { result = waitpid(pid, &status, 0); } while (result < 0 && errno == EINTR);
+  return result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+#endif
+}
+
+template <unsigned N>
+static void scenario(
+  const char *exec, const char *name, const char *const (&phases)[N])
+{
+  ZuTestScopeRT(scenario);
+  TestString root;
+  root << "fixture-" << ZuBoxed(Zm::getPID()) << '-' << name;
+  Zi::Path directory{root};
+  const auto created = ZiFile::mkdir(directory) == Zi::OK;
+  ZuCheckRT(created, log_(root));
+  if (!created) return;
+  ZuGuard remove{[&directory] { ZiFile::removeTree(directory); }};
+  auto connect = root << "/data.sqlite";
+  for (auto phase : phases) {
+    bool ok = runPhase(exec, phase, connect.data());
+    ZuCheckRT(ok, log_(phase));
+    if (!ok) return;
+  }
+}
+
+int main(int argc, char **argv)
+{
+  if (argc == 4 && ZuCSpan{argv[1]} == "--phase") return dispatch(argv[2], argv[3]);
+  ZiTest::init("ZdfPersistenceTest");
+  parse(argc, argv);
+  ZuTestMain();
+  const char *const native[]{"native-seed", "runtime-append", "native-inspect"};
+  const char *const upgrades[]{
+    "quote-seed", "extend", "inspect-extension", "append-extension",
+    "stale-schema", "patch", "minimum", "extend-again", "major"
+  };
+  const char *const patches[]{"reverse-patch-seed", "reverse-patch-open", "unchanged-minor"};
+  const char *const live[]{"quote-seed", "extend", "append-extension", "follow"};
+  const char *const cutCreation[]{"cut-create", "resume-create"};
+  const char *const cutPopulated[]{"cut-populated", "resume-populated"};
+  const char *const cutUpgrade[]{"quote-seed", "cut-extension", "resume-extension"};
+  const char *const cutAtCatalog[]{"quote-seed", "cut-at-catalog", "resume-at-catalog"};
+  const char *const malformedCatalog[]{"native-seed", "malformed"};
+  const char *const packedMax[]{"max-seed", "max-inspect"};
+  const char *const packedZero[]{"zero-seed", "zero-inspect"};
+  const char *const keys[]{"keys"};
+  ZuTestCall(scenario, argv[0], "native", native);
+  ZuTestCall(scenario, argv[0], "upgrade", upgrades);
+  ZuTestCall(scenario, argv[0], "patch", patches);
+  ZuTestCall(scenario, argv[0], "follow", live);
+  ZuTestCall(scenario, argv[0], "cut-create", cutCreation);
+  ZuTestCall(scenario, argv[0], "cut-populated", cutPopulated);
+  ZuTestCall(scenario, argv[0], "cut-upgrade", cutUpgrade);
+  ZuTestCall(scenario, argv[0], "cut-at-catalog", cutAtCatalog);
+  ZuTestCall(scenario, argv[0], "malformed", malformedCatalog);
+  ZuTestCall(scenario, argv[0], "packed-max", packedMax);
+  ZuTestCall(scenario, argv[0], "packed-zero", packedZero);
+  ZuTestCall(scenario, argv[0], "keys", keys);
+}

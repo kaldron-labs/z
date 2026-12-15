@@ -80,21 +80,33 @@ ZfStruct(, Frame,
   (v1,	(Ctor<0>, Series, Index, Delta),		UInt64),
   ((v2, Fn),	(Series, Delta, NDP<9>),		Fixed));
 
-using DF = Zdf::DataFrame<Frame, false>;
-using DFWriter = DF::Writer;
-using First = ZfField(Frame, v1);
-using Second = ZfField(Frame, v2);
+struct RetainedSeed {
+  uint64_t	v1;
+};
+ZfStruct(, RetainedSeed, (v1, (Ctor<0>, Series, Index, Delta), UInt64));
+
+using DF = Zdf::DataFrame;
+using DFWriter = Zdf::FrameWriter<Frame>;
+using FixedSeries = Zdf::Series<Zdf::DeltaDecoder<>>;
+using FixedCtrl = FixedSeries::Reader::Ctrl;
+using FirstWriter = FixedSeries::Writer;
+using SecondWriter = FixedSeries::Writer;
+
+constexpr Zdf::SeriesIndex First = 0, Second = 1;
+constexpr Zdf::SeriesIndex Wide[]{First, Second};
+constexpr Zdf::SeriesIndex Narrow[]{First};
+constexpr ZuSemVer Version{1, 0, 0};
 
 struct Test {
-  ZmRef<DF>	df;
-  ZmRef<DFWriter> rowWriter;
-  ZmRef<DF::FollowCtrl> wide, narrow;
-  ZmRef<Zdf::FieldReader<First>> scalar;
-  ZmRef<Zdf::FieldReader<Second>> forwarding;
-  Zdf::Offset expectedWide = 0, expectedNarrow = 0, expectedScalar = 0;
-  unsigned wideCalls = 0, narrowCalls = 0, scalarCalls = 0, writeErrors = 0;
-  bool reentrant = false;
-  ZuFixed left[3], right[2];
+  ZmRef<DF>			df;
+  DFWriter			rowWriter;
+  ZmRef<Zdf::FollowCtrl>	wide, narrow;
+  ZmRef<FixedSeries::Reader>	scalar;
+  ZmRef<FixedSeries::Reader>	forwarding;
+  Zdf::Offset			expectedWide = 0, expectedNarrow = 0, expectedScalar = 0;
+  unsigned			wideCalls = 0, narrowCalls = 0, scalarCalls = 0, writeErrors = 0;
+  bool				reentrant = false;
+  ZuFixed			left[3], right[2];
 
   static void projectionError(ZeException error) {
     ZiLogEvent(ZuMv(error));
@@ -110,8 +122,9 @@ struct Test {
 
   struct WideRx {
     Test *test;
-    void value(DF::FollowCtrl &, Zdf::Offset offset, ZuFixed v1, ZuFixed v2) {
-      ZdfTestCheck(test->df->series<Second>()->count() > offset);
+    void value(Zdf::FollowCtrl &, Zdf::Offset offset, Zdf::RowView row) {
+      auto v1 = row.fixed(0), v2 = row.fixed(1);
+      ZdfTestCheck(test->df->series<FixedSeries>(Second)->count() > offset);
       ZdfTestCheck(offset == test->expectedWide++ && v1.mantissa == int64_t(offset));
       ZdfTestCheck(v2.mantissa == second(offset) && v2.ndp == 9);
       ++test->wideCalls;
@@ -120,22 +133,23 @@ struct Test {
   };
   struct NarrowRx {
     Test *test;
-    void value(DF::FollowCtrl &ctrl, Zdf::Offset offset, ZuFixed v) {
+    void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
+      auto v = row.fixed(0);
       ZdfTestCheck(offset == test->expectedNarrow++ && v.mantissa == int64_t(offset));
-      ZdfTestCheck(test->df->series<Second>()->count() > offset);
+      ZdfTestCheck(test->df->series<FixedSeries>(Second)->count() > offset);
       ++test->narrowCalls;
       if (!test->reentrant) return;
       ZdfTestCheck(ctrl.stop() == offset + 1);
-      test->rowWriter->write(Frame{offset + 1, second(offset + 1)});
+      test->rowWriter.write(Frame{offset + 1, second(offset + 1)});
     }
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
   struct ScalarRx {
     Test *test;
-    void value(Zdf::FieldRdrCtrl<First> &, ZuFixed v) {
+    void value(FixedCtrl &, ZuFixed v) {
       auto offset = test->expectedScalar++;
       ZdfTestCheck(v.mantissa == int64_t(offset));
-      ZdfTestCheck(test->df->series<Second>()->count() == offset);
+      ZdfTestCheck(test->df->series<FixedSeries>(Second)->count() == offset);
       auto calls = test->narrowCalls;
       test->narrow->notify();
       ZdfTestCheck(test->narrowCalls == calls);
@@ -145,26 +159,31 @@ struct Test {
   };
   struct ForwardingRx {
     Test *test;
-    void value(Zdf::FieldRdrCtrl<Second> &, ZuFixed) { test->wide->notify(); }
+    void value(FixedCtrl &, ZuFixed) { test->wide->notify(); }
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
   struct StopWriterRx {
     Test *test;
-    void value(Zdf::FieldRdrCtrl<Second> &ctrl, ZuFixed) {
+    void value(FixedCtrl &ctrl, ZuFixed) {
       ctrl.stop();
-      test->rowWriter->stop();
+      test->rowWriter.stop();
     }
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
 
   struct RetainedRx {
-    Zdf::Offset first;
-    void value(DF::FollowCtrl &ctrl, Zdf::Offset offset, ZuFixed v1, ZuFixed v2) {
+    Test		*test;
+    Zdf::Offset		first;
+    void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
+      auto v1 = row.fixed(0), v2 = row.fixed(1);
       ZdfTestCheck(offset == first && v1.mantissa == int64_t(first));
       ZdfTestCheck(v2.mantissa == second(first));
-      ctrl.stop();
-      completed = 1;
-      finish();
+      ctrl.stop([test = test] {
+	test->wide = {};
+	test->df = {};
+	completed = 1;
+	finish();
+      });
     }
     void caughtUp() {
       failure = "projectionRetention caught up before replaying the retained row";
@@ -173,9 +192,16 @@ struct Test {
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
 
+  auto binding() { return df->bind(ZfSchema<Frame>::instance()); }
+
+  template <typename L>
+  static void open(ZuCSpan name, L fn) {
+    store->openDF({"unit", Zdf::FrameString{name}}, Version,
+      ZfSchema<Frame>::instance(), Zdf::OpenMode::CreateIfMissing, ZuMv(fn));
+  }
+
   void run() {
-    store->openDF<Frame, false, true>(
-      0, "fixed_frame", {this, ZmFnPtr<&Test::run_opened>{}});
+    open("fixed_frame", [this](ZmRef<DF> frame) { run_opened(ZuMv(frame)); });
   }
   void run_opened(ZmRef<DF> df_) {
     if (!df_) {
@@ -193,21 +219,21 @@ struct Test {
       }
       return;
     }
-    frameBusyPrefix<ZfField(Frame, v1)>([this] {
-      frameBusyPrefix<ZfField(Frame, v2)>([this] { acquire(); });
+    frameBusyPrefix<First>([this] {
+      frameBusyPrefix<Second>([this] { acquire(); });
     });
   }
 
-  template <typename Field, typename Next>
+  template <Zdf::SeriesIndex I, typename Next>
   void frameBusyPrefix(Next next) {
-    auto series = df->template series<Field>();
+    auto series = df->series<FixedSeries>(I);
     ZdfTestCheck(series->write([this, next](auto held) {
-      ZdfTestCheck(!df->write(
+      ZdfTestCheck(!binding().write(
 	[](auto) { failure = "frameBusyPrefix ready callback"; },
 	[](ZeException) { failure = "frameBusyPrefix error callback"; }));
       ZdfTestCheck(!held->failed() && held->series());
-      if constexpr (ZuIsSame<Field, ZfField(Frame, v2)>{}) {
-	auto first = df->template series<ZfField(Frame, v1)>();
+      if constexpr (I == Second) {
+	auto first = df->series<FixedSeries>(First);
 	ZdfTestCheck(first->write([held, next](auto prefix) {
 	  prefix->stop([held, next] { held->stop(next); });
 	}, [](ZeException) {
@@ -220,94 +246,44 @@ struct Test {
     }, [](ZeException) {
       failure = "frameBusyPrefix initial acquisition failed";
       finish();
-    }, Zdf::GetNDP<Field>{}));
+    }, I == First ? 0 : 9));
   }
 
   void acquire() {
-    df->write({this, ZmFnPtr<&Test::run_write>{}}, [](ZeException error) {
+    binding().write({this, ZmFnPtr<&Test::run_write>{}}, [](ZeException error) {
       ZiLogEvent(ZuMv(error));
       failure = "data frame write failed";
       finish();
     });
   }
-  void run_write(ZmRef<DFWriter> w) {
+  void run_write(DFWriter w) {
     Frame frame;
     for (uint64_t i = 0; i < 300; i++) { // 1000
       frame.v1 = i;
       frame.v2_ = i * 42;
-      w->write(frame);
+      ZdfTestCheck(w.write(frame));
     }
-    df->run([this]() { run_read1(); });
+    w.stop([this] { run_read1(); });
   }
   void run_read1() {
-    using Field = ZfField(Frame, v1);
-    using Ctrl = Zdf::FieldRdrCtrl<Field>;
-    df->find<Field>(
-      ZuFixed{20, 0}, {this, ZmFnPtr<&Test::run_read2<Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read1 failed";
-	finish();
-      });
+    df->series<FixedSeries>(First)->find(ZuFixed{20, 0}, [this](auto &ctrl, ZuFixed v) {
+      auto offset = ctrl.stop() - 1;
+      ZdfTestCheck(v.mantissa == 20 && !v.ndp);
+      df->series<FixedSeries>(Second)->seek(offset, [this](auto &ctrl, ZuFixed value) {
+	ZdfTestCheck(value.mantissa == 20 * 42 && value.ndp == 9);
+	ctrl.stop();
+	open("projected_frame", [this](ZmRef<DF> frame) { rowNotify(ZuMv(frame)); });
+	return false;
+      }, ZmFnPtr<&Test::projectionError>{});
+      return false;
+    }, ZmFnPtr<&Test::projectionError>{});
   }
-  template <typename Ctrl>
-  bool run_read2(Ctrl &rc, ZuFixed v) {
-    ZdfTestCheck(v.mantissa == 20 && !v.ndp);
-    df->seek<ZfField(Frame, v2)>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read3<Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read2 failed";
-	finish();
-      });
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read3(Ctrl &rc, ZuFixed v) {
-    ZiLOG(Debug, "ZdfTest", ([v](auto &s) { s << "v=" << v; }));
-    ZdfTestCheck(v.mantissa == 20 * 42);
-    ZdfTestCheck(v.ndp == 9);
-    rc.fn({this, ZmFnPtr<&Test::run_read4<Ctrl>>{}});
-    rc.findFwd(ZuFixed{200 * 42, 9});
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read4(Ctrl &rc, ZuFixed v) {
-    ZiLOG(Debug, "ZdfTest", ([v](auto &s) { s << "v=" << v; }));
-    ZdfTestCheck(v.mantissa == 200 * 42);
-    ZdfTestCheck(v.ndp == 9);
-    df->seek<ZfField(Frame, v1)>(
-      rc.stop(), {this, ZmFnPtr<&Test::run_read5<Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read4 failed";
-	finish();
-      });
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read5(Ctrl &rc, ZuFixed) {
-    rc.fn({this, ZmFnPtr<&Test::run_read6<Ctrl>>{}});
-    rc.findRev(ZuFixed{100, 0});
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read6(Ctrl &rc, ZuFixed v) {
-    ZdfTestCheck(v.mantissa == 100 && !v.ndp);
-    df->seek<ZfField(Frame, v2)>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read7<Ctrl>>{}}, [](ZeException error) {
-	ZiLogEvent(ZuMv(error));
-	failure = "data frame read6 failed";
-	finish();
-      });
-    return false;
-  }
-  template <typename Ctrl>
-  bool run_read7(Ctrl &rc, ZuFixed v) {
-    ZiLOG(Debug, "ZdfTest", ([v](auto &s) { s << "v=" << v; }));
-    ZdfTestCheck(v.mantissa == 100 * 42);
-    ZdfTestCheck(v.ndp == 9);
-    rc.stop();
-    store->openDF<Frame, false, true>(0, "projected_frame",
-      {this, ZmFnPtr<&Test::rowNotify>{}});
-    return false;
+
+  auto followWide() {
+    return df->follow(Zdf::MaxOffset, Wide,
+      [rx = WideRx{this}](Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
+	rx.value(ctrl, offset, row);
+      }, {}, ZmFnPtr<&Test::projectionError>{});
   }
 
   void rowNotify(ZmRef<DF> frame) {
@@ -318,20 +294,23 @@ struct Test {
     }
     df = ZuMv(frame);
     expectedWide = expectedNarrow = expectedScalar = df->count();
-    wide = df->follow<First, Second>(Zdf::MaxOffset, WideRx{this});
-    narrow = df->follow<First>(Zdf::MaxOffset, NarrowRx{this});
-    scalar = df->series<First>()->follow(Zdf::MaxOffset, ScalarRx{this});
+    wide = followWide();
+    narrow = df->follow(Zdf::MaxOffset, Narrow,
+      [rx = NarrowRx{this}](Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
+	rx.value(ctrl, offset, row);
+      }, {}, ZmFnPtr<&Test::projectionError>{});
+    scalar = df->series<FixedSeries>(First)->follow(Zdf::MaxOffset, ScalarRx{this});
     df->run([this] {
-      ZdfTestCheck(df->write([this](ZmRef<DFWriter> w) {
+      ZdfTestCheck(binding().write([this](DFWriter w) {
 	rowWriter = ZuMv(w);
-	auto first = df->series<First>();
-	auto next = df->series<Second>();
+	auto first = df->series<FixedSeries>(First);
+	auto next = df->series<FixedSeries>(Second);
 	bool rolled = false;
 	for (unsigned i = 0; i <= Zdf::MaxBlkCount && !rolled; ++i) {
 	  auto offset = first->count();
 	  auto firstBlocks = first->blkCount();
 	  auto nextBlocks = next->blkCount();
-	  rowWriter->write(Frame{offset, second(offset)});
+	  rowWriter.write(Frame{offset, second(offset)});
 	  ZdfTestCheck(wideCalls == i + 1 && narrowCalls == i + 1 && scalarCalls == i + 1);
 	  rolled = (first->blkCount() != firstBlocks) != (next->blkCount() != nextBlocks);
 	}
@@ -345,35 +324,37 @@ struct Test {
     auto offset = df->count();
     auto wc = wideCalls, nc = narrowCalls, sc = scalarCalls;
     reentrant = true;
-    rowWriter->write(Frame{offset, second(offset)});
+    rowWriter.write(Frame{offset, second(offset)});
     ZdfTestCheck(wideCalls == wc + 2 && narrowCalls == nc + 1 && scalarCalls == sc + 2);
     ZdfTestCheck(wide->offset() == offset + 2 && narrow->stopped());
     scalar->stop();
     scalar = {};
-    df->stopWriting([this] {
+    rowWriter.stop([this] {
       rowWriter = {};
       standaloneNotify();
     });
   }
 
   void standaloneNotify() {
-    using FirstWriter = Zdf::FieldSeries<First>::Writer;
-    using SecondWriter = Zdf::FieldSeries<Second>::Writer;
-    ZdfTestCheck(df->series<First>()->write([this](ZmRef<FirstWriter> first) {
-      ZdfTestCheck(df->series<Second>()->write([this, first](ZmRef<SecondWriter> secondWr) {
+    ZdfTestCheck(df->series<FixedSeries>(First)->write([this](ZmRef<FirstWriter> first) {
+      auto column = df->series<FixedSeries>(Second);
+      ZdfTestCheck(column->write([this, first](ZmRef<SecondWriter> secondWr) {
 	auto offset = df->count();
 	auto calls = wideCalls;
 	ZdfTestCheck(first->write(offset));
-	df->read<First, Second>(offset - 1,
-	  ZuTuple{ZuSpan<ZuFixed>{left}, ZuSpan<ZuFixed>{right}},
+	const Zdf::ReadColumn selection[]{
+	  {First, ZuSpan<ZuFixed>{left}}, {Second, ZuSpan<ZuFixed>{right}}
+	};
+	df->read(offset - 1, selection,
 	  [this, first, secondWr, offset, calls](Zdf::ReadResult result) {
 	    projectionBounds(result, offset);
 	    ZdfTestCheck(secondWr->write(second(offset)));
 	    ZdfTestCheck(wideCalls == calls);
 	    wide->stop();
 	    expectedWide = offset + 1;
-	    wide = df->follow<First, Second>(Zdf::MaxOffset, WideRx{this});
-	    forwarding = df->series<Second>()->follow(Zdf::MaxOffset, ForwardingRx{this});
+	    wide = followWide();
+	    forwarding = df->series<FixedSeries>(Second)->follow(
+	      Zdf::MaxOffset, ForwardingRx{this});
 	    df->run([this, first, secondWr, offset, calls] {
 	      ZdfTestCheck(first->write(offset + 1));
 	      wide->notify();
@@ -382,7 +363,7 @@ struct Test {
 	      ZdfTestCheck(wideCalls == calls + 1 && wide->offset() == offset + 2);
 	      forwarding->stop();
 	      forwarding = {};
-	      df->stopWriting([this] { rowNotifyFailure(); });
+	      first->stop([this, secondWr] { secondWr->stop([this] { rowNotifyFailure(); }); });
 	    });
 	  });
       }, ZmFnPtr<&Test::projectionError>{}, 9));
@@ -399,21 +380,30 @@ struct Test {
   }
 
   void rowNotifyFailure() {
-    ZdfTestCheck(df->write([this](ZmRef<DFWriter> w) {
-      auto col = df->series<Second>();
-      col->stopWriting([this, w, col] {
+    ZdfTestCheck(binding().write([this](DFWriter w) {
+      auto col = df->series<FixedSeries>(Second);
+      rowWriter = ZuMv(w);
+      col->stopWriting([this, col] {
 	auto offset = df->count();
 	auto calls = wideCalls;
-	w->write(Frame{offset, second(offset)});
-	ZdfTestCheck(w->failed() && writeErrors == 1);
+	ZdfTestCheck(!rowWriter.write({offset, second(offset)}) && writeErrors == 1);
 	ZdfTestCheck(wideCalls == calls && wide->offset() == offset);
 	ZdfTestCheck(df->count() == offset + 1 && col->count() == offset);
 	wide->stop();
-	// Restore aligned persisted columns so the fixture also runs after reopen.
-	ZdfTestCheck(col->write([this, offset](auto wr) {
-	  ZdfTestCheck(wr->write(second(offset)));
-	  df->stopWriting([this] { rowNotifyStopped(); });
-	}, ZmFnPtr<&Test::projectionError>{}, 9));
+	rowWriter.stop([this, col, offset] {
+	  rowWriter = {};
+	  ZdfTestCheck(binding().write([](auto) {
+	    failure = "unaligned writer unexpectedly ready";
+	  }, [this](ZeException error) {
+	    ZdfTestCheck(!!error);
+	    ++writeErrors;
+	  }));
+	  ZdfTestCheck(writeErrors == 2);
+	  ZdfTestCheck(col->write([this, offset](auto wr) {
+	    ZdfTestCheck(wr->write(second(offset)));
+	    wr->stop([this] { rowNotifyStopped(); });
+	  }, ZmFnPtr<&Test::projectionError>{}, 9));
+	});
       });
     }, [this](ZeException error) {
       ZdfTestCheck(!!error);
@@ -425,22 +415,40 @@ struct Test {
     auto offset = df->count();
     auto calls = wideCalls;
     expectedWide = offset;
-    wide = df->follow<First, Second>(Zdf::MaxOffset, WideRx{this});
-    forwarding = df->series<Second>()->follow(Zdf::MaxOffset, StopWriterRx{this});
+    wide = followWide();
+    forwarding = df->series<FixedSeries>(Second)->follow(Zdf::MaxOffset, StopWriterRx{this});
     df->run([this, offset, calls] {
-      ZdfTestCheck(df->write([this, offset, calls](ZmRef<DFWriter> w) {
+      ZdfTestCheck(binding().write([this, offset, calls](DFWriter w) {
 	rowWriter = ZuMv(w);
-	rowWriter->write(Frame{offset, second(offset)});
-	ZdfTestCheck(rowWriter->stopped() && !rowWriter->failed());
+	rowWriter.write(Frame{offset, second(offset)});
 	ZdfTestCheck(wideCalls == calls + 1 && wide->offset() == offset + 1);
 	rowWriter = {};
 	forwarding = {};
 	wide->stop();
-	store->openDF<Frame, false, true>(0, "retained_frame",
-	  {this, ZmFnPtr<&Test::openRetained>{}});
+	seedRetained();
       }, ZmFnPtr<&Test::projectionError>{}));
     });
   }
+  void seedRetained() {
+    Zdf::FrameKey key{"unit", "retained_frame"};
+    auto schema = ZfSchema<RetainedSeed>::instance();
+    store->openDF(key, Version, schema, Zdf::OpenMode::CreateIfMissing,
+      [this, key, schema](ZmRef<DF> frame) {
+	if (!frame) { failure = "retention seed open"; finish(); return; }
+	auto shard = frame->shard();
+	ZdfTestCheck(frame->bind(schema).write([this, key, shard](auto writer) {
+	  for (uint64_t i = 0; i < 100; ++i)
+	    if (!writer.write({i})) return;
+	  writer.stop([this, key, shard] {
+	    store->run(shard, [this, key] {
+	      store->openDF(key, {1, 1, 0}, ZfSchema<Frame>::instance(), Zdf::OpenMode::FindOnly,
+		[this](ZmRef<DF> frame) { openRetained(ZuMv(frame)); });
+	    });
+	  });
+	}, ZmFnPtr<&Test::projectionError>{}));
+      });
+  }
+
   void openRetained(ZmRef<DF> frame) {
     if (!frame) {
       failure = "projectionRetention frame open failed";
@@ -448,36 +456,48 @@ struct Test {
       return;
     }
     df = ZuMv(frame);
-    if (df->series<Second>()->firstOffset()) {
+    ZdfTestCheck(df->start(Second) == 100);
+    if (df->series<FixedSeries>(Second)->firstOffset()) {
       projectionRetention();
       return;
     }
-    ZdfTestCheck(df->write([this](ZmRef<DFWriter> writer) {
-      auto col = df->series<Second>();
+    ZdfTestCheck(binding().write([this](DFWriter writer) {
+      auto col = df->series<FixedSeries>(Second);
       for (auto offset = df->count(); col->blkCount() <= Zdf::IndexBlkSize; ++offset) {
-	writer->write(Frame{offset, second(offset)});
-	if (writer->failed()) return;
+	if (!writer.write({offset, second(offset)})) return;
       }
       auto offset = df->count();
-      writer->write(Frame{offset, second(offset)});
-      if (writer->failed()) return;
+      if (!writer.write({offset, second(offset)})) return;
       ZdfTestCheck(col->blkCount() == Zdf::IndexBlkSize + 1);
-      df->stopWriting([this] {
-	df->seek<Second>(df->count() - 1, [this](Zdf::FieldRdrCtrl<Second> &ctrl, ZuFixed) {
+      writer.stop([this] {
+	auto last = df->count() - 1 - df->start(Second);
+	df->series<FixedSeries>(Second)->seek(last, [this](FixedCtrl &ctrl, ZuFixed) {
 	  ctrl.purge();
 	  ctrl.stop();
-	  df->run([this] { projectionRetention(); });
+	  df->run([this] { appendRetained(); });
 	  return false;
 	}, ZmFnPtr<&Test::projectionError>{});
       });
     }, ZmFnPtr<&Test::projectionError>{}));
   }
 
+  void appendRetained() {
+    auto offset = df->count();
+    ZdfTestCheck(binding().write([this, offset](auto writer) {
+      ZdfTestCheck(writer.write({offset, second(offset)}));
+      ZdfTestCheck(df->count() == offset + 1);
+      writer.stop([this] { projectionRetention(); });
+    }, ZmFnPtr<&Test::projectionError>{}));
+  }
+
   void projectionRetention() {
-    auto first = df->series<Second>()->firstOffset();
-    ZdfTestCheck(first && !df->series<First>()->firstOffset());
-    auto buffers = ZuTuple{ZuSpan<ZuFixed>{left}, ZuSpan<ZuFixed>{right}};
-    df->read<First, Second>(0, buffers, [this, first, buffers](Zdf::ReadResult read) {
+    auto first = df->series<FixedSeries>(Second)->firstOffset();
+    ZdfTestCheck(first && !df->series<FixedSeries>(First)->firstOffset());
+    first += df->start(Second);
+    const Zdf::ReadColumn buffers[]{
+      {First, ZuSpan<ZuFixed>{left}}, {Second, ZuSpan<ZuFixed>{right}}
+    };
+    df->read(0, buffers, [this, first](Zdf::ReadResult read) {
       ZdfTestCheck(read.is<Zdf::ReadRange>());
       if (read.is<Zdf::ReadRange>()) {
 	const auto range = read.p<Zdf::ReadRange>();
@@ -487,42 +507,26 @@ struct Test {
 	  ZdfTestCheck(right[i].mantissa == second(first + i));
 	}
       }
-      df->readBy<First, First, Second>(
-	ZuFixed{0, 0}, buffers, [this, first](Zdf::ReadResult matched) {
+      const Zdf::ReadColumn selection[]{
+	{First, ZuSpan<ZuFixed>{left}}, {Second, ZuSpan<ZuFixed>{right}}
+      };
+      df->readBy(First, ZuFixed{int64_t(first), 0}, selection,
+	[this, first](Zdf::ReadResult matched) {
 	  ZdfTestCheck(matched.is<Zdf::ReadRange>());
 	  if (matched.is<Zdf::ReadRange>()) {
 	    const auto range = matched.p<Zdf::ReadRange>();
-	    ZdfTestCheck(!range.filled && range.next == first);
+	    ZdfTestCheck(range.filled == 2 && range.next == first + 2);
 	  }
-	  wide = df->follow<First, Second>(0, RetainedRx{first});
+	  wide = df->follow(0, Wide,
+	    [rx = RetainedRx{this, first}](
+	      auto &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
+	      rx.value(ctrl, offset, row);
+	    }, [rx = RetainedRx{this, first}]() mutable { rx.caughtUp(); },
+	    ZmFnPtr<&Test::projectionError>{});
 	});
     });
   }
 };
-
-#if 0
-    reader.seekRev(index.offset());
-    AnyReader cleaner;
-    {
-      auto offset = reader.offset();
-      offset = offset < 100 ? 0 : offset - 100;
-      df.seek(cleaner, 1, offset);
-    }
-    Zdf::StatsTree<> w;
-    while (reader.read(v)) {
-      w.add(v);
-      if (cleaner.read(v)) w.del(v);
-      std::cout << "min=" << ZuBoxed(w.minimum()) <<
-	" max=" << ZuBoxed(w.maximum()) <<
-	" mean=" << ZuBoxed(w.mean()) <<
-	" stddev=" << ZuBoxed(w.std()) <<
-	" median=" << ZuBoxed(w.median()) <<
-	" 95%=" << ZuBoxed(w.rank(0.95)) << '\n';
-    }
-    // for (auto k = w.begin(); k != w.end(); ++k) std::cout << *k << '\n';
-    // for (auto k: w) std::cout << k.first << '\n';
-    // std::cout << "stddev=" << w.std() << '\n';
-#endif
 
 Test test;
 
@@ -563,6 +567,7 @@ int main(int argc, char **argv)
 	done.post();
       },
       .downFn = [](Zdb *, bool) {
+	store->close();
 	ZiLOG(Info, "ZdfTest", "INACTIVE");
       }
     }, zdftest::testStore(module));
@@ -589,6 +594,7 @@ int main(int argc, char **argv)
 
     db->stop(); // closes all tables
 
+    store->final();
     db->final();
 
     // ZiLOG(Debug, "ZdfTest", (ZeString{} << '\n' << Ztc::hashCSV()));
