@@ -4,8 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Included by the HEAD and native ZdbSagaTest fixtures after their shared
-// Order/LiveSaga declarations. No production implementation is substituted.
+// Included by ZdbSagaTest after the Order and LiveSaga declarations.
 #ifndef zdbrepairbench_HH
 #define zdbrepairbench_HH
 
@@ -115,14 +114,9 @@ static void output(const Samples &samples, unsigned warm, unsigned round)
 template <typename T>
 static auto key(Zi::IOBufAllocator *allocator, const T &value)
 {
-#ifdef Zfb_HH
   Zdb_::Builder b{allocator->allocBuf(),
     Zfb::BufferAlign<T>::N};
   b.finish(Zfb::save(b, value));
-#else
-  Zfb::IOBuilder b{allocator->allocBuf()};
-  b.Finish(ZfbStruct::save(b, value));
-#endif
   return b.buf();
 }
 
@@ -131,7 +125,6 @@ static auto record(Zi::IOBufAllocator *allocator, const zdbtest::Order &row, Zdb
     Zdb_::VN vn)
 {
   using namespace Zdb_;
-#ifdef Zfb_HH
   Builder b{allocator->allocBuf(),
     Zfb::BufferAlign<zdbtest::Order>::N};
   auto nested = b.startNested();
@@ -139,15 +132,6 @@ static auto record(Zi::IOBufAllocator *allocator, const zdbtest::Order &row, Zdb
     Zfb::save<ZuFacet::FB, Filter>(b, row));
   b.finish(saveMsg(b, saveRecord(b, "repairbench", un, SN{un}, vn, 0, data),
     Msg::Tag::Replication));
-#else
-  Zfb::IOBuilder b{allocator->allocBuf()};
-  auto data = Zfb::Save::nest(b, [&row](Zfb::Builder &b) {
-    return ZfbStruct::save<ZuFacet::Core, Filter>(b, row).Union();
-  });
-  auto sn = ZfbTransform::UInt128::save(SN{un});
-  b.Finish(fbs::CreateMsg(b, fbs::Body::Replication,
-    fbs::CreateRecord(b, Zfb::Save::str(b, "repairbench"), un, &sn, vn, 0, data).Union()));
-#endif
   return ZmRef<IOBuf>{saveHdr(b)};
 }
 
@@ -165,18 +149,10 @@ consteval uint64_t fieldMask()
 static void shape(ZuCSpan op, const ZmRef<Zdb_::IOBuf> &buf, uint64_t expected)
 {
   uint64_t mask = 0;
-#ifdef Zfb_HH
   auto data = Zdb_::record_(Zdb_::msg_(buf->hdr())).get<Zdb_::Msg::ZfField(Record, data)>();
   auto table = Zfb::TableView{Zfb::root(data)};
   for (unsigned i = 0; i < ZuFields<zdbtest::Order>::N; ++i)
     if (table.field(i)) mask |= uint64_t(1)<<i;
-#else
-  auto record = Zdb_::record_(Zdb_::msg_(buf->hdr()));
-  auto data = Zfb::Load::bytes(record->data());
-  auto table = Zfb::GetAnyRoot(data.data());
-  for (unsigned i = 0; i < ZuFields<zdbtest::Order>::N; ++i)
-    if (table->GetOptionalFieldOffset(4 + (i<<1))) mask |= uint64_t(1)<<i;
-#endif
   check(mask == expected);
   std::cout << "#shape," << op << ',' << buf->length << ',' << mask << '\n';
 }
@@ -196,13 +172,9 @@ static void store(unsigned count, unsigned rounds, unsigned width)
   check(store->init(storeFields.store.p<const ZfCf::AnyNode *>(), &mx, 1, {}).is<InitData>());
   auto started = ZmBlock<StartResult>{}([store](auto done) { store->start(ZuMv(done)); });
   check(started.is<void>());
-#ifdef Zfb_HH
   SchemaBuf schema(Zfb::SchemaOut::Schema<T>::Size);
   Zfb::saveSchema<T>(schema);
   auto schemaView = Schema::from<T>(schema);
-#else
-  auto schemaView = reflection::GetSchema(ZfbSchema<T>::data());
-#endif
   auto opened = ZmBlock<OpenResult>{}([&store, schemaView, allocator](auto done) {
     store->open(false, "repairbench", ZfVFields<T>(), ZfVKeyFields<T>(),
 	schemaView, appBufAllocFn(allocator), ZuMv(done));
@@ -276,29 +248,21 @@ static void store(unsigned count, unsigned rounds, unsigned width)
 	return write(ZuMv(vectorUpdate));
       });
       if (!i) {
-	// Untimed semantic check: both codecs must reconstruct identical data.
+	// Check the reconstructed row outside the timed operation.
 	auto found = ZmBlock<RowResult>{}([table, &keyBuf](auto done) {
 	  table->find(0, keyBuf, ZuMv(done));
 	});
 	check(found.is<RowData>());
 	auto buf = found.p<RowData>().buf;
-#ifdef Zfb_HH
 	auto bytes = record_(msg_(buf->hdr())).get<Msg::ZfField(Record, data)>();
 	check(Zfb::verify<T>(bytes));
 	auto loaded = Zfb::load<T>(bytes);
-#else
-	auto fbo = buf->fbo<T>();
-	check(bool(fbo));
-	auto loaded = ZfbStruct::ctor<T>(fbo);
-#endif
 	check(loaded.symbol == row.symbol && loaded.orderID == row.orderID &&
 	  loaded.link == row.link && loaded.clOrdID == row.clOrdID &&
 	  loaded.seqNo == row.seqNo && loaded.side == row.side &&
 	  loaded.prices == row.prices && loaded.qtys == row.qtys && loaded.flags == row.flags);
       }
-      // Both implementations receive the repaired primary-key-only contract.
-      // Native core deletion and the inherited HEAD producer are measured
-      // separately by the complete saga workload below.
+      // Encode only the primary key for deletion.
       measure(samples, "codec.delete", [&row, &un, &del, allocator]() -> uint64_t {
 	del = record<ZfFieldFilter::Del>(allocator, row, un++, -3); return del->length;
       });
@@ -349,11 +313,7 @@ static void sagas(unsigned count, unsigned rounds, unsigned width)
       });
       measure(samples, "codec.saga-save", [&payload]() -> uint64_t {
 	Zdb_::SagaPayload saved;
-#ifdef Zfb_HH
 	check(payload->save(saved) == Zfb::Error::OK);
-#else
-	payload->save(saved);
-#endif
 	return saved.length();
       });
       measure(samples, "saga.insert-update-delete", [&db, &completed, &id]() -> uint64_t {
