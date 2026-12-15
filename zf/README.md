@@ -272,7 +272,8 @@ caller's stack storage when sufficient stack space is available. They
 fall back to the schema's heap. Use a stable schema expression. The owner
 releases the object on scope exit. With a concrete `ZfSchema<T> *` or
 `ZfFactory *`, the owner supports `*`, `->`, and implicit pointer
-conversion. An erased `ZfVSchema *` gives a `void *` view.
+conversion. With a `ZfVSchema *`, the object type is erased and the
+owner provides a `void *` view.
 `ptr()` returns the pointer explicitly. Keep the owner in the scope that
 invokes the macro.
 
@@ -281,6 +282,11 @@ auto value = ZfLocal(schema);
 auto copy = ZfLocalCp(schema, value);
 auto moved = ZfLocalMv(schema, copy);
 ```
+
+For a `ZfVTuple *tuple`, `ZfLocalTupleCp(tuple)` and `ZfLocalTupleMv(tuple)`
+use `tuple->schema` and provide the same `void *` view. Use a stable pointer
+expression because the macros evaluate it more than once. Copy also
+accepts a `const ZfVTuple *`.
 
 | Row | Scalar UDT | UDTVec |
 | --- | --- | --- |

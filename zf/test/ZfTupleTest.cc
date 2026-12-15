@@ -160,13 +160,17 @@ ZfStruct(, ScratchRow, (name,, String));
 static void scratch()
 {
   ZuTestScope(scratch);
+  auto aligned = [](const void *p) {
+    return !(reinterpret_cast<uintptr_t>(p) % alignof(ScratchRow));
+  };
   auto native = ZfSchema<ScratchRow>::instance();
   auto value = ZfLocal(native);
   ScratchRow *row = value;
-  ZuCheck(!(reinterpret_cast<uintptr_t>(row) % alignof(ScratchRow)));
+  ZuCheck(aligned(row));
   value->name = "overaligned native row";
   auto copied = ZfLocalCp(native, value);
   auto moved = ZfLocalMv(native, copied);
+  ZuCheck(aligned(copied) && aligned(moved));
   auto heapCopy = native->copy(value);
   auto heapMove = native->move(heapCopy);
   ZuCheck((*moved).name == row->name);
@@ -175,16 +179,18 @@ static void scratch()
   native->free(heapMove);
 
   auto finals = ScratchRow::finals;
-  auto guarded = [native, finals] {
+  {
     ZfVSchema *erased = native;
     auto src = ZfLocal(erased);
     void *p = src;
+    ZuCheck(aligned(p));
     static_cast<ScratchRow *>(p)->name = "guarded scratch value";
-    auto copy = ZfLocalCp(native, src);
-    auto move = ZfLocalMv(native, copy);
-    return ScratchRow::finals == finals && move->name == "guarded scratch value";
-  };
-  ZuCheck(guarded());
+    auto copy = ZfLocalCp(erased, src);
+    auto move = ZfLocalMv(erased, copy);
+    ZuCheck(aligned(copy) && aligned(move));
+    ZuCheck(static_cast<ScratchRow *>(move.ptr())->name == "guarded scratch value");
+    ZuCheck(ScratchRow::finals == finals);
+  }
   ZuCheck(ScratchRow::finals == finals + 3);
 
   auto typed = SummaryTuple::Schema::instance();
@@ -202,12 +208,14 @@ static void scratch()
   auto src = ZfLocal(schema);
   ZuCheck(src->schema == schema && &*src == src.ptr());
   field->set.set<String>(src, 0, "runtime field with owned storage");
-  auto cp = ZfLocalCp(schema, src.ptr());
-  auto mv = ZfLocalMv(schema, cp.ptr());
-  ZuCheck(!field->get.get<String>(cp.ptr(), 0));
-  ZuCheck(field->get.get<String>(mv.ptr(), 0) == field->get.get<String>(src.ptr(), 0));
-  ZuCheck(field->get.get<String>(mv.ptr(), 0).data() !=
-    field->get.get<String>(src.ptr(), 0).data());
+  ZfVTuple *p = src;
+  auto cp = ZfLocalTupleCp(p);
+  auto mv = ZfLocalTupleMv(p);
+  ZuCheck(!field->get.get<String>(p, 0));
+  auto name = field->get.get<String>(mv.ptr(), 0);
+  ZuCheck(name == "runtime field with owned storage");
+  ZuCheck(field->get.get<String>(cp.ptr(), 0) == name);
+  ZuCheck(field->get.get<String>(cp.ptr(), 0).data() != name.data());
 }
 
 struct Envelope {
@@ -1255,11 +1263,12 @@ static void scratchFallback()
   {
     auto value = ZfLocal(schema);
     field->set.set<String>(value, 0, "heap scratch value");
-    const ZfVSchema *erased = schema;
-    auto copy = ZfLocalCp(erased, value.ptr());
-    auto move = ZfLocalMv(erased, copy.ptr());
+    const ZfVTuple *src = value;
+    auto copy = ZfLocalTupleCp(src);
+    auto move = ZfLocalTupleMv(value.ptr());
     ZuCheck(field->get.get<String>(move.ptr(), 0) == "heap scratch value");
-    ZuCheck(!field->get.get<String>(copy.ptr(), 0));
+    ZuCheck(field->get.get<String>(copy.ptr(), 0) == "heap scratch value");
+    ZuCheck(!field->get.get<String>(src, 0));
     ZuCheck(ScratchHeap::allocs == 3 && ScratchHeap::allocated == 3 * schema->size);
     ZuCheck(!ScratchHeap::frees);
   }

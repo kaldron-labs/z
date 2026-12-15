@@ -42,3 +42,5 @@
 - [039 · Explicit schema errors](039_schema_errors/index.md) · 2026-12-15
 - [040 · Direct schema reflection](040_direct_schema_reflection/index.md) · 2026-12-15
 - [041 · Schema data members](041_schema_data_members/index.md) · 2026-12-15
+- [042 · Local object alignment](042_local_alignment/index.md) · 2026-12-15
+- [043 · Local tuple copy and move](043_local_tuple_copy_move/index.md) · 2026-12-15

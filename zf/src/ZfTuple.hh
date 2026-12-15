@@ -73,6 +73,10 @@ private:
   ZfVTuple(ZfFactory *s, Init &&init);
 };
 
+// Use a stable tuple pointer expression, as ZfLocal also reads its schema.
+#define ZfLocalTupleCp(t) ZfLocalCp((t)->schema, (t))
+#define ZfLocalTupleMv(t) ZfLocalMv((t)->schema, (t))
+
 namespace ZfFieldTC {
   template <> struct VType_<UDTVec, true> { using T = VArray<ZuPtr<ZfVTuple>>; };
 }

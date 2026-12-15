@@ -122,6 +122,7 @@
 #endif
 
 #include <limits.h>
+#include <stddef.h>
 #include <string.h>
 
 #include <new>
@@ -5002,11 +5003,6 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
   void *copy(void *l, const void *r) const { return copyFn(this, l, r); }
   void *move(void *l, void *r) const { return moveFn ? moveFn(this, l, r) : nullptr; }
 
-  void *scratchPtr(void *p) const {
-    if (!p) return nullptr;
-    auto addr = (reinterpret_cast<uintptr_t>(p) + alignment - 1) & ~(alignment - 1);
-    return reinterpret_cast<void *>(addr);
-  }
   int lookup(ZuCSpan id) const { return matcher ? matcher(this, id) : -1; }
   int lookupName(ZuCSpan name) const {
     int i = lookup(name);
@@ -5049,11 +5045,11 @@ class ZfLocal_ {
 
 public:
   ZfLocal_(Schema *s, void *storage) :
-    m_schema{s}, m_object{s->allocFn(s, s->scratchPtr(storage))}, m_stack{bool(storage)} { }
+    m_schema{s}, m_object{s->allocFn(s, storage)}, m_stack{bool(storage)} { }
   ZfLocal_(const Schema *s, void *storage, const void *r) :
-    m_schema{s}, m_object{s->copy(s->scratchPtr(storage), r)}, m_stack{bool(storage)} { }
+    m_schema{s}, m_object{s->copy(storage, r)}, m_stack{bool(storage)} { }
   ZfLocal_(const Schema *s, void *storage, void *r) :
-    m_schema{s}, m_object{s->move(s->scratchPtr(storage), r)}, m_stack{bool(storage)} { }
+    m_schema{s}, m_object{s->move(storage, r)}, m_stack{bool(storage)} { }
 
   ~ZfLocal_() {
     if (!m_object) return;
@@ -5087,13 +5083,20 @@ private:
   bool			m_stack;
 };
 
-inline bool ZfLocalFits_(const ZfVSchema *s) {
-  return s->size <= (ZmStackAvail()>>1);
+// ZuAlloca needs constant alignment. When the object type is erased,
+// the schema supplies its alignment at run time.
+inline void *ZfLocalPad_(void *p, size_t alignment) {
+  auto addr = (reinterpret_cast<uintptr_t>(p) + alignment - 1) & ~(alignment - 1);
+  return reinterpret_cast<void *>(addr);
 }
 
 // Use a stable schema expression, as it is evaluated for sizing and construction.
-#define ZfLocalMem_(s) \
-  (ZfLocalFits_(s) ? ZuAlloca((s)->size + (s)->alignment - 1, alignof(void *)) : nullptr)
+#define ZfLocalStorage_(s, O) \
+  ((s)->size > (ZmStackAvail()>>1) ? nullptr : \
+    ZuIsSame<O, void>{} && (s)->alignment > alignof(max_align_t) ? \
+      ZfLocalPad_(ZuAlloca((s)->size + (s)->alignment - 1, 1), (s)->alignment) : \
+      ZuAlloca((s)->size, alignof(ZuIf<ZuIsSame<O, void>{}, max_align_t, O>)))
+#define ZfLocalMem_(s) ZfLocalStorage_(s, typename ZuDecay<decltype(*(s))>::Object)
 #define ZfLocal(s) ZfLocal_{(s), ZfLocalMem_(s)}
 #define ZfLocalCp(s, r) ZfLocal_{(s), ZfLocalMem_(s), static_cast<const void *>(r)}
 #define ZfLocalMv(s, r) ZfLocal_{(s), ZfLocalMem_(s), static_cast<void *>(r)}
