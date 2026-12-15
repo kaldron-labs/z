@@ -152,6 +152,7 @@
 
 #include <zof/ZmAssert.hh>
 #include <zof/ZmHash.hh>
+#include <zof/ZmLHash.hh>
 #include <zof/ZmList.hh>
 #include <zof/ZmObject.hh>
 #include <zof/ZmPolymorph.hh>
@@ -4752,6 +4753,16 @@ friend inline ZuStringT<"ZfSchema.Text"> ZmHeapID(Text *);
     void isSaved(bool v) { save = v; }
     bool isBoxed() const { return boxed; }
     void isBoxed(bool v) { boxed = v; }
+
+  private:
+    template <unsigned> struct Values;
+    struct NestedValues;
+    struct NestedText;
+
+    static void printNested(const ZfVField &, unsigned, ZfVSchemaString &);
+    template <typename Fn> static void constants(const ZfVField &, Fn);
+    void saveConstants(const ZfVField &, unsigned);
+    ZfSchemaResult setConstants(const ZfVField *, unsigned);
   };
 
   ZmListDerive(Enums, Enum,
@@ -4788,6 +4799,7 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
     Types	  types;
     Fields	  fields;
     bool	  finished = false;
+    bool	  haveFields = false;	// distinguishes a missing array from an empty one
 
     EnumArray savedEnums() const;
     void savedEnums(EnumArray);
@@ -4810,7 +4822,9 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
   virtual ~ZfSchemaData() = default;
 
   [[nodiscard]] virtual ZfSchemaResult assign(const ZfSchemaData &);
-  [[nodiscard]] virtual ZfSchemaResult loadSchema(ZmRef<Storage>);
+  // After a successful adapter load, consume the decoded fields and publish
+  // the graph only if all schema references and field descriptors resolve.
+  [[nodiscard]] virtual ZfSchemaResult validate();
   [[nodiscard]] ZfSchemaResult scanSchema(ZuCSpan, const ZtVFmt & = ZtVFmt{});
   template <typename S>
   [[nodiscard]] ZfSchemaResult printSchema(S &, const ZtVFmt & = ZtVFmt{}) const;
@@ -4820,10 +4834,57 @@ friend inline ZuStringT<"ZfSchema.Index"> ZmHeapID(Index *);
 
 private:
   friend struct ZfVSchema;
-  friend struct ZuField(ZfSchemaData, schema);
+  friend struct ZuField(ZfSchemaData, enums);
+  friend struct ZuField(ZfSchemaData, flags);
+  friend struct ZuField(ZfSchemaData, udts);
+  friend struct ZuField(ZfSchemaData, types);
+  friend struct ZuField(ZfSchemaData, fields);
+  friend struct ZuField(ZfSchemaData, finished);
+  friend struct ZfTupleTest;
+  friend struct ZfFactory;
+
+  struct Binding;
+  struct Child;
+  // Source addresses are keys only while traversing a schema graph.
+  ZmLHashKVDerive(SourceIndex, uintptr_t, unsigned, ZmLHashLocal<>);
+  ZmLHashKVDerive(ChildIndex, const ZfSchemaData *, ZmRef<Nested>, ZmLHashLocal<>);
+  ZuDerive(EnumPtrs, (ZtArray<ZfVFieldEnum *, ZtArrayHeapID<"ZfSchema.EnumPtrs">>));
+  ZuDerive(FlagPtrs, (ZtArray<ZfVFieldFlags *, ZtArrayHeapID<"ZfSchema.FlagPtrs">>));
+
+  template <typename Fn> ZfSchemaResult collect(Types *, Fields *, Fn) const;
+  template <typename Map> static ZfSchemaResult appendMap(Storage &, const Map &);
+  ZfSchemaResult save(SourceIndex &, unsigned &, Storage *, Storage::UDTArray &) const;
+  static ZmRef<Nested> bindChild(const ZmRef<Nested> &, const ZfVFieldUDT &, bool);
+  template <typename Schema, typename Fn>
+  static ZfSchemaResult makeChild(Schema &, ZmRef<Nested> &, Fn);
+  template <typename Schema> static ZfSchemaResult resolve(Schema &);
+  template <typename Schema> static ZfSchemaResult load(Schema &, ZmRef<Storage>, UDTs &);
+  template <typename Schema> ZfSchemaResult copyTo(Schema &, ChildIndex &) const;
+
   ZfSchemaResult saveSchema(ZmRef<Storage> &) const;
-  ZmRef<Storage> schema() const;
-  void schema(ZmRef<Storage> data) { (void)loadSchema(ZuMv(data)); }
+  Storage::EnumArray savedEnums() const;
+  Storage::FlagArray savedFlags() const;
+  Storage::UDTArray savedUDTs() const;
+  Types savedTypes() const;
+  Fields savedFields() const;
+  bool isFinished() const { return !storage || storage->finished; }
+
+  // The application calls validate() once after decoding the entire object.
+  ZmRef<Storage> m_pending;
+
+  Storage &pending();
+  void savedEnums(Storage::EnumArray v) { pending().savedEnums(ZuMv(v)); }
+  void savedFlags(Storage::FlagArray v) { pending().savedFlags(ZuMv(v)); }
+  void savedUDTs(Storage::UDTArray v) { pending().definitions = ZuMv(v); }
+  void savedTypes(Types v) { pending().types = ZuMv(v); }
+  void savedFields(Fields v) {
+    auto &data = pending();
+    data.fields = ZuMv(v);
+    data.haveFields = true;
+  }
+  void isFinished(bool v) { pending().finished = v; }
+  ZmRef<Storage> takePending();
+
   ZfSchemaData(const ZfSchemaData &) = default;
   ZfSchemaData &operator =(const ZfSchemaData &) = default;
 };
@@ -4900,7 +4961,12 @@ ZfStruct(ZfAPI, (ZfSchemaStorage, JSON),
   (finished,,						Bool));
 
 ZfStruct(ZfAPI, (ZfSchemaData, JSON),
-  ((schema, AliasFn, schema, schema), (Mutable), UDT));
+  ((enums, AliasFn, savedEnums, savedEnums), (Mutable),		UDTVec),
+  ((flags, AliasFn, savedFlags, savedFlags), (Mutable),		UDTVec),
+  ((udts, AliasFn, savedUDTs, savedUDTs), (Mutable),		UDTVec),
+  ((types, AliasFn, savedTypes, savedTypes), (Mutable),		UDTVec),
+  ((fields, AliasFn, savedFields, savedFields), (Mutable),	UDTVec),
+  ((finished, AliasFn, isFinished, isFinished),,		Bool));
 
 // Compiled schemas borrow all metadata from the field factories.
 // Copy and move callbacks are present only for supported operations.
@@ -4926,7 +4992,7 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
   size_t		size = 0;
   size_t		alignment = 1;
 
-  [[nodiscard]] ZfSchemaResult loadSchema(ZmRef<Storage>) override;
+  [[nodiscard]] ZfSchemaResult validate() override;
   [[nodiscard]] ZfSchemaResult assign(const ZfSchemaData &) override;
 
   void *alloc() { return allocFn(this, nullptr); }
@@ -5080,12 +5146,7 @@ ZfSchemaResult ZfSchemaData::printSchema(S &s, const ZtVFmt &fmt) const
   ZmRef<Storage> data;
   auto result = saveSchema(data);
   if (result.type()) return result;
-  s << fmt.udtOpen;
-  ZfStruct_::printName(
-    s, ZfSchema<ZfSchemaData>::instance()->fields[0]->name, fmt.quoteKeys);
-  ZfStruct_::printDelim(s, fmt.keyDelim, fmt.compact);
   ZfSchema<Storage>::instance()->print(s, data.ptr_(), fmt);
-  s << fmt.udtClose;
   return {};
 }
 

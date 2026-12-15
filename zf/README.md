@@ -172,54 +172,66 @@ ZfSchemaData metadata;
 if (auto result = metadata.assign(factory); result.type()) return result;
 ```
 
-For native text, `scanSchema()` requires a complete record and validates all
-references before publishing the new schema. An unfinished factory accepts
-more fields after loading. A finished factory reloads ready to allocate tuples.
+Use the adapter's usual error checks for a reflected object. After a
+successful load, call `validate()` once on the destination. This step uses
+only the decoded fields. It consumes the pending data, resolves nested
+definitions, checks field and type indexes, and restores constants. Any
+conversions or defaults applied by the adapter have already taken effect.
+
+Only successful validation replaces the live schema. An unfinished factory
+accepts more fields after validation. A finished factory is ready to allocate
+tuples.
+
+For native text, `scanSchema()` checks that the input contains a complete
+object. Its result and the result of `validate()` are separate.
 
 ```cpp
 ZtString<ZtStringHeapID<"App.Schema">> text;
 if (auto result = factory.printSchema(text); result.type()) return result;
 ZfFactory restored{MyHeap::alloc, MyHeap::free};
 if (auto result = restored.scanSchema(text); result.type()) return result;
+if (auto result = restored.validate(); result.type()) return result;
 ```
 
-The reflected `schema` field belongs to `ZfSchemaData`. Both `ZfVSchema` and
-`ZfFactory` inherit it. JSON and native text use the same field names. Each
-field must supply its type index explicitly, including index zero.
+`ZfSchemaData` reflects `enums`, `flags`, `udts`, `types`, `fields` and
+`finished` directly on the root object. Both `ZfVSchema` and `ZfFactory`
+inherit those fields. Each field must supply its type index explicitly,
+including index zero.
 
 ```cpp
 ZfVSchema view = *ZfSchema<Config>::instance();
 ZfJSON::save<>(std::cout, view);
 ```
 
-The JSON handler's `load()` returns void. The setter validates the graph
-before publishing it. Load into fresh metadata to detect a rejected schema
-by checking whether it acquired storage.
+The JSON scanner reports parse failures. Check the handler before loading,
+then check the schema's validation result before using the decoded metadata.
 
 ```cpp
 ZtString<ZtStringHeapID<"App.JSON">> json;
 ZfJSON::save<>(json, factory);
 auto parsed = ZfJSON::scan(json);
 auto &doc = parsed.p<1>();
-if (!doc) return ZeEXCEPT(Error, "App", "invalid JSON");
+if (!doc || parsed.p<0>() != json.length() ||
+    doc->data<ZfJSON::AnyNode::Array>().length() != 1)
+  return ZeEXCEPT(Error, "App", "invalid JSON");
 auto handler = ZfJSON::handler<ZfSchemaData>((*doc)[0]);
 if (!handler.valid) return ZeEXCEPT(Error, "App", "invalid JSON object");
 ZfSchemaData loaded;
 handler.load(loaded);
-if (!loaded.storage) return ZeEXCEPT(Error, "App", "invalid schema");
+if (auto result = loaded.validate(); result.type()) return result;
 ```
 
 `ZfVSchema::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the
 corresponding runtime descriptors. `ZfStruct` describes their persistent
-fields. The saved `schema` object contains the root metadata. Each entry
-in `udts` carries its own ID and scan settings. The first reference to a
-child includes its `definition`. Completed definitions receive consecutive
-indexes starting at zero. Later references use the same index, even when
-their IDs differ. Regenerate files that used the old root array.
+fields. Each entry in `udts` carries its own ID and scan settings. The
+first reference to a child includes its `definition`. The `schema` field
+within a UDT entry is the child's numeric index. Completed definitions
+receive consecutive indexes starting at zero. Later references use the
+same index, even when their IDs differ.
 Enum and flags maps use `UDTVec` entries
 with a name and an ordinal. A flag ordinal is its bit position. The
 factory owns the restored maps, nested schemas, field names, explicit
-defaults and range bounds. Loading rebuilds the ID index, layout and
+defaults and range bounds. Validation rebuilds the ID index, layout and
 field pointer views.
 
 Factory conversion and persistence retain field precision (`ndp`), series

@@ -40,6 +40,7 @@ using namespace ZuTestUtil;
 using TestText = ZtString<ZtStringHeapID<"ZfTupleTest.Text">>;
 
 struct ZfTupleTest {
+  static auto &pending(ZfSchemaData &data) { return *data.m_pending; }
   template <typename Init>
   static void construct(void *p, ZfFactory &schema, Init init) {
     ::new (p) ZfVTuple{&schema, init};
@@ -740,6 +741,7 @@ static void timeDefaults()
   TestText text;
   ZuCheck(!native->printSchema(text).type());
   ZuCheck(!restored.scanSchema(text).type());
+  ZuCheck(!restored.validate().type());
   auto check = [](const ZfVSchema &schema) {
     ZuTestScope(check);
     auto value = [&schema](unsigned i) {
@@ -778,10 +780,12 @@ static void schemaData()
   TestText text;
   ZuCheck(!row->printSchema(text).type());
   ZuCheck(!restored.scanSchema(text).type());
+  ZuCheck(!restored.validate().type());
   ZuCheck(!restored.fields[0]->writable && restored.keyFields[0][0] == restored.fields[0]);
   TestText input;
   ZuCheck(!snapshot.printSchema(input).type());
-  ZuCheck(row->scanSchema(input).type() && row->lookup("count") == 1);
+  ZuCheck(!row->scanSchema(input).type());
+  ZuCheck(row->validate().is<ZeException>() && row->lookup("count") == 1);
   ZfSchemaData &compiled = *row;
   ZuCheck(compiled.assign(snapshot).type() && row->lookup("count") == 1);
   ZuCheck(tuple->fields[0]->writable);
@@ -790,6 +794,7 @@ static void schemaData()
   ZfSchemaData &destination = direct;
   ZuCheck(!destination.assign(native).type());
   ZuCheck(!scanned.scanSchema(text).type());
+  ZuCheck(!scanned.validate().type());
   auto writable = [](ZfFactory *factory) {
     ZuTestScope(writable);
     auto obj = ZfLocal(factory);
@@ -809,15 +814,20 @@ static void schemaData()
   TestText viewJSON, baseJSON;
   ZfJSON::save<>(viewJSON, view);
   ZfJSON::save<>(baseJSON, native);
-  ZuCheck(viewJSON == baseJSON && viewJSON.find("\"schema\"") >= 0, log_(viewJSON));
+  ZuCheck(viewJSON == baseJSON && viewJSON.find("\"schema\"") < 0, log_(viewJSON));
+  ZuCheck(viewJSON.find("\"fields\":[") >= 0 && viewJSON.find("\"types\":[") >= 0);
+  ZuCheck(text.find("schema:") < 0 && text.find("fields:") >= 0);
   auto viewDoc = ZfJSON::scan(viewJSON);
   ZuCheck(viewDoc.p<1>());
   auto viewHandler = ZfJSON::handler<ZfSchemaData>((*viewDoc.p<1>())[0]);
   ZuCheck(viewHandler.valid);
   auto previous = direct.storage;
   viewHandler.load(direct);
+  ZuCheck(direct.storage.ptr_() == previous.ptr_());
+  ZuCheck(!direct.validate().type());
   ZuCheck(direct.storage.ptr_() != previous.ptr_() && direct.lookup("count") == 1);
   viewHandler.load(view);
+  ZuCheck(view.validate().is<ZeException>());
   ZuCheck(view.fields.data() == row->fields.data() && view.lookup("count") == 1);
   view = *row;
   ZuCheck(view.fields[1]->get.get<UInt64>(&value, 1) == 9);
@@ -835,7 +845,7 @@ static void schemaData()
     auto handler = ZfJSON::handler<ZfSchemaData>((*parsed.p<1>())[0]);
     ZuCheck(handler.valid);
     handler.load(loaded);
-    ZuCheck(loaded.storage);
+    ZuCheck(!loaded.validate().type() && loaded.storage);
   }
   TestText again;
   ZfJSON::save<>(again, loaded);
@@ -849,6 +859,7 @@ static void schemaData()
   ZuCheck(!loaded.printSchema(printed).type());
   ZfSchemaData copy;
   ZuCheck(!copy.scanSchema(printed).type(), log_(printed));
+  ZuCheck(!copy.validate().type());
   ZuCheck(copy.fields[1]->type->info.udt->schema ==
     copy.fields[0]->type->info.udt->schema->fields[0]->type->info.udt->schema);
   auto pos = saved.rfind("Point");
@@ -859,6 +870,7 @@ static void schemaData()
   auto handler = ZfJSON::handler<ZfSchemaData>((*parsed.p<1>())[0]);
   ZuCheck(handler.valid);
   handler.load(loaded);
+  ZuCheck(!loaded.validate().type());
   ZuCheck(loaded.fields[1]->type->info.udt->id == "Vertex");
   ZuCheck(copy.fields[1]->type->info.udt->id == "Point");
   auto single = loaded.fields[0]->type->info.udt->schema->fields[0]->type->info.udt;
@@ -899,11 +911,12 @@ static void formats()
     auto handler = ZfJSON::handler<ZfFactory>((*parsed.p<1>())[0]);
     ZuCheckRT(handler.valid);
     handler.load(loaded);
-    ZuCheckRT(loaded.storage);
+    ZuCheckRT(!loaded.validate().type() && loaded.storage);
 
     TestText printed;
     ZuCheckRT(!source->printSchema(printed).type());
     ZuCheckRT(!restored.scanSchema(printed).type(), log_(printed));
+    ZuCheckRT(!restored.validate().type());
 
     ZfSchemaData data;
     ZuCheckRT(!data.assign(*source).type());
@@ -950,14 +963,15 @@ static void fieldTypeIndex()
       return dst.fields.length() == 2 &&
 	dst.fields[0]->type->code == UInt32 && dst.fields[1]->type->code == Int32;
     };
-    ZuCheck(!dst.scanSchema(saved).type() && valid());
+    ZuCheck(!dst.scanSchema(saved).type() && !dst.validate().type() && valid());
     auto storage = dst.storage.ptr_();
     auto rejected = [&dst, storage, &valid](ZuCSpan input) {
-      return dst.scanSchema(input).is<ZeException>() && dst.storage.ptr_() == storage && valid();
+      return !dst.scanSchema(input).type() && dst.validate().is<ZeException>() &&
+	dst.storage.ptr_() == storage && valid();
     };
     ZuCheck(rejected(missing));
     ZuCheck(rejected(misspelled));
-    ZuCheck(!dst.scanSchema(extended).type() && valid());
+    ZuCheck(!dst.scanSchema(extended).type() && !dst.validate().type() && valid());
   };
   ZfSchemaData data;
   ZfFactory factory;
@@ -974,14 +988,24 @@ static void schemaErrors()
   auto unchanged = [&dst, storage] {
     return dst.storage.ptr_() == storage && dst.lookup("note") == 1;
   };
-  ZuCheck(dst.scanSchema("{}").is<ZeException>() && unchanged());
-  ZuCheck(dst.scanSchema("{schema: {}} trailing").is<ZeException>() && unchanged());
+  ZuCheck(!dst.scanSchema("{}").type());
+  ZuCheck(dst.validate().is<ZeException>() && unchanged());
+  ZuCheck(dst.scanSchema("{fields: []} trailing").is<ZeException>() && unchanged());
+
+  TestText badJSON{R"({"fields":[{"id":"bad","type":1}],"types":[],"finished":true})"};
+  auto parsed = ZfJSON::scan(badJSON);
+  ZuCheck(parsed.p<1>());
+  auto handler = ZfJSON::handler<ZfFactory>((*parsed.p<1>())[0]);
+  ZuCheck(handler.valid);
+  handler.load(dst);
+  ZuCheck(unchanged());
+  ZuCheck(dst.validate().is<ZeException>() && unchanged());
 
   auto corrupt = [&dst, &unchanged](const ZfSchemaData &src, auto change) {
-    auto data = ZuField(ZfSchemaData, schema)::get(src);
-    if (!data) return false;
-    change(*data);
-    return dst.loadSchema(ZuMv(data)).is<ZeException>() && unchanged();
+    TestText input;
+    if (src.printSchema(input).type() || dst.scanSchema(input).type()) return false;
+    change(ZfTupleTest::pending(dst));
+    return dst.validate().is<ZeException>() && unchanged();
   };
   auto quote = ZfSchema<Quote>::instance();
   ZuCheck(corrupt(*quote, [](auto &root) {
@@ -1034,7 +1058,7 @@ static void persist()
     auto handler = ZfJSON::handler<ZfFactory>((*parsed.p<1>())[0]);
     ZuCheck(handler.valid);
     handler.load(loaded);
-    ZuCheck(loaded.storage);
+    ZuCheck(!loaded.validate().type() && loaded.storage);
   }
   ZuCheck(loaded.fields.length() == 6 && loaded.lookup("note") == 1);
   ZuCheck(loaded.lookupName("text") == 1 && loaded.lookup("rows") == 5);
@@ -1061,6 +1085,7 @@ static void persist()
     printed.find("hasTimeFmt") < 0);
   ZfFactory restored;
   ZuCheck(!restored.scanSchema(printed).type());
+  ZuCheck(!restored.validate().type());
   ZuCheck(restored.fields.length() == 6);
   for (auto factory : {&loaded, &restored}) {
     auto deflt = ZfVField::cget(ZfVFieldConstant::Deflt);
@@ -1081,6 +1106,7 @@ static void persist()
     TestText bytes;
     ZuCheck(!src.printSchema(bytes).type());
     ZuCheck(!builder.scanSchema(bytes).type());
+    ZuCheck(!builder.validate().type());
   }
   ZuCheck(!builder.allocFn && builder.storage->fields.length() == 3);
   ZuCheck(builder.addField(builder.addType(Bool), "extra"));
@@ -1091,7 +1117,8 @@ static void persist()
   auto pos = bad.find("type: 0");
   ZuCheck(pos >= 0);
   bad.splice(pos, 7, "type: 99");
-  ZuCheck(builder.scanSchema(bad).type() && builder.lookup("id") == 0);
+  ZuCheck(!builder.scanSchema(bad).type());
+  ZuCheck(builder.validate().is<ZeException>() && builder.lookup("id") == 0);
 
   auto orderResult = ZfMkFactory<Order>();
   ZuCheck(!orderResult.type());
