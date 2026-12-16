@@ -1,7 +1,13 @@
 # Zdf
 
-`Zdf` is a real-time columnar time-series datastore layered on `Zdb`. It
-stores each column as an append-only series of compressed blocks, indexes
+`Zdf` is a low-latency, real-time embedded time-series database built on
+[`Zdb`](../zdb/README.md). Its dataframe/series model maps naturally to NumPy
+arrays. Think of a series as one homogeneous one-dimensional array and a
+dataframe as a collection of named arrays sharing a logical row axis. In a
+tick dataframe, for example, `time[i]`, `price[i]` and `size[i]` describe one
+observation even though each series has its own type and compression.
+
+`Zdf` stores each column as an append-only series of compressed blocks, indexes
 block metadata in memory, and loads block payloads through the `Zdb` row
 cache. Readers can scan a column's history and continue receiving new values
 after a separate caught-up signal.
@@ -14,7 +20,7 @@ independently or select fields together in a row-aligned projection.
 ## Features
 
 - Runtime dataframe schemas with native C++ and runtime tuple bindings.
-- Standalone decimal, floating-point, and time series.
+- Standalone `int128_t`, `ZuDecimal` and `double` series, plus `TimeSeries` for timestamps.
 - Append-only writers with one active writer per series.
 - Asynchronous historical reads, forward and reverse repositioning, and live
   tailing without changing reader objects.
@@ -86,7 +92,7 @@ zero-based position. The same key and shard mapping apply across versions.
 
 | Reflected field | Stored/read value | Codec properties |
 | --- | --- | --- |
-| `Int8`..`Int64`, `UInt8`..`UInt64` | exact whole numbers as `ZuDecimal` | none, `Delta`, or `Delta2` |
+| `Int8`..`Int128`, `UInt8`..`UInt128` | `int128_t` | none, `Delta`, or `Delta2` |
 | `Decimal` | `ZuDecimal` | none, `Delta`, or `Delta2` |
 | `Float` | `double` | Chimp |
 | `Time` | epoch-relative seconds as `ZuDecimal` in shared column reads, `ZuTime` in timestamp bindings | delta |
@@ -95,11 +101,16 @@ zero-based position. The same key and shard mapping apply across versions.
 Specify at most one. `Index` marks a field for ordered lookup. Append values
 in nondecreasing order when using `find()`.
 
+Integer series store signed `int128_t` values. Native and runtime tuple
+bindings preserve the field's width and signedness. They map each field's
+null sentinel to the series null before widening. Non-null `UInt128` values
+must fall between 0 and 2¹²⁷−1. The writer checks these fields before
+appending any column. On read, a stored null maps to the destination's
+null sentinel. A value outside the destination's usable range causes a
+projection error before the reader delivers the row.
+
 Decimal series store 38 digits with an implicit scale of 18. `NDP` controls
-presentation. `RowView::decimal()` and `ZuSpan<ZuDecimal>` expose the stored
-value at full precision. A native integer binding reports an error if the
-stored decimal has a fractional part or lies outside the field's usable
-range. A stored null projects to the native field's null value.
+presentation. Column reads preserve the full precision.
 
 The integer codec uses 0, 1, 2, 4, 7, 11 or 16 payload bytes after the prefix
 byte. The corresponding magnitude widths are 5, 12, 19, 34, 57, 88 and 128 bits.
@@ -108,9 +119,8 @@ Time series use signed 64-bit epoch-relative nanoseconds. In a decimal
 column read, the mantissa is the nanosecond offset multiplied by 10⁹.
 Use `TimeSeries::time(ZuDecimal)` to convert the value to `ZuTime`.
 
-Boolean, string, byte-vector, 128-bit integer, `DateTime`, UDT, and vector
-fields are outside the current series type set.
-
+Boolean, string, byte-vector, `DateTime`, UDT and vector fields are outside
+the supported series type set.
 
 ## Storage and caching
 
@@ -118,10 +128,9 @@ Call `Zdf::Store::dbCf()` before `Zdb::init()` so that the following tables are
 present in the database configuration:
 
 - `zdf.frame` stores the schema catalog keyed by namespace and name.
-- `zdf.series_decimal`: decimal/integer/time series identity, first value, epoch,
-  and logical head block.
-- `zdf.series_float`: floating-point series identity, first value, and logical
-  head block.
+- `zdf.series` records each series ID, name, value type and predictor,
+  time epoch and first retained block. Reopening a series checks its type.
+- `zdf.blk_int` stores block offsets, counts and signed 128-bit last values.
 - `zdf.blk_decimal`: decimal-series block offsets, counts, and last values.
 - `zdf.blk_float`: floating-series block offsets, counts, and last values.
 - `zdf.blk_data`: compressed 4 KiB payloads.
@@ -173,9 +182,8 @@ store->run(0, [store = store.ptr()] {
 });
 ```
 
-`Store::open()` recovers the next global series ID from the decimal and float
-series tables. Do not open dataframes or series until its callback reports
-success.
+`Store::open()` recovers the next global series ID from `zdf.series`.
+Wait for its callback to report success before opening dataframes or series.
 
 For shutdown, stop dataframe writers and readers, wait for their stop
 callbacks, and release their references before stopping `Zdb`. Then stop the
@@ -259,8 +267,19 @@ acquire a new dataframe writer once all logical ends agree.
 
 ## Reading and aligning columns
 
+Column buffers, live rows and index searches use the same three value types.
+For the tick above, read `seqNo` and `size` as integers, `price` as a double
+and `time` as decimal seconds relative to the epoch.
+
+| Column | Read buffer | Row accessor | Index key |
+| --- | --- | --- | --- |
+| Integer | `ZuSpan<int128_t>` | `RowView::integer(i)` | `int128_t` |
+| Decimal or time | `ZuSpan<ZuDecimal>` | `RowView::decimal(i)` | `ZuDecimal` |
+| Floating point | `ZuSpan<double>` | `RowView::floating(i)` | `double` |
+
 Use dataframe `read` with ordered `ReadColumn` entries containing indexes
-and typed spans. `readBy` looks up an ordered index and `readTime` uses
+and typed spans. Mismatched buffers and null or mistyped search keys are
+rejected. `readBy` looks up an ordered index and `readTime` uses
 the primary timestamp. The finite completion returns either a `ReadRange`
 or a `ZeException`. Keep the buffers alive through completion.
 
@@ -322,13 +341,14 @@ Readers using the full stored schema receive the timestamp as a tuple field.
 Applications that do not need reflected dataframes can open codecs directly:
 
 ```c++
-using RawSeries = Zdf::Series<Zdf::Decoder>;
-using DeltaSeries = Zdf::Series<Zdf::DeltaDecoder<>>;
-using Delta2Series =
-  Zdf::Series<Zdf::DeltaDecoder<Zdf::DeltaDecoder<>>>;
+using PlainSeries = Zdf::Series<Zdf::IntDecoder>;
+using Delta = Zdf::DeltaDecoder<Zdf::IntDecoder>;
+using DeltaSeries = Zdf::Series<Delta>;
+using Delta2Series = Zdf::Series<Zdf::DeltaDecoder<Delta>>;
+using DecimalSeries = Zdf::Series<Zdf::DecimalDecoder>;
 using FloatSeries = Zdf::Series<Zdf::FloatDecoder>;
 
-store->openSeries<Zdf::DeltaDecoder<>, true>(
+store->openSeries<Delta, true>(
   shard, "orders/seqNo",
   [](ZmRef<DeltaSeries> series) {
     series->write(
@@ -415,7 +435,8 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
   deletion API.
 - One writer is allowed per series; readers may be historical or live.
 - Value search requires monotonic non-decreasing data and is not validated.
-- Rebuild consumers and open fresh stores when upgrading from earlier integer block encodings.
+- Rebuild consumers and open fresh stores when upgrading from the earlier
+  split series tables or integer block encodings.
 - Purge is logical and coarse-grained, not physical database reclamation.
 - Compatible schema changes take effect on open between runs.
 - Stop readers and writers and drain outstanding work before `Store::final()`.

@@ -137,6 +137,8 @@ notable features; large instantiations also have a compile-time cost.
 
 [`ZuStruct`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuStruct.hh#L460) and [`ZfStruct`](https://github.com/kaldron-labs/z/blob/main/zf/src/ZfStruct.hh#L3438) describe existing C++ objects, including members,
 accessors, defaults, bounds, keys and format-specific field views (facets).
+[`ZfSchema` and `ZfFactory`](docs/framework.md#native-schemas-and-writable-tuples)
+expose native records and runtime tuples through the same `ZfVSchema` interface.
 The same metadata supports JSON, URI, CLI, CSV, FIX, ASN.1 and D-Bus adapters,
 plus native FlatBuffers and protobuf codecs. Borrowed views, typed dispatch and
 direct buffer construction avoid unnecessary intermediate object trees.
@@ -155,8 +157,11 @@ for protocol support rather than assuming every extension is implemented.
 caches, sharding, replication, leader election/failover and recoverable sagas.
 Its replication is asynchronous and its election is RAFT-like; it is not a claim
 of synchronous Raft consensus. SQLite and PostgreSQL backing stores are supplied.
-[`Zdf`](https://github.com/kaldron-labs/z/blob/main/zdf/src/ZdfSeries.hh) builds compressed typed dataframes and time series on [Zdb](https://github.com/kaldron-labs/z/blob/main/zdb/src/Zdb.hh), with historical
-readers that become live subscribers, seeks, retention and rolling statistics.
+[Zdf](zdf/README.md) is a low-latency, real-time embedded time-series database
+built on Zdb. Its dataframe/series model is familiar to NumPy users. Each
+series holds a one-dimensional sequence of `int128_t`, `ZuDecimal` or
+`double` values. A dataframe aligns named series by row. Applications can
+read selected columns for analysis or replay history and follow live updates on the same subscription.
 
 [`Zum`](https://github.com/kaldron-labs/z/blob/main/zum/src/zumd_saga.hh) adds an embeddable authentication library and an OAuth 2.0/OIDC identity
 server with persistent authorization state. [`Ztc`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZtcTypes.hh) publishes runtime telemetry
@@ -333,7 +338,7 @@ and test dependencies already installed. [Contributor images](packaging/images/R
 | [zdb](zdb/README.md) | Typed, sharded, replicated database: recoverable sagas |
 | [zdb_pq](zdb_pq/README.md) | PostgreSQL backing store and native types |
 | [zdb_sl](zdb_sl/README.md) | SQLite backing store |
-| [zdf](zdf/README.md) | Compressed dataframes, time series, live readers and statistics |
+| [zdf](zdf/README.md) | Embedded real-time time-series database with compressed dataframes, live subscriptions and rolling statistics |
 | [zum](zum/README.md) | Authentication, authorization, OAuth 2.0/OIDC server and management tools |
 | [ztc](ztc/README.md) | Telemetry publishers, collector agent and hub |
 | [zrl](zrl/README.md), [zgtk](zgtk/README.md) | Terminal line editing/CLI and GTK application/model integration |

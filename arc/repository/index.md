@@ -67,3 +67,4 @@
 - [077 · Global prefix cleanup](077_global_prefix_cleanup/index.md) · 2026-12-10
 - [078 · GNU Global directory exclusions](078_gtags_exclusions/index.md) · 2026-12-12
 - [079 · Trailing underscores on functions](079_function_suffixes/index.md) · 2026-12-12
+- [080 · Native schemas and embedded time series](080_schemas_and_series/index.md) · 2026-12-16

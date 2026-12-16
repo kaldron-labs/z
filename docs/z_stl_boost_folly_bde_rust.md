@@ -175,6 +175,7 @@ lifecycle guarantees. Scroll wide tables horizontally to compare columns.
   - [PostgreSQL backing store](#postgresql-backing-store)
 - [ZdbSL - SQLite backing store](#zdbsl---sqlite-backing-store)
   - [SQLite backing store and inspection](#sqlite-backing-store-and-inspection)
+- [Zdf - Embedded real-time time-series database](#zdf---embedded-real-time-time-series-database)
 
 # Zu - Framework underlying foundation
 
@@ -4086,6 +4087,27 @@ Format parsers assembled with Spirit are **partial** equivalents, not supplied c
   <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlat/bdlat_typecategory.h"><code>bdlat</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bal/baljsn/baljsn_encoder.h"><code>baljsn</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bal/balxml/balxml_encoder.h"><code>balxml</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bal/balber/balber_berencoder.h"><code>balber</code></a></td>
   <td>Partial: <a href="https://docs.rs/serde/latest/serde/"><code>serde</code></a>, <a href="https://docs.rs/schemars/latest/schemars/"><code>schemars</code></a></td>
 </tr>
+<tr valign="top">
+  <td><a href="../zf/src/ZfStruct.hh"><code>ZfSchema&lt;O, Facet&gt;</code> and <code>ZfVSchema</code></a><br>➕ One runtime interface for field lookup, access and object lifetime across native and runtime layouts</td>
+  <td>N/A</td>
+  <td>Partial: Boost.Describe member descriptors</td>
+  <td>Partial: <code>bdlat</code> attribute access</td>
+  <td>Partial: <code>schemars</code> schema generation</td>
+</tr>
+<tr valign="top">
+  <td><a href="../zf/src/ZfTuple.hh"><code>ZfTuple&lt;O, Facet&gt;</code></a><br>➕ Writable values in facet order, including computed fields and their metadata</td>
+  <td>Partial: <code>std::tuple</code></td>
+  <td>Partial: Boost.Hana tuple</td>
+  <td>Partial: <code>bsl::tuple</code></td>
+  <td>Partial: tuples</td>
+</tr>
+<tr valign="top">
+  <td><a href="../zf/README.md#tuple-schemas-and-vector-ownership"><code>ZfFactory</code> and <code>ZfVTuple</code></a><br>➕ Define fields at runtime or extend a typed facet with <code>ZfMkFactory</code><br>➖ The finished factory must outlive its rows</td>
+  <td>Partial: <code>std::any</code> values</td>
+  <td>Partial: Boost.Any values</td>
+  <td>Partial: <code>bdld::Datum</code></td>
+  <td>Partial: <code>dyn Any</code> values</td>
+</tr>
 </tbody>
 </table>
 
@@ -6230,3 +6252,57 @@ is a database client, not an equivalent of [Zdb](https://github.com/kaldron-labs
 </tr>
 </tbody>
 </table>
+
+# Zdf - Embedded real-time time-series database
+
+[Zdf](../zdf/README.md) combines low-latency live subscriptions and compressed
+history in one embedded database backed by [Zdb](../zdb/README.md). Its
+dataframe/series model maps naturally to NumPy arrays. Each series corresponds
+to a one-dimensional array of one type. A dataframe aligns named series by
+logical row, so a query can select just price and size from a stream of ticks.
+
+<table>
+<thead>
+<tr>
+  <th scope="col" width="340" align="left">Z&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+  <th scope="col" width="240" align="left">STL&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+  <th scope="col" width="240" align="left">Boost&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+  <th scope="col" width="240" align="left">Folly&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+  <th scope="col" width="240" align="left">BDE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+  <th scope="col" width="280" align="left">Rust&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+</tr>
+</thead>
+<tbody>
+<tr valign="top">
+  <td><a href="../zdf/src/Zdf.hh"><code>Zdf::DataFrame</code></a> and <a href="../zdf/src/ZdfSeries.hh"><code>Series</code></a><br>➕ Standalone append-only series, typed column projections and native or runtime tuple bindings</td>
+  <td>Partial: <code>std::vector</code>, <code>std::span</code></td>
+  <td>Partial: Boost.MultiArray</td>
+  <td>Partial: <code>folly::Range</code></td>
+  <td>Partial: <code>bsl::vector</code></td>
+  <td>Partial: Polars <code>DataFrame</code> and <code>Series</code></td>
+</tr>
+<tr valign="top">
+  <td><a href="../zdf/src/ZdfStore.hh"><code>Zdf::Store</code></a> and <a href="../zdf/README.md#reading-and-aligning-columns">readers</a><br>➕ Sparse block indexes, asynchronous persistence, offset and ordered value seeks, historical replay into live delivery and prefix purging<br>➖ One active writer per series</td>
+  <td>N/A</td>
+  <td>N/A</td>
+  <td>N/A</td>
+  <td>N/A</td>
+  <td>Partial: <code>rusqlite</code> for embedded persistence</td>
+</tr>
+<tr valign="top">
+  <td><a href="../zdf/src/ZdfStats.hh"><code>Stats</code> and <code>StatsTree</code></a><br>➕ Rolling mean, population variance and standard deviation, median, rank and extrema</td>
+  <td>Partial: <code>std::accumulate</code></td>
+  <td>Partial: Boost.Accumulators</td>
+  <td>Partial: <code>folly::BucketedTimeSeries</code></td>
+  <td>N/A</td>
+  <td>Partial: Polars rolling aggregations</td>
+</tr>
+</tbody>
+</table>
+
+[Series values](../zdf/README.md#field-and-codec-mapping) are `int128_t`,
+`ZuDecimal` and `double`. Standalone series and dataframe columns use the
+same types for historical reads, live delivery and index searches. Integer
+and decimal series have separate codecs, each with optional delta or
+delta-of-delta prediction. Doubles use Chimp. Time series store delta-coded
+decimal seconds from an epoch and expose `ZuTime` in timestamp bindings.

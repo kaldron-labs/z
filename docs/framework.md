@@ -221,10 +221,25 @@ metadata, such as listing fields or looking up a field's type.
 | View | Borrowed access to existing storage. The backing storage must remain valid while the view is used. |
 | Storage | The concrete memory and representation used to hold a value. |
 
-Native runtime reflection uses the same `ZfVSchema` interface for two sources
-of metadata. For a declared C++ type, `ZfSchema<O, Facet>::instance()` exposes
-its compile-time metadata. For a tuple whose fields are chosen at runtime,
-build a [`ZfFactory`](../zf/src/ZfTuple.hh) and call `finish()`.
+#### Native schemas and writable tuples
+
+[ZfVSchema](../zf/src/ZfStruct.hh) is the common runtime interface for
+native records and tuples. A consumer can inspect `fields`, resolve an ID
+with `lookup()` or a name with `lookupName()`, and use the field descriptors
+to access a row. Choose the schema that matches the row's storage.
+
+| What the application needs | What to use |
+| --- | --- |
+| The original C++ object | `ZfSchema<O, Facet>::instance()` exposes the selected facet as a singleton schema. Its `alloc()` constructs an `O`. |
+| Writable values for a known facet | [`ZfTuple<O, Facet>`](../zf/src/ZfTuple.hh) stores one value per active field in facet order, including computed and read-only fields. For this tuple type `T`, use `ZfSchema<T>::instance()`. |
+| A field list chosen at runtime | [`ZfFactory`](../zf/src/ZfTuple.hh) is itself a `ZfVSchema`. Build it with `addType()` and `addField()`, then call `finish()` before creating `ZfVTuple` rows. |
+
+To extend a known facet, check the result of `ZfMkFactory<O, Facet>()` for
+`ZeException` before adding fields to the returned factory. A `ZfVTuple`
+borrows its schema, so keep the finished factory alive at a stable address
+until all its rows are gone. Use `ZfLocal(&factory)` for a scoped row.
+Pair heap allocation through `alloc()` with the same schema's `free()`.
+See [tuple construction and ownership](../zf/README.md#tuple-schemas-and-vector-ownership).
 
 #### Format adapters
 
@@ -388,4 +403,32 @@ build a [`ZfFactory`](../zf/src/ZfTuple.hh) and call `finish()`.
 - keep module-specific structured trace guidance in module docs
 
 ### Persistence
-- Use `Zdb` for relational data persistency; use sagas for transactional integrity.
+Use [Zdb](../zdb/README.md) for keyed records and secondary indices.
+Use sagas for recoverable workflows.
+
+#### Embedded time-series database
+
+[Zdf](../zdf/README.md) embeds a low-latency, real-time time-series database
+in the application. It uses Zdb for persistence and caching. Its series and
+dataframes follow a model familiar to NumPy users. A series is a homogeneous
+one-dimensional sequence. A dataframe groups named series of potentially
+different types along a common row axis. For example, the timestamp, price
+and size at logical offset `i` describe the same tick.
+
+Standalone series and dataframe columns support `int128_t`, `ZuDecimal` and
+`double`. Integer fields retain their width and signedness in the schema
+and use `int128_t` for column reads and searches. Time series store decimal
+seconds relative to an epoch and expose `ZuTime` in timestamp bindings.
+
+- Open a standalone series for one measurement. For a dataframe, mark each
+  persisted field with `Series`. Bind `ZfSchema<Tick>::instance()` for native
+  rows or the frame's `factory()` for runtime `ZfVTuple` rows.
+- Use [`read()`](../zdf/README.md#reading-and-aligning-columns) to fill typed
+  spans for selected columns. Use `follow()` to replay history and receive
+  live rows on the same subscription. `caughtUp()` marks the end of replay.
+- Start at a row offset, an indexed value in a nondecreasing series or the
+  primary timestamp. Columns added later return nulls before their first
+  logical row. Prefix purging limits the retained history.
+
+See the [field and codec mapping](../zdf/README.md#field-and-codec-mapping)
+for the distinction between a row's field type and its stored series type.
