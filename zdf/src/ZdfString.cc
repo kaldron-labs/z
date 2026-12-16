@@ -86,13 +86,13 @@ void StringSeries::load(OpenFn fn)
     }});
 }
 
-Event StringSeries::check(uint64_t length, Offset row) const
+Event StringSeries::check(uint64_t length, Offset offset) const
 {
   const auto limits = store()->dictLimits();
   auto entries = m_views.length();
   if (entries < limits.dictEntries && length <= limits.dictBytes - m_bytes) return {};
   return ZeEXCEPT(Error, "Zdf", ([
-    name = IDString{name()}, row, entries, length, bytes = m_bytes, limits
+    name = IDString{name()}, offset, entries, length, bytes = m_bytes, limits
   ](auto &s) {
     s << name << ": ";
     if (entries >= limits.dictEntries)
@@ -100,7 +100,7 @@ Event StringSeries::check(uint64_t length, Offset row) const
     else
       s << "dictBytes limit " << limits.dictBytes << " exceeded (" << bytes << " + " << length
 	<< ')';
-    s << " at offset " << row;
+    s << " at offset " << offset;
   }));
 }
 
@@ -170,7 +170,7 @@ StopFn StringSeries::retain(StopFn fn) const
   return [self = ZmRef(this), fn = ZuMv(fn)] { fn(); };
 }
 
-Event StringSeries::Writer::prepare(ZuCSpan text, Pending &pending, Offset row)
+Event StringSeries::Writer::prepare(ZuCSpan text, Pending &pending, Offset offset)
 {
   ZmAssert(m_series->invoked());
   if (!m_series->opened()) return m_series->m_codes->reopenError();
@@ -179,13 +179,13 @@ Event StringSeries::Writer::prepare(ZuCSpan text, Pending &pending, Offset row)
     return {};
   }
   if (!text.data() || text.length() >= Zfb::Wire::MaxSize - sizeof(Zfb::Offset) - 1)
-    return m_series->m_codes->error("invalid dictionary label", row);
+    return m_series->m_codes->error("invalid dictionary label", offset);
   if (auto entry = m_series->m_entries->findPtr(text)) {
     pending.code = entry->data().code;
     pending.text = entry->key();
     return {};
   }
-  if (auto error = m_series->check(text.length(), row); !!error) return error;
+  if (auto error = m_series->check(text.length(), offset); !!error) return error;
   pending.code = m_series->dictEntries();
   pending.owned = text;
   return {};

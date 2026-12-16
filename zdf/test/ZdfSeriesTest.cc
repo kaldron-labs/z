@@ -135,14 +135,14 @@ static void evict(const auto &series, Zdf::BlkOffset blk)
 }
 
 struct Test {
-  using Owned = Zdf::OwnedRow<ZfVTuple>;
+  using Owned = Zdf::OwnedTuple<ZfVTuple>;
 
   ZfFactory			faultFactory;
   ZmRef<TestSeries>		series;
   ZmRef<TestSeries>		followSeries;
   ZmRef<TestSeries::Reader>	reader;
   ZmRef<IntSeries::Reader>	coldReader;
-  ZuUnion<void, Owned>		ownedRow;
+  ZuUnion<void, Owned>		ownedTuple;
   ZuDecimal			values[320];
   unsigned			errors = 0;
   unsigned			deliveries = 0;
@@ -189,14 +189,14 @@ struct Test {
     }, mx->sid("zdb_store"));
   }
 
-  static bool writeFaultRow(
+  static bool writeFaultTuple(
     Zdf::DataFrame *frame, Zdf::FrameWriter<ZfVTuple> &writer, uint64_t a, uint64_t b
   ) {
     auto factory = frame->factory();
-    auto row = ZfLocal(factory);
-    factory->fields[0]->set.set<ZfFieldTC::UInt64>(row.ptr(), 0, a);
-    factory->fields[1]->set.set<ZfFieldTC::UInt64>(row.ptr(), 1, b);
-    return writer.write(*static_cast<const ZfVTuple *>(row.ptr()));
+    auto tuple = ZfLocal(factory);
+    factory->fields[0]->set.set<ZfFieldTC::UInt64>(tuple.ptr(), 0, a);
+    factory->fields[1]->set.set<ZfFieldTC::UInt64>(tuple.ptr(), 1, b);
+    return writer.write(*static_cast<const ZfVTuple *>(tuple.ptr()));
   }
 
   void writerLoadFailure() {
@@ -214,7 +214,7 @@ struct Test {
 	}
 	ZdfTestCheck(frame->bind(frame->factory()).write(
 	    [this, frame](Zdf::FrameWriter<ZfVTuple> writer) {
-	  ZdfTestCheck(writeFaultRow(frame, writer, 1, 2));
+	  ZdfTestCheck(writeFaultTuple(frame, writer, 1, 2));
 	  writer.stop([this, frame] {
 	    afterStore([this, frame] { failWriterLoad(frame); });
 	  });
@@ -223,13 +223,13 @@ struct Test {
   }
 
   void failWriterLoad(ZmRef<Zdf::DataFrame> frame) {
-    auto column = frame->series<IntSeries>(frame->seriesIndex("a"));
-    if (!column) {
-      failure = "writerLoadFailure fixture column";
+    auto component = frame->series<IntSeries>(frame->seriesIndex("a"));
+    if (!component) {
+      failure = "writerLoadFailure fixture series";
       finish();
       return;
     }
-    evict(column, 0);
+    evict(component, 0);
     FaultTbl::hold([frame] {
       frame->run([] { FaultTbl::release(true); });
     });
@@ -245,25 +245,25 @@ struct Test {
 	ZdfTestCheck(frame->bind(frame->factory()).write(
 	    [this, frame](Zdf::FrameWriter<ZfVTuple> writer) {
 	  ZdfTestCheck(writerErrors == 1);
-	  ZdfTestCheck(writeFaultRow(frame, writer, 3, 4));
+	  ZdfTestCheck(writeFaultTuple(frame, writer, 3, 4));
 	  ZdfTestCheck(frame->count() == 2);
 	  writer.stop([this, frame] {
-	    afterStore([this, frame] { ownRuntimeRow(frame); });
+	    afterStore([this, frame] { ownRuntimeTuple(frame); });
 	  });
 	}, failTest()));
       });
     }));
   }
 
-  void ownRuntimeRow(ZmRef<Zdf::DataFrame> frame) {
+  void ownRuntimeTuple(ZmRef<Zdf::DataFrame> frame) {
     frame->bind(frame->factory()).readOwned(0, 1,
-      [this](Zdf::Offset offset, Owned row) {
-	ZdfTestCheck(offset == 0 && bool(row.ptr()));
-	ownedRow = ZuMv(row);
+      [this](Zdf::Offset offset, Owned tuple) {
+	ZdfTestCheck(offset == 0 && bool(tuple.ptr()));
+	ownedTuple = ZuMv(tuple);
       }, [this, frame](Zdf::ReadResult result) {
 	checkRead(result, 1, 1);
-	if (!ownedRow.is<Owned>()) {
-	  failure = "own runtime row";
+	if (!ownedTuple.is<Owned>()) {
+	  failure = "own runtime tuple";
 	  finish();
 	  return;
 	}
@@ -272,30 +272,30 @@ struct Test {
   }
 
   void frameColdCancel(ZmRef<Zdf::DataFrame> frame) {
-    auto column = frame->series<IntSeries>(frame->seriesIndex("a"));
-    if (!column) {
-      failure = "frameColdCancel fixture column";
+    auto component = frame->series<IntSeries>(frame->seriesIndex("a"));
+    if (!component) {
+      failure = "frameColdCancel fixture series";
       finish();
       return;
     }
-    evict(column, 0);
+    evict(component, 0);
     FaultTbl::hold([this, original = frame.ptr()] {
       ZdfTestCheck(coldReader && coldReader->offset() == 0);
       coldReader->stop([this, original] {
 	ZdfTestCheck(coldReader->stopped());
 	coldReader = nullptr;
 	store->openDF({"", "writer_fault"}, [this, original](auto reopened) {
-	  auto &row = ownedRow.p<Owned>();
-	  auto rowSchema = row->schema;
-	  ZdfTestCheck(reopened.ptr() == original && rowSchema == original->factory());
-	  ZdfTestCheck(rowSchema->fields[0]->get.get<ZfFieldTC::UInt64>(row.ptr(), 0) == 1);
-	  ownedRow.null();
+	  auto &tuple = ownedTuple.p<Owned>();
+	  auto tupleSchema = tuple->schema;
+	  ZdfTestCheck(reopened.ptr() == original && tupleSchema == original->factory());
+	  ZdfTestCheck(tupleSchema->fields[0]->get.get<ZfFieldTC::UInt64>(tuple.ptr(), 0) == 1);
+	  ownedTuple.null();
 	  finishedTests();
 	});
       });
       FaultTbl::release(false);
     });
-    coldReader = column->seek(0, [](auto &, int128_t) {
+    coldReader = component->seek(0, [](auto &, int128_t) {
       failure = "frameColdCancel value";
       return false;
     }, failTest(), [] { failure = "frameColdCancel caughtUp"; });
@@ -1742,16 +1742,16 @@ static void repeatCodes()
     ZuCheckRT(blocks == 1);
     if (blocks != 1) continue;
     Base decoder{buf.data(), buf.data() + buf.length()};
-    unsigned row = 0, saturated = 0;
+    unsigned pos = 0, saturated = 0;
     bool matched = true;
-    bool read = decoder.seek(Count + 1, [value, &row, &saturated, &matched](
+    bool read = decoder.seek(Count + 1, [value, &pos, &saturated, &matched](
       int128_t raw, unsigned length
     ) {
       saturated += length == Run;
-      for (unsigned end = row + length; row < end; ++row) {
-	int128_t expected = row == Rank ? value : 0;
-	if constexpr (Order > 0) if (row == Rank + 1) expected = -value*Order;
-	if constexpr (Order == 2) if (row == Rank + 2) expected = value;
+      for (unsigned end = pos + length; pos < end; ++pos) {
+	int128_t expected = pos == Rank ? value : 0;
+	if constexpr (Order > 0) if (pos == Rank + 1) expected = -value*Order;
+	if constexpr (Order == 2) if (pos == Rank + 2) expected = value;
 	matched &= raw == expected;
       }
     });
@@ -2014,7 +2014,7 @@ int main(int argc, char **argv)
       test.reader = nullptr;
       if (test.coldReader) test.coldReader->stop();
       test.coldReader = nullptr;
-      test.ownedRow.null();
+      test.ownedTuple.null();
       test.followSeries = nullptr;
       test.series = nullptr;
       drained.post();

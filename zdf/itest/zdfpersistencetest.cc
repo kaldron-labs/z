@@ -42,19 +42,19 @@ ZfStruct(ZuPP_Empty(), (Config, Cf),
   (mx,	(Ctor<0>),	UDT),
   (zdb,	(Ctor<1>),	UDT));
 
-struct Row {
+struct Sample {
   double	foo;
   double	bar;
 };
-ZfStruct(ZuPP_Empty(), Row,
+ZfStruct(ZuPP_Empty(), Sample,
   (foo,	(Series),	Float),
   (bar,	(Series),	Float));
 
-struct WrongRow {
+struct WrongTuple {
   double	foo;
   int32_t	bar;
 };
-ZfStruct(ZuPP_Empty(), WrongRow,
+ZfStruct(ZuPP_Empty(), WrongTuple,
   (foo,	(Series),	Float),
   (bar,	(Series),	Int32));
 
@@ -63,12 +63,12 @@ struct FirstField {
 };
 ZfStruct(ZuPP_Empty(), FirstField, (foo, (Series), Float));
 
-struct FrameRow {
+struct FrameTuple {
   TestString	symbol;
   TestString	currency;
   ZuDecimal	close;
 };
-ZfStruct(ZuPP_Empty(), FrameRow,
+ZfStruct(ZuPP_Empty(), FrameTuple,
   (symbol,	(Keys<0>),	String),
   (currency,,			String),
   (close,	(Series),	Decimal));
@@ -264,7 +264,7 @@ public:
       auto accepted = binding.write(
 	[appender = ZuMv(appender), complete, &acquired](FrameWriter<Object> writer) mutable {
 	  acquired = true;
-	  bool ok = appender([&writer](const Object &row) { return writer.write(row); });
+	  bool ok = appender([&writer](const Object &tuple) { return writer.write(tuple); });
 	  writer.stop([complete, ok] { complete(ok); });
 	},
 	[complete, &acquired](ZeException event) {
@@ -283,8 +283,8 @@ public:
       &frame, schema, first, count, &next, &ok, check = ZuMv(check)
     ](auto complete) mutable {
       frame.bind(schema).read(first, count,
-	[&next, &ok, check = ZuMv(check)](Offset offset, const auto &row) mutable {
-	  ok = offset == next++ && check(offset, row) && ok;
+	[&next, &ok, check = ZuMv(check)](Offset offset, const auto &tuple) mutable {
+	  ok = offset == next++ && check(offset, tuple) && ok;
 	}, ZuMv(complete));
     });
     return ok && !result.type() && result.template p<0>().filled == count &&
@@ -463,26 +463,26 @@ template <typename Series>
 static SeriesID seriesID(DataFrame &frame, SeriesIndex index)
 {
   auto series = frame.series<Series>(index);
-  require(bool(series), "unexpected series decoder for stored column");
+  require(bool(series), "unexpected decoder for stored series");
   require(series->id() != 0, "series ID must be nonzero");
   return series->id();
 }
 
-static void rowMetadata(DataFrame &frame)
+static void tupleMetadata(DataFrame &frame)
 {
   require(frame.seriesIndex("foo") == 0 && frame.seriesIndex("bar") == 1,
     "stored field ordering");
   require(seriesID<Series<FloatDecoder>>(frame, 0) != seriesID<Series<FloatDecoder>>(frame, 1),
-    "distinct stored columns share a series ID");
+    "distinct stored series share a series ID");
 }
 
 static void nativeSeed(Fixture &fixture)
 {
-  auto schema = ZfSchema<Row>::instance();
+  auto schema = ZfSchema<Sample>::instance();
   auto frame = create(fixture, NativeKey, schema);
-  require(fixture.append(*frame, schema, [](auto append) { return append(Row{1., 2.}); }),
-    "native row append failed");
-  rowMetadata(*frame);
+  require(fixture.append(*frame, schema, [](auto append) { return append(Sample{1., 2.}); }),
+    "native tuple append failed");
+  tupleMetadata(*frame);
   fixture.recordIDs("native",
     {seriesID<Series<FloatDecoder>>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
 
@@ -502,7 +502,7 @@ static void nativeSeed(Fixture &fixture)
   require(fixture.append(*frame, &manually, [&record](auto append) { return append(record); }),
     "manual factory append failed");
 
-  using Compiled = ZfTuple<Row>;
+  using Compiled = ZfTuple<Sample>;
   auto compiled = ZfSchema<Compiled>::instance();
   frame = create(fixture, CompiledKey, compiled);
   auto value = ZfLocal(compiled);
@@ -517,7 +517,7 @@ static void nativeSeed(Fixture &fixture)
   require(fixture.append(*frame, scalar, [](auto append) {
     return append(Scalar{ZuDecimal::Unscaled{ZuDecimal::minimum()}}) &&
       append(Scalar{ZuDecimal::Unscaled{ZuDecimal::maximum()}});
-  }), "append standalone numeric column");
+  }), "append standalone numeric series");
   fixture.recordIDs("scalar", {seriesID<Series<DeltaDecoder<DecimalDecoder>>>(*frame, 0)});
 }
 
@@ -525,49 +525,49 @@ static void runtimeAppend(Fixture &fixture)
 {
   auto frame = fixture.open(NativeKey);
   require(frameInfo(frame, V10, 1), "native frame reopened by key");
-  rowMetadata(*frame);
+  tupleMetadata(*frame);
   fixture.checkIDs("native",
     {seriesID<Series<FloatDecoder>>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
   auto *factory = frame->factory();
-  require(fixture.read(*frame, factory, 0, 1, [factory](Offset, const ZfVTuple &row) {
-    return factory->fields[0]->get.get<ZfFieldTC::Float>(&row, 0) == 1. &&
-      factory->fields[1]->get.get<ZfFieldTC::Float>(&row, 1) == 2.;
-  }), "native row read into runtime tuple");
+  require(fixture.read(*frame, factory, 0, 1, [factory](Offset, const ZfVTuple &tuple) {
+    return factory->fields[0]->get.get<ZfFieldTC::Float>(&tuple, 0) == 1. &&
+      factory->fields[1]->get.get<ZfFieldTC::Float>(&tuple, 1) == 2.;
+  }), "native object read into runtime tuple");
   {
     auto value = ZfLocal(factory);
-    auto &row = *static_cast<ZfVTuple *>(value.ptr());
-    factory->fields[0]->set.set<ZfFieldTC::Float>(&row, 0, 3.);
-    factory->fields[1]->set.set<ZfFieldTC::Float>(&row, 1, 4.);
-    require(fixture.append(*frame, factory, [&row](auto append) { return append(row); }),
+    auto &tuple = *static_cast<ZfVTuple *>(value.ptr());
+    factory->fields[0]->set.set<ZfFieldTC::Float>(&tuple, 0, 3.);
+    factory->fields[1]->set.set<ZfFieldTC::Float>(&tuple, 1, 4.);
+    require(fixture.append(*frame, factory, [&tuple](auto append) { return append(tuple); }),
       "append with restored factory");
   }
-  require(!fixture.open(NativeKey, V10, ZfSchema<WrongRow>::instance(), OpenMode::FindOnly),
+  require(!fixture.open(NativeKey, V10, ZfSchema<WrongTuple>::instance(), OpenMode::FindOnly),
     "active frame accepted incompatible schema");
 
   frame = fixture.open(ScalarKey);
   require(frameInfo(frame, V10, 2) && frame->seriesIndex("value") == 0,
-    "reopen numeric column by key");
+    "reopen numeric series by key");
   fixture.checkIDs("scalar", {seriesID<Series<DeltaDecoder<DecimalDecoder>>>(*frame, 0)});
   factory = frame->factory();
-  require(fixture.read(*frame, factory, 0, 2, [factory](Offset index, const ZfVTuple &row) {
-    return factory->fields[0]->get.get<ZfFieldTC::Decimal>(&row, 0).value ==
+  require(fixture.read(*frame, factory, 0, 2, [factory](Offset index, const ZfVTuple &tuple) {
+    return factory->fields[0]->get.get<ZfFieldTC::Decimal>(&tuple, 0).value ==
       (index ? ZuDecimal::maximum() : ZuDecimal::minimum());
-  }), "read numeric column by key");
+  }), "read numeric series by key");
 }
 
 static void nativeInspect(Fixture &fixture)
 {
-  auto *schema = ZfSchema<Row>::instance();
-  require(!fixture.open(NativeKey, V10, ZfSchema<WrongRow>::instance(), OpenMode::FindOnly),
+  auto *schema = ZfSchema<Sample>::instance();
+  require(!fixture.open(NativeKey, V10, ZfSchema<WrongTuple>::instance(), OpenMode::FindOnly),
     "cold frame accepted incompatible schema");
   auto frame = fixture.open(NativeKey, V10, schema, OpenMode::FindOnly);
   require(frameInfo(frame, V10, 2), "native reopen after runtime append");
-  rowMetadata(*frame);
+  tupleMetadata(*frame);
   fixture.checkIDs("native",
     {seriesID<Series<FloatDecoder>>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
-  require(fixture.read(*frame, schema, 0, 2, [](Offset offset, const Row &row) {
-    return row.foo == double(2 * offset + 1) && row.bar == double(2 * offset + 2);
-  }), "native rows after runtime append");
+  require(fixture.read(*frame, schema, 0, 2, [](Offset offset, const Sample &tuple) {
+    return tuple.foo == double(2 * offset + 1) && tuple.bar == double(2 * offset + 2);
+  }), "native tuples after runtime append");
 
   auto catalog = fixture.catalog(NativeKey);
   TestString json;
@@ -576,14 +576,14 @@ static void nativeInspect(Fixture &fixture)
 
   frame = fixture.open(ManualKey, V10, schema, OpenMode::FindOnly);
   require(frameInfo(frame, V10, 1), "manual frame native reopen");
-  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Row &row) {
-    return row.foo == 5. && row.bar == 6.;
-  }), "row created by manual factory");
+  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Sample &tuple) {
+    return tuple.foo == 5. && tuple.bar == 6.;
+  }), "tuple created by manual factory");
   frame = fixture.open(CompiledKey, V10, schema, OpenMode::FindOnly);
   require(frameInfo(frame, V10, 1), "compiled frame native reopen");
-  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Row &row) {
-    return row.foo == 7. && row.bar == 8.;
-  }), "row from compiled tuple schema");
+  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Sample &tuple) {
+    return tuple.foo == 7. && tuple.bar == 8.;
+  }), "tuple from compiled tuple schema");
 }
 
 static void seedQuotes(Fixture &fixture)
@@ -594,7 +594,7 @@ static void seedQuotes(Fixture &fixture)
     for (Offset i = 0; i < 100; ++i)
       if (!append(Original{timestamp(i), double(i) + .5})) return false;
     return true;
-  }), "seed 100 rows");
+  }), "seed 100 tuples");
   fixture.recordIDs("seed",
     {seriesID<TimeSeries>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
 }
@@ -617,7 +617,7 @@ static void inspectExtension(Fixture &fixture)
   auto quantity = frame->series<Series<IntDecoder>>(2);
   require(quantity && fixture.on<bool>(frame->shard(), [&quantity](auto complete) {
     complete(quantity->count() == 0);
-  }), "new series has no rows");
+  }), "new series has no values");
   auto catalog = fixture.catalog(QuotesKey);
   TestString json;
   ZfJSON::save(json, *ZfSchema<Extended>::instance());
@@ -633,21 +633,21 @@ static void appendExtension(Fixture &fixture)
   require(fixture.append(*frame, schema, [](auto append) {
     return append(Extended{timestamp(100), 100.5, 7});
   }), "first extended append");
-  require(fixture.read(*frame, schema, 98, 3, [](Offset offset, const Extended &row) {
-    return row.event == timestamp(offset) && row.price == double(offset) + .5 &&
-      row.quantity == (offset == 100 ? 7 : ZuCmp<int32_t>::null());
+  require(fixture.read(*frame, schema, 98, 3, [](Offset offset, const Extended &tuple) {
+    return tuple.event == timestamp(offset) && tuple.price == double(offset) + .5 &&
+      tuple.quantity == (offset == 100 ? 7 : ZuCmp<int32_t>::null());
   }), "cross-start object read");
 
   int128_t quantity[3];
-  ReadColumn columns[]{{2, ZuSpan<int128_t>{quantity}}};
-  auto past = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
-    frame->read(97, columns, ZuMv(complete));
+  ReadSeries inputs[]{{2, ZuSpan<int128_t>{quantity}}};
+  auto past = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+    frame->read(97, inputs, ZuMv(complete));
   });
   require(!past.type() && past.p<0>().filled == 3 && past.p<0>().next == 100 &&
     ZuNull(quantity[0]) && ZuNull(quantity[1]) && ZuNull(quantity[2]),
-    "null-only batch in added column");
-  auto atStart = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
-    frame->readBy(2, int128_t(7), columns, ZuMv(complete));
+    "null-only batch in added series");
+  auto atStart = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+    frame->readBy(2, int128_t(7), inputs, ZuMv(complete));
   });
   require(!atStart.type() && atStart.p<0>().filled == 1 && atStart.p<0>().next == 101 &&
     quantity[0] == 7, "added index searches stored values from its logical start");
@@ -731,9 +731,9 @@ static void followExtension(Fixture &fixture)
     complete(quantity->firstOffset() == 0 && quantity->count() == 1);
   }), "recover physical offsets of extended series");
   int128_t value;
-  ReadColumn columns[]{{2, ZuSpan<int128_t>{&value, 1}}};
-  auto match = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
-    frame->readBy(2, int128_t(7), columns, ZuMv(complete));
+  ReadSeries inputs[]{{2, ZuSpan<int128_t>{&value, 1}}};
+  auto match = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+    frame->readBy(2, int128_t(7), inputs, ZuMv(complete));
   });
   require(match.is<ReadRange>() && match.p<ReadRange>().filled == 1 &&
     match.p<ReadRange>().next == 101 && value == 7, "recover index at extended series start");
@@ -749,13 +749,14 @@ static void followExtension(Fixture &fixture)
   ](auto complete) {
     replayed = complete;
     follower = frame->follow(98, selection, [&caughtUp, &next, &ok](
-      FollowCtrl &, Offset index, RowView row
+      FollowCtrl &, Offset index, const ZfVTuple &tuple
     ) {
-      ok &= row.size() == 2 && index == next++ &&
-	row.floating(1) == double(index) + .5;
-      if (index < 100) ok &= ZuNull(row.integer(0)) && caughtUp == 0;
-      else ok &= row.integer(0) == (index == 100 ? 7 : 8) &&
-	caughtUp == unsigned(index == 101);
+      auto fields = tuple.schema->fields;
+      ok &= fields.length() == 2 && index == next++ &&
+	fields[1]->get.get<ZfFieldTC::Float>(&tuple, 1) == double(index) + .5;
+      auto qty = fields[0]->get.get<ZfFieldTC::Int32>(&tuple, 0);
+      if (index < 100) ok &= ZuNull(qty) && caughtUp == 0;
+      else ok &= qty == (index == 100 ? 7 : 8) && caughtUp == unsigned(index == 101);
     }, [&caughtUp, &replayed] {
       ++caughtUp;
       auto done = ZuMv(replayed);
@@ -781,7 +782,7 @@ static void followExtension(Fixture &fixture)
 static void cutCreate(Fixture &fixture)
 {
   TestString json;
-  ZfJSON::save(json, *ZfSchema<Row>::instance());
+  ZfJSON::save(json, *ZfSchema<Sample>::instance());
   require(fixture.stage(NativeKey, V10, json, Starts{0, 0}, true),
     "stage a catalog row without components");
 }
@@ -789,14 +790,14 @@ static void cutCreate(Fixture &fixture)
 static void resumeCreate(Fixture &fixture)
 {
   require(!fixture.open(NativeKey), "key-only open accepted a cut creation");
-  auto *wrong = ZfSchema<WrongRow>::instance();
+  auto *wrong = ZfSchema<WrongTuple>::instance();
   require(!fixture.open(NativeKey, V10, wrong, OpenMode::CreateIfMissing),
     "incompatible schema accepted a cut creation");
-  auto schema = ZfSchema<Row>::instance();
+  auto schema = ZfSchema<Sample>::instance();
   auto frame = create(fixture, NativeKey, schema);
-  rowMetadata(*frame);
-  require(fixture.append(*frame, schema, [](auto append) { return append(Row{1., 2.}); }),
-    "recovered creation did not accept the first row");
+  tupleMetadata(*frame);
+  require(fixture.append(*frame, schema, [](auto append) { return append(Sample{1., 2.}); }),
+    "recovered creation did not accept the first tuple");
   require(frameInfo(fixture.open(NativeKey), V10, 1), "recovered creation by key");
 }
 
@@ -810,7 +811,7 @@ static void cutPopulated(Fixture &fixture)
   fixture.recordIDs("first", {seriesID<Series<FloatDecoder>>(*frame, 0)});
   frame = {};
   TestString json;
-  ZfJSON::save(json, *ZfSchema<Row>::instance());
+  ZfJSON::save(json, *ZfSchema<Sample>::instance());
   require(fixture.stage(NativeKey, V10, json, Starts{0, 0}, false),
     "stage creation with one populated component and another missing");
 }
@@ -818,10 +819,10 @@ static void cutPopulated(Fixture &fixture)
 static void resumePopulated(Fixture &fixture)
 {
   require(!fixture.open(NativeKey), "key-only open accepted the missing second component");
-  auto schema = ZfSchema<Row>::instance();
+  auto schema = ZfSchema<Sample>::instance();
   auto frame = fixture.open(NativeKey, V10, schema, OpenMode::CreateIfMissing);
   require(frameInfo(frame, V10, 1), "resume creation with a populated component");
-  rowMetadata(*frame);
+  tupleMetadata(*frame);
   fixture.checkIDs("first", {seriesID<Series<FloatDecoder>>(*frame, 0)});
   auto second = frame->series<Series<FloatDecoder>>(1);
   require(second && fixture.on<bool>(frame->shard(), [&second](auto complete) {
@@ -835,10 +836,10 @@ static void resumePopulated(Fixture &fixture)
 	ZiLogEvent(ZuMv(event));
 	complete(false);
       })) complete(false);
-  }), "repair the missing row in the second series");
-  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Row &row) {
-    return row.foo == 1. && row.bar == 2.;
-  }), "recover original value and new column after manual repair");
+  }), "repair the missing value in the second series");
+  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Sample &tuple) {
+    return tuple.foo == 1. && tuple.bar == 2.;
+  }), "recover original value and new series after manual repair");
 }
 
 static void stageExtension(Fixture &fixture, bool firstAdded)
@@ -881,10 +882,10 @@ static void recoverExtension(Fixture &fixture, bool firstAdded)
   require(fixture.append(*frame, schema, [](auto append) {
     return append(ExtendedAgain{timestamp(100), 100.5, 7, 99.5});
   }), "retry could not append at the saved boundary");
-  require(fixture.read(*frame, schema, 99, 2, [](Offset offset, const ExtendedAgain &row) {
-    return row.price == double(offset) + .5 &&
-      (offset == 100 ? row.quantity == 7 && row.mid == 99.5 :
-       row.quantity == ZuCmp<int32_t>::null() && ZuNull(row.mid));
+  require(fixture.read(*frame, schema, 99, 2, [](Offset offset, const ExtendedAgain &tuple) {
+    return tuple.price == double(offset) + .5 &&
+      (offset == 100 ? tuple.quantity == 7 && tuple.mid == 99.5 :
+       tuple.quantity == ZuCmp<int32_t>::null() && ZuNull(tuple.mid));
   }), "retry did not preserve earlier values or starts");
 }
 
@@ -923,7 +924,7 @@ static constexpr ZuSemVer VMax{ZuSemVer::Mask, ZuSemVer::Mask, ZuSemVer::Mask};
 
 static void maxSeed(Fixture &fixture)
 {
-  create(fixture, NativeKey, ZfSchema<Row>::instance(), VMax);
+  create(fixture, NativeKey, ZfSchema<Sample>::instance(), VMax);
 }
 
 static void maxInspect(Fixture &fixture)
@@ -935,7 +936,7 @@ static void maxInspect(Fixture &fixture)
 
 static void zeroSeed(Fixture &fixture)
 {
-  create(fixture, NativeKey, ZfSchema<Row>::instance(), ZuSemVer{});
+  create(fixture, NativeKey, ZfSchema<Sample>::instance(), ZuSemVer{});
 }
 
 static void zeroInspect(Fixture &fixture)
@@ -946,7 +947,7 @@ static void zeroInspect(Fixture &fixture)
 
 static void catalogKeys(Fixture &fixture)
 {
-  auto schema = ZfSchema<Row>::instance();
+  auto schema = ZfSchema<Sample>::instance();
   auto a = create(fixture, FrameKey{"a:b", "c/d"}, schema);
   auto b = create(fixture, FrameKey{"a", "b:c/d"}, schema);
   require(a->key() != b->key(), "component encoding distinguishes separators");
@@ -1203,7 +1204,7 @@ static TestString venue(Offset offset)
   return text;
 }
 
-static Mixed mixedRow(Offset offset)
+static Mixed mixedTuple(Offset offset)
 {
   int128_t key = 0;
   if (offset >= FirstDuplicate) key = DuplicateKey + (offset >= MixedSeedCount);
@@ -1219,9 +1220,9 @@ static void mixedSeed(Fixture &fixture)
   auto frame = create(fixture, MixedKey, schema);
   require(fixture.append(*frame, schema, [](auto append) {
     for (Offset i = 0; i < MixedSeedCount; ++i)
-      if (!append(mixedRow(i))) return false;
+      if (!append(mixedTuple(i))) return false;
     return true;
-  }), "seed mixed rows across the integer block boundary");
+  }), "seed mixed tuples across the integer block boundary");
 
   auto id = seriesID<Series<IntDecoder>>(*frame, 0);
   auto first = fixture.integerBlock(frame->shard(), id, 0);
@@ -1245,7 +1246,7 @@ static void mixedResume(Fixture &fixture)
 {
   auto frame = fixture.open(MixedKey);
   require(frameInfo(frame, V10, MixedSeedCount) && frame->epoch() == Epoch,
-    "reopen catalog with both duplicate rows");
+    "reopen catalog with both duplicate tuples");
   auto key = frame->series<Series<IntDecoder>>(0);
   require(key && fixture.on<bool>(frame->shard(), [&key](auto complete) {
     key->lookup(DuplicateKey, [complete](LookupResult result) {
@@ -1264,13 +1265,17 @@ static void mixedResume(Fixture &fixture)
   ](auto complete) {
     replayed = complete;
     follower = frame->followBy(0, DuplicateKey, selection, [&caughtUp, &next, &ok](
-      FollowCtrl &, Offset offset, RowView row
+      FollowCtrl &, Offset offset, const ZfVTuple &tuple
     ) {
-      const auto expected = mixedRow(offset);
+      const auto expected = mixedTuple(offset);
+      auto fields = tuple.schema->fields;
       ok &= offset == next++ && caughtUp == unsigned(offset >= MixedSeedCount) &&
-	row.size() == 5 && row.integer(0) == expected.key && row.decimal(1) == expected.price &&
-	row.decimal(2).value == int128_t(offset + 1) * 1000000000 &&
-	row.floating(3) == expected.measurement && row.string(4) == expected.venue;
+	fields.length() == 5 &&
+	fields[0]->get.get<ZfFieldTC::Int128>(&tuple, 0) == expected.key &&
+	fields[1]->get.get<ZfFieldTC::Decimal>(&tuple, 1) == expected.price &&
+	fields[2]->get.get<ZfFieldTC::Time>(&tuple, 2) == expected.event &&
+	fields[3]->get.get<ZfFieldTC::Float>(&tuple, 3) == expected.measurement &&
+	fields[4]->get.get<ZfFieldTC::String>(&tuple, 4) == expected.venue;
     }, [&caughtUp, &next, &ok, &replayed] {
       ++caughtUp;
       auto done = ZuMv(replayed);
@@ -1283,7 +1288,7 @@ static void mixedResume(Fixture &fixture)
     });
   });
   bool appended = replay && fixture.append(*frame, ZfSchema<Mixed>::instance(), [](auto append) {
-    return append(mixedRow(MixedSeedCount));
+    return append(mixedTuple(MixedSeedCount));
   });
   bool followed = fixture.on<bool>(frame->shard(), [
     &follower, &next, &caughtUp, &ok
@@ -1293,28 +1298,28 @@ static void mixedResume(Fixture &fixture)
       complete(result);
     });
   });
-  require(replay && appended && followed, "replay both duplicates and deliver one live row");
+  require(replay && appended && followed, "replay both duplicates and deliver one live tuple");
 }
 
 static void mixedInspect(Fixture &fixture)
 {
   auto frame = fixture.open(MixedKey);
-  require(frameInfo(frame, V10, MixedSeedCount + 1), "reopen mixed frame with live row saved");
+  require(frameInfo(frame, V10, MixedSeedCount + 1), "reopen mixed frame with live tuple saved");
   auto factory = frame->factory();
   auto labels = frame->series<StringSeries>(4);
   require(labels && fixture.dictCount() == IndexBlkSize + 1 &&
     fixture.entry(*labels, 0, venue(0)) &&
     fixture.entry(*labels, IndexBlkSize, venue(IndexBlkSize)), "codes on both dictionary pages");
   require(fixture.read(*frame, factory, 0, MixedSeedCount + 1, [factory](
-    Offset offset, const ZfVTuple &row
+    Offset offset, const ZfVTuple &tuple
   ) {
-    const auto expected = mixedRow(offset);
-    return factory->fields[0]->get.get<ZfFieldTC::Int128>(&row, 0) == expected.key &&
-      factory->fields[1]->get.get<ZfFieldTC::Decimal>(&row, 1) == expected.price &&
-      factory->fields[2]->get.get<ZfFieldTC::Time>(&row, 2) == expected.event &&
-      factory->fields[3]->get.get<ZfFieldTC::Float>(&row, 3) == expected.measurement &&
-      factory->fields[4]->get.get<ZfFieldTC::String>(&row, 4) == expected.venue;
-  }), "project all mixed rows through the restored runtime schema");
+    const auto expected = mixedTuple(offset);
+    return factory->fields[0]->get.get<ZfFieldTC::Int128>(&tuple, 0) == expected.key &&
+      factory->fields[1]->get.get<ZfFieldTC::Decimal>(&tuple, 1) == expected.price &&
+      factory->fields[2]->get.get<ZfFieldTC::Time>(&tuple, 2) == expected.event &&
+      factory->fields[3]->get.get<ZfFieldTC::Float>(&tuple, 3) == expected.measurement &&
+      factory->fields[4]->get.get<ZfFieldTC::String>(&tuple, 4) == expected.venue;
+  }), "project all mixed tuples through the restored runtime schema");
 }
 
 enum { InsertRank = FirstDuplicate, InsertedMeasurement = -123 };
@@ -1329,10 +1334,10 @@ static void mixedInsert(Fixture &fixture)
     auto binding = frame->bind(schema);
     if (!binding->write({}, [schema, complete, &acquired](ZmRef<DFWriter> writer) {
       acquired = true;
-      auto row = mixedRow(InsertRank);
-      row.measurement = InsertedMeasurement;
-      row.venue = "late";
-      writer->insertAt(InsertRank, schema, &row, [writer, complete](LookupResult result) {
+      auto tuple = mixedTuple(InsertRank);
+      tuple.measurement = InsertedMeasurement;
+      tuple.venue = "late";
+      writer->insertAt(InsertRank, schema, &tuple, [writer, complete](LookupResult result) {
 	auto ok = result.is<Offset>() && result.p<Offset>() == InsertRank + 1;
 	writer->stop([complete, ok] { complete(ok); });
       });
@@ -1340,7 +1345,7 @@ static void mixedInsert(Fixture &fixture)
       ZiLogEvent(ZuMv(event));
       if (!acquired) complete(false);
     })) complete(false);
-  }), "insert a distinct row at the first duplicate and drain saves");
+  }), "insert a distinct tuple at the first duplicate and drain saves");
 }
 
 static void mixedInsertResume(Fixture &fixture)
@@ -1352,10 +1357,10 @@ static void mixedInsertResume(Fixture &fixture)
     key->lookup(DuplicateKey, [complete](LookupResult result) {
       complete(result.is<Offset>() && result.p<Offset>() == InsertRank);
     });
-  }), "lookup finds the inserted row before the old duplicates");
+  }), "lookup finds the inserted tuple before the old duplicates");
   auto schema = ZfSchema<Mixed>::instance();
   require(fixture.append(*frame, schema, [](auto append) {
-    return append(mixedRow(MixedSeedCount));
+    return append(mixedTuple(MixedSeedCount));
   }), "append after reopening an edited frame");
 }
 
@@ -1367,17 +1372,17 @@ static void mixedInsertInspect(Fixture &fixture)
   require(labels && fixture.dictCount() == IndexBlkSize + 2 &&
     fixture.entry(*labels, IndexBlkSize + 1, "late"), "late label gets the next unused code");
   require(fixture.read(*frame, ZfSchema<Mixed>::instance(), 0, MixedSeedCount + 2, [](
-    Offset rank, const Mixed &row
+    Offset rank, const Mixed &tuple
   ) {
-    auto expected = mixedRow(rank - (rank > InsertRank));
+    auto expected = mixedTuple(rank - (rank > InsertRank));
     if (rank == InsertRank) {
       expected.measurement = InsertedMeasurement;
       expected.venue = "late";
     }
-    return row.key == expected.key && row.price == expected.price &&
-      row.event == expected.event && row.measurement == expected.measurement &&
-      row.venue == expected.venue;
-  }), "read aligned historical, inserted, shifted and appended rows across the split");
+    return tuple.key == expected.key && tuple.price == expected.price &&
+      tuple.event == expected.event && tuple.measurement == expected.measurement &&
+      tuple.venue == expected.venue;
+  }), "read aligned historical, inserted, shifted and appended tuples across the split");
 }
 
 static void addVenue(Fixture &fixture)
@@ -1385,7 +1390,7 @@ static void addVenue(Fixture &fixture)
   auto schema = ZfSchema<Quote>::instance();
   auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
   require(frameInfo(frame, V11, 100) && frame->start(2) == 100,
-    "upgrade numeric history with a late string column");
+    "upgrade numeric history with a late string series");
   require(fixture.append(*frame, schema, [](auto append) {
     return append(Quote{timestamp(100), 100.5, "XNAS"});
   }), "append the first labelled quote");
@@ -1395,11 +1400,11 @@ static void purgeVenues(Fixture &fixture)
 {
   auto frame = fixture.open(QuotesKey);
   require(frameInfo(frame, V11, 101) && frame->start(2) == 100 &&
-    frame->seriesIndex("venue") == 2, "recover the logical start of the venue column");
+    frame->seriesIndex("venue") == 2, "recover the logical start of the venue series");
   auto schema = ZfSchema<Quote>::instance();
-  require(fixture.read(*frame, schema, 0, 101, [](Offset i, const Quote &row) {
-    return row.event == timestamp(i) && row.price == double(i) + .5 &&
-      row.venue == (i == 100 ? "XNAS" : "");
+  require(fixture.read(*frame, schema, 0, 101, [](Offset i, const Quote &tuple) {
+    return tuple.event == timestamp(i) && tuple.price == double(i) + .5 &&
+      tuple.venue == (i == 100 ? "XNAS" : "");
   }), "recover the null prefix and first label before appending");
   require(fixture.append(*frame, schema, [](auto append) {
     Quote quote{timestamp(101), 101.5, "ARCX"};
@@ -1423,12 +1428,12 @@ static void resumeVenues(Fixture &fixture)
   auto frame = fixture.open(QuotesKey);
   constexpr auto first = 100 + RetainedOffset;
   require(frameInfo(frame, V11, first + 1) && frame->start(2) == 100,
-    "recover purged frame length and original column start");
+    "recover purged frame length and original series start");
   ZuCSpan labels[2];
   double prices[2];
-  ReadColumn cols[]{{2, ZuSpan<ZuCSpan>{labels}}, {1, ZuSpan<double>{prices}}};
-  auto read = fixture.on<ReadResult>(frame->shard(), [&frame, &cols](auto complete) {
-    frame->read(0, cols, ZuMv(complete));
+  ReadSeries inputs[]{{2, ZuSpan<ZuCSpan>{labels}}, {1, ZuSpan<double>{prices}}};
+  auto read = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+    frame->read(0, inputs, ZuMv(complete));
   });
   require(read.is<ReadRange>() && read.p<ReadRange>().filled == 1 &&
     read.p<ReadRange>().next == first + 1 && prices[0] == 102.5 && labels[0] == "XNAS",
@@ -1437,29 +1442,29 @@ static void resumeVenues(Fixture &fixture)
   require(fixture.append(*frame, schema, [](auto append) {
     return append(Quote{timestamp(103), 103.5, "ARCX"});
   }) && fixture.dictCount() == 2, "reuse a label found only in purged history");
-  require(fixture.read(*frame, schema, first, 2, [](Offset i, const Quote &row) {
+  require(fixture.read(*frame, schema, first, 2, [](Offset i, const Quote &tuple) {
     auto n = i - first + 102;
-    return row.event == timestamp(n) && row.price == double(n) + .5 &&
-      row.venue == (n == 102 ? "XNAS" : "ARCX");
+    return tuple.event == timestamp(n) && tuple.price == double(n) + .5 &&
+      tuple.venue == (n == 102 ? "XNAS" : "ARCX");
   }), "read retained and newly appended quotes together");
 }
 
 static void constantSeed(Fixture &fixture)
 {
-  auto schema = ZfSchema<FrameRow>::instance();
-  FrameRow row{"AAPL", "USD", ZuDecimal{"123.45"}};
+  auto schema = ZfSchema<FrameTuple>::instance();
+  FrameTuple tuple{"AAPL", "USD", ZuDecimal{"123.45"}};
   auto frame = fixture.open(
-    ConstantKey, V10, schema, OpenMode::CreateIfMissing, OpenEpoch{}, &row);
+    ConstantKey, V10, schema, OpenMode::CreateIfMissing, OpenEpoch{}, &tuple);
   require(frame && frame->idField() && frame->constants(), "create native frame constants");
-  require(fixture.append(*frame, schema, [&row](auto write) {
-    return write(row) && write(row);
-  }), "append rows with equal prices");
+  require(fixture.append(*frame, schema, [&tuple](auto write) {
+    return write(tuple) && write(tuple);
+  }), "append tuples with equal prices");
 }
 
 static void constantInspect(Fixture &fixture)
 {
   auto frame = fixture.open(ConstantKey);
-  require(frameInfo(frame, V10, 2) && frame->columns().length() == 1 &&
+  require(frameInfo(frame, V10, 2) && frame->seriesList().length() == 1 &&
     frame->idField() && frame->idField()->id == "symbol" && frame->constants(),
     "key-only reopen restores the native frame schema and constant values");
   auto currency = frame->schema()->lookup("currency");
@@ -1468,10 +1473,10 @@ static void constantInspect(Fixture &fixture)
     frame->idField()->get.get<ZfFieldTC::String>(frame->constants(), symbol) == "AAPL" &&
     frame->schema()->fields[currency]->get.get<ZfFieldTC::String>(
       frame->constants(), currency) == "USD", "read persisted frame ID and currency");
-  require(fixture.read(*frame, ZfSchema<FrameRow>::instance(), 0, 2, [
+  require(fixture.read(*frame, ZfSchema<FrameTuple>::instance(), 0, 2, [
     price = ZuDecimal{"123.45"}
-  ](Offset, const FrameRow &row) {
-    return row.close == price;
+  ](Offset, const FrameTuple &tuple) {
+    return tuple.close == price;
   }), "equal prices remain series observations");
 }
 

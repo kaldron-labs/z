@@ -18,10 +18,10 @@ ZfStruct(, Input,
   (event,	(Ctor<0>, CSV::ISO),	Time),
   (source,	(Ctor<1>, CSV::ISO),	Time));
 
-static ZeException rowError(unsigned row, const char *field, const char *reason)
+static ZeException inputError(unsigned record, const char *field, const char *reason)
 {
-  return ZeEXCEPT(Error, "zdfimport", ([row, field, reason](auto &s) {
-    s << "row " << row << ", field " << field << ": " << reason;
+  return ZeEXCEPT(Error, "zdfimport", ([record, field, reason](auto &s) {
+    s << "record " << record << ", field " << field << ": " << reason;
   }));
 }
 
@@ -34,16 +34,16 @@ static bool parseTime(ZuCSpan text, ZuTime &time)
   return true;
 }
 
-template <typename RowFn>
-static void scan(const char *path, RowFn rowFn)
+template <typename RecordFn>
+static void scan(const char *path, RecordFn recordFn)
 {
-  unsigned row = 0;
-  auto result = ZiCSV::reader<Input>().readFile(path, [&row, &rowFn](const auto &fields) {
-    ++row;
+  unsigned record = 0;
+  auto result = ZiCSV::reader<Input>().readFile(path, [&record, &recordFn](const auto &fields) {
+    ++record;
     auto [event, source] = fields.ctor();
-    if (!*event) throw rowError(row, "event", "invalid timestamp");
-    if (!*source) throw rowError(row, "source", "invalid timestamp");
-    rowFn(row, event, source);
+    if (!*event) throw inputError(record, "event", "invalid timestamp");
+    if (!*source) throw inputError(record, "source", "invalid timestamp");
+    recordFn(record, event, source);
   });
   if (result.template is<ZeException>()) throw ZuMv(result.template p<ZeException>());
 }
@@ -57,7 +57,7 @@ static int import(
       if (source < epoch) epoch = source;
     });
     if (!*epoch) {
-      std::cout << "no rows\n";
+      std::cout << "no tuples\n";
       return 0;
     }
   }
@@ -88,7 +88,7 @@ static int import(
   if (!writer) return 1;
 
   int status = 0;
-  unsigned rows = 0;
+  unsigned tuples = 0;
   const auto eventIndex = frame->seriesIndex("event");
   const auto sourceIndex = frame->seriesIndex("source");
   auto eventSeries = frame->series<TimeSeries>(eventIndex);
@@ -99,9 +99,9 @@ static int import(
   try {
     ZuTime prev;
     auto append = [
-      &prev, &rows, &frame, &writer, factory, eventSlot, sourceSlot
-    ](unsigned row, ZuTime event, ZuTime source) {
-      if (*prev && event < prev) throw rowError(row, "event", "timestamps must be ordered");
+      &prev, &tuples, &frame, &writer, factory, eventSlot, sourceSlot
+    ](unsigned record, ZuTime event, ZuTime source) {
+      if (*prev && event < prev) throw inputError(record, "event", "timestamps must be ordered");
       auto attempt = [factory, eventSlot, sourceSlot, &writer, event, source](auto done) {
 	auto tuple = ZfLocal(factory);
 	factory->fields[eventSlot]->set.set<ZfFieldTC::Time>(tuple, eventSlot, event);
@@ -110,9 +110,9 @@ static int import(
       };
       if (!zdfexample::wait<bool>([frame, &attempt](auto done) {
 	frame->run([&attempt, done] { attempt(done); });
-      })) throw rowError(row, "row", "append failed");
+      })) throw inputError(record, "tuple", "append failed");
       prev = event;
-      ++rows;
+      ++tuples;
     };
     scan(path, append);
   } catch (const ZeException &error) {
@@ -124,12 +124,12 @@ static int import(
     frame->run([&writer, done] { writer.stop(done); });
   });
   if (status) return status;
-  if (!rows) std::cout << "no rows\n";
+  if (!tuples) std::cout << "no tuples\n";
 
   ZuDateTimeFmt::ISO fmt;
-  for (Zdf::Offset first = 0; first < rows;) {
+  for (Zdf::Offset first = 0; first < tuples;) {
     ZuDecimal events[16], sources[16];
-    const ReadColumn selection[]{
+    const ReadSeries selection[]{
       {eventIndex, ZuSpan<ZuDecimal>{events}},
       {sourceIndex, ZuSpan<ZuDecimal>{sources}}
     };

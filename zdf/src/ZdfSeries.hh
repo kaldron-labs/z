@@ -1182,7 +1182,7 @@ private:
     });
   }
 
-  // A shift of row offsets alone updates just the header. Moving a dense
+  // A shift of value offsets alone updates just the header. Moving a dense
   // key copies its independently encoded payload to the new destination.
   void editSave(
     BlkOffset dst, bool insert, Blk header,

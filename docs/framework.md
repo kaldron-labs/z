@@ -411,13 +411,14 @@ Use sagas for recoverable workflows.
 [Zdf](../zdf/README.md) embeds a low-latency, real-time time-series database
 in the application. It uses Zdb for persistence and caching. Its series and
 dataframes follow a model familiar to NumPy users. A series is a homogeneous
-one-dimensional sequence. A dataframe groups named series of potentially
-different types along a common row axis. For example, the timestamp, price
-and size at logical offset `i` describe the same tick.
+one-dimensional sequence. A dataframe is a collection of named series.
+A tuple combines the selected series values at one logical offset.
+For example, the timestamp, price and size at offset `i` describe one tick.
 
-Standalone series and dataframe columns support `int128_t`, `ZuDecimal`,
-`double` and `ZuCSpan`. Integer fields retain their width and signedness in the schema
-and use `int128_t` for column reads and searches. Time series store decimal
+Individual series deliver values. Dataframe bindings read and write tuples
+with the declared field types. Bulk reads use `int128_t`, `ZuDecimal`,
+`double` and `ZuCSpan` buffers. Integer fields retain their width and sign
+in the schema and use `int128_t` for searches. Time series store decimal
 seconds relative to an epoch and expose `ZuTime` in timestamp bindings.
 
 For repeated labels, open a [`StringSeries`](../zdf/src/ZdfString.hh) with
@@ -425,21 +426,21 @@ For repeated labels, open a [`StringSeries`](../zdf/src/ZdfString.hh) with
 The application supplies UTF-8 without a BOM. Zdf compares bytes exactly
 and treats empty text as null. Use `ZuCSpan` for a view and a heap-identified
 `ZtString` to keep a copy beyond the callback or the bulk read's owner.
-Select rows by time or a numeric index. Each open series keeps all its
-distinct labels, including those from purged rows. Set `dictEntries` and
+Select tuples by time or a numeric index. Each open series keeps all its
+distinct labels, including those from purged tuples. Set `dictEntries` and
 `dictBytes` on the node passed to `Store::dbCf` and pass its return value
 to `Store::init` with the database. Size these limits for the lifetime
 of the series.
 
 - Open a standalone series for one measurement. For a dataframe, mark each
   persisted field with `Series`. Bind `ZfSchema<Tick>::instance()` for native
-  rows or the frame's `factory()` for runtime `ZfVTuple` rows.
-- Use [`read()`](../zdf/README.md#reading-and-aligning-columns) to fill typed
-  spans for selected columns. Use `follow()` to replay history and receive
-  live rows on the same subscription. `caughtUp()` marks the end of replay.
-- Start at a row offset, an indexed value in a nondecreasing series or the
-  primary timestamp. Columns added later return nulls before their first
-  logical row. Prefix purging limits the retained history.
+  objects or the dataframe's `factory()` for runtime `ZfVTuple` objects.
+- Use [`read()`](../zdf/README.md#reading-tuples-and-series) to fill typed
+  spans for selected series. Use `follow()` to replay history and receive
+  live tuples on the same subscription. `caughtUp()` marks the end of replay.
+- Start at a tuple offset, an indexed value in a nondecreasing series or
+  the primary timestamp. Series added later return nulls before their
+  starting offsets. Prefix purging limits the retained history.
 
 See the [field and codec mapping](../zdf/README.md#field-and-codec-mapping)
-for the distinction between a row's field type and its stored series type.
+for the distinction between a tuple field's type and its stored series type.

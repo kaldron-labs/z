@@ -22,10 +22,12 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   `zdf.blk_decimal`, and `zdf.blk_float` hold typed block endpoints.
   `zdf.blk_data` holds their shared compressed payloads.
   [ZdfSchema.hh] [ZdfStore.cc:Store::dbCf]
-- `ColumnValue` and `ColumnBuffer` use matching integer, decimal and
-  floating-point alternatives plus `ZuCSpan` and `ZuSpan<ZuCSpan>`. Readers validate keys and spans before
-  dispatch. `RowView` borrows historical batches or live row values.
-  [ZdfRead.hh:RowView] [ZdfRead.cc:DataFrame::readBy]
+- `SeriesValue` and `SeriesBuffer` use matching integer, decimal and
+  floating-point alternatives plus `ZuCSpan` and `ZuSpan<ZuCSpan>`.
+  Readers validate keys and spans before dispatch. Projected followers
+  populate a `ZfVTuple` in selection order
+  using the declared field types for historical and live tuples.
+  [ZdfRead.cc:FollowCtrl::project] [ZdfRead.cc:DataFrame::readBy]
 
 ## Invariants
 
@@ -75,9 +77,9 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 - Store configuration may replace configured threads and add table configuration. Opening scans series keys, advances the next ID, commits created records, and loads block indexes. [ZdfStore.cc:Store::dbCf] [ZdfStore.cc:Store::Open]
 - Encoding mutates payload buffers and metadata. Appends notify live readers
   synchronously. Dataframe writers check `UInt128` fields and stage string
-  labels once before any column append. They validate all label budgets
-  before submitting dictionary inserts and use stable views for live rows. A failure during appending
-  stops the writer and leaves earlier columns advanced.
+  labels once before any series append. They validate all label budgets
+  before submitting dictionary inserts and use stable views for live tuples.
+  A failure during append stops the writer and leaves earlier series advanced.
   [ZdfCompress.hh:IntEncoder_::write] [ZdfSeries.hh:Series::write_notify] [Zdf.cc:DFWriter::write]
 - Rollover/stop save block header and payload rows in separate nested callbacks, then unpin payload and notify the writer. These callbacks do not establish a cross-row durable transaction guarantee. [ZdfSeries.hh:Series::saveBlk] [ZdfSeries.hh:Series::savedBlk]
 - Reader stop releases pins and registration and schedules completion.

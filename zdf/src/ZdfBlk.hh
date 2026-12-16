@@ -24,8 +24,7 @@ namespace Zdf {
 
 using BlkData = ZdbRow<DB::BlkData>;
 
-// all of US equities trades since 2003 is ~350B rows
-// 47bits handles 140T rows for a single series, more than enough
+// A 47-bit offset can address about 140 trillion values per series.
 
 struct Last {
   uint64_t	lo = 0;

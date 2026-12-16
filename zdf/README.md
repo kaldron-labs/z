@@ -1,27 +1,25 @@
 # Zdf
 
 `Zdf` is a low-latency, real-time embedded time-series database built on
-[`Zdb`](../zdb/README.md). Its dataframe/series model maps naturally to NumPy
-arrays. Think of a series as one homogeneous one-dimensional array and a
-dataframe as a collection of named arrays sharing a logical row axis. In a
-tick dataframe, `time[i]`, `price[i]`, `size[i]` and `venue[i]` describe one
-observation even though each series has its own type and compression.
+[`Zdb`](../zdb/README.md). A dataframe is a collection of named series
+aligned by logical offset. Each series contains values of one type.
+A tuple combines values at the same offset. In a tick dataframe,
+`time[i]`, `price[i]`, `size[i]` and `venue[i]` form one tuple.
 
-`Zdf` stores each column as a series of compressed blocks, indexes
-block metadata in memory, and loads block payloads through the `Zdb` row
-cache. Readers can scan a column's history and continue receiving new values
-after a separate caught-up signal.
+Applications submit and read tuples as native C++ objects described by a
+`ZfVSchema` or as runtime `ZfVTuple` objects. Each field marked `Series`
+maps to a series. A projection selects a subset of fields. Applications
+can also open an individual series to write and read one value at a time.
 
-Applications can open series directly or use a runtime dataframe to group
-related columns. Appending an object through the dataframe writes each field
-marked `Series` to its own column. Applications can read columns
-independently or select fields together in a row-aligned projection.
+Zdf stores series values in compressed blocks, indexes block metadata in
+memory and loads block payloads through the Zdb row cache. Readers can
+scan history and continue receiving live values after a caught-up signal.
 
 ## Features
 
 - Runtime dataframe schemas with native C++ and runtime tuple bindings.
 - Standalone `int128_t`, `ZuDecimal` and `double` series, plus `TimeSeries` for timestamps.
-- Dictionary-compressed UTF-8 labels in standalone series and dataframe columns.
+- Dictionary-compressed UTF-8 labels in standalone series and dataframes.
 - One active writer per series for appends and positional inserts.
 - Asynchronous historical reads, forward and reverse repositioning, and live
   tailing without changing reader objects.
@@ -56,7 +54,7 @@ The principal types are:
 - `Zdf::Store` owns the seven `Zdb` tables and maps logical shards to
   `ZiMultiplex` threads.
 - `Zdf::DataFrame` holds the ordered series and stored schema for a dataframe.
-  Bindings determine the row layout used by each reader or writer.
+  Bindings determine the tuple layout used by each reader or writer.
 - `Zdf::Series<Decoder>` and `Zdf::TimeSeries`: independently openable series.
 - `Zdf::StringSeries` exposes labels as `ZuCSpan` values and owns their dictionary.
 - `Zdf::Writer<Decoder>`: one append session for one series.
@@ -66,7 +64,7 @@ The principal types are:
 
 ## Dataframe schema
 
-Mark every persisted column with the `ZuFieldProp::Series` property in its
+Mark each persisted series field with the `ZuFieldProp::Series` property in its
 `ZfStruct` declaration. A dataframe needs at least one `Series` field.
 Other fields can hold a frame ID or constants.
 
@@ -90,7 +88,7 @@ ZfStruct(, Tick,
 ```
 
 The catalog stores the schema JSON, full version, epoch and logical starting
-row of every series. Component names come from the namespace, name and
+offset of every series. Component names come from the namespace, name and
 zero-based position. The same key and shard mapping apply across versions.
 
 ### Field and codec mapping
@@ -100,7 +98,7 @@ zero-based position. The same key and shard mapping apply across versions.
 | `Int8` through `Int128`, `UInt8` through `UInt128` | `int128_t` | `IntDecoder` | plain, `Delta`, `Delta2` |
 | `Decimal` | `ZuDecimal` | `DecimalDecoder` | plain, `Delta`, `Delta2` |
 | `Float` | `double` | `FloatDecoder` (Chimp) | built in |
-| `Time` | decimal seconds in column reads, `ZuTime` in timestamp bindings | `DecimalDecoder` | delta |
+| `Time` | decimal seconds in bulk reads, `ZuTime` in timestamp bindings | `DecimalDecoder` | delta |
 | `String` | dictionary code on disk, `ZuCSpan` on read | `IntDecoder` | plain |
 
 `Delta` compresses the first derivative and `Delta2` the second derivative.
@@ -112,13 +110,13 @@ bindings preserve the field's width and signedness. They map each field's
 null sentinel to the series null before widening. Non-null `UInt128` values
 must fall between 0 and 2¹²⁷−1. The all-ones `UInt128` sentinel (2¹²⁸−1)
 maps to the signed series null. Other values above the signed maximum
-fail before any column advances. The error identifies the field and logical
-row offset. On read, a stored null maps to the destination's
+fail before any series advances. The error identifies the field and logical
+offset. On read, a stored null maps to the destination's
 null sentinel. A value outside the destination's usable range causes a
-projection error before the reader delivers the row.
+projection error before the reader delivers the tuple.
 
 Decimal series store 38 digits with an implicit scale of 18. `NDP` controls
-presentation. Column reads preserve the full precision.
+presentation. Bulk reads preserve the full precision.
 
 Both byte-aligned codecs accept signed `int128_t` values. Select the pair
 that matches the input distribution. Each prefix selects one of seven
@@ -131,8 +129,8 @@ payload lengths.
 
 Use the integer pair for raw integers concentrated near zero. The decimal
 pair takes an already scaled mantissa such as `ZuDecimal::value` and favors
-values between 0.01 and 10⁶ before scaling. Integer columns use the raw integer
-pair. Decimal columns and timestamps use the decimal pair.
+values between 0.01 and 10⁶ before scaling. Integer series use the raw integer
+pair. Decimal series and timestamps use the decimal pair.
 `DeltaDecoder<Base>` inherits the histogram of its base. Its default base
 is `IntDecoder`. Each decoder exposes its matching encoder as `Decoder::Encoder`.
 
@@ -148,10 +146,10 @@ Use an explicit length for input containing zeros. Every zero-length
 input means null and consumes no entry.
 
 String series reject `Index`, `Delta` and `Delta2`. Codes follow first use,
-so searching by code would give the wrong lexical order. Select rows by a
+so searching by code would give the wrong lexical order. Select tuples by a
 numeric or time index instead. Boolean, `CString`, byte-vector, `DateTime`,
 UDT and vector fields remain outside the supported series type set.
-The [Parquet adapter](../zdf_pq/README.md) excludes varying string columns.
+The [Parquet adapter](../zdf_pq/README.md) excludes varying string series.
 
 ## Storage and caching
 
@@ -183,7 +181,7 @@ or stops. Writers save a block when it fills or the writer stops. The stop
 callback runs after Zdf receives the local save results for all of that
 writer's blocks. A rejected block save fails the writer, calls its error
 handler and signals the application's Zdb `downFn(db, true)`. The affected
-standalone series, or the entire owning dataframe and all its columns, becomes
+standalone series, or the entire owning dataframe and all its series, becomes
 unusable. Existing subscriptions on that object receive an error. Further
 reads, lookups and writer acquisitions fail, `opened()` returns false, and
 `count()` returns `MaxOffset`.
@@ -268,7 +266,7 @@ Use the dispatch helpers on the most specific object available:
 
 ```c++
 df->run([df] {
-  auto rows = df->count();
+  auto count = df->count();
   // dataframe operations are safe here
 });
 
@@ -320,16 +318,16 @@ patch. If a declared component is missing, `FindOnly` fails. A compatible
 schema-supplied `CreateIfMissing` open can create the missing component at
 its stored start. A higher-minor open, including `FindOnly`, may append
 new series once every previously declared component exists. It saves the
-extended definition during open. Existing rows expose nulls in the new columns. Versions stay fixed
-during an application run. Major-version migration is outside the catalog
-contract.
+extended definition during open. Existing tuples expose nulls in the new
+series. Versions stay fixed during an application run. Major-version
+migration is outside the catalog contract.
 
 Declare a named frame ID with `Keys<0>` on a non-series `String` field.
 Its value comes from the name in the frame key. For additional non-series
-constants, pass a row from the supplied schema to the `openDF` overload that
-accepts `values` after the epoch. Keep the row alive through the open
-callback. When supplied, the ID in that row must match the key, and
-reopening with a values row requires the stored constant values to match.
+constants, pass a tuple from the supplied schema to the `openDF` overload that
+accepts `values` after the epoch. Keep the tuple alive through the open
+callback. When supplied, the ID in that tuple must match the key, and
+reopening with a tuple of constants requires the stored constant values to match.
 Use `frameKey()` for the namespace and name, `idField()` for the ID
 descriptor, and `constants()` for the restored typed tuple. The tuple
 uses the frame's schema and remains valid while the dataframe is open.
@@ -337,7 +335,9 @@ The catalog stores the additional values in a `constants` object inside
 the frame JSON. Existing stores can reopen frames created before that object
 was introduced.
 
-## Writing rows
+<a id="writing-rows"></a>
+
+## Writing tuples
 
 Bind the schema for the objects the application will append and acquire
 a writer on the dataframe shard.
@@ -353,71 +353,85 @@ binding.write(
 ```
 
 A busy series makes acquisition return false. An accepted request completes
-through its ready or error callback. Columns append in order. An error
-can leave an earlier column advanced once appending starts. Followers
-receive only completed rows. Repair a short series with its direct writer,
+through its ready or error callback. The writer appends to each series in
+order. An error can leave an earlier series advanced. Followers
+receive only completed tuples. Repair a short series with its direct writer,
 stop that writer, and acquire a new dataframe writer once all logical ends agree.
 
-For rows with strings, Zdf checks all new labels against their budgets,
+For tuples with strings, Zdf checks all new labels against their budgets,
 checks integer conversions and computes timestamp offsets before advancing
-any column. A limit error identifies the field, row and setting. Once the
+any series. A limit error identifies the field, offset and setting. Once the
 writer has stopped, a new writer can append known labels and nulls.
 
-Use `FrameWriter::insertAt(rank, row, done)` to insert a complete row at a
+Use `FrameWriter::insertAt(rank, tuple, done)` to insert a complete tuple at a
 logical offset on the frame shard. The rank can range from the retained
-first row through the current end. The writer checks the tuple and each
-ordered column's neighbors before editing. Equal keys are allowed. The
-columns use the same frame rank even when their physical block boundaries
-or starts differ. A column added later keeps its implicit null prefix.
-When an insertion supplies a value inside that prefix, the column starts
+first tuple through the current end. Before editing, the writer checks the
+tuple and its neighbors in each ordered series. Equal keys are allowed. The
+series use the same frame rank even when their physical block boundaries
+or starts differ. A series added later keeps its implicit null prefix.
+When an insertion supplies a value inside that prefix, the series starts
 at the insertion rank and reads nulls up to the shifted old start. An ordered
-or time column rejects a present value in its implicit prefix. An insert
+or time series rejects a present value in its implicit prefix. An insert
 waits for outstanding finite frame reads. A new read during the edit can
 report the frame as busy.
 
 Insertion completes through a `LookupResult` callback, which can run inline
 for a validation error. Its `Offset` alternative gives the next rank after
-the inserted row. The event alternative reports validation or save failure. Followers that have
-passed the edited rank resume replay from it. A rejected block
-save closes the open frame and its columns and signals Zdb's application
+the inserted tuple. The event alternative reports validation or save failure.
+Followers that have passed the edited rank resume replay from it. A rejected block
+save closes the open frame and its series and signals Zdb's application
 failure handler. Wait for the writer's stop callback to drain local saves.
 
-## Reading and aligning columns
+<a id="reading-and-aligning-columns"></a>
 
-For the tick above, read `seqNo` and `size` as integers, `price` as a double,
-`time` as decimal seconds relative to the epoch and `venue` as a text span.
+## Reading tuples and series
 
-| Column | Read buffer | Row accessor | Index key |
+For a bulk read of the tick dataframe, request `seqNo` and `size` as integers,
+`price` as a double, `time` as decimal seconds relative to the epoch and
+`venue` as a text span.
+
+| Series | Read buffer | Projected tuple field | Index key |
 | --- | --- | --- | --- |
-| Integer | `ZuSpan<int128_t>` | `RowView::integer(i)` | `int128_t` |
-| Decimal or time | `ZuSpan<ZuDecimal>` | `RowView::decimal(i)` | `ZuDecimal` |
-| Floating point | `ZuSpan<double>` | `RowView::floating(i)` | `double` |
-| String | `ZuSpan<ZuCSpan>` | `RowView::string(i)` | Unsupported |
+| Integer | `ZuSpan<int128_t>` | Declared integer width and sign | `int128_t` |
+| Decimal or time | `ZuSpan<ZuDecimal>` | `ZuDecimal` or `ZuTime` | `ZuDecimal` |
+| Floating point | `ZuSpan<double>` | `double` | `double` |
+| String | `ZuSpan<ZuCSpan>` | `String` | Unsupported |
 
-Use dataframe `read` with ordered `ReadColumn` entries containing indexes
-and typed spans. Mismatched buffers and null or mistyped search keys are
+Pass an ordered selection to dataframe `read`. Each `ReadSeries` pairs a
+series index with a `SeriesBuffer` holding a typed span. Search keys use
+`SeriesValue`. Mismatched buffers and null or mistyped search keys are
 rejected. `readBy` looks up an ordered index and `readTime` uses
 the primary timestamp. The finite completion returns either a `ReadRange`
 or a `ZeException`. Keep the buffers alive through completion.
 
-For example, read one projected row starting at the first sequence at
+For example, read one projected tuple starting at the first sequence at
 or above 100. Here `sequence`, `price`, `size` and `venue` are caller-owned
 arrays with one element each, kept alive through `done`.
 
 ```cpp
-const Zdf::ReadColumn columns[]{
+const Zdf::ReadSeries selection[]{
   {df->seriesIndex("seqNo"), ZuSpan<int128_t>{sequence}},
   {df->seriesIndex("price"), ZuSpan<double>{price}},
   {df->seriesIndex("size"), ZuSpan<int128_t>{size}},
   {df->seriesIndex("venue"), ZuSpan<ZuCSpan>{venue}}
 };
-df->readBy(df->seriesIndex("seqNo"), int128_t{100}, columns, ZuMv(done));
+df->readBy(df->seriesIndex("seqNo"), int128_t{100}, selection, ZuMv(done));
 ```
 
-Use `follow` with an ordered span of indexes and a callback receiving the
-control, row offset and borrowed `RowView`. Use `followBy` or `followTime`
-to start from an indexed value. Readers of the same frame can also bind
-different object layouts.
+Use `follow` with an ordered selection of distinct series indexes. Its
+`Zdf::TupleFn` receives the control, tuple offset and a `const ZfVTuple &` valid
+during the callback. Its schema lists only the selected fields, in selection
+order, with their declared names and types. Use the tuple's own schema
+for field access. For example, if the first selected field is a `UInt64`,
+read it with `tuple.schema->fields[0]->get.get<ZfFieldTC::UInt64>(&tuple, 0)`.
+The [projection example](example/zdfprojection.cc) reads two fields this way.
+Use `followBy` or `followTime` to start from an indexed value.
+
+Use `seriesList()` to inspect the ordered `DataFrame::SeriesInfo` descriptors.
+Use `series(index)` to obtain a series handle.
+
+Bind the frame factory for full runtime tuples or a native schema for
+application objects. Individual series callbacks receive scalar values.
 
 ```cpp
 auto native = df->bind(ZfSchema<Tick>::instance());
@@ -425,22 +439,23 @@ auto runtime = df->bind(df->factory());
 auto nativeReader = native.follow(0, [](Zdf::Offset offset, const Tick &tick) {
   // Use tick during the callback.
 });
-auto tupleReader = runtime.follow(0, [](Zdf::Offset offset, const ZfVTuple &row) {
-  // Use row during the callback.
+auto tupleReader = runtime.follow(0, [](Zdf::Offset offset, const ZfVTuple &tuple) {
+  // Use tuple during the callback.
 });
 ```
 
-Dataframe offsets are logical. Direct series offsets begin at each
-column's first stored value. A dataframe read returns intrinsic nulls
-before a column's start, including `ZuCmp<T>::null()` for integers,
-NaN for doubles and an empty span for strings. Purged rows remain outside
+Dataframe offsets are logical. A direct series read starts at the first
+stored value or later. Before that first value, a dataframe read returns
+intrinsic nulls, including `ZuCmp<T>::null()` for integers,
+NaN for doubles and an empty span for strings. Purged tuples remain outside
 the retained range.
 
 Bulk string results borrow dictionary bytes. Keep the series or dataframe
-alive while using them. Callback views borrow values for that invocation.
+alive while using them. Callback tuples are valid for that invocation.
 To keep text independently, copy it into an owning string. Bindings copy
-text into owning fields during row population. For borrowed fields,
-`readOwned()` keeps the frame alive as long as the owned row exists.
+text into owning fields during tuple population. For borrowed fields,
+`readOwned()` returns an `OwnedTuple<T>` through the callback. It keeps
+the frame alive for the lifetime of the tuple.
 
 Series and dataframe subscriptions signal `caughtUp()` once at the end
 of replay. An indexed dataframe follower searches up to the end captured
@@ -448,7 +463,7 @@ for that lookup and resumes there when the index grows. Null and NaN can
 appear in both historical and live values.
 Keep the control to pause, resume or stop. The stop callback runs after
 outstanding reads settle. After direct series repair, use the dataframe
-control's `notify()` to make completed rows visible to its follower.
+control's `notify()` to make completed tuples visible to its follower.
 
 ## Time series
 
@@ -459,7 +474,7 @@ effective time-field default, or `Zdf::DefltEpoch()` when unspecified.
 On open every stored time series must agree with the catalog epoch.
 
 An application can keep its native type unchanged by declaring the time
-column in the catalog schema and binding it separately. The provider runs
+series in the catalog schema and binding it separately. The provider runs
 once per attempted append.
 
 ```cpp
@@ -628,22 +643,22 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
 
 ## Current constraints
 
-- Dataframe fields are independent series, not an atomic row store.
+- Appending a tuple updates the series independently. An append can fail partway through.
 - A dataframe must contain at least one reflected `Series` field.
 - Writers support append and insertion. There is no point update, truncation
   or dataframe deletion API.
 - One writer is allowed per series; readers may be historical or live.
 - Value search requires monotonic non-decreasing data and is not validated.
 - Register all seven tables on every host. Rebuild consumers for the new
-  initialization API and column unions. Use fresh stores with this build.
+  initialization API and series unions. Use fresh stores with this build.
 - Purge is logical and coarse-grained, not physical database reclamation.
 - Compatible schema changes take effect on open between runs.
 - Stop readers and writers and drain outstanding work before `Store::final()`.
 
 ## Source map
 
-- `src/Zdf.hh` and `src/Zdf.cc` define the runtime frame and row bindings.
-- `src/ZdfRead.hh` and `src/ZdfRead.cc` handle column reads and followers.
+- `src/Zdf.hh` and `src/Zdf.cc` define the runtime frame and tuple bindings.
+- `src/ZdfRead.hh` and `src/ZdfRead.cc` handle bulk reads and followers.
 - `src/ZdfSeries.hh`: block index, series, asynchronous reader/writer state
   machines, live delivery, and purge.
 - `src/ZdfString.hh` and `src/ZdfString.cc` implement string series and dictionaries.

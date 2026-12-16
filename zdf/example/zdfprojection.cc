@@ -4,8 +4,6 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/ZuBox.hh>
-
 #include "zdfexample.hh"
 
 using namespace ZuFieldProp;
@@ -37,8 +35,11 @@ static int followTrade(Store &store)
 	    frame->seriesIndex("price"), frame->seriesIndex("quantity")
 	  };
 	  frame->followBy(frame->seriesIndex("sequence"), int128_t{20}, selection,
-	    [&writer, done](FollowCtrl &ctrl, Offset offset, RowView row) {
-	      std::cout << row.floating(0) << ' ' << ZuBoxed(row.integer(1)) << '\n';
+	    [&writer, done](FollowCtrl &ctrl, Offset offset, const ZfVTuple &tuple) {
+	      auto fields = tuple.schema->fields;
+	      auto price = fields[0]->get.get<ZfFieldTC::Float>(&tuple, 0);
+	      auto quantity = fields[1]->get.get<ZfFieldTC::UInt64>(&tuple, 1);
+	      std::cout << price << ' ' << quantity << '\n';
 	      if (offset == 2) ctrl.stop([&writer, done] { writer.stop([done] { done(0); }); });
 	    },
 	    [&writer] { writer.write({30, 103.5, 8}); },

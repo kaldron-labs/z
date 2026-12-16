@@ -101,7 +101,7 @@ constexpr ZuSemVer Version{1, 0, 0};
 
 struct Test {
   ZmRef<DF>			df;
-  DFWriter			rowWriter;
+  DFWriter			tupleWriter;
   ZmRef<Zdf::FollowCtrl>	wide, narrow;
   ZmRef<IntSeries::Reader>	scalar;
   ZmRef<DecimalSeries::Reader>	forwarding;
@@ -127,11 +127,11 @@ struct Test {
 
   struct WideRx {
     Test *test;
-    void value(Zdf::FollowCtrl &, Zdf::Offset offset, Zdf::RowView row) {
-      auto v1 = row.integer(0);
-      auto v2 = row.decimal(1);
+    void value(Zdf::FollowCtrl &, Zdf::Offset offset, const ZfVTuple &tuple) {
+      auto v1 = tuple.schema->fields[0]->get.get<ZfFieldTC::UInt64>(&tuple, 0);
+      auto v2 = tuple.schema->fields[1]->get.get<ZfFieldTC::Decimal>(&tuple, 1);
       ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() > offset);
-      ZdfTestCheck(offset == test->expectedWide++ && v1 == int64_t(offset));
+      ZdfTestCheck(offset == test->expectedWide++ && v1 == offset);
       ZdfTestCheck(v2 == second(offset));
       ++test->wideCalls;
     }
@@ -139,14 +139,14 @@ struct Test {
   };
   struct NarrowRx {
     Test *test;
-    void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
-      auto v = row.integer(0);
-      ZdfTestCheck(offset == test->expectedNarrow++ && v == int64_t(offset));
+    void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, const ZfVTuple &tuple) {
+      auto v = tuple.schema->fields[0]->get.get<ZfFieldTC::UInt64>(&tuple, 0);
+      ZdfTestCheck(offset == test->expectedNarrow++ && v == offset);
       ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() > offset);
       ++test->narrowCalls;
       if (!test->reentrant) return;
       ZdfTestCheck(ctrl.stop() == offset + 1);
-      test->rowWriter.write(Frame{offset + 1, second(offset + 1)});
+      test->tupleWriter.write(Frame{offset + 1, second(offset + 1)});
     }
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
@@ -154,7 +154,7 @@ struct Test {
     Test *test;
     void value(IntCtrl &, int128_t v) {
       auto offset = test->expectedScalar++;
-      ZdfTestCheck(v == int64_t(offset));
+      ZdfTestCheck(v == offset);
       ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() == offset);
       auto calls = test->narrowCalls;
       test->narrow->notify();
@@ -172,7 +172,7 @@ struct Test {
     Test *test;
     void value(DecimalCtrl &ctrl, ZuDecimal) {
       ctrl.stop();
-      test->rowWriter.stop();
+      test->tupleWriter.stop();
     }
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
@@ -180,10 +180,10 @@ struct Test {
   struct RetainedRx {
     Test		*test;
     Zdf::Offset		first;
-    void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
-      auto v1 = row.integer(0);
-      auto v2 = row.decimal(1);
-      ZdfTestCheck(offset == first && v1 == int64_t(first));
+    void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, const ZfVTuple &tuple) {
+      auto v1 = tuple.schema->fields[0]->get.get<ZfFieldTC::UInt64>(&tuple, 0);
+      auto v2 = tuple.schema->fields[1]->get.get<ZfFieldTC::Decimal>(&tuple, 1);
+      ZdfTestCheck(offset == first && v1 == first);
       ZdfTestCheck(v2 == second(first));
       ctrl.stop([test = test] {
 	test->wide = {};
@@ -193,7 +193,7 @@ struct Test {
       });
     }
     void caughtUp() {
-      failure = "projectionRetention caught up before replaying the retained row";
+      failure = "projectionRetention caught up before replaying the retained tuple";
       finish();
     }
     void error(ZeException e) { projectionError(ZuMv(e)); }
@@ -273,8 +273,8 @@ struct Test {
     w.stop([this] { run_read1(); });
   }
   void run_read1() {
-    const Zdf::ReadColumn wrong[]{{First, ZuSpan<ZuDecimal>{right}}};
-    const Zdf::ReadColumn selection[]{
+    const Zdf::ReadSeries wrong[]{{First, ZuSpan<ZuDecimal>{right}}};
+    const Zdf::ReadSeries selection[]{
       {First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
     };
     auto rejected = [this](Zdf::ReadResult result) {
@@ -303,7 +303,7 @@ struct Test {
       df->series<DecimalSeries>(Second)->seek(offset, [this](auto &ctrl, ZuDecimal value) {
 	ZdfTestCheck(value == second(20));
 	ctrl.stop();
-	open("projected_frame", [this](ZmRef<DF> frame) { rowNotify(ZuMv(frame)); });
+	open("projected_frame", [this](ZmRef<DF> frame) { tupleNotify(ZuMv(frame)); });
 	return false;
       }, ZmFnPtr<&Test::projectionError>{});
       return false;
@@ -312,14 +312,16 @@ struct Test {
 
   auto followWide() {
     return df->follow(Zdf::MaxOffset, Wide,
-      [rx = WideRx{this}](Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
-	rx.value(ctrl, offset, row);
+      [rx = WideRx{this}](
+	Zdf::FollowCtrl &ctrl, Zdf::Offset offset, const ZfVTuple &tuple
+      ) mutable {
+	rx.value(ctrl, offset, tuple);
       }, {}, ZmFnPtr<&Test::projectionError>{});
   }
 
-  void rowNotify(ZmRef<DF> frame) {
+  void tupleNotify(ZmRef<DF> frame) {
     if (!frame) {
-      failure = "rowNotify frame open failed";
+      failure = "tupleNotify frame open failed";
       finish();
       return;
     }
@@ -327,13 +329,15 @@ struct Test {
     expectedWide = expectedNarrow = expectedScalar = df->count();
     wide = followWide();
     narrow = df->follow(Zdf::MaxOffset, Narrow,
-      [rx = NarrowRx{this}](Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
-	rx.value(ctrl, offset, row);
+      [rx = NarrowRx{this}](
+	Zdf::FollowCtrl &ctrl, Zdf::Offset offset, const ZfVTuple &tuple
+      ) mutable {
+	rx.value(ctrl, offset, tuple);
       }, {}, ZmFnPtr<&Test::projectionError>{});
     scalar = df->series<IntSeries>(First)->follow(Zdf::MaxOffset, ScalarRx{this});
     df->run([this] {
       ZdfTestCheck(binding().write([this](DFWriter w) {
-	rowWriter = ZuMv(w);
+	tupleWriter = ZuMv(w);
 	auto first = df->series<IntSeries>(First);
 	auto next = df->series<DecimalSeries>(Second);
 	bool rolled = false;
@@ -341,39 +345,39 @@ struct Test {
 	  auto offset = first->count();
 	  auto firstBlocks = first->blkCount();
 	  auto nextBlocks = next->blkCount();
-	  rowWriter.write(Frame{offset, second(offset)});
+	  tupleWriter.write(Frame{offset, second(offset)});
 	  ZdfTestCheck(wideCalls == i + 1 && narrowCalls == i + 1 && scalarCalls == i + 1);
 	  rolled = (first->blkCount() != firstBlocks) != (next->blkCount() != nextBlocks);
 	}
 	ZdfTestCheck(rolled);
-	rowNotifyReentrant();
+	tupleNotifyReentrant();
       }, ZmFnPtr<&Test::projectionError>{}));
     });
   }
 
-  void rowNotifyReentrant() {
+  void tupleNotifyReentrant() {
     auto offset = df->count();
     auto wc = wideCalls, nc = narrowCalls, sc = scalarCalls;
     reentrant = true;
-    rowWriter.write(Frame{offset, second(offset)});
+    tupleWriter.write(Frame{offset, second(offset)});
     ZdfTestCheck(wideCalls == wc + 2 && narrowCalls == nc + 1 && scalarCalls == sc + 2);
     ZdfTestCheck(wide->offset() == offset + 2 && narrow->stopped());
     scalar->stop();
     scalar = {};
-    rowWriter.stop([this] {
-      rowWriter = {};
+    tupleWriter.stop([this] {
+      tupleWriter = {};
       standaloneNotify();
     });
   }
 
   void standaloneNotify() {
     ZdfTestCheck(df->series<IntSeries>(First)->write([this](ZmRef<FirstWriter> first) {
-      auto column = df->series<DecimalSeries>(Second);
-      ZdfTestCheck(column->write([this, first](ZmRef<SecondWriter> secondWr) {
+      auto series = df->series<DecimalSeries>(Second);
+      ZdfTestCheck(series->write([this, first](ZmRef<SecondWriter> secondWr) {
 	auto offset = df->count();
 	auto calls = wideCalls;
 	ZdfTestCheck(first->write(offset));
-	const Zdf::ReadColumn selection[]{
+	const Zdf::ReadSeries selection[]{
 	  {First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
 	};
 	df->read(offset - 1, selection,
@@ -394,7 +398,7 @@ struct Test {
 	      ZdfTestCheck(wideCalls == calls + 1 && wide->offset() == offset + 2);
 	      forwarding->stop();
 	      forwarding = {};
-	      first->stop([this, secondWr] { secondWr->stop([this] { rowNotifyFailure(); }); });
+	      first->stop([this, secondWr] { secondWr->stop([this] { tupleNotifyFailure(); }); });
 	    });
 	  });
       }, ZmFnPtr<&Test::projectionError>{}));
@@ -410,19 +414,19 @@ struct Test {
     ZdfTestCheck(right[0] == second(offset - 1));
   }
 
-  void rowNotifyFailure() {
+  void tupleNotifyFailure() {
     ZdfTestCheck(binding().write([this](DFWriter w) {
-      auto col = df->series<DecimalSeries>(Second);
-      rowWriter = ZuMv(w);
-      col->stopWriting([this, col] {
+      auto series = df->series<DecimalSeries>(Second);
+      tupleWriter = ZuMv(w);
+      series->stopWriting([this, series] {
 	auto offset = df->count();
 	auto calls = wideCalls;
-	ZdfTestCheck(!rowWriter.write({offset, second(offset)}) && writeErrors == 1);
+	ZdfTestCheck(!tupleWriter.write({offset, second(offset)}) && writeErrors == 1);
 	ZdfTestCheck(wideCalls == calls && wide->offset() == offset);
-	ZdfTestCheck(df->count() == offset + 1 && col->count() == offset);
+	ZdfTestCheck(df->count() == offset + 1 && series->count() == offset);
 	wide->stop();
-	rowWriter.stop([this, col, offset] {
-	  rowWriter = {};
+	tupleWriter.stop([this, series, offset] {
+	  tupleWriter = {};
 	  ZdfTestCheck(binding().write([](auto) {
 	    failure = "unaligned writer unexpectedly ready";
 	  }, [this](ZeException error) {
@@ -430,9 +434,9 @@ struct Test {
 	    ++writeErrors;
 	  }));
 	  ZdfTestCheck(writeErrors == 2);
-	  ZdfTestCheck(col->write([this, offset](auto wr) {
+	  ZdfTestCheck(series->write([this, offset](auto wr) {
 	    ZdfTestCheck(wr->write(second(offset)));
-	    wr->stop([this] { rowNotifyStopped(); });
+	    wr->stop([this] { tupleNotifyStopped(); });
 	  }, ZmFnPtr<&Test::projectionError>{}));
 	});
       });
@@ -442,7 +446,7 @@ struct Test {
     }));
   }
 
-  void rowNotifyStopped() {
+  void tupleNotifyStopped() {
     auto offset = df->count();
     auto calls = wideCalls;
     expectedWide = offset;
@@ -450,10 +454,10 @@ struct Test {
     forwarding = df->series<DecimalSeries>(Second)->follow(Zdf::MaxOffset, StopWriterRx{this});
     df->run([this, offset, calls] {
       ZdfTestCheck(binding().write([this, offset, calls](DFWriter w) {
-	rowWriter = ZuMv(w);
-	rowWriter.write(Frame{offset, second(offset)});
+	tupleWriter = ZuMv(w);
+	tupleWriter.write(Frame{offset, second(offset)});
 	ZdfTestCheck(wideCalls == calls + 1 && wide->offset() == offset + 1);
-	rowWriter = {};
+	tupleWriter = {};
 	forwarding = {};
 	wide->stop();
 	seedRetained();
@@ -493,13 +497,13 @@ struct Test {
       return;
     }
     ZdfTestCheck(binding().write([this](DFWriter writer) {
-      auto col = df->series<DecimalSeries>(Second);
-      for (auto offset = df->count(); col->blkCount() <= Zdf::IndexBlkSize; ++offset) {
+      auto series = df->series<DecimalSeries>(Second);
+      for (auto offset = df->count(); series->blkCount() <= Zdf::IndexBlkSize; ++offset) {
 	if (!writer.write({offset, second(offset)})) return;
       }
       auto offset = df->count();
       if (!writer.write({offset, second(offset)})) return;
-      ZdfTestCheck(col->blkCount() == Zdf::IndexBlkSize + 1);
+      ZdfTestCheck(series->blkCount() == Zdf::IndexBlkSize + 1);
       writer.stop([this] {
 	auto last = df->count() - 1 - df->start(Second);
 	df->series<DecimalSeries>(Second)->seek(last, [this](DecimalCtrl &ctrl, ZuDecimal) {
@@ -525,7 +529,7 @@ struct Test {
     auto first = df->series<DecimalSeries>(Second)->firstOffset();
     ZdfTestCheck(first && !df->series<IntSeries>(First)->firstOffset());
     first += df->start(Second);
-    const Zdf::ReadColumn buffers[]{
+    const Zdf::ReadSeries buffers[]{
       {First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
     };
     df->read(0, buffers, [this, first](Zdf::ReadResult read) {
@@ -538,7 +542,7 @@ struct Test {
 	  ZdfTestCheck(right[i] == second(first + i));
 	}
       }
-      const Zdf::ReadColumn selection[]{
+      const Zdf::ReadSeries selection[]{
 	{First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
       };
       df->readBy(First, int128_t(first), selection,
@@ -550,8 +554,8 @@ struct Test {
 	  }
 	  wide = df->followBy(First, int128_t(first - 1), Wide,
 	    [rx = RetainedRx{this, first}](
-	      auto &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
-	      rx.value(ctrl, offset, row);
+	      auto &ctrl, Zdf::Offset offset, const ZfVTuple &tuple) mutable {
+	      rx.value(ctrl, offset, tuple);
 	    }, [rx = RetainedRx{this, first}]() mutable { rx.caughtUp(); },
 	    ZmFnPtr<&Test::projectionError>{});
 	});
@@ -608,7 +612,7 @@ struct VenueTest {
   Writer			writer;
   ZuCSpan			labels[Batch + 1], first;
   int128_t			seq[Batch];
-  Offset			next = 0, bound = History - 2, tuple = History - 2;
+  Offset			next = 0, bound = History - 2, runtimeNext = History - 2;
   unsigned			handoffs = 0, errors = 0, stops = 0;
   bool				guarding = false, edited = false;
 
@@ -634,13 +638,13 @@ struct VenueTest {
   void guard(bool stop) {
     auto binding = frame->bind(ZfSchema<GuardedTrade>::instance());
     auto accepted = binding.write([this, stop](auto w) {
-      GuardedTrade row{stop ? stamp(10) : ZuTime{}, {}};
-      if (stop) row.stop = {&w, [](auto w) { w->stop(); }};
+      GuardedTrade tuple{stop ? stamp(10) : ZuTime{}, {}};
+      if (stop) tuple.stop = {&w, [](auto w) { w->stop(); }};
       guarding = true;
-      ZdfTestCheck(!w.write(row) && row.calls == 1);
+      ZdfTestCheck(!w.write(tuple) && tuple.calls == 1);
       guarding = false;
       ZdfTestCheck(w.stopped() && w.failed() == !stop && errors == unsigned(!stop));
-      for (const auto &column : frame->columns()) ZdfTestCheck(!column.end());
+      for (const auto &info : frame->seriesList()) ZdfTestCheck(!info.end());
       ZdfTestCheck(!frame->series<Zdf::StringSeries>(0)->dictEntries());
       frame->run([this, stop] {
 	if (stop) guard(false);
@@ -688,7 +692,7 @@ struct VenueTest {
     if (!binding.write({this, [](VenueTest *self, Writer w) {
       self->writer = ZuMv(w);
       if (!self->append(Prefix)) return;
-      const Zdf::ReadColumn selection[]{{Venue, ZuSpan<ZuCSpan>{&self->first, 1}}};
+      const Zdf::ReadSeries selection[]{{Venue, ZuSpan<ZuCSpan>{&self->first, 1}}};
       self->frame->read(Prefix, selection, {self, ZmFnPtr<&VenueTest::grow>{}});
     }}, Error{})) { failure = "trade writer busy"; finish(); }
   }
@@ -709,17 +713,17 @@ struct VenueTest {
 
   void project(unsigned query) {
     using namespace Zdf;
-    const ReadColumn columns[]{
+    const ReadSeries inputs[]{
       {Venue, ZuSpan<ZuCSpan>{labels}}, {Sequence, ZuSpan<int128_t>{seq}}
     };
     if (!query) {
-      const ReadColumn wrong[]{{Venue, ZuSpan<int128_t>{seq}}};
+      const ReadSeries wrong[]{{Venue, ZuSpan<int128_t>{seq}}};
       ReadDoneFn rejected{this, [](VenueTest *self, ReadResult result) {
 	ZdfTestCheck(result.type());
 	++self->errors;
       }};
       frame->read(0, wrong, rejected);
-      frame->readBy(Venue, ZuCSpan{"X"}, columns, rejected);
+      frame->readBy(Venue, ZuCSpan{"X"}, inputs, rejected);
       ZdfTestCheck(errors == 3);
     }
     labels[Batch] = labels[Batch - 1] = "guard";
@@ -738,15 +742,15 @@ struct VenueTest {
       else project(query + 1);
     };
     switch (query) {
-      case 0: frame->read(firstRank, columns, ZuMv(done)); break;
-      case 1: frame->readBy(Sequence, int128_t(0), columns, ZuMv(done)); break;
-      case 2: frame->readTime(stamp((firstRank<<1) - 1), columns, ZuMv(done)); break;
+      case 0: frame->read(firstRank, inputs, ZuMv(done)); break;
+      case 1: frame->readBy(Sequence, int128_t(0), inputs, ZuMv(done)); break;
+      case 2: frame->readTime(stamp((firstRank<<1) - 1), inputs, ZuMv(done)); break;
     }
   }
 
   void replay() {
-    const Zdf::SeriesIndex columns[]{Venue, Sequence};
-    follower = frame->followTime(stamp(0), columns,
+    const Zdf::SeriesIndex inputs[]{Venue, Sequence};
+    follower = frame->followTime(stamp(0), inputs,
       {this, ZmFnPtr<&VenueTest::value>{}},
       {this, [](VenueTest *self) {
 	ZdfTestCheck(!self->handoffs++ && self->next == History);
@@ -754,10 +758,11 @@ struct VenueTest {
       }}, Error{});
   }
 
-  void value(Zdf::FollowCtrl &ctrl, Offset rank, Zdf::RowView row) {
-    if (edited) { replayEdit(ctrl, rank, row); return; }
-    auto view = row.string(0);
-    ZdfTestCheck(rank == next++ && view == label(rank) && row.integer(1) == int128_t(rank<<1));
+  void value(Zdf::FollowCtrl &ctrl, Offset rank, const ZfVTuple &tuple) {
+    if (edited) { replayEdit(ctrl, rank, tuple); return; }
+    auto view = tuple.schema->fields[0]->get.get<ZfFieldTC::String>(&tuple, 0);
+    auto seq = tuple.schema->fields[1]->get.get<ZfFieldTC::UInt64>(&tuple, 1);
+    ZdfTestCheck(rank == next++ && view == label(rank) && seq == (rank<<1));
     if (rank == Prefix) {
       ctrl.pause();
       frame->run({this, [](VenueTest *self) {
@@ -765,9 +770,10 @@ struct VenueTest {
 	self->follower->resume();
       }});
     } else if (rank == History) {
-      ZdfTestCheck(view.data() == first.data());
+      ZdfTestCheck(view == first);
       ZdfTestCheck(append(rank + 1));
-      ZdfTestCheck(row.string(0) == "X" && view == "X");
+      ZdfTestCheck(view == "X");
+      ZdfTestCheck(tuple.schema->fields[0]->get.get<ZfFieldTC::String>(&tuple, 0) == view);
     }
   }
 
@@ -777,29 +783,29 @@ struct VenueTest {
 	self->frame->run({self, ZmFnPtr<&VenueTest::live>{}});
     }};
     native = frame->bind(ZfSchema<Trade>::instance()).follow(bound,
-      {this, [](VenueTest *self, Offset rank, const Trade &row) {
-	ZdfTestCheck(rank == self->bound++ && row.venue == label(rank));
-	ZdfTestCheck(row.seq == rank<<1 && row.time == stamp(rank<<1));
+      {this, [](VenueTest *self, Offset rank, const Trade &tuple) {
+	ZdfTestCheck(rank == self->bound++ && tuple.venue == label(rank));
+	ZdfTestCheck(tuple.seq == rank<<1 && tuple.time == stamp(rank<<1));
       }}, caughtUp, Error{});
     auto factory = frame->factory();
-    runtime = frame->bind(factory).follow(tuple,
-      [this, factory](Offset rank, const ZfVTuple &row) {
-	auto venue = factory->fields[Venue]->get.get<ZfFieldTC::String>(&row, Venue);
-	ZdfTestCheck(rank == tuple++ && venue == label(rank));
+    runtime = frame->bind(factory).follow(runtimeNext,
+      [this, factory](Offset rank, const ZfVTuple &tuple) {
+	auto venue = factory->fields[Venue]->get.get<ZfFieldTC::String>(&tuple, Venue);
+	ZdfTestCheck(rank == runtimeNext++ && venue == label(rank));
 	ZdfTestCheck(factory->fields[Sequence]->get.get<ZfFieldTC::UInt64>(
-	  &row, Sequence) == rank<<1);
+	  &tuple, Sequence) == rank<<1);
       }, caughtUp, Error{});
   }
 
   void live() {
-    ZdfTestCheck(bound == History && tuple == History);
+    ZdfTestCheck(bound == History && runtimeNext == History);
     if (!append(History)) return;
     ZdfTestCheck(next == History + 2);
     follower->pause();
     if (!append(History + 2)) return;
     ZdfTestCheck(next == History + 2);
     follower->resume();
-    ZdfTestCheck(next == History + 3 && handoffs == 3 && bound == next && tuple == next);
+    ZdfTestCheck(next == History + 3 && handoffs == 3 && bound == next && runtimeNext == next);
     native->stop();
     runtime->stop();
     native = {};
@@ -844,9 +850,9 @@ struct VenueTest {
     follower->resume();
   }
 
-  void replayEdit(Zdf::FollowCtrl &ctrl, Offset rank, Zdf::RowView row) {
-    auto view = row.string(0);
-    auto key = row.integer(1);
+  void replayEdit(Zdf::FollowCtrl &ctrl, Offset rank, const ZfVTuple &tuple) {
+    auto view = tuple.schema->fields[0]->get.get<ZfFieldTC::String>(&tuple, 0);
+    auto key = tuple.schema->fields[1]->get.get<ZfFieldTC::UInt64>(&tuple, 1);
     ZdfTestCheck(rank == next++);
     if (rank == 1) ZdfTestCheck(key == 1 && view == "XNYS");
     else if (rank == 3) ZdfTestCheck(key == 3 && !view.length());
@@ -854,8 +860,8 @@ struct VenueTest {
       ZdfTestCheck(key == ((Zdf::MaxBlkCount - 2)<<1) - 1 && view == "BATS");
     } else {
       auto original = rank - 1 - (rank > 3) - (rank > Zdf::MaxBlkCount);
-      ZdfTestCheck(key == int128_t(original<<1) && view == label(original));
-      if (original == Prefix) ZdfTestCheck(view.data() == first.data());
+      ZdfTestCheck(key == (original<<1) && view == label(original));
+      if (original == Prefix) ZdfTestCheck(view == first);
     }
     if (rank != History + 6) return;
     ZdfTestCheck(next == frame->count() && handoffs == 3);
@@ -875,9 +881,9 @@ struct VenueTest {
   void cancel() {
     auto id = frame->series<Zdf::StringSeries>(Venue)->id();
     store->blkDataTbl()->evict<0>(frame->shard(), ZuFwdTuple(id, Zdf::BlkOffset(0)));
-    const Zdf::SeriesIndex columns[]{Venue};
-    follower = frame->follow(Prefix, columns, [](Zdf::FollowCtrl &, Offset, Zdf::RowView) {
-      failure = "cancelled row delivered";
+    const Zdf::SeriesIndex inputs[]{Venue};
+    follower = frame->follow(Prefix, inputs, [](Zdf::FollowCtrl &, Offset, const ZfVTuple &) {
+      failure = "cancelled tuple delivered";
     }, [] { failure = "cancelled reader caught up"; }, Error{});
     follower->pause();
     frame->run({this, [](VenueTest *test) {

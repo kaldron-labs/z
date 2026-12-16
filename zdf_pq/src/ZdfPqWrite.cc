@@ -353,7 +353,7 @@ private:
   static Event columnError(const ExportColumn &column, Zdf::Offset row, const char *reason) {
     return ZeEXCEPT(Error, "ZdfPq", ([
       name = Zdf::FrameString{column.name()}, row, reason
-    ](auto &s) { s << name << " at dataframe row " << row << ": " << reason; }));
+    ](auto &s) { s << name << " at dataframe offset " << row << ": " << reason; }));
   }
 
   Event schema() {

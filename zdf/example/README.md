@@ -32,17 +32,17 @@ stopped
 ```
 
 `zdfprojection` searches the sequence index with the signed 128-bit key
-`int128_t{20}`. It prints price as a double and quantity through
-`RowView::integer()` and `ZuBoxed` for the matched row and one subsequent
-append.
+`int128_t{20}`. It selects price and quantity into a
+`ZfVTuple` and reads them as `Float` and `UInt64` for the matched tuple
+and one subsequent append.
 
 ```text
 102.5 7
 103.5 8
 ```
 
-`zdfimport` declares two UTC time series. The event column is indexed, and
-the source column can move backward. Run without an
+`zdfimport` declares two UTC time series. The event series is indexed, and
+the source series can move backward. Run without an
 epoch to scan for the minimum timestamp and reopen the file for the write pass.
 An explicit epoch enables a single pass.
 
@@ -63,5 +63,5 @@ Both runs print the reconstructed event and source times in input order.
 2001-01-01T00:00:00.00000025Z 2001-01-01T00:00:00Z
 ```
 
-Empty input prints `no rows`. A timestamp error identifies the input row.
+Empty input prints `no tuples`. A timestamp error identifies the input record.
 A conversion error from the dataframe also identifies its field.

@@ -8,29 +8,29 @@
 
 namespace Zdf {
 
-using ReadSelection = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.ReadSelection">>;
+using ReadSelection = ZtArray<ReadSeries, ZtArrayHeapID<"Zdf.ReadSelection">>;
 
 static Event readError(const char *message) {
   return ZeEXCEPT(Error, "Zdf", ([message](auto &s) { s << message; }));
 }
 
-static Offset seriesEnd(const DataFrame::Column &column) {
-  return column.end();
+static Offset seriesEnd(const DataFrame::SeriesInfo &info) {
+  return info.end();
 }
 
-static Offset retained(const DataFrame::Column &column) {
-  auto head = column.series.cdispatch(
+static Offset retained(const DataFrame::SeriesInfo &info) {
+  auto head = info.series.cdispatch(
     [](auto, const auto &series) { return series->firstOffset(); });
-  return head ? column.start + head : 0;
+  return head ? info.start + head : 0;
 }
 
-static bool checkRead(const DataFrame &frame, ZuSpan<const ReadColumn> selection) {
+static bool checkRead(const DataFrame &frame, ZuSpan<const ReadSeries> selection) {
   if (!selection.length()) return false;
-  const auto &columns = frame.columns();
+  const auto &list = frame.seriesList();
   for (const auto &entry : selection) {
     auto index = entry.p<0>();
     const auto &buffer = entry.p<1>();
-    if (index >= columns.length() || buffer.type() != columns[index].valueType())
+    if (index >= list.length() || buffer.type() != list[index].valueType())
       return false;
     if (!buffer.cdispatch([](auto, auto span) { return !span.length() || span.data(); }))
       return false;
@@ -38,12 +38,12 @@ static bool checkRead(const DataFrame &frame, ZuSpan<const ReadColumn> selection
   return true;
 }
 
-static bool checkKey(const DataFrame &frame, SeriesIndex index, const ColumnValue &key) {
-  const auto &columns = frame.columns();
-  if (index >= columns.length()) return false;
-  const auto &column = columns[index];
-  return (((column.field->props | column.field->type->props) & ZfVFieldProp::Index()) != 0) &&
-    key.type() == column.valueType() &&
+static bool checkKey(const DataFrame &frame, SeriesIndex index, const SeriesValue &key) {
+  const auto &list = frame.seriesList();
+  if (index >= list.length()) return false;
+  const auto &info = list[index];
+  return (((info.field->props | info.field->type->props) & ZfVFieldProp::Index()) != 0) &&
+    key.type() == info.valueType() &&
     key.cdispatch([](auto, auto value) {
       if constexpr (ZuIsSame<decltype(value), ZuCSpan>{}) return false;
       else if constexpr (ZuIsSame<decltype(value), ZuDecimal>{})
@@ -53,16 +53,16 @@ static bool checkKey(const DataFrame &frame, SeriesIndex index, const ColumnValu
 }
 
 static SeriesIndex timeIndex(const DataFrame &frame) {
-  const auto &columns = frame.columns();
-  for (unsigned i = 0; i < columns.length(); ++i)
-    if (columns[i].primary) return i;
+  const auto &list = frame.seriesList();
+  for (unsigned i = 0; i < list.length(); ++i)
+    if (list[i].primary) return i;
   return NoSeries;
 }
 
 static bool timeKey(
-  const DataFrame::Column &column, ZuTime time, ColumnValue &key)
+  const DataFrame::SeriesInfo &info, ZuTime time, SeriesValue &key)
 {
-  auto &series = *column.series.p<ZmRef<TimeSeries>>();
+  auto &series = *info.series.p<ZmRef<TimeSeries>>();
   int64_t ns = 0;
   if (time < series.epoch() || series.timeOffset(time, ns)) {
     key = TimeSeries::decimalOffset(ns);
@@ -72,15 +72,15 @@ static bool timeKey(
 }
 
 // Keep appends after the captured end outside this lookup.
-static void locateColumn(
-  const DataFrame::Column &column, Offset first, Offset end,
-  ColumnValue key, DataFrame::FindFn fn)
+static void locateSeries(
+  const DataFrame::SeriesInfo &info, Offset first, Offset end,
+  SeriesValue key, DataFrame::FindFn fn)
 {
-  column.series.cdispatch([&column, &key, &fn, first, end](auto, const auto &series) {
+  info.series.cdispatch([&info, &key, &fn, first, end](auto, const auto &series) {
     using Series = typename ZuDecay<decltype(series)>::T;
     using Value = typename Series::Value;
     if constexpr (!ZuIsSame<Value, ZuCSpan>{}) {
-      auto start = column.start;
+      auto start = info.start;
       auto floor = first > start ? first - start : 0;
       series->lookup(floor, key.p<Value>(), [
 	start, end, fn = ZuMv(fn)
@@ -95,7 +95,7 @@ static void locateColumn(
   });
 }
 
-void DataFrame::locate(SeriesIndex index, ColumnValue key, FindFn fn) const
+void DataFrame::locate(SeriesIndex index, SeriesValue key, FindFn fn) const
 {
   ZmAssert(invoked());
   if (!opened()) { fn(0, reopenError()); return; }
@@ -104,9 +104,9 @@ void DataFrame::locate(SeriesIndex index, ColumnValue key, FindFn fn) const
     fn(0, readError("invalid dataframe index or key"));
     return;
   }
-  const auto &column = columns()[index];
+  const auto &info = seriesList()[index];
   ++m_reads;
-  locateColumn(column, 0, column.end(), ZuMv(key), [
+  locateSeries(info, 0, info.end(), ZuMv(key), [
     self = ZmRef{this}, fn = ZuMv(fn)
   ](Offset end, LookupResult result) {
     self->unpinRead();
@@ -124,10 +124,10 @@ void DataFrame::locateTime(ZuTime time, FindFn fn) const
     fn(0, readError("invalid dataframe time index or key"));
     return;
   }
-  const auto &column = columns()[index];
-  ColumnValue key;
-  if (!timeKey(column, time, key)) {
-    auto end = seriesEnd(column);
+  const auto &info = seriesList()[index];
+  SeriesValue key;
+  if (!timeKey(info, time, key)) {
+    auto end = seriesEnd(info);
     fn(end, end);
     return;
   }
@@ -171,16 +171,16 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
 
 static void readRange(
   const DataFrame &frame, Offset first, Offset end,
-  ZuSpan<const ReadColumn> selection, ReadDoneFn fn, ReadBatch *batch = nullptr)
+  ZuSpan<const ReadSeries> selection, ReadDoneFn fn, ReadBatch *batch = nullptr)
 {
   if (!frame.opened()) { fn(frame.reopenError()); return; }
   auto head = Offset{0};
   auto capacity = MaxOffset;
-  const auto &columns = frame.columns();
+  const auto &list = frame.seriesList();
   for (const auto &entry : selection) {
-    const auto &column = columns[entry.p<0>()];
-    if (auto offset = retained(column); offset > head) head = offset;
-    if (auto offset = seriesEnd(column); offset < end) end = offset;
+    const auto &info = list[entry.p<0>()];
+    if (auto offset = retained(info); offset > head) head = offset;
+    if (auto offset = seriesEnd(info); offset < end) end = offset;
     auto length = entry.p<1>().cdispatch(
       [](auto, auto span) -> Offset { return span.length(); });
     if (length < capacity) capacity = length;
@@ -198,14 +198,14 @@ static void readRange(
     new ReadJoin{&frame, ZuMv(fn), {count, first + count}, selection.length() + 1};
   for (unsigned i = 0; i < selection.length(); ++i) {
     const auto &entry = selection[i];
-    const auto &column = columns[entry.p<0>()];
-    column.series.cdispatch([
-      &column, &entry, &join, first, count, batch, i
+    const auto &info = list[entry.p<0>()];
+    info.series.cdispatch([
+      &info, &entry, &join, first, count, batch, i
     ](auto, const auto &series) {
       using Series = typename ZuDecay<decltype(series)>::T;
       using Value = typename Series::Value;
       auto dest = entry.p<1>().p<ZuSpan<Value>>();
-      Offset prefix = first < column.start ? column.start - first : 0;
+      Offset prefix = first < info.start ? info.start - first : 0;
       if (prefix > count) prefix = count;
       for (Offset i = 0; i < prefix; ++i)
 	dest[i] = ZuCmp<Value>::null();
@@ -213,7 +213,7 @@ static void readRange(
 	join->complete();
 	return;
       }
-      auto physical = first + prefix - column.start;
+      auto physical = first + prefix - info.start;
       auto length = count - prefix;
       series->read(physical, {dest.data() + prefix, length}, [
 	join, next = physical + length, length
@@ -226,7 +226,7 @@ static void readRange(
 }
 
 void DataFrame::read(
-  Offset first, ZuSpan<const ReadColumn> selection, ReadDoneFn fn) const
+  Offset first, ZuSpan<const ReadSeries> selection, ReadDoneFn fn) const
 {
   ZmAssert(invoked());
   if (!checkRead(*this, selection)) {
@@ -238,7 +238,7 @@ void DataFrame::read(
 }
 
 void DataFrame::readUntil(
-  Offset first, Offset end, ZuSpan<const ReadColumn> selection,
+  Offset first, Offset end, ZuSpan<const ReadSeries> selection,
   ReadDoneFn fn, ReadBatch &batch) const
 {
   ZmAssert(invoked());
@@ -246,8 +246,8 @@ void DataFrame::readUntil(
 }
 
 void DataFrame::readBy(
-  SeriesIndex index, ColumnValue key,
-  ZuSpan<const ReadColumn> selection, ReadDoneFn fn) const
+  SeriesIndex index, SeriesValue key,
+  ZuSpan<const ReadSeries> selection, ReadDoneFn fn) const
 {
   ZmAssert(invoked());
   if (!opened()) { fn(reopenError()); return; }
@@ -256,8 +256,8 @@ void DataFrame::readBy(
     return;
   }
   if (auto error = pinRead(fn)) { fn(ZuMv(error)); return; }
-  const auto &column = columns()[index];
-  locateColumn(column, 0, column.end(), ZuMv(key), [
+  const auto &info = seriesList()[index];
+  locateSeries(info, 0, info.end(), ZuMv(key), [
     frame = ZmRef<const DataFrame>{this}, selection = ReadSelection{selection},
     fn = ZuMv(fn)
   ](Offset end, LookupResult result) mutable {
@@ -275,7 +275,7 @@ void DataFrame::readBy(
 }
 
 void DataFrame::readTime(
-  ZuTime time, ZuSpan<const ReadColumn> selection, ReadDoneFn fn) const
+  ZuTime time, ZuSpan<const ReadSeries> selection, ReadDoneFn fn) const
 {
   ZmAssert(invoked());
   if (!opened()) { fn(reopenError()); return; }
@@ -285,9 +285,9 @@ void DataFrame::readTime(
     fn(readError("invalid dataframe time read"));
     return;
   }
-  ColumnValue key;
-  if (!timeKey(columns()[index], time, key)) {
-    fn(ReadRange{0, seriesEnd(columns()[index])});
+  SeriesValue key;
+  if (!timeKey(seriesList()[index], time, key)) {
+    fn(ReadRange{0, seriesEnd(seriesList()[index])});
     return;
   }
   readBy(index, ZuMv(key), selection, ZuMv(fn));
@@ -317,19 +317,19 @@ void DataFrame::unpinRead() const
 
 FollowCtrl::FollowCtrl(
   DataFrame *frame, Offset first, ZuSpan<const SeriesIndex> selection,
-  RowFn row, CaughtUpFn caughtUp, ErrorFn error,
-  SeriesIndex index, ColumnValue key, bool impossible)
+  DeliverFn fn, CaughtUpFn caughtUp, ErrorFn error,
+  SeriesIndex index, SeriesValue key, bool impossible)
 :
-  m_frame{frame}, m_row{ZuMv(row)}, m_caughtUpFn{ZuMv(caughtUp)}, m_error{ZuMv(error)},
+  m_frame{frame}, m_deliver{ZuMv(fn)}, m_caughtUpFn{ZuMv(caughtUp)}, m_error{ZuMv(error)},
   m_key{ZuMv(key)}, m_next{first}, m_index{index}, m_impossible{impossible}
 {
-  if (!m_row || !selection.length()) return;
-  const auto &columns = frame->columns();
+  if (!m_deliver || !selection.length()) return;
+  const auto &list = frame->seriesList();
   for (auto i : selection)
-    if (i >= columns.length()) return;
+    if (i >= list.length()) return;
   m_selection.size(selection.length());
   for (auto i : selection)
-    m_selection.push(ReadColumn{i, ColumnBuffer{}});
+    m_selection.push(ReadSeries{i, SeriesBuffer{}});
   m_valid = true;
   m_replayEnd = end();
   if (m_next == MaxOffset) m_next = m_replayEnd;
@@ -391,7 +391,7 @@ void FollowCtrl::settle() {
   auto frame = ZuMv(m_frame);
   m_selection.null();
   m_buffers.null();
-  m_row = {};
+  m_deliver = {};
   m_caughtUpFn = {};
   m_error = {};
   if (auto fn = ZuMv(m_stopFn)) fn();
@@ -419,13 +419,13 @@ void FollowCtrl::start() {
   if (m_stopped) return;
   auto &frame = *m_frame;
   ZmAssert(frame.invoked());
-  const auto &columns = frame.columns();
+  const auto &list = frame.seriesList();
   if (!frame.opened()) { fail(frame.reopenError()); return; }
   if (!m_valid) {
-    fail(readError("invalid dataframe follow selection or row callback"));
+    fail(readError("invalid dataframe follow selection or tuple callback"));
     return;
   }
-  m_buffers.init(m_selection, [&columns](SeriesIndex i) { return columns[i].valueType(); });
+  m_buffers.init(m_selection, [&list](SeriesIndex i) { return list[i].valueType(); });
 
   ref(); // the active list holds a reference until stop
   m_linked = true;
@@ -439,19 +439,19 @@ void FollowCtrl::start() {
 
 Offset FollowCtrl::end() const {
   if (m_frame->m_editEnd != MaxOffset) return m_frame->m_editEnd;
-  const auto &columns = m_frame->columns();
-  auto end = m_index == NoSeries ? MaxOffset : seriesEnd(columns[m_index]);
+  const auto &list = m_frame->seriesList();
+  auto end = m_index == NoSeries ? MaxOffset : seriesEnd(list[m_index]);
   for (const auto &entry : m_selection)
-    if (auto offset = seriesEnd(columns[entry.p<0>()]); offset < end) end = offset;
+    if (auto offset = seriesEnd(list[entry.p<0>()]); offset < end) end = offset;
   return end;
 }
 
 void FollowCtrl::locate() {
-  const auto &column = m_frame->columns()[m_index];
-  m_searchEnd = column.end();
+  const auto &info = m_frame->seriesList()[m_index];
+  m_searchEnd = info.end();
   m_pending = true;
   ++m_frame->m_reads;
-  locateColumn(column, m_next, m_searchEnd, m_key,
+  locateSeries(info, m_next, m_searchEnd, m_key,
     {ZmRef<FollowCtrl>{this}, ZmFnPtr<&FollowCtrl::located>{}});
 }
 
@@ -510,10 +510,10 @@ void FollowCtrl::loaded(ReadResult result) {
   pump();
 }
 
-void FollowCtrl::deliver(Offset offset, RowView row) {
+void FollowCtrl::deliver(Offset offset, unsigned pos, ZuSpan<const SeriesValue> live) {
   m_next = offset + 1;
   m_delivering = true;
-  m_row(*this, offset, row);
+  m_deliver(*this, offset, pos, live);
   m_delivering = false;
   settle();
 }
@@ -527,7 +527,7 @@ void FollowCtrl::caughtUp() {
   settle();
 }
 
-void FollowCtrl::onRow(Offset offset, ZuSpan<const ColumnValue> row) {
+void FollowCtrl::onTuple(Offset offset, ZuSpan<const SeriesValue> tuple) {
   if (m_stopped || m_paused || m_pending) return;
   if (!m_frame->opened()) { fail(m_frame->reopenError()); return; }
   if (m_delivering) {
@@ -535,9 +535,10 @@ void FollowCtrl::onRow(Offset offset, ZuSpan<const ColumnValue> row) {
     return;
   }
   if (m_caughtUp && m_next == offset && !m_impossible &&
-      (m_index == NoSeries || (m_matched && offset < seriesEnd(m_frame->columns()[m_index])))) {
+      (m_index == NoSeries ||
+       (m_matched && offset < seriesEnd(m_frame->seriesList()[m_index])))) {
     m_notified = false;
-    deliver(offset, RowView{m_selection, row});
+    deliver(offset, 0, tuple);
     if (!m_notified && m_next == offset + 1) return;
   }
   pump();
@@ -563,21 +564,21 @@ void FollowCtrl::pump() {
 	caughtUp();
 	continue;
       }
-      if (seriesEnd(m_frame->columns()[m_index]) > m_searchEnd) {
+      if (seriesEnd(m_frame->seriesList()[m_index]) > m_searchEnd) {
 	locate();
 	continue;
       }
       break;
     }
 
-    const auto &columns = m_frame->columns();
+    const auto &list = m_frame->seriesList();
     auto first = m_next;
-    auto head = m_index == NoSeries ? 0 : retained(columns[m_index]);
+    auto head = m_index == NoSeries ? 0 : retained(list[m_index]);
     for (const auto &entry : m_selection)
-      if (auto offset = retained(columns[entry.p<0>()]); offset > head) head = offset;
+      if (auto offset = retained(list[entry.p<0>()]); offset > head) head = offset;
     if (first < head) first = m_next = head;
     if (first < m_buffered) {
-      deliver(first, RowView{m_selection, unsigned(first - m_base)});
+      deliver(first, first - m_base);
       continue;
     }
     auto limit = m_caughtUp ? end() : m_replayEnd;
@@ -598,12 +599,12 @@ void DataFrame::drain(Dispatch *dispatch) {
   while (auto reader = dispatch->next) {
     ZmRef<FollowCtrl> hold{reader};
     dispatch->next = reader->m_nextReader;
-    reader->onRow(dispatch->offset, dispatch->row);
+    reader->onTuple(dispatch->offset, dispatch->tuple);
   }
 }
 
-void DataFrame::notify(Offset offset, ZuSpan<const ColumnValue> row) {
-  Dispatch dispatch{m_dispatch, m_readers, offset, row};
+void DataFrame::notify(Offset offset, ZuSpan<const SeriesValue> tuple) {
+  Dispatch dispatch{m_dispatch, m_readers, offset, tuple};
   m_dispatch = &dispatch;
   drain(&dispatch);
   m_dispatch = dispatch.prev;
@@ -635,42 +636,97 @@ void DataFrame::resumeReaders() {
   });
 }
 
+FollowCtrl::DeliverFn FollowCtrl::project(
+  DataFrame *frame, ZuSpan<const SeriesIndex> selection, TupleFn fn)
+{
+  if (!fn || !selection) return {};
+  // Keep the projected schema at a stable address for the binding and its tuples.
+  auto schema = frame->factory()->newNested();
+  auto &factory = schema->factory;
+  for (auto index : selection) {
+    if (index >= frame->seriesList().length()) return {};
+    const auto &field = *frame->seriesList()[index].field;
+    const auto &type = *field.type;
+    auto dst = factory.addType(type.code, type.props, type.info);
+    auto out = factory.addField(dst, field.id, field.props);
+    if (!out) return {};
+    out->ndp = field.ndp;
+    out->keys = field.keys;
+  }
+  factory.finish();
+  auto binding = frame->project(static_cast<ZfVSchema *>(&factory));
+  if (!binding->valid()) return {};
+  return [schema = ZuMv(schema), binding = ZuMv(binding), fn = ZuMv(fn)](
+    FollowCtrl &ctrl, Offset offset, unsigned n, ZuSpan<const SeriesValue> live
+  ) {
+    auto tuple = ZfLocal(&schema->factory);
+    ZuTime time;
+    auto error = binding->populate(ctrl.m_selection, n, live, tuple.ptr(), time);
+    if (!!error) ctrl.fail(ZuMv(error));
+    else fn(ctrl, offset, *tuple);
+  };
+}
+
 ZmRef<FollowCtrl> DataFrame::follow(
   Offset first, ZuSpan<const SeriesIndex> selection,
-  RowFn row, CaughtUpFn caughtUp, ErrorFn error)
+  TupleFn fn, CaughtUpFn caughtUp, ErrorFn error)
 {
-  ZmAssert(invoked());
-  ZmRef<FollowCtrl> ctrl =
-    new FollowCtrl{this, first, selection, ZuMv(row), ZuMv(caughtUp), ZuMv(error)};
-  run([ctrl]() { ctrl->start(); });
-  return ctrl;
+  return follow_(first, selection, FollowCtrl::project(this, selection, ZuMv(fn)),
+    ZuMv(caughtUp), ZuMv(error));
 }
 
 ZmRef<FollowCtrl> DataFrame::followBy(
-  SeriesIndex index, ColumnValue key, ZuSpan<const SeriesIndex> selection,
-  RowFn row, CaughtUpFn caughtUp, ErrorFn error)
+  SeriesIndex index, SeriesValue key, ZuSpan<const SeriesIndex> selection,
+  TupleFn fn, CaughtUpFn caughtUp, ErrorFn error)
 {
-  ZmAssert(invoked());
-  if (!checkKey(*this, index, key))
-    return follow(0, {}, ZuMv(row), ZuMv(caughtUp), ZuMv(error));
-  ZmRef<FollowCtrl> ctrl = new FollowCtrl{
-    this, 0, selection, ZuMv(row), ZuMv(caughtUp), ZuMv(error), index, ZuMv(key)};
-  run([ctrl]() { ctrl->start(); });
-  return ctrl;
+  return followBy_(index, ZuMv(key), selection, FollowCtrl::project(this, selection, ZuMv(fn)),
+    ZuMv(caughtUp), ZuMv(error));
 }
 
 ZmRef<FollowCtrl> DataFrame::followTime(
   ZuTime time, ZuSpan<const SeriesIndex> selection,
-  RowFn row, CaughtUpFn caughtUp, ErrorFn error)
+  TupleFn fn, CaughtUpFn caughtUp, ErrorFn error)
+{
+  return followTime_(time, selection, FollowCtrl::project(this, selection, ZuMv(fn)),
+    ZuMv(caughtUp), ZuMv(error));
+}
+
+ZmRef<FollowCtrl> DataFrame::follow_(
+  Offset first, ZuSpan<const SeriesIndex> selection,
+  FollowCtrl::DeliverFn fn, CaughtUpFn caughtUp, ErrorFn error)
+{
+  ZmAssert(invoked());
+  ZmRef<FollowCtrl> ctrl =
+    new FollowCtrl{this, first, selection, ZuMv(fn), ZuMv(caughtUp), ZuMv(error)};
+  run([ctrl]() { ctrl->start(); });
+  return ctrl;
+}
+
+ZmRef<FollowCtrl> DataFrame::followBy_(
+  SeriesIndex index, SeriesValue key, ZuSpan<const SeriesIndex> selection,
+  FollowCtrl::DeliverFn fn, CaughtUpFn caughtUp, ErrorFn error)
+{
+  ZmAssert(invoked());
+  if (!checkKey(*this, index, key))
+    return follow_(0, {}, ZuMv(fn), ZuMv(caughtUp), ZuMv(error));
+  ZmRef<FollowCtrl> ctrl = new FollowCtrl{
+    this, 0, selection, ZuMv(fn), ZuMv(caughtUp), ZuMv(error), index, ZuMv(key)};
+  run([ctrl]() { ctrl->start(); });
+  return ctrl;
+}
+
+ZmRef<FollowCtrl> DataFrame::followTime_(
+  ZuTime time, ZuSpan<const SeriesIndex> selection,
+  FollowCtrl::DeliverFn fn, CaughtUpFn caughtUp, ErrorFn error)
 {
   ZmAssert(invoked());
   auto index = timeIndex(*this);
   if (index == NoSeries || !*time)
-    return follow(0, {}, ZuMv(row), ZuMv(caughtUp), ZuMv(error));
-  ColumnValue key;
-  bool impossible = !timeKey(columns()[index], time, key);
+    return follow_(0, {}, ZuMv(fn), ZuMv(caughtUp), ZuMv(error));
+  SeriesValue key;
+  bool impossible = !timeKey(seriesList()[index], time, key);
   ZmRef<FollowCtrl> ctrl = new FollowCtrl{
-    this, 0, selection, ZuMv(row), ZuMv(caughtUp), ZuMv(error), index, ZuMv(key), impossible};
+    this, 0, selection, ZuMv(fn), ZuMv(caughtUp), ZuMv(error), index, ZuMv(key), impossible};
   run([ctrl]() { ctrl->start(); });
   return ctrl;
 }

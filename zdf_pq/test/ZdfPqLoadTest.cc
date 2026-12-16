@@ -106,7 +106,7 @@ static void checkFrame(Zdf::Store &store, unsigned group)
   ZuCheckRT(bool(frame));
   if (!frame) return;
   FrameValues values{};
-  ReadColumn columns[] = {
+  ReadSeries selection[] = {
     {frame->seriesIndex("timestamp"), ZuSpan<ZuDecimal>{values.timestamps, Rows}},
     {frame->seriesIndex("price"), ZuSpan<ZuDecimal>{values.prices, Rows}},
     {frame->seriesIndex("fraction"), ZuSpan<ZuDecimal>{values.fractions, Rows}},
@@ -114,10 +114,10 @@ static void checkFrame(Zdf::Store &store, unsigned group)
     {frame->seriesIndex("signal"), ZuSpan<double>{values.signals, Rows}}
   };
   // @z{push; disable: escaping_callback_borrow}
-  auto filled = ZmBlock<bool>{}([frame, &columns](auto done) {
-    frame->run([frame, &columns, done]() mutable {
+  auto filled = ZmBlock<bool>{}([frame, &selection](auto done) {
+    frame->run([frame, &selection, done]() mutable {
       if (frame->count() != Rows) { done(false); return; }
-      frame->read(0, columns, [done](ReadResult result) mutable {
+      frame->read(0, selection, [done](ReadResult result) mutable {
 	done(result.is<ReadRange>() && result.p<ReadRange>().filled == Rows);
       });
     });
@@ -246,7 +246,8 @@ static void rejectVaryingText(Zdf::Store &store, const Zi::Path &path)
   ZuCheckRT(saved.is<ZeException>());
   if (saved.is<ZeException>()) {
     auto message = ZeString{} << saved.p<ZeException>();
-    ZuCheckRT(ZuCSpan{message}.find("venue at dataframe row 0: unsupported native field") >= 0);
+    ZuCheckRT(ZuCSpan{message}.find(
+      "venue at dataframe offset 0: unsupported native field") >= 0);
   }
 }
 

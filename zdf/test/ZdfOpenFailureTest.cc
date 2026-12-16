@@ -287,7 +287,7 @@ public:
     });
   }
 
-  template <typename Row = Frame, typename Decoder = Zdf::IntDecoder>
+  template <typename Tuple = Frame, typename Decoder = Zdf::IntDecoder>
   Result openDF(const Zdf::FrameKey &key, bool create)
   {
     return ZmBlock<Result>{}([this, &key, create](auto done) {
@@ -302,7 +302,7 @@ public:
 	done(Result{ok, m_db->failures(), id});
       };
       if (create)
-	m_store.openDF(key, {1, 0, 0}, ZfSchema<Row>::instance(),
+	m_store.openDF(key, {1, 0, 0}, ZfSchema<Tuple>::instance(),
 	  Zdf::OpenMode::CreateIfMissing, ZuMv(fn));
       else
 	m_store.openDF(key, ZuMv(fn));
@@ -381,7 +381,7 @@ static void index()
 {
   ZuTestScope(index);
   using namespace Zdf;
-  using Row = ZuIf<Integer, Frame, DecimalFrame>;
+  using Tuple = ZuIf<Integer, Frame, DecimalFrame>;
   using Decoder = ZuIf<Integer, IntDecoder, DecimalDecoder>;
   using Block = ZuIf<Integer, DB::BlkInt, DB::BlkDecimal>;
   Session session;
@@ -392,7 +392,7 @@ static void index()
   auto opened = session.open();
   ZuCheck(opened.ok && !opened.failures);
   FrameKey key{"failure", "index"};
-  auto created = session.openDF<Row, Decoder>(key, true);
+  auto created = session.openDF<Tuple, Decoder>(key, true);
   ZuCheck(created.ok && created.seriesID);
   if (!created.ok || !created.seriesID) return;
   auto shard = store.shard(key);
@@ -406,7 +406,7 @@ static void index()
   }));
 
   FaultTable::arm(Integer ? Fault::IntIndex : Fault::DecimalIndex);
-  auto result = session.openDF<Row, Decoder>(key, false);
+  auto result = session.openDF<Tuple, Decoder>(key, false);
   ZuCheck(!result.ok && result.failures == 1);
   ZuCheck(FaultTable::rows() == 1);
   ZuCheck(store.frameTbl()->count() == 1 && store.seriesTbl()->count() == 1);
@@ -580,9 +580,9 @@ static void compression(unsigned entries, bool split = false)
   if (!ok) return;
   auto &w = FaultTable::writes();
   ZuCheck(w.id && w.ordered && w.entries == entries + split && w.text == (w.entries<<2));
-  enum { Rows = Zdf::MaxBlkCount<<1, Text = Rows<<2 };
-  ZuCheck(split ? w.payloads >= 6 && w.values > Rows : w.values == Rows && w.payloads >= 2);
-  ZuCheck(split || (entries == Rows ? w.bytes > Text : w.bytes < Text));
+  enum { Values = Zdf::MaxBlkCount<<1, Text = Values<<2 };
+  ZuCheck(split ? w.payloads >= 6 && w.values > Values : w.values == Values && w.payloads >= 2);
+  ZuCheck(split || (entries == Values ? w.bytes > Text : w.bytes < Text));
   DictHeap heap;
   ZuCheck(heap.slots && heap.nodes && heap.viewPeak);
   // Large arrays bypass the tracked size classes. Report the occupied
@@ -696,9 +696,9 @@ public:
   bool seed(unsigned count = 1) {
     return ZmBlock<bool>{}([this, count](auto done) {
       m_frame->run([this, count, done] {
-	Pair row{7};
+	Pair tuple{7};
 	bool ok = true;
-	for (unsigned i = 0; i < count && ok; ++i) ok = m_writer->write(m_schema, &row);
+	for (unsigned i = 0; i < count && ok; ++i) ok = m_writer->write(m_schema, &tuple);
 	m_writer->stop([ok, done]() mutable { done(ok); });
       });
     });
@@ -710,12 +710,12 @@ public:
       m_frame->run([this, done]() mutable {
 	const SeriesIndex ids[]{1};
 	m_follow = m_frame->follow(MaxOffset, ids,
-	  [this](auto &, Offset, RowView) { ++m_rows; }, {},
+	  [this](auto &, Offset, const ZfVTuple &) { ++m_deliveries; }, {},
 	  [this](ZeException) { ++m_readErrors; });
 	m_follow->pause();
 	auto other = m_frame->series<Series<IntDecoder>>(1);
 	m_reader = other->seek<true>(0,
-	  [this](auto &, int128_t) { ++m_rows; return true; },
+	  [this](auto &, int128_t) { ++m_deliveries; return true; },
 	  [this](ZeException) { ++m_readErrors; });
 	done();
       });
@@ -738,7 +738,7 @@ public:
 	bool closed = !m_frame->opened() && !other->opened() && m_frame->count() == MaxOffset &&
 	  other->count() == MaxOffset && m_rejections == 5;
 	m_frame->run([this, closed, done]() mutable {
-	  done(closed && m_readErrors == 2 && !m_rows &&
+	  done(closed && m_readErrors == 2 && !m_deliveries &&
 	    m_follow->stopped() && m_reader->failed());
 	});
       });
@@ -751,8 +751,8 @@ public:
     if (!open().ok || !openFrame()) return false;
     return ZmBlock<bool>{}([this, &old](auto done) {
       m_frame->run([this, old, done]() mutable {
-	auto column = old->series<Zdf::Series<Zdf::IntDecoder>>(1);
-	done(old.ptr() != m_frame.ptr() && !old->opened() && !column->opened() &&
+	auto component = old->series<Zdf::Series<Zdf::IntDecoder>>(1);
+	done(old.ptr() != m_frame.ptr() && !old->opened() && !component->opened() &&
 	  old->count() == Zdf::MaxOffset && m_frame->opened() && m_frame->count() == 1);
       });
     });
@@ -764,7 +764,7 @@ public:
     return ZmBlock<bool>{}([this](auto done) {
       m_frame->run([this, done] {
 	// A duplicate key is idempotent. To force a local rejection, consume
-	// the pending update number with a nested insert during row construction.
+	// the pending update number with a nested insert while constructing a Zdb record.
 	// Warm the allocation class before arming its debug trace.
 	constexpr char text[] = "a-venue-name-longer-than-an-inline-string";
 	DictString warm{ZuCSpan{text}};
@@ -781,8 +781,8 @@ public:
 	    row->commit();
 	  });
 	}, nullptr);
-	Venues row{"XNAS", 7, text};
-	bool rejected = !m_writer->write(m_schema, &row);
+	Venues tuple{"XNAS", 7, text};
+	bool rejected = !m_writer->write(m_schema, &tuple);
 	ZmHeapMgr::trace("Zdf.Dict.String", nullptr, nullptr);
 	test = nullptr;
 	m_writer->stop([this, done, rejected]() mutable {
@@ -810,7 +810,7 @@ public:
 	  m_writer->insertAt(1, m_schema, &inserted, [this, done](LookupResult result) {
 	    bool failed = result.is<Event>();
 	    m_writer->stop([this, done, failed]() mutable {
-	      done(failed && m_writer->failed() && m_errors == 1 && !m_rows);
+	      done(failed && m_writer->failed() && m_errors == 1 && !m_deliveries);
 	    });
 	  });
 	});
@@ -822,19 +822,19 @@ public:
     using namespace Zdf;
     return ZmBlock<bool>{}([this, fault](auto done) {
       m_frame->run([this, fault, done]() mutable {
-	Pair row{8};
-	if (!m_writer->write(m_schema, &row)) { done(false); return; }
+	Pair tuple{8};
+	if (!m_writer->write(m_schema, &tuple)) { done(false); return; }
 	auto stop = [this, fault, done](bool injected) {
 	  if (fault == SaveFault::Rollover) {
-	    Pair row{9};
+	    Pair tuple{9};
 	    for (unsigned i = 0; i < MaxBlkCount; ++i)
-	      if (!m_writer->write(m_schema, &row)) break;
+	      if (!m_writer->write(m_schema, &tuple)) break;
 	  }
 	  m_writer->stop([this, fault, injected, done]() mutable {
 	    const bool local = fault != SaveFault::Backend;
-	    Pair row{10};
+	    Pair tuple{10};
 	    done(injected && m_writer->failed() == local && m_errors == unsigned(local) &&
-	      !m_writer->write(m_schema, &row));
+	      !m_writer->write(m_schema, &tuple));
 	  });
 	};
 	auto series = m_frame->series<Series<IntDecoder>>(0);
@@ -864,7 +864,7 @@ private:
   unsigned				m_errors = 0;
   unsigned				m_rejections = 0;
   unsigned				m_readErrors = 0;
-  unsigned				m_rows = 0;
+  unsigned				m_deliveries = 0;
   bool					m_dictError = false;
 };
 

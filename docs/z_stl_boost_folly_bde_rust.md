@@ -6259,7 +6259,7 @@ is a database client, not an equivalent of [Zdb](https://github.com/kaldron-labs
 history in one embedded database backed by [Zdb](../zdb/README.md). Its
 dataframe/series model maps naturally to NumPy arrays. Each series corresponds
 to a one-dimensional array of one type. A dataframe aligns named series by
-logical row, so a query can select just price and size from a stream of ticks.
+logical offset, so a query can select just price and size from a stream of ticks.
 
 <table>
 <thead>
@@ -6274,7 +6274,7 @@ logical row, so a query can select just price and size from a stream of ticks.
 </thead>
 <tbody>
 <tr valign="top">
-  <td><a href="../zdf/src/Zdf.hh"><code>Zdf::DataFrame</code></a> and <a href="../zdf/src/ZdfSeries.hh"><code>Series</code></a><br>➕ Standalone append-only series, typed column projections and native or runtime tuple bindings</td>
+  <td><a href="../zdf/src/Zdf.hh"><code>Zdf::DataFrame</code></a> and <a href="../zdf/src/ZdfSeries.hh"><code>Series</code></a><br>➕ Standalone append-only series, typed series projections and native or runtime tuple bindings</td>
   <td>Partial: <code>std::vector</code>, <code>std::span</code></td>
   <td>Partial: Boost.MultiArray</td>
   <td>Partial: <code>folly::Range</code></td>
@@ -6282,7 +6282,7 @@ logical row, so a query can select just price and size from a stream of ticks.
   <td>Partial: Polars <code>DataFrame</code> and <code>Series</code></td>
 </tr>
 <tr valign="top">
-  <td><a href="../zdf/src/ZdfStore.hh"><code>Zdf::Store</code></a> and <a href="../zdf/README.md#reading-and-aligning-columns">readers</a><br>➕ Sparse block indexes, asynchronous persistence, offset and ordered value seeks, historical replay into live delivery and prefix purging<br>➖ One active writer per series</td>
+  <td><a href="../zdf/src/ZdfStore.hh"><code>Zdf::Store</code></a> and <a href="../zdf/README.md#reading-tuples-and-series">readers</a><br>➕ Sparse block indexes, asynchronous persistence, offset and ordered value seeks, historical replay into live delivery and prefix purging<br>➖ One active writer per series</td>
   <td>N/A</td>
   <td>N/A</td>
   <td>N/A</td>
@@ -6300,9 +6300,9 @@ logical row, so a query can select just price and size from a stream of ticks.
 </tbody>
 </table>
 
-[Series values](../zdf/README.md#field-and-codec-mapping) are `int128_t`,
-`ZuDecimal` and `double`. Standalone series and dataframe columns use the
-same types for historical reads, live delivery and index searches. Integer
-and decimal series have separate codecs, each with optional delta or
+[Bulk reads](../zdf/README.md#reading-tuples-and-series) fill buffers of
+`int128_t`, `ZuDecimal`, `double` or `ZuCSpan`. Dataframes group named series
+by offset. Readers receive individual values from a series or tuples from
+a dataframe. Integer and decimal series have separate codecs, each with optional delta or
 delta-of-delta prediction. Doubles use Chimp. Time series store delta-coded
 decimal seconds from an epoch and expose `ZuTime` in timestamp bindings.

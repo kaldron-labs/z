@@ -22,6 +22,7 @@
 #include <zof/ZmPolymorph.hh>
 #include <zof/ZmRef.hh>
 #include <zof/ZtArray.hh>
+#include <zof/ZfTuple.hh>
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfString.hh>
 
@@ -29,15 +30,15 @@ namespace Zdf {
 
 class DataFrame;
 class FollowCtrl;
-class RowBinding;
+class TupleBinding;
 
-using ColumnValue = ZuUnion<ZuDecimal, double, int128_t, ZuCSpan>;
-using ColumnBuffer = ZuUnion<
+using SeriesValue = ZuUnion<ZuDecimal, double, int128_t, ZuCSpan>;
+using SeriesBuffer = ZuUnion<
   ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>, ZuSpan<ZuCSpan>>;
-using ReadColumn = ZuTuple<SeriesIndex, ColumnBuffer>;
+using ReadSeries = ZuTuple<SeriesIndex, SeriesBuffer>;
 using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 
-// Owns the selected column storage for successive historical reads.
+// Owns the selected series storage for successive historical reads.
 class ReadBatch {
   template <typename T>
   using Values = ZtArray<T, ZtArrayHeapID<"Zdf.ReadBatch">>;
@@ -57,25 +58,34 @@ public:
   ~ReadBatch() { null(); }
 
   template <typename ValueType>
-  void init(ZuSpan<ReadColumn> selection, ValueType &&valueType) {
+  void init(ZuSpan<ReadSeries> selection, ValueType &&valueType) {
     m_cursors.length(selection.length());
-    uint64_t counts[ColumnValue::N]{};
+    uint64_t counts[SeriesValue::N]{};
     for (const auto &entry : selection) ++counts[valueType(entry.p<0>())];
-    ZuUnroll::all<ZuMkSeq<ColumnValue::N>>([this, &counts](auto i) {
+    ZuUnroll::all<ZuMkSeq<SeriesValue::N>>([this, &counts](auto i) {
       if (counts[i]) m_values.p<i>().length(counts[i] * Size);
     });
-    uint64_t offsets[ColumnValue::N]{};
+    uint64_t offsets[SeriesValue::N]{};
     for (auto &entry : selection)
-      ZuSwitch::dispatch<ColumnValue::N>(valueType(entry.p<0>()), [
+      ZuSwitch::dispatch<SeriesValue::N>(valueType(entry.p<0>()), [
 	this, &entry, &offsets
       ](auto i) {
-	using Span = ColumnBuffer::Type<i>;
+	using Span = SeriesBuffer::Type<i>;
 	entry.p<1>() = Span{m_values.p<i>().data() + offsets[i], Size};
 	offsets[i] += Size;
       });
   }
 
-  static void resize(ZuSpan<ReadColumn> selection, unsigned length) {
+  static SeriesValue value(
+    const ReadSeries &info, unsigned pos, ZuSpan<const SeriesValue> live)
+  {
+    if (live) return live[info.p<0>()];
+    return info.p<1>().cdispatch([pos](auto, auto span) -> SeriesValue {
+      return span[pos];
+    });
+  }
+
+  static void resize(ZuSpan<ReadSeries> selection, unsigned length) {
     for (auto &entry : selection)
       entry.p<1>().dispatch([length](auto, auto &span) {
 	span = ZuDecay<decltype(span)>{span.data(), length};
@@ -111,56 +121,23 @@ private:
   Values<Cursor>	m_cursors;
 };
 
-// The view borrows the selected values for the duration of the callback.
-class RowView {
-friend FollowCtrl;
-friend class RowBinding;
-
-  RowView(ZuSpan<const ReadColumn> columns, unsigned row) :
-    m_columns{columns}, m_row{row} { }
-  RowView(ZuSpan<const ReadColumn> columns, ZuSpan<const ColumnValue> live) :
-    m_columns{columns}, m_live{live} { }
-
-public:
-  unsigned size() const { return m_columns.length(); }
-  // Matches the discriminants of ColumnValue and ColumnBuffer.
-  unsigned type(unsigned i) const { return m_columns[i].p<1>().type(); }
-  ZuDecimal decimal(unsigned i) const { return get<ZuDecimal>(i); }
-  double floating(unsigned i) const { return get<double>(i); }
-  int128_t integer(unsigned i) const { return get<int128_t>(i); }
-  ZuCSpan string(unsigned i) const { return get<ZuCSpan>(i); }
-  ColumnValue value(unsigned i) const {
-    const auto &entry = m_columns[i];
-    if (m_live) return m_live[entry.p<0>()];
-    return entry.p<1>().cdispatch([row = m_row](auto, auto span) -> ColumnValue {
-      return span[row];
-    });
-  }
-
-private:
-  template <typename T> T get(unsigned i) const {
-    const auto &entry = m_columns[i];
-    return m_live ? m_live[entry.p<0>()].p<T>() : entry.p<1>().p<ZuSpan<T>>()[m_row];
-  }
-
-  ZuSpan<const ReadColumn>	m_columns;
-  ZuSpan<const ColumnValue>	m_live;
-  unsigned			m_row = 0;
-};
-
-using RowFn = ZmFn<void(FollowCtrl &, Offset, RowView), ZmFnHeapID<"Zdf.RowFn">>;
+using TupleFn = ZmFn<
+  void(FollowCtrl &, Offset, const ZfVTuple &), ZmFnHeapID<"Zdf.TupleFn">>;
 
 // Control operations and callbacks execute on the dataframe's shard.
 class ZdfAPI FollowCtrl : public ZmHeap<FollowCtrl>, public ZmPolymorph {
 friend DataFrame;
-friend class RowBinding;
+friend class TupleBinding;
 friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
-  using Selection = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.Follow.Selection">>;
+  using Selection = ZtArray<ReadSeries, ZtArrayHeapID<"Zdf.Follow.Selection">>;
+
+  using DeliverFn = ZmFn<void(FollowCtrl &, Offset, unsigned, ZuSpan<const SeriesValue>)>;
+  static DeliverFn project(DataFrame *, ZuSpan<const SeriesIndex>, TupleFn);
 
   FollowCtrl(
-    DataFrame *, Offset, ZuSpan<const SeriesIndex>, RowFn, CaughtUpFn, ErrorFn,
-    SeriesIndex index = SeriesIndex(-1), ColumnValue key = {}, bool impossible = false);
+    DataFrame *, Offset, ZuSpan<const SeriesIndex>, DeliverFn, CaughtUpFn, ErrorFn,
+    SeriesIndex index = SeriesIndex(-1), SeriesValue key = {}, bool impossible = false);
 
 public:
   ~FollowCtrl() override;
@@ -184,8 +161,8 @@ private:
   void located(Offset, LookupResult);
   void load(Offset, Offset);
   void loaded(ReadResult);
-  void onRow(Offset, ZuSpan<const ColumnValue>);
-  void deliver(Offset, RowView);
+  void onTuple(Offset, ZuSpan<const SeriesValue>);
+  void deliver(Offset, unsigned, ZuSpan<const SeriesValue> = {});
   void caughtUp();
 
   ZmRef<DataFrame>	m_frame;
@@ -193,11 +170,11 @@ private:
   FollowCtrl		*m_nextReader = nullptr;
   Selection		m_selection;
   ReadBatch		m_buffers;
-  RowFn			m_row;
+  DeliverFn		m_deliver;
   CaughtUpFn		m_caughtUpFn;
   ErrorFn		m_error;
   StopFn		m_stopFn;
-  ColumnValue		m_key;
+  SeriesValue		m_key;
   Offset		m_next;
   Offset		m_replayEnd = 0;
   Offset		m_searchEnd = MaxOffset;

@@ -34,9 +34,9 @@ exact block seam, a historical split ahead of a live tail, and insertion on
 both sides of the retained boundary after purge.
 
 The binding tests round-trip nulls and usable limits for every signed and
-unsigned integer field through native rows and runtime tuples. A non-null
+unsigned integer field through native objects and runtime tuples. A non-null
 `UInt128` above the signed 128-bit maximum reports the field and logical
-offset before any column advances or subscriber receives a row. The tests
+offset before any series advances or subscriber receives a tuple. The tests
 exercise two checked fields, a leading external timestamp and a getter that
 stops its writer. Narrow projections also reject negative unsigned values,
 overflow and values that would narrow to a reserved null sentinel.
@@ -50,7 +50,7 @@ that shutdown drains the remaining work.
 Block-save tests abort a pinned payload and remove a resumed block's header
 before final save or rollover. They check that the dataframe writer reports
 the error before stop completes and the application receives the Zdb failure
-callback. Retained handles to a sibling column reject reads, lookups and
+callback. Retained handles to a sibling series reject reads, lookups and
 writes. Paused subscriptions report closure on the frame and the sibling.
 A separate backing-store fault exercises the Zdb callback after local commit
 acceptance. The interrupted-extension SQLite fixtures verify that same-minor
@@ -68,8 +68,8 @@ The integration driver creates a disposable database per scenario. It runs
 each phase in a fresh process and reuses the database within that scenario.
 The TAP harness supplies the SQLite backend through `ZDB_MODULE`.
 The driver passes the database path to each worker. Key-only opens recover
-the saved catalog, row layout and column starts. Upgrade scenarios confirm the new
-schema is durable even when the upgrading process appends no rows.
+the saved catalog, tuple layout and series starts. Upgrade scenarios confirm the new
+schema is durable even when the upgrading process appends no tuples.
 Decimal scenarios reopen stored values spanning both ends of the 38-digit
 range.
 
@@ -83,8 +83,8 @@ offsets after purge.
 A mixed dataframe scenario stores an indexed `Int128` sequence, a decimal,
 a timestamp and a floating-point value. After restart, lookup finds the
 first of two identical keys spanning the 4,096-value boundary. The
-follower replays both rows and delivers one subsequent live append at
-offset 4,097. A final process verifies that all 4,098 rows persist and
+follower replays both tuples and delivers one subsequent live append at
+offset 4,097. A final process verifies that all 4,098 tuples persist and
 checks the last three through the restored runtime schema.
 
 See [ZdbSL](../../zdb_sl/README.md) for backend configuration.
@@ -105,7 +105,7 @@ and live subscriptions, reentrancy, late insertion and cancellation.
 
 `ZdfPersistenceTest` reopens each disposable SQLite store in fresh
 processes. The string scenarios check a resumed partial tail, a dictionary
-larger than a query page, a new column's null prefix, late insertion,
+larger than a query page, a new series's null prefix, late insertion,
 purge and append. A low byte or entry limit must fail the open. A later
 worker restores the budget and checks the original codes and labels.
 
@@ -121,7 +121,7 @@ build/clang-debug/bin/ZdfOpenFailureTest -q
 
 Each sample starts with an empty store and appends 8,192 four-byte
 labels. The samples repeat one label across a block boundary, alternate
-two labels or use a distinct label per row. The fixture decodes submitted
+two labels or use a distinct label per value. The fixture decodes submitted
 integer payloads and checks them against dictionary rows submitted earlier.
 It sums serialized series, dictionary, integer header and payload rows
 once per sample. Subtract the distinct text bytes and compressed code bytes
