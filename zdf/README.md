@@ -90,34 +90,50 @@ zero-based position. The same key and shard mapping apply across versions.
 
 ### Field and codec mapping
 
-| Reflected field | Stored/read value | Codec properties |
-| --- | --- | --- |
-| `Int8`..`Int128`, `UInt8`..`UInt128` | `int128_t` | none, `Delta`, or `Delta2` |
-| `Decimal` | `ZuDecimal` | none, `Delta`, or `Delta2` |
-| `Float` | `double` | Chimp |
-| `Time` | epoch-relative seconds as `ZuDecimal` in shared column reads, `ZuTime` in timestamp bindings | delta |
+| Reflected field | Stored/read value | Base decoder | Predictors |
+| --- | --- | --- | --- |
+| `Int8` through `Int128`, `UInt8` through `UInt128` | `int128_t` | `IntDecoder` | plain, `Delta`, `Delta2` |
+| `Decimal` | `ZuDecimal` | `DecimalDecoder` | plain, `Delta`, `Delta2` |
+| `Float` | `double` | `FloatDecoder` (Chimp) | built in |
+| `Time` | decimal seconds in column reads, `ZuTime` in timestamp bindings | `DecimalDecoder` | delta |
 
 `Delta` compresses the first derivative and `Delta2` the second derivative.
 Specify at most one. `Index` marks a field for ordered lookup. Append values
-in nondecreasing order when using `find()`.
+in nondecreasing order for value searches.
 
 Integer series store signed `int128_t` values. Native and runtime tuple
 bindings preserve the field's width and signedness. They map each field's
 null sentinel to the series null before widening. Non-null `UInt128` values
-must fall between 0 and 2¹²⁷−1. The writer checks these fields before
-appending any column. On read, a stored null maps to the destination's
+must fall between 0 and 2¹²⁷−1. The all-ones `UInt128` sentinel (2¹²⁸−1)
+maps to the signed series null. Other values above the signed maximum
+fail before any column advances. The error identifies the field and logical
+row offset. On read, a stored null maps to the destination's
 null sentinel. A value outside the destination's usable range causes a
 projection error before the reader delivers the row.
 
 Decimal series store 38 digits with an implicit scale of 18. `NDP` controls
 presentation. Column reads preserve the full precision.
 
-The integer codec uses 0, 1, 2, 4, 7, 11 or 16 payload bytes after the prefix
-byte. The corresponding magnitude widths are 5, 12, 19, 34, 57, 88 and 128 bits.
+Both byte-aligned codecs accept signed `int128_t` values. Select the pair
+that matches the input distribution. Each prefix selects one of seven
+payload lengths.
 
-Time series use signed 64-bit epoch-relative nanoseconds. In a decimal
-column read, the mantissa is the nanosecond offset multiplied by 10⁹.
-Use `TimeSeries::time(ZuDecimal)` to convert the value to `ZuTime`.
+| Encoder and decoder | Magnitude widths in bits | Bytes after the prefix |
+| --- | --- | --- |
+| `IntEncoder`, `IntDecoder` | 5, 12, 19, 34, 57, 88, 128 | 0, 1, 2, 4, 7, 11, 16 |
+| `DecimalEncoder`, `DecimalDecoder` | 5, 36, 51, 58, 65, 88, 128 | 0, 4, 6, 7, 8, 11, 16 |
+
+Use the integer pair for raw integers concentrated near zero. The decimal
+pair takes an already scaled mantissa such as `ZuDecimal::value` and favors
+values between 0.01 and 10⁶ before scaling. Integer columns use the raw integer
+pair. Decimal columns and timestamps use the decimal pair.
+`DeltaDecoder<Base>` inherits the histogram of its base. Its default base
+is `IntDecoder`. Each decoder exposes its matching encoder as `Decoder::Encoder`.
+
+Time series store epoch-relative nanoseconds as scale-18 decimal seconds.
+The mantissa is the nanosecond offset multiplied by 10⁹.
+`TimeSeries::time(ZuDecimal)` recovers the exact nanosecond offset and
+returns the corresponding `ZuTime`.
 
 Boolean, string, byte-vector, `DateTime`, UDT and vector fields are outside
 the supported series type set.
@@ -131,9 +147,12 @@ present in the database configuration:
 - `zdf.series` records each series ID, name, value type and predictor,
   time epoch and first retained block. Reopening a series checks its type.
 - `zdf.blk_int` stores block offsets, counts and signed 128-bit last values.
-- `zdf.blk_decimal`: decimal-series block offsets, counts, and last values.
-- `zdf.blk_float`: floating-series block offsets, counts, and last values.
-- `zdf.blk_data`: compressed 4 KiB payloads.
+- `zdf.blk_decimal` stores block offsets, counts and decimal last values.
+- `zdf.blk_float` stores block offsets, counts and floating-point last values.
+- `zdf.blk_data` stores compressed payloads for all three value types.
+
+New series IDs range from 1 through 2³²−2. At exhaustion, existing series
+can reopen and creation requests fail.
 
 Series open loads block headers into a sparse skip-list index but does not load
 all compressed payloads. A reader first checks the `Zdb` row cache, falls
@@ -227,6 +246,10 @@ Open a dataframe by namespace and name. A reader can specify a minimum
 `ZuSemVer` and use the stored layout. A writer can supply a compiled schema
 or a finished factory.
 
+Wait for the open callback before opening the same key again. Opens for
+different keys can overlap. A compatible reopen shares the active frame
+and uses its original epoch.
+
 ```cpp
 store->openDF({"market", "ticks"}, ZuSemVer{1, 0, 0},
   ZfSchema<Tick>::instance(), Zdf::OpenMode::CreateIfMissing, {},
@@ -261,9 +284,9 @@ binding.write(
 
 A busy series makes acquisition return false. An accepted request completes
 through its ready or error callback. Columns append in order. An error
-can leave an earlier column advanced, and followers receive only completed
-rows. Repair a short series with its direct writer, stop that writer, and
-acquire a new dataframe writer once all logical ends agree.
+can leave an earlier column advanced once appending starts. Followers
+receive only completed rows. Repair a short series with its direct writer,
+stop that writer, and acquire a new dataframe writer once all logical ends agree.
 
 ## Reading and aligning columns
 
@@ -282,6 +305,19 @@ and typed spans. Mismatched buffers and null or mistyped search keys are
 rejected. `readBy` looks up an ordered index and `readTime` uses
 the primary timestamp. The finite completion returns either a `ReadRange`
 or a `ZeException`. Keep the buffers alive through completion.
+
+For example, read one projected row starting at the first sequence at
+or above 100. Here `sequence`, `price`, and `size` are caller-owned arrays
+with one element each, kept alive through `done`.
+
+```cpp
+const Zdf::ReadColumn columns[]{
+  {df->seriesIndex("seqNo"), ZuSpan<int128_t>{sequence}},
+  {df->seriesIndex("price"), ZuSpan<double>{price}},
+  {df->seriesIndex("size"), ZuSpan<int128_t>{size}}
+};
+df->readBy(df->seriesIndex("seqNo"), int128_t{100}, columns, ZuMv(done));
+```
 
 Use `follow` with an ordered span of indexes and a callback receiving the
 control, row offset and borrowed `RowView`. Use `followBy` or `followTime`
@@ -305,7 +341,9 @@ before a column's start, including `ZuCmp<T>::null()` for integers and
 NaN for doubles. Purged rows remain outside the retained range.
 
 Series and dataframe subscriptions signal `caughtUp()` once at the end
-of replay. Null and NaN can appear in both historical and live values.
+of replay. An indexed dataframe follower searches up to the end captured
+for that lookup and resumes there when the index grows. Null and NaN can
+appear in both historical and live values.
 Keep the control to pause, resume or stop. The stop callback runs after
 outstanding reads settle. After direct series repair, use the dataframe
 control's `notify()` to make completed rows visible to its follower.
@@ -338,7 +376,12 @@ Readers using the full stored schema receive the timestamp as a tuple field.
 
 ## Standalone series
 
-Applications that do not need reflected dataframes can open codecs directly:
+Applications can open series directly by decoder and name. A name
+identifies one series on its owning shard across all value types. Use
+that shard consistently and wait for creation to complete before reopening.
+A conflicting value type or predictor returns an empty handle even with
+creation enabled. The `@df/` prefix is reserved for dataframe components.
+Use only one writer for a given series across handles.
 
 ```c++
 using PlainSeries = Zdf::Series<Zdf::IntDecoder>;
@@ -351,6 +394,7 @@ using FloatSeries = Zdf::Series<Zdf::FloatDecoder>;
 store->openSeries<Delta, true>(
   shard, "orders/seqNo",
   [](ZmRef<DeltaSeries> series) {
+    if (!series) return;
     series->write(
       [](ZmRef<DeltaSeries::Writer> writer) {
         writer->write(100);
@@ -366,7 +410,7 @@ store->openSeries<Delta, true>(
 ```
 
 Use `openTimeSeries<Create>(shard, name, epoch, callback)` for an independently
-named `TimeSeries`. The `Create` behavior is the same as for dataframes.
+named `TimeSeries`. A false `Create` argument only opens an existing series.
 
 CMake consumers inherit `-fwrapv` from the Zdf target. The `Zdf.pc` package
 exports the same flag. Supply `-fwrapv` explicitly when compiling code that
@@ -382,13 +426,15 @@ last block occupies the full 4 KiB.
 `Reader::Ctrl::purge()` advances the series' logical head toward the reader's
 current block. Purging is coarse-grained: the target is rounded down to an
 in-memory index-block boundary of 512 compressed blocks, and the active last
-block is retained. The series record is updated with the new head and the
-preceding value needed by ordered block search.
+block is retained. The in-memory head advances after the stored first
+retained block is committed. A rejected purge leaves the head unchanged.
+If a failed update invalidates the metadata row, release the handle and
+reopen the series before purging again.
 
-This operation makes the prefix inaccessible through the open series index;
-it does **not** delete old `zdf.blk_*` or `zdf.blk_data` rows from the backing
-database. Physical archival/deletion and its coordination with replicas are
-an application or backing-store maintenance responsibility.
+The open series index excludes the purged prefix. Old block indexes and
+payloads remain in the backing database. Physical archival or deletion
+and its coordination with replicas are an application or backing-store
+maintenance responsibility.
 
 ## Rolling statistics
 

@@ -31,8 +31,10 @@ caught up
 stopped
 ```
 
-`zdfprojection` finds sequence 20 and prints price and quantity for its
-matched row and one subsequent append.
+`zdfprojection` searches the sequence index with the signed 128-bit key
+`int128_t{20}`. It prints price as a double and quantity through
+`RowView::integer()` and `ZuBoxed` for the matched row and one subsequent
+append.
 
 ```text
 102.5 7

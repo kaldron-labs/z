@@ -401,12 +401,12 @@ private:
 
 // listener info (socket, accept queue size, local IP/port, options)
 struct ZiListenInfo {
-  Zi::Socket	socket;
-  unsigned	nAccepts = 0;
-  ZiIP		ip;
-  uint16_t	port = 0;
-  ZiCxnOptions	options;
-  Zi::IOBufAllocator *rxAllocator = nullptr;
+  Zi::Socket		socket;
+  unsigned		nAccepts = 0;
+  ZiIP			ip;
+  uint16_t		port = 0;
+  ZiCxnOptions		options;
+  Zi::IOBufAllocator	*rxAllocator = nullptr;
 
   template <typename S> void print(S &s) const {
     s << "socket=" << ZuBoxed(socket) <<
@@ -423,7 +423,7 @@ ZtEnumNS(ZiAPI, ZiCxnType, int8_t, TCPIn, TCPOut, UDP);
 struct ZiCxnInfo { // pure aggregate, no ctor
   int			type = -1;	// ZiCxnType
   Zi::Socket		socket;
-  ZiCxnOptions 		options;
+  ZiCxnOptions		options;
   ZiSockAddr		local;
   ZiSockAddr		remote;
   uint32_t		mps = ~uint32_t(0);
@@ -433,7 +433,7 @@ struct ZiCxnInfo { // pure aggregate, no ctor
   // - UDP: MTU - overhead
   // - ~uint32_t(0): unknown (including unconnected UDP sockets)
 
-  Zi::IOBufAllocator *rxAllocator = nullptr;
+  Zi::IOBufAllocator	*rxAllocator = nullptr;
 
   bool operator !() const { return type == -1; }
   ZuOpBool

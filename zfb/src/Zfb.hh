@@ -365,16 +365,16 @@ TableView root(const ZuBSpan &bytes) {
 
 // Retains only verified table bounds, not an owning schema representation.
 struct TableBounds {
-  unsigned table;
-  unsigned vtable;
-  VOffset size;
-  VOffset vsize;
+  unsigned	table;
+  unsigned	vtable;
+  VOffset	size;
+  VOffset	vsize;
 };
 
 struct VerifyLimits {
   // Match the current canonical verifier's default traversal budgets.
-  unsigned depth = 64;
-  unsigned tables = 1000000;
+  unsigned	depth = 64;
+  unsigned	tables = 1000000;
 };
 
 class ZfbAPI Verifier {
@@ -666,8 +666,8 @@ private:
     return true;
   }
 
-  Storage			&m_storage;
-  uint8_t			*m_data = nullptr;
+  Storage		&m_storage;
+  uint8_t		*m_data = nullptr;
   unsigned		m_capacity = 0;
   unsigned		m_align;
   unsigned		m_head = 0;
@@ -679,9 +679,9 @@ private:
 // --- table/vector construction
 
 struct TableState {
-  unsigned start;
-  unsigned head;
-  unsigned slots = 0;
+  unsigned	start;
+  unsigned	head;
+  unsigned	slots = 0;
 
   void omit(unsigned) { }
   template <typename B>
@@ -713,9 +713,9 @@ struct TableState {
 // Typed saving reuses its child offsets as final field positions. Generic
 // composition keeps arena records; both share the same table finalizer.
 struct TypedTable {
-  Offset *fields;
-  unsigned start;
-  unsigned slots = 0;
+  Offset	*fields;
+  unsigned	start;
+  unsigned	slots = 0;
 
   void omit(unsigned id) { fields[id] = 0; }
   template <typename B>
@@ -735,10 +735,10 @@ struct TypedTable {
 };
 
 struct NestedState {
-  unsigned base;
-  unsigned cache;
-  unsigned head;
-  unsigned align;
+  unsigned	base;
+  unsigned	cache;
+  unsigned	head;
+  unsigned	align;
 };
 
 template <typename Storage>
@@ -952,8 +952,8 @@ public:
   }
 
 private:
-  unsigned m_base = 0;
-  unsigned m_cache = 0;
+  unsigned	m_base = 0;
+  unsigned	m_cache = 0;
 };
 
 template <typename Storage>
@@ -1294,8 +1294,8 @@ struct MapField {
 };
 template <typename Fmt, typename K, typename V>
 struct MapEntry {
-  const K &key;
-  const V &value;
+  const K	&key;
+  const V	&value;
 
   using KF = MapField<MapEntry, K, Fmt::KC, "key",
     typename Fmt::KP::template Push<ZuFieldProp::FB::Key>,
@@ -1519,8 +1519,8 @@ public:
   }
 
 private:
-  const uint8_t *m_data;
-  uint8_t m_tag;
+  const uint8_t	*m_data;
+  uint8_t	m_tag;
 };
 
 template <typename V>
@@ -1909,8 +1909,8 @@ public:
 
 template <typename U>
 struct UnionOffset {
-  Offset offset;
-  uint8_t tag;
+  Offset	offset;
+  uint8_t	tag;
 };
 
 template <ZuString Name>

@@ -1805,13 +1805,13 @@ private:
   }
 
   Lock		m_lock;
-  Key		  m_headKey;
-  Node		  *m_head[Levels];
-  Key		  m_tailKey;
-  Node		  *m_tail[Levels];
-  Length	  m_length = 0;
-  unsigned	  m_count = 0;
-  unsigned	  m_addSeqNo = 0;
+    Key		  m_headKey;
+    Node	  *m_head[Levels];
+    Key		  m_tailKey;
+    Node	  *m_tail[Levels];
+    Length	  m_length = 0;
+    unsigned	  m_count = 0;
+    unsigned	  m_addSeqNo = 0;
 };
 
 #define ZmPQueueDerive(Name, T_, ...) \
@@ -2106,8 +2106,8 @@ private:
   }
 
   Lock		m_lock;
-  Span		  m_gap;
-  uint8_t	  m_flags = 0;
+    Span	  m_gap;
+    uint8_t	  m_flags = 0;
 };
 
 // template resend-requesting sender using ZmPQueue

@@ -42,41 +42,41 @@ ZfStruct(ZdfAPI, (Frame, FB),
   (epoch,	(Ctor<4>),		DateTime),
   (starts,	(Ctor<5>, Mutable),	UInt64Vec));
 
-struct SeriesDecimal {
-friend ZfStructPrint ZuPrintType(SeriesDecimal *);
-friend Zfb::AsTable<"Zdf.DB.fbs.SeriesDecimal"> ZfbFmt(SeriesDecimal *);
+struct Series {
+friend ZfStructPrint ZuPrintType(Series *);
+friend Zfb::AsTable<"Zdf.DB.fbs.Series"> ZfbFmt(Series *);
 
   SeriesID	id;		// 1-based
   IDString	name;
-  ZuDecimal	first;		// first value in series
+  SeriesType::T	type;
   ZuDateTime	epoch;		// time origin for a time series
-  BlkOffset	blkOffset;	// first block
+  BlkOffset	blkOffset;	// first retained block
 };
 
-ZfStruct(ZdfAPI, (SeriesDecimal, FB),
+ZfStruct(ZdfAPI, (Series, FB),
   (id,		(Ctor<0>, Keys<0>, Descend<0>),	UInt32),
   (name,	(Ctor<1>, Keys<1>),		String),
-  (first,	(Ctor<2>, Mutable),		Decimal),
+  (type,	(Ctor<2>),			UInt8),
   (epoch,	(Ctor<3>),			DateTime),
   (blkOffset,	(Ctor<4>, Mutable),		UInt64));
 
-struct SeriesFloat {
-friend ZfStructPrint ZuPrintType(SeriesFloat *);
-friend Zfb::AsTable<"Zdf.DB.fbs.SeriesFloat"> ZfbFmt(SeriesFloat *);
+struct BlkInt {
+friend ZfStructPrint ZuPrintType(BlkInt *);
+friend Zfb::AsTable<"Zdf.DB.fbs.BlkInt"> ZfbFmt(BlkInt *);
 
-  SeriesID	id;		// 1-based
-  IDString	name;
-  Float0	first;		// first value in series
-  ZuDateTime	epoch;		// intentionally denormalized
-  BlkOffset	blkOffset;	// first block
+  BlkOffset	blkOffset;
+  Offset	offset;
+  int128_t	last;
+  SeriesID	seriesID;
+  BlkCount	count;
 };
 
-ZfStruct(ZdfAPI, (SeriesFloat, FB),
-  (id,		(Ctor<0>, Keys<0>, Descend<0>),	UInt32),
-  (name,	(Ctor<1>, Keys<1>),		String),
-  (first,	(Ctor<2>, Mutable),		Float),
-  (epoch,	(Ctor<3>),			DateTime),
-  (blkOffset,	(Ctor<4>, Mutable),		UInt64));
+ZfStruct(ZdfAPI, (BlkInt, FB),
+  (seriesID,	(Ctor<3>, Keys<0>, Group<0>),	UInt32),
+  (blkOffset,	(Ctor<0>, Keys<0>),		UInt64),
+  (offset,	(Ctor<1>, Mutable),		UInt64),
+  (last,	(Ctor<2>, Mutable),		Int128),
+  (count,	(Ctor<4>, Mutable),		UInt16));
 
 struct BlkDecimal {
 friend ZfStructPrint ZuPrintType(BlkDecimal *);
@@ -131,8 +131,8 @@ ZfStruct(ZdfAPI, (BlkData, FB),
   (buf,		(Mutable),					Bytes));
 
 ZdbTableDerive(FrameTable, Frame);
-ZdbTableDerive(SeriesDecimalTable, SeriesDecimal);
-ZdbTableDerive(SeriesFloatTable, SeriesFloat);
+ZdbTableDerive(SeriesTable, Series);
+ZdbTableDerive(BlkIntTable, BlkInt);
 ZdbTableDerive(BlkDecimalTable, BlkDecimal);
 ZdbTableDerive(BlkFloatTable, BlkFloat);
 ZdbTableDerive(BlkDataTable, BlkData);

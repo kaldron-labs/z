@@ -307,15 +307,15 @@ private:
   void del_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool,
     const SagaRowFn<typename Impl::Row> &);
 
-  SagaPosition	m_position;
-  SagaShards	m_shards; // indexed by expanded step
-  DB		*m_db = nullptr;
-  AnyTable	*const *m_phaseTables = nullptr; // borrowed from the owning DB
-  uint64_t	m_epoch = 0;
-  Shard		m_shard = 0;
-  ZuTime	m_deadline;
-  bool		m_fwd = true;
-  SagaRec	*m_rec = nullptr;	// staged recovery step
+  SagaPosition		m_position;
+  SagaShards		m_shards; // indexed by expanded step
+  DB			*m_db = nullptr;
+  AnyTable *const	*m_phaseTables = nullptr; // borrowed from the owning DB
+  uint64_t		m_epoch = 0;
+  Shard			m_shard = 0;
+  ZuTime		m_deadline;
+  bool			m_fwd = true;
+  SagaRec		*m_rec = nullptr;	// staged recovery step
 };
 
 template <typename Row, bool MissingOK, typename L>

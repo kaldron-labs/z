@@ -10,7 +10,8 @@
 // series compression for int128_t
 // - byte-aligned
 // - signed data
-// - Huffman-coded length prefix with 0, 1, 2, 4, 7, 11 or 16 payload bytes
+// - Huffman-coded length prefix, with separate histograms for raw integers
+//   and scale-18 decimal mantissas
 // - single-byte RLE
 // - efficient random-access (seeking) and interpolation searching
 // - little-endian (to align with common architectures)
@@ -40,17 +41,29 @@
 
 namespace Zdf {
 
-class Decoder {
+struct IntHistogram {
+  static constexpr unsigned bits[] = { 5, 12, 19, 34, 57, 88, 128 };
+};
+
+struct DecimalHistogram {
+  static constexpr unsigned bits[] = { 5, 36, 51, 58, 65, 88, 128 };
+};
+
+template <typename Histogram> class IntEncoder_;
+
+template <typename Histogram>
+class IntDecoder_ {
 public:
+  using Encoder = IntEncoder_<Histogram>;
   using Value = int128_t;
 
-  Decoder() = default;
-  Decoder(const Decoder &) = default;
-  Decoder &operator =(const Decoder &) = default;
-  Decoder(Decoder &&) = default;
-  Decoder &operator =(Decoder &&) = default;
+  IntDecoder_() = default;
+  IntDecoder_(const IntDecoder_ &) = default;
+  IntDecoder_ &operator =(const IntDecoder_ &) = default;
+  IntDecoder_(IntDecoder_ &&) = default;
+  IntDecoder_ &operator =(IntDecoder_ &&) = default;
 
-  Decoder(const uint8_t *start, const uint8_t *end) :
+  IntDecoder_(const uint8_t *start, const uint8_t *end) :
     m_pos{start}, m_end{end} { }
 
   bool operator !() const { return !m_pos; }
@@ -195,20 +208,20 @@ private:
     }
     uint128_t value;
     bool ok;
-    if (!(byte & 0x20))					// 5 bits
-      ok = readPayload<0, 5>(byte, value);
-    else if ((byte & 0x30) == 0x20)			// 12 bits
-      ok = readPayload<1, 4>(byte, value);
-    else if ((byte & 0x38) == 0x30)			// 19 bits
-      ok = readPayload<2, 3>(byte, value);
-    else if ((byte & 0x3c) == 0x38)			// 34 bits
-      ok = readPayload<4, 2>(byte, value);
-    else if ((byte & 0x3e) == 0x3c)			// 57 bits
-      ok = readPayload<7, 1>(byte, value);
-    else if ((byte & 0x3f) == 0x3e)			// 88 bits
-      ok = readPayload<11, 0>(byte, value);
-    else						// 128 bits
-      ok = readPayload<16, 0>(byte, value);
+    if (!(byte & 0x20))
+      ok = readPayload<0>(byte, value);
+    else if ((byte & 0x30) == 0x20)
+      ok = readPayload<1>(byte, value);
+    else if ((byte & 0x38) == 0x30)
+      ok = readPayload<2>(byte, value);
+    else if ((byte & 0x3c) == 0x38)
+      ok = readPayload<3>(byte, value);
+    else if ((byte & 0x3e) == 0x3c)
+      ok = readPayload<4>(byte, value);
+    else if ((byte & 0x3f) == 0x3e)
+      ok = readPayload<5>(byte, value);
+    else
+      ok = readPayload<6>(byte, value);
     if (ZuUnlikely(!ok)) return false;
     if (byte & 0x40) value = ~value;
     m_run = nullptr;
@@ -217,8 +230,9 @@ private:
     return true;
   }
 
-  template <unsigned Bytes, unsigned HeadBits>
+  template <unsigned Code>
   bool readPayload(unsigned byte, uint128_t &value) {
+    enum { Bytes = Histogram::bits[Code]>>3, HeadBits = Histogram::bits[Code] & 7 };
     if constexpr (Bytes)
       if (m_end - m_pos <= Bytes) return false;
     value = byte & ((1u<<HeadBits) - 1);
@@ -241,17 +255,18 @@ private:
   unsigned	m_offset = 0;
 };
 
-template <typename> class Encoder;
-
-template <> class Encoder<Decoder> {
-  Encoder(const Encoder &) = delete;
-  Encoder &operator =(const Encoder &) = delete;
+template <typename Histogram>
+class IntEncoder_ {
+  IntEncoder_(const IntEncoder_ &) = delete;
+  IntEncoder_ &operator =(const IntEncoder_ &) = delete;
 
 public:
-  Encoder(uint8_t *start, uint8_t *end) : m_pos{start}, m_end{end} { }
+  using Decoder = IntDecoder_<Histogram>;
 
-  Encoder() { }
-  Encoder(Encoder &&w) :
+  IntEncoder_(uint8_t *start, uint8_t *end) : m_pos{start}, m_end{end} { }
+
+  IntEncoder_() { }
+  IntEncoder_(IntEncoder_ &&w) :
     m_pos{w.m_pos}, m_end{w.m_end},
     m_prev{w.m_prev}, m_rle{w.m_rle}, m_offset{w.m_offset}
   {
@@ -261,20 +276,20 @@ public:
     w.m_prev = 0;
     w.m_offset = 0;
   }
-  Encoder &operator =(Encoder &&w) {
+  IntEncoder_ &operator =(IntEncoder_ &&w) {
     if (ZuLikely(this != &w)) {
-      this->~Encoder(); // nop
-      new (this) Encoder{ZuMv(w)};
+      this->~IntEncoder_(); // nop
+      new (this) IntEncoder_{ZuMv(w)};
     }
     return *this;
   }
-  ~Encoder() = default;
+  ~IntEncoder_() = default;
 
-  // an Encoder can be constructed from a completed Decoder in order
+  // An encoder can be constructed from a completed decoder in order
   // to append to an existing buffer; a reset sentinel code (0x80) is
   // written so that decoders reset their "previous value" to zero,
   // ensuring that any initial RLE of zero is processed correctly
-  Encoder(const Decoder &decoder, uint8_t *end) :
+  IntEncoder_(const Decoder &decoder, uint8_t *end) :
     m_pos{const_cast<uint8_t *>(decoder.pos())}, m_end{end},
     m_offset{decoder.offset()}
   {
@@ -306,21 +321,19 @@ public:
     }
     unsigned negative = value_ < 0 ? 0x40 : 0;
     uint128_t magnitude = negative ? ~value_ : value_;
+    static constexpr Codes codes{};
+    // Zero fits the shortest form and clz requires a nonzero operand.
     bool ok;
-    if (!(magnitude>>5))
-      ok = writePayload<0, 5>(negative, magnitude);
-    else if (!(magnitude>>12))
-      ok = writePayload<1, 4>(negative | 0x20, magnitude);
-    else if (!(magnitude>>19))
-      ok = writePayload<2, 3>(negative | 0x30, magnitude);
-    else if (!(magnitude>>34))
-      ok = writePayload<4, 2>(negative | 0x38, magnitude);
-    else if (!(magnitude>>57))
-      ok = writePayload<7, 1>(negative | 0x3c, magnitude);
-    else if (!(magnitude>>88))
-      ok = writePayload<11, 0>(negative | 0x3e, magnitude);
-    else
-      ok = writePayload<16, 0>(negative | 0x3f, magnitude);
+    switch (codes.byCLZ[ZuIntrin::clz(magnitude | 1)]) {
+      case 0: ok = writePayload<0>(negative, magnitude); break;
+      case 1: ok = writePayload<1>(negative | 0x20, magnitude); break;
+      case 2: ok = writePayload<2>(negative | 0x30, magnitude); break;
+      case 3: ok = writePayload<3>(negative | 0x38, magnitude); break;
+      case 4: ok = writePayload<4>(negative | 0x3c, magnitude); break;
+      case 5: ok = writePayload<5>(negative | 0x3e, magnitude); break;
+      case 6: ok = writePayload<6>(negative | 0x3f, magnitude); break;
+      default: ZuUnreachable();
+    }
     if (ZuUnlikely(!ok)) return false;
     m_rle = nullptr;
     m_prev = value_;
@@ -333,8 +346,20 @@ public:
   void finish() { }
 
 private:
-  template <unsigned Bytes, unsigned HeadBits>
+  struct Codes {
+    uint8_t	byCLZ[128];
+
+    constexpr Codes() {
+      for (unsigned bits = 1, code = 0; bits <= 128; ++bits) {
+	if (bits > Histogram::bits[code]) ++code;
+	byCLZ[128 - bits] = code;
+      }
+    }
+  };
+
+  template <unsigned Code>
   bool writePayload(unsigned byte, uint128_t value) {
+    enum { Bytes = Histogram::bits[Code]>>3, HeadBits = Histogram::bits[Code] & 7 };
     if (m_end - m_pos <= Bytes) return false;
     *m_pos++ = byte | (unsigned(value) & ((1u<<HeadBits) - 1));
     if constexpr (Bytes) {
@@ -353,12 +378,21 @@ private:
   unsigned	m_offset = 0;
 };
 
+using IntDecoder = IntDecoder_<IntHistogram>;
+using IntEncoder = IntDecoder::Encoder;
+using DecimalDecoder = IntDecoder_<DecimalHistogram>;
+using DecimalEncoder = DecimalDecoder::Encoder;
+
+template <typename Base = IntEncoder> class DeltaEncoder;
+
 // Base::seek and Base::search must consume each visitor before returning.
-template <typename Base = Decoder>
+template <typename Base = IntDecoder>
 class DeltaDecoder : public Base {
   ZuAssert((ZuIsSame<typename Base::Value, int128_t>{}));
 
 public:
+  using Encoder = DeltaEncoder<typename Base::Encoder>;
+
   DeltaDecoder() : Base{} { }
   DeltaDecoder(const DeltaDecoder &) = default;
   DeltaDecoder &operator =(const DeltaDecoder &) = default;
@@ -417,30 +451,29 @@ private:
   int128_t		m_base = 0;
 };
 
-template <typename Base_>
-class Encoder<DeltaDecoder<Base_>> : public Encoder<Base_> {
-  Encoder(const Encoder &) = delete;
-  Encoder &operator =(const Encoder &) = delete;
+template <typename Base>
+class DeltaEncoder : public Base {
+  DeltaEncoder(const DeltaEncoder &) = delete;
+  DeltaEncoder &operator =(const DeltaEncoder &) = delete;
 
 public:
-  using Base = Encoder<Base_>;
-  using Decoder = DeltaDecoder<Base_>;
+  using Decoder = DeltaDecoder<typename Base::Decoder>;
 
-  Encoder(uint8_t *start, uint8_t *end) : Base{start, end} { }
+  DeltaEncoder(uint8_t *start, uint8_t *end) : Base{start, end} { }
 
-  Encoder() { }
-  Encoder(Encoder &&w) : Base{static_cast<Base &&>(w)}, m_base{w.m_base} {
+  DeltaEncoder() { }
+  DeltaEncoder(DeltaEncoder &&w) : Base{static_cast<Base &&>(w)}, m_base{w.m_base} {
     w.m_base = 0;
   }
-  Encoder &operator =(Encoder &&w) {
+  DeltaEncoder &operator =(DeltaEncoder &&w) {
     if (ZuLikely(this != &w)) {
-      this->~Encoder(); // nop
-      new (this) Encoder{ZuMv(w)};
+      this->~DeltaEncoder(); // nop
+      new (this) DeltaEncoder{ZuMv(w)};
     }
     return *this;
   }
 
-  Encoder(const Decoder &decoder, uint8_t *end) :
+  DeltaEncoder(const Decoder &decoder, uint8_t *end) :
     Base{decoder, end}, m_base{decoder.base()} { }
 
   bool write(int128_t value) {
@@ -458,8 +491,11 @@ private:
 
 using BitReader = ZuBitStream::LE::Reader;
 
+class FloatEncoder;
+
 class FloatDecoder : public BitReader {
 public:
+  using Encoder = FloatEncoder;
   using Value = double;
 
   ZuAssert(sizeof(Value) == 8); // sanity check
@@ -606,17 +642,17 @@ private:
 
 using BitWriter = ZuBitStream::LE::Writer;
 
-template <> class Encoder<FloatDecoder> : public BitWriter {
-  Encoder(const Encoder &) = delete;
-  Encoder &operator =(const Encoder &) = delete;
+class FloatEncoder : public BitWriter {
+  FloatEncoder(const FloatEncoder &) = delete;
+  FloatEncoder &operator =(const FloatEncoder &) = delete;
 
 public:
   using Decoder = FloatDecoder;
 
-  Encoder(uint8_t *start, uint8_t *end) : BitWriter{start, end} { }
+  FloatEncoder(uint8_t *start, uint8_t *end) : BitWriter{start, end} { }
 
-  Encoder() { }
-  Encoder(Encoder &&w) :
+  FloatEncoder() { }
+  FloatEncoder(FloatEncoder &&w) :
     BitWriter{ZuMv(w)},
     m_prev{w.m_prev}, m_prevLZ{w.m_prevLZ}, m_offset{w.m_offset}
   {
@@ -624,15 +660,15 @@ public:
     w.m_prevLZ = 0;
     w.m_offset = 0;
   }
-  Encoder &operator =(Encoder &&w) {
+  FloatEncoder &operator =(FloatEncoder &&w) {
     if (ZuLikely(this != &w)) {
-      this->~Encoder(); // nop
-      new (this) Encoder{ZuMv(w)};
+      this->~FloatEncoder(); // nop
+      new (this) FloatEncoder{ZuMv(w)};
     }
     return *this;
   }
 
-  Encoder(const Decoder &decoder, uint8_t *end) :
+  FloatEncoder(const Decoder &decoder, uint8_t *end) :
     BitWriter{decoder, end},
     m_offset{decoder.offset()}
   {

@@ -10,11 +10,21 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   `DataFrame` exposes ordered series and binds a native schema or runtime
   tuple factory. [ZdfStore.hh:Store] [Zdf.hh:DataFrame] [Zdf.hh:Binding]
 - `Series<Decoder>` exposes seek/find readers, writer acquisition, counts, and reader/writer shutdown. Reader `Ctrl` supports seek/find, callback replacement, pause, stop, and purge. `TimeSeries` converts epoch-relative nanoseconds to scale-18 decimal seconds. [ZdfSeries.hh:Series] [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:TimeSeries]
-- `Decoder`, `DeltaDecoder`, `FloatDecoder`, and specialized `Encoder` types implement integer/run, delta, and XOR floating compression. `Blk` wraps packed metadata and cached payload rows. [ZdfCompress.hh:Decoder] [ZdfCompress.hh:DeltaDecoder] [ZdfCompress.hh:FloatDecoder] [ZdfBlk.hh:Blk]
+- `IntDecoder` and `DecimalDecoder` pair with `IntEncoder` and `DecimalEncoder`
+  for raw integers and scale-18 mantissas. `DeltaDecoder` and `DeltaEncoder`
+  compose with either pair. `FloatDecoder` and `FloatEncoder` use XOR floating
+  compression. `Blk` wraps packed metadata and cached payload rows.
+  [ZdfCompress.hh:IntDecoder] [ZdfCompress.hh:DecimalDecoder] [ZdfBlk.hh:Blk]
 - `Stats` supplies count/total/mean/population variance/deviation; `StatsTree` adds duplicate-aware order, rank, median, and extrema. [ZdfStats.hh:Stats] [ZdfStats.hh:StatsTree]
-- Persistence records include the `Frame` catalog, `SeriesDecimal`,
-  `SeriesFloat`, `BlkDecimal`, `BlkFloat`, and `BlkData`.
-  [ZdfSchema.hh:Frame] [CMakeLists.txt]
+- Persistence uses six tables. `zdf.frame` holds the catalog and `zdf.series`
+  holds series identity and the retained head. `zdf.blk_int`,
+  `zdf.blk_decimal`, and `zdf.blk_float` hold typed block endpoints.
+  `zdf.blk_data` holds their shared compressed payloads.
+  [ZdfSchema.hh] [ZdfStore.cc:Store::dbCf]
+- `ColumnValue` and `ColumnBuffer` use matching integer, decimal and
+  floating-point alternatives. Readers validate keys and spans before
+  dispatch. `RowView` borrows historical batches or live row values.
+  [ZdfRead.hh:RowView] [ZdfRead.cc:DataFrame::readBy]
 
 ## Invariants
 
@@ -22,20 +32,44 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   its restored factory. Bindings, typed series handles, readers and writers
   retain the frame during use. [Zdf.hh:DataFrame] [ZdfSeries.hh:SeriesOwner]
 - Shard-sensitive series operations assert invocation on their owner. Store dispatch forwards through Zdb: `run` posts; `invoke` can execute inline on the owning shard. Dispatch itself is not a completion barrier. [ZdfSeries.hh:Series::invoked] [ZdfStore.hh:Series<Decoder>::run] [ZdfStore.hh:Series<Decoder>::invoke]
-- Block size/count limits are 4096; packed offsets use 47 bits and counts use 12 bits with count-minus-one encoding. Codec search callbacks must not skip beyond the offered run. [ZdfTypes.hh:BlkSize] [ZdfTypes.hh:MaxBlkCount] [ZdfBlk.hh:Blk::init] [ZdfCompress.hh:Decoder::search]
+- Block size/count limits are 4096; packed offsets use 47 bits and counts use 12 bits with count-minus-one encoding. Codec search callbacks must not skip beyond the offered run. [ZdfTypes.hh:BlkSize] [ZdfTypes.hh:MaxBlkCount] [ZdfBlk.hh:Blk::init] [ZdfCompress.hh:IntDecoder_::search]
 - Value-based find requires monotonically increasing values. `readVec` requires positive length and sufficient caller storage. Historical callbacks can pause delivery by returning false; live notification ignores that return and uses explicit pause/stop controls. [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:Series::readVec] [ZdfSeries.hh:Reader::nextValue] [ZdfSeries.hh:Reader::notifyValue]
-- Only one writer is admitted per series. `stopWriting` does not invoke its callback when no writer exists. Writer acquisition can call its continuation inline when resuming a partially filled block. [ZdfSeries.hh:Series::write] [ZdfSeries.hh:Series::stopWriting] [ZdfSeries.hh:Series::write_loadedBlk]
+- Only one writer is admitted per series. `stopWriting` invokes its callback
+  immediately if no writer exists. Writer acquisition can call its continuation
+  inline when resuming a partially filled block.
+  [ZdfSeries.hh:Series::write] [ZdfSeries.hh:Series::stopWriting] [ZdfSeries.hh:Series::write_loadedBlk]
 - A database has one schema major. Compatible higher minors persist schema
   JSON and starting offsets on open. Direct series use physical offsets and
   dataframes use logical offsets. [ZdfStore.cc:Store::Open] [ZdfRead.cc]
+- Callers sequence opens of the same dataframe key. Each request starts
+  directly on its shard. Compatible reopens reuse the active frame.
+  [ZdfStore.cc:Store::openDF_] [ZdfStore.cc:Store::activeDF]
+- A standalone shard and name pair selects one series across codecs.
+  Opens reject reserved dataframe names and stored types that differ from
+  the requested type and predictor. The persistent type codes are 1–3 for
+  integer, 4–6 for decimal, 7 for floating point and 8 for time. The
+  integer and decimal triplets are plain, delta and delta-of-delta.
+  [ZdfStore.hh:Store::openSeries_] [ZdfTypes.hh:SeriesType]
+- Followers capture a replay end at subscription and an index end at
+  each lookup. An exhausted indexed search resumes at its captured end.
+  [ZdfRead.cc:FollowCtrl::locate] [ZdfRead.cc:FollowCtrl::pump]
 - Empty statistics return zero mean/variance; rank requires `0 <= n < 1`; median selects the upper middle for even counts. [ZdfStats.hh:Stats::mean] [ZdfStats.hh:Stats::var] [ZdfStats.hh:StatsTree::rank] [ZdfStats.hh:StatsTree::median]
 
 ## Side Effects
 
 - Store configuration may replace configured threads and add table configuration. Opening scans series keys, advances the next ID, commits created records, and loads block indexes. [ZdfStore.cc:Store::dbCf] [ZdfStore.cc:Store::Open]
-- Encoding mutates payload buffers and metadata; appends notify live readers synchronously. Dataframe writes stop at the first failed field without rolling back earlier fields. [ZdfCompress.hh:Encoder<Decoder>::write] [ZdfSeries.hh:Series::write_notify] [Zdf.cc:DFWriter::write]
+- Encoding mutates payload buffers and metadata. Appends notify live readers
+  synchronously. Dataframe writers check `UInt128` fields once before any
+  column append and reuse the checked values. A failure during appending
+  stops the writer and leaves earlier columns advanced.
+  [ZdfCompress.hh:IntEncoder_::write] [ZdfSeries.hh:Series::write_notify] [Zdf.cc:DFWriter::write]
 - Rollover/stop save block header and payload rows in separate nested callbacks, then unpin payload and notify the writer. These callbacks do not establish a cross-row durable transaction guarantee. [ZdfSeries.hh:Series::saveBlk] [ZdfSeries.hh:Series::savedBlk]
-- Reader stop releases pins/registration and schedules completion. Purge advances indexed-start metadata without explicitly deleting stored block rows; eviction clears cached payload references. [ZdfSeries.hh:Reader::stopped] [ZdfSeries.hh:Series::purge] [ZdfSeries.hh:Series::unloadBlkData]
+- Reader stop releases pins and registration and schedules completion.
+  Purge advances the in-memory head after the metadata commit. A rejected
+  update preserves the old head. An aborted metadata row requires releasing
+  the handle and reopening before another purge. Physical blocks remain
+  stored, and cache eviction clears only the cached payload reference.
+  [ZdfSeries.hh:Reader::finishStop] [ZdfSeries.hh:Series::purge] [ZdfSeries.hh:Series::unloadBlkData]
 - Statistics mutate accumulators; the duplicate-aware tree allocates and removes nodes. [ZdfStats.hh:Stats::add] [ZdfStats.hh:StatsTree::Alloc] [ZdfStatsTree.hh:stats_tree::erase]
 
 ## Verification

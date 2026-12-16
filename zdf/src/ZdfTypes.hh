@@ -40,6 +40,15 @@ using SeriesIndex = unsigned;
 
 using SeriesID = uint32_t;		// series ID
 
+namespace SeriesType {
+  using T = uint8_t;
+  enum {
+    Int = 1, IntDelta = 2, IntDelta2 = 3,
+    Decimal = 4, DecimalDelta = 5, DecimalDelta2 = 6,
+    Float = 7, Time = 8
+  };
+}
+
 using BlkOffset = uint64_t;		// block offset
 using Offset = uint64_t;		// value offset
 constexpr Offset MaxOffset = ~Offset(0);

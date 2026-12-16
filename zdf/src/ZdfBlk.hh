@@ -25,12 +25,12 @@ using BlkData = ZdbRow<DB::BlkData>;
 // 47bits handles 140T rows for a single series, more than enough
 
 union Last {
-  int128_t	decimal;
+  int128_t	integer;	// unscaled integer or decimal mantissa
   double	float_;
 };
 
 struct Blk {
-  Last			last{.decimal = 0};	// last value in block
+  Last			endpoint{.integer = 0};	// last value in block
   uint64_t		oc = 0;			// offset/count, high five bits unused
   ZmRef<BlkData>	blkData;		// active writer's data
 
@@ -46,9 +46,19 @@ struct Blk {
     ZmAssert(count_ > 0 && count_ <= MaxBlkCount);
     oc = offset_ | ((count_ - 1)<<CountShift);
     if constexpr (ZuIsSame<Value, ZuDecimal>{})
-      last.decimal = last_.value;
+      endpoint.integer = last_.value;
+    else if constexpr (ZuIsSame<Value, int128_t>{})
+      endpoint.integer = last_;
     else
-      last.float_ = last_;
+      endpoint.float_ = last_;
+  }
+
+  template <typename PValue>
+  PValue last() const {
+    if constexpr (ZuIsSame<PValue, int128_t>{})
+      return endpoint.integer;
+    else
+      return endpoint.float_;
   }
 
   ZuInline uint64_t offset() const { return oc & OffsetMask; }
@@ -70,7 +80,7 @@ struct Blk {
   }
 
   template <typename Decoder>
-  Encoder<Decoder> encoder() {
+  typename Decoder::Encoder encoder() {
     ZiAssert(blkData, "Zdf", (), "blkData not instantiated", return {});
     auto &buf = blkData->data().buf;
     auto start = buf.data();
@@ -79,11 +89,7 @@ struct Blk {
 
   template <typename Encoder>
   void sync(const Encoder &encoder) {
-    auto last_ = encoder.last();
-    if constexpr (ZuIsSame<decltype(last_), int128_t>{})
-      init(offset(), encoder.offset(), ZuDecimal{ZuDecimal::Unscaled{last_}});
-    else
-      init(offset(), encoder.offset(), last_);
+    init(offset(), encoder.offset(), encoder.last());
     ZiAssert(blkData, "Zdf", (), "blkData not loaded", return);
     auto &buf = blkData->data().buf;
     buf.length(encoder.pos() - buf.data());

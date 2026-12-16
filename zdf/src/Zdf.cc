@@ -33,6 +33,18 @@ Offset DataFrame::Column::end() const
   });
 }
 
+unsigned DataFrame::Column::valueType() const
+{
+  switch (codec) {
+    case Codec::Int: case Codec::IntDelta: case Codec::IntDelta2:
+      return ColumnValue::Index<int128_t>{};
+    case Codec::Float:
+      return ColumnValue::Index<double>{};
+    default:
+      return ColumnValue::Index<ZuDecimal>{};
+  }
+}
+
 void DataFrame::indexColumns()
 {
   m_slots.length(m_factory.fields.length());
@@ -68,13 +80,16 @@ Event DataFrame::describe(const ZfVSchema *schema, Columns &columns)
     Column column;
     column.field = field;
     column.slot = i;
-    column.codec = delta2 ? Codec::Delta2 : delta ? Codec::Delta : Codec::Plain;
     switch (field->type->code) {
       case TC::Int8: case TC::UInt8:
       case TC::Int16: case TC::UInt16:
       case TC::Int32: case TC::UInt32:
       case TC::Int64: case TC::UInt64:
+      case TC::Int128: case TC::UInt128:
+	column.codec = delta2 ? Codec::IntDelta2 : delta ? Codec::IntDelta : Codec::Int;
+	break;
       case TC::Decimal:
+	column.codec = delta2 ? Codec::Delta2 : delta ? Codec::Delta : Codec::Plain;
 	break;
       case TC::Float:
 	if (delta || delta2) return fieldError(field->id, "invalid floating-point codec");
@@ -151,35 +166,39 @@ template <unsigned Code> void RowBinding::bindField(Field &entry)
       Code == TC::Int8 || Code == TC::UInt8 ||
       Code == TC::Int16 || Code == TC::UInt16 ||
       Code == TC::Int32 || Code == TC::UInt32 ||
-      Code == TC::Int64 || Code == TC::UInt64) {
+      Code == TC::Int64 || Code == TC::UInt64 ||
+      Code == TC::Int128 || Code == TC::UInt128) {
 #define ZdfFieldGetter(code, type, fn) \
     if constexpr (Code == TC::code) entry.readable = bool(entry.field->get.get_.fn);
     ZfVField_Codes(ZdfFieldGetter)
 #undef ZdfFieldGetter
-    if constexpr (Code != TC::Time)
+    if constexpr (Code != TC::Time && Code != TC::UInt128)
       entry.get = [](const Field &f, const void *o) -> ColumnValue {
 	auto value = f.field->get.get<Code>(o, f.slot);
 	if constexpr (Code == TC::Decimal || Code == TC::Float)
 	  return value;
 	else
-	  return ZuNull(value) ? ZuDecimal{} : ZuDecimal{value};
+	  return ZuNull(value) ? ZuCmp<int128_t>::null() : int128_t(value);
       };
     entry.set = [](const Field &f, void *o, ColumnValue v, ZuTime time) {
       if constexpr (Code == TC::Time) {
 	f.field->set.set<Code>(o, f.slot, time);
       } else if constexpr (Code == TC::Float) {
-	f.field->set.set<Code>(o, f.slot, v.p<1>());
+	f.field->set.set<Code>(o, f.slot, v.p<double>());
       } else if constexpr (Code == TC::Decimal) {
-	f.field->set.set<Code>(o, f.slot, v.p<0>());
+	f.field->set.set<Code>(o, f.slot, v.p<ZuDecimal>());
       } else {
-	const auto value = v.p<0>();
+	const auto value = v.p<int128_t>();
 	using T = decltype(f.field->get.get<Code>(o, f.slot));
 	T integer = ZuCmp<T>::null();
-	if (*value) {
-	  auto whole = value.floor();
-	  if (value.frac() || whole < int128_t(ZuCmp<T>::minimum()) ||
-	      whole > int128_t(ZuCmp<T>::maximum())) return false;
-	  integer = T(whole);
+	if (!ZuNull(value)) {
+	  if constexpr (Code == TC::UInt128) {
+	    if (value < 0) return false;
+	  } else if (value < int128_t(ZuCmp<T>::minimum()) ||
+	             value > int128_t(ZuCmp<T>::maximum())) {
+	    return false;
+	  }
+	  integer = T(value);
 	}
 	f.field->set.set<Code>(o, f.slot, integer);
       }
@@ -227,6 +246,7 @@ RowBinding::RowBinding(
     }
     m_writable &= c.field->writable;
     m_readable &= field.readable;
+    if (c.field->type->code == TC::UInt128) m_checkedFields.push(m_fields.length());
     m_fields.push(field);
     m_selection.push(index);
   }
@@ -263,7 +283,10 @@ bool RowBinding::write(TimeFn provider, ReadyFn ready, ErrorFn error)
 DFWriter::DFWriter(
   RowBinding *binding, RowBinding::TimeFn timeFn,
   RowBinding::ReadyFn ready, ErrorFn error) :
-  m_binding{binding}, m_timeFn{ZuMv(timeFn)}, m_ready{ZuMv(ready)}, m_error{ZuMv(error)} { }
+  m_binding{binding}, m_timeFn{ZuMv(timeFn)}, m_ready{ZuMv(ready)}, m_error{ZuMv(error)}
+{
+  m_checkedValues.length(binding->checkedFields().length(), false);
+}
 
 bool DFWriter::start()
 {
@@ -285,14 +308,15 @@ bool DFWriter::start()
   m_pending = m_writers.length();
   for (unsigned j = 0; j < columns.length() && !m_stopped; ++j) {
     const auto &column = columns[j];
-    column.series.cdispatch([this, j](auto i, const auto &s) {
-      constexpr unsigned k = i == DataFrame::Codec::Time ? DataFrame::Codec::Delta : unsigned(i);
+    column.series.cdispatch([this, j](auto, const auto &s) {
+      using Series = typename ZuDecay<decltype(s)>::T;
+      using Writer = typename Series::Writer;
       auto next = [self = ZmRef{this}, j](const auto &w) {
 	if (w) self->ready();
 	else self->fail(j, ZeEXCEPT(Error, "Zdf", "writer preparation canceled"));
       };
       auto error = [self = ZmRef{this}, j](Event e) { self->fail(j, ZuMv(e)); };
-      auto w = m_writers[j].p<k>();
+      auto w = m_writers[j].p<ZmRef<Writer>>();
       s->prepareWriter(ZuMv(w), ZuMv(next), ZuMv(error));
     });
   }
@@ -373,31 +397,57 @@ bool DFWriter::write(const ZfVSchema *schema, const void *row)
   const auto offset = df->count();
   auto external = m_timeFn ? m_timeFn(row) : ZuTime{};
   if (m_stopped) return false;
+  const auto appending = df->m_appending;
+  df->m_appending = true;
+  const auto &checked = m_binding->checkedFields();
+  for (unsigned j = 0; j < checked.length(); ++j) {
+    const auto i = checked[j];
+    const auto &f = m_binding->m_fields[i];
+    const auto raw = f.field->get.get<TC::UInt128>(row, f.slot);
+    if (m_stopped) {
+      df->m_appending = appending;
+      return false;
+    }
+    if (raw == ZuCmp<uint128_t>::null()) {
+      m_checkedValues[j] = ZuCmp<int128_t>::null();
+    } else if (raw > uint128_t(ZuCmp<int128_t>::maximum())) {
+      df->m_appending = appending;
+      fail(i, ZeEXCEPT(Error, "Zdf", ([offset](auto &s) {
+	s << "UInt128 exceeds the integer series range at offset " << offset;
+      })));
+      return false;
+    } else {
+      m_checkedValues[j] = int128_t(raw);
+    }
+  }
   const bool notify = df->m_readers;
   using Values = ZtArray<ColumnValue, ZtArrayHeapID<"Zdf.Append.Values">>;
   auto rowValues = ZtScratch(Values, notify ? m_writers.length() : 0);
-  const auto appending = df->m_appending;
-  df->m_appending = true;
   bool ok = true;
-  unsigned i = 0;
+  unsigned i = 0, j = 0;
+  auto nextChecked = checked ? checked[0] : NoSeries;
   for (; i < m_binding->m_fields.length() && !m_stopped; ++i) {
     const auto &f = m_binding->m_fields[i];
     const auto &column = df->columns()[i];
     ColumnValue value;
-    if (column.codec == DataFrame::Codec::Time) {
+    if (i == nextChecked) {
+      value = m_checkedValues[j++];
+      nextChecked = j < checked.length() ? checked[j] : NoSeries;
+    } else if (column.codec == DataFrame::Codec::Time) {
       auto time = f.field ? f.field->get.get<TC::Time>(row, f.slot) : external;
       int64_t nsec;
-      if (column.series.p<DataFrame::Codec::Time>()->timeOffset(time, nsec))
+      if (column.series.p<ZmRef<TimeSeries>>()->timeOffset(time, nsec))
 	value = TimeSeries::decimalOffset(nsec);
       else ok = false;
     } else {
       value = f.get(f, row);
     }
+    if (m_stopped) break;
     if (ok) {
       auto writer = m_writers[i];
-      ok = writer.cdispatch([&value](auto k, const auto &w) {
-	if constexpr (k == DataFrame::Codec::Float) return w->write(value.p<1>());
-	else return w->write(value.p<0>());
+      ok = writer.cdispatch([&value](auto, const auto &w) {
+	using Writer = typename ZuDecay<decltype(w)>::T;
+	return w->write(value.p<typename Writer::Value>());
       });
     }
     if (!ok) {
@@ -424,13 +474,13 @@ Event RowBinding::populate(RowView row, void *object, ZuTime &external) const
     const auto &column = m_df->columns()[m_selection[i]];
     auto value = row.value(i);
     ZuTime time;
-    if (column.codec == DataFrame::Codec::Time && *value.p<0>()) {
-      time = column.series.p<DataFrame::Codec::Time>()->time(value.p<0>());
+    if (column.codec == DataFrame::Codec::Time && *value.p<ZuDecimal>()) {
+      time = column.series.p<ZmRef<TimeSeries>>()->time(value.p<ZuDecimal>());
       if (!*time) return fieldError(column.field->id, "invalid timestamp offset");
     }
     if (!field.field) external = time;
     else if (!field.set(field, object, ZuMv(value), time))
-      return fieldError(field.field->id, "decimal value cannot be projected as an integer");
+      return fieldError(field.field->id, "integer value outside the projected field range");
   }
   return {};
 }
@@ -447,12 +497,6 @@ Event RowBinding::deliver(Offset offset, RowView row, const RowFn &fn) const
 class RowBinding::ReadContext : public ZmHeap<ReadContext>, public ZmObject {
 friend inline ZuStringT<"Zdf.Binding.Read"> ZmHeapID(ReadContext *);
 
-  enum { Batch = 32 };
-  struct Buffer {
-    ZuDecimal	decimal[Batch];
-    double	floating[Batch];
-  };
-  using Buffers = ZtArray<Buffer, ZtArrayHeapID<"Zdf.Binding.Buffer">>;
   using ReadColumns = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.Binding.Columns">>;
 
 public:
@@ -463,9 +507,11 @@ public:
     m_binding{binding}, m_next{first}, m_end{end}, m_left{count},
     m_row{ZuMv(row)}, m_done{ZuMv(done)}
   {
-    auto n = m_binding->m_selection.length();
-    m_buffers.length(n);
+    m_columns.size(m_binding->m_selection.length());
     for (auto index : m_binding->m_selection) m_columns.push(ReadColumn{index, ColumnBuffer{}});
+    m_batch.init(m_columns, [binding](SeriesIndex index) {
+      return binding->m_df->columns()[index].valueType();
+    });
   }
 
   void pump() {
@@ -475,15 +521,8 @@ public:
       auto &df = *m_binding->m_df;
       Offset available = m_next < m_end ? m_end - m_next : 0;
       if (available > m_left) available = m_left;
-      unsigned n = available < Batch ? unsigned(available) : Batch;
-      for (unsigned i = 0; i < m_columns.length(); ++i) {
-	auto &column = m_columns[i];
-	auto &buffer = m_buffers[i];
-	if (df.columns()[column.p<0>()].codec == DataFrame::Codec::Float)
-	  column.p<1>() = ZuSpan<double>{buffer.floating, n};
-	else
-	  column.p<1>() = ZuSpan<ZuDecimal>{buffer.decimal, n};
-      }
+      unsigned n = available < ReadBatch::Size ? unsigned(available) : ReadBatch::Size;
+      ReadBatch::resize(m_columns, n);
       m_pending = true;
       df.readUntil(m_next, m_end, m_columns, [self = ZmRef{this}, n](ReadResult result) {
 	self->loaded(ZuMv(result), n);
@@ -525,7 +564,7 @@ private:
   Offset		m_filled = 0;
   DecodeFn		m_row;
   ReadDoneFn		m_done;
-  Buffers		m_buffers;
+  ReadBatch		m_batch;
   ReadColumns		m_columns;
   bool			m_pending = false;
   bool			m_pumping = false;

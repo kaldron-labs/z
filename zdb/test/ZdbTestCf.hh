@@ -14,9 +14,9 @@
 namespace zdbtest {
 
 struct ConfigFields {
-  ZfCf::Union<> mx;
-  ZfCf::Union<> zdb;
-  ZfCf::Union<> store;
+  ZfCf::Union<>	mx;
+  ZfCf::Union<>	zdb;
+  ZfCf::Union<>	store;
 };
 ZfStruct(, (ConfigFields, Cf),
   (mx,		(Ctor<0>),	UDT),

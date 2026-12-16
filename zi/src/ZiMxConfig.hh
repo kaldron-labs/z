@@ -54,8 +54,8 @@ ZfStruct(ZiAPI, (ZiMxP, Cf),
 #ifdef ZiMultiplex_EPoll
   ((epollMaxFDs, Fn),	(Mutable, (Range<1U, 100000U>)),	UInt32),
 #endif
-  ((rxQuantum, Fn),	(Mutable, (Range<1U, UINT_MAX>)),		UInt32),
-  ((txQuantum, Fn),	(Mutable, (Range<1U, UINT_MAX>)),		UInt32),
+  ((rxQuantum, Fn),	(Mutable, (Range<1U, UINT_MAX>)),	UInt32),
+  ((txQuantum, Fn),	(Mutable, (Range<1U, UINT_MAX>)),	UInt32),
   ((rxBufSize, Fn),	(Mutable, (Range<0U, INT_MAX>)),	UInt32),
   ((txBufSize, Fn),	(Mutable, (Range<0U, INT_MAX>)),	UInt32)
 #if ZiMultiplex_DEBUG

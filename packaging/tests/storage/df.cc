@@ -1,12 +1,10 @@
 #include <iostream>
 
+#include <zof/ZuCmp.hh>
 #include <zof/ZmBlock.hh>
 #include <zof/ZiMxConfig.hh>
 #include <zof/ZdbMemStore.hh>
 #include <zof/ZdfStore.hh>
-
-using Decoder = Zdf::DeltaDecoder<Zdf::DeltaDecoder<>>;
-using Series = Zdf::Series<Decoder>;
 
 struct Config {
   ZfCf::Union<>	mx;
@@ -25,31 +23,39 @@ struct DB : ZmHeap<DB>, Zdb {
   ZmSemaphore	active;
 };
 
-static bool roundTrip(Zdf::Store &store)
+template <typename BaseDecoder>
+static bool roundTrip(
+  Zdf::Store &store, Zdf::IDString name, auto low, auto high)
 {
-  auto series = ZmBlock<ZmRef<Series>>{}([&store](auto done) {
-    store.openSeries<Decoder, true>(0, "decimal", done);
+  using Decoder = Zdf::DeltaDecoder<Zdf::DeltaDecoder<BaseDecoder>>;
+  using Series = Zdf::Series<Decoder>;
+  auto series = ZmBlock<ZmRef<Series>>{}([&store, &name](auto done) {
+    store.openSeries<Decoder, true>(0, ZuMv(name), done);
   });
   if (!series) return false;
 
-  ZuDecimal high{"99999999999999999999.999999999999999999"};
-  if (high.value != ZuDecimal::maximum()) return false;
-  ZuDecimal low = -high;
-  auto wrote = ZmBlock<bool>{}([&series, high, low](auto done) {
-    series->run([series, high, low, done] {
-      series->write([high, low, done](ZmRef<Series::Writer> writer) {
-	if (writer->write(low) && writer->write(high) && writer->write(high))
-	  writer->stop([done]() mutable { done(true); });
-      }, [done](ZeException) mutable { done(false); });
+  bool ready = false;
+  auto wrote = ZmBlock<bool>{}([&series, &ready, high, low](auto done) {
+    series->run([series, &ready, high, low, done]() mutable {
+      if (!series->write([&ready, high, low, done](ZmRef<typename Series::Writer> writer) {
+	ready = true;
+	bool ok = writer->write(low) && writer->write(high) && writer->write(high);
+	writer->stop([done, ok]() mutable { done(ok); });
+      }, [&ready, done](ZeException) mutable {
+	// Once acquired, the stop callback completes the round trip even on write failure.
+	if (!ready) done(false);
+      })) done(false);
     });
   });
   if (!wrote) return false;
 
-  ZuDecimal values[3];
-  auto result = ZmBlock<Zdf::ReadResult>{}([&series, &values](auto done) {
+  typename Series::Value values[3];
+  Zdf::ReadResult result = ZmBlock<Zdf::ReadResult>{}([&series, &values](auto done) {
     series->run([series, &values, done]() mutable { series->read(0, values, done); });
   });
-  return result.is<Zdf::ReadRange>() && result.p<Zdf::ReadRange>().filled == 3 &&
+  if (!result.is<Zdf::ReadRange>()) return false;
+  const auto [filled, next] = result.p<Zdf::ReadRange>();
+  return filled == 3 && next == 3 &&
     values[0] == low && values[1] == high && values[2] == high;
 }
 
@@ -80,7 +86,12 @@ int main() try
     db->active.wait();
     ok = ZmBlock<bool>{}([&store](auto done) {
       store.run(0, [&store, done]() mutable { store.open(done); });
-    }) && roundTrip(store);
+    });
+    ZuDecimal high{"99999999999999999999.999999999999999999"};
+    ok = ok && high.value == ZuDecimal::maximum() &&
+      roundTrip<Zdf::DecimalDecoder>(store, "decimal", -high, high) &&
+      roundTrip<Zdf::IntDecoder>(store, "integer",
+	ZuCmp<int128_t>::minimum(), ZuCmp<int128_t>::maximum());
     ok = db->stop() && ok;
   }
   store.final();

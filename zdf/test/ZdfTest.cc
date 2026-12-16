@@ -84,9 +84,11 @@ ZfStruct(, RetainedSeed, (v1, (Ctor<0>, Series, Index, Delta), UInt64));
 
 using DF = Zdf::DataFrame;
 using DFWriter = Zdf::FrameWriter<Frame>;
-using DecimalSeries = Zdf::Series<Zdf::DeltaDecoder<>>;
+using IntSeries = Zdf::Series<Zdf::DeltaDecoder<Zdf::IntDecoder>>;
+using IntCtrl = IntSeries::Reader::Ctrl;
+using DecimalSeries = Zdf::Series<Zdf::DeltaDecoder<Zdf::DecimalDecoder>>;
 using DecimalCtrl = DecimalSeries::Reader::Ctrl;
-using FirstWriter = DecimalSeries::Writer;
+using FirstWriter = IntSeries::Writer;
 using SecondWriter = DecimalSeries::Writer;
 
 constexpr Zdf::SeriesIndex First = 0, Second = 1;
@@ -98,12 +100,14 @@ struct Test {
   ZmRef<DF>			df;
   DFWriter			rowWriter;
   ZmRef<Zdf::FollowCtrl>	wide, narrow;
-  ZmRef<DecimalSeries::Reader>	scalar;
+  ZmRef<IntSeries::Reader>	scalar;
   ZmRef<DecimalSeries::Reader>	forwarding;
   Zdf::Offset			expectedWide = 0, expectedNarrow = 0, expectedScalar = 0;
-  unsigned			wideCalls = 0, narrowCalls = 0, scalarCalls = 0, writeErrors = 0;
+  unsigned			wideCalls = 0, narrowCalls = 0, scalarCalls = 0;
+  unsigned			readErrors = 0, writeErrors = 0;
   bool				reentrant = false;
-  ZuDecimal			left[3], right[2];
+  int128_t			left[3];
+  ZuDecimal			right[2];
 
   static void projectionError(ZeException error) {
     ZiLogEvent(ZuMv(error));
@@ -121,7 +125,8 @@ struct Test {
   struct WideRx {
     Test *test;
     void value(Zdf::FollowCtrl &, Zdf::Offset offset, Zdf::RowView row) {
-      auto v1 = row.decimal(0), v2 = row.decimal(1);
+      auto v1 = row.integer(0);
+      auto v2 = row.decimal(1);
       ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() > offset);
       ZdfTestCheck(offset == test->expectedWide++ && v1 == int64_t(offset));
       ZdfTestCheck(v2 == second(offset));
@@ -132,7 +137,7 @@ struct Test {
   struct NarrowRx {
     Test *test;
     void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
-      auto v = row.decimal(0);
+      auto v = row.integer(0);
       ZdfTestCheck(offset == test->expectedNarrow++ && v == int64_t(offset));
       ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() > offset);
       ++test->narrowCalls;
@@ -144,7 +149,7 @@ struct Test {
   };
   struct ScalarRx {
     Test *test;
-    void value(DecimalCtrl &, ZuDecimal v) {
+    void value(IntCtrl &, int128_t v) {
       auto offset = test->expectedScalar++;
       ZdfTestCheck(v == int64_t(offset));
       ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() == offset);
@@ -173,7 +178,8 @@ struct Test {
     Test		*test;
     Zdf::Offset		first;
     void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
-      auto v1 = row.decimal(0), v2 = row.decimal(1);
+      auto v1 = row.integer(0);
+      auto v2 = row.decimal(1);
       ZdfTestCheck(offset == first && v1 == int64_t(first));
       ZdfTestCheck(v2 == second(first));
       ctrl.stop([test = test] {
@@ -224,14 +230,14 @@ struct Test {
 
   template <Zdf::SeriesIndex I, typename Next>
   void frameBusyPrefix(Next next) {
-    auto series = df->series<DecimalSeries>(I);
+    auto series = df->series<ZuIf<I == First, IntSeries, DecimalSeries>>(I);
     ZdfTestCheck(series->write([this, next](auto held) {
       ZdfTestCheck(!binding().write(
 	[](auto) { failure = "frameBusyPrefix ready callback"; },
 	[](ZeException) { failure = "frameBusyPrefix error callback"; }));
       ZdfTestCheck(!held->failed() && held->series());
       if constexpr (I == Second) {
-	auto first = df->series<DecimalSeries>(First);
+	auto first = df->series<IntSeries>(First);
 	ZdfTestCheck(first->write([held, next](auto prefix) {
 	  prefix->stop([held, next] { held->stop(next); });
 	}, [](ZeException) {
@@ -257,14 +263,38 @@ struct Test {
   void run_write(DFWriter w) {
     Frame frame;
     for (uint64_t i = 0; i < 300; i++) { // 1000
-      frame.v1 = i;
+      frame.v1 = i == 21 ? 20 : i;
       frame.v2 = second(i);
       ZdfTestCheck(w.write(frame));
     }
     w.stop([this] { run_read1(); });
   }
   void run_read1() {
-    df->series<DecimalSeries>(First)->find(ZuDecimal{20}, [this](auto &ctrl, ZuDecimal v) {
+    const Zdf::ReadColumn wrong[]{{First, ZuSpan<ZuDecimal>{right}}};
+    const Zdf::ReadColumn selection[]{
+      {First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
+    };
+    auto rejected = [this](Zdf::ReadResult result) {
+      ZdfTestCheck(result.is<ZeException>());
+      ++readErrors;
+    };
+    df->read(0, wrong, rejected);
+    df->readBy(First, ZuDecimal{20}, selection, rejected);
+    df->readBy(First, ZuCmp<int128_t>::null(), selection, rejected);
+    df->readBy(First, int128_t{20}, selection, [this](Zdf::ReadResult result) {
+      ZdfTestCheck(readErrors == 3 && result.is<Zdf::ReadRange>());
+      if (result.is<Zdf::ReadRange>()) {
+	auto [filled, next] = result.p<Zdf::ReadRange>();
+	ZdfTestCheck(filled == 2 && next == 22);
+	ZdfTestCheck(left[0] == 20 && left[1] == 20);
+	ZdfTestCheck(right[0] == second(20) && right[1] == second(21));
+      }
+      run_read2();
+    });
+  }
+
+  void run_read2() {
+    df->series<IntSeries>(First)->find(int128_t{20}, [this](auto &ctrl, int128_t v) {
       auto offset = ctrl.stop() - 1;
       ZdfTestCheck(v == 20);
       df->series<DecimalSeries>(Second)->seek(offset, [this](auto &ctrl, ZuDecimal value) {
@@ -297,11 +327,11 @@ struct Test {
       [rx = NarrowRx{this}](Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
 	rx.value(ctrl, offset, row);
       }, {}, ZmFnPtr<&Test::projectionError>{});
-    scalar = df->series<DecimalSeries>(First)->follow(Zdf::MaxOffset, ScalarRx{this});
+    scalar = df->series<IntSeries>(First)->follow(Zdf::MaxOffset, ScalarRx{this});
     df->run([this] {
       ZdfTestCheck(binding().write([this](DFWriter w) {
 	rowWriter = ZuMv(w);
-	auto first = df->series<DecimalSeries>(First);
+	auto first = df->series<IntSeries>(First);
 	auto next = df->series<DecimalSeries>(Second);
 	bool rolled = false;
 	for (unsigned i = 0; i <= Zdf::MaxBlkCount && !rolled; ++i) {
@@ -334,14 +364,14 @@ struct Test {
   }
 
   void standaloneNotify() {
-    ZdfTestCheck(df->series<DecimalSeries>(First)->write([this](ZmRef<FirstWriter> first) {
+    ZdfTestCheck(df->series<IntSeries>(First)->write([this](ZmRef<FirstWriter> first) {
       auto column = df->series<DecimalSeries>(Second);
       ZdfTestCheck(column->write([this, first](ZmRef<SecondWriter> secondWr) {
 	auto offset = df->count();
 	auto calls = wideCalls;
 	ZdfTestCheck(first->write(offset));
 	const Zdf::ReadColumn selection[]{
-	  {First, ZuSpan<ZuDecimal>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
+	  {First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
 	};
 	df->read(offset - 1, selection,
 	  [this, first, secondWr, offset, calls](Zdf::ReadResult result) {
@@ -490,10 +520,10 @@ struct Test {
 
   void projectionRetention() {
     auto first = df->series<DecimalSeries>(Second)->firstOffset();
-    ZdfTestCheck(first && !df->series<DecimalSeries>(First)->firstOffset());
+    ZdfTestCheck(first && !df->series<IntSeries>(First)->firstOffset());
     first += df->start(Second);
     const Zdf::ReadColumn buffers[]{
-      {First, ZuSpan<ZuDecimal>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
+      {First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
     };
     df->read(0, buffers, [this, first](Zdf::ReadResult read) {
       ZdfTestCheck(read.is<Zdf::ReadRange>());
@@ -506,16 +536,16 @@ struct Test {
 	}
       }
       const Zdf::ReadColumn selection[]{
-	{First, ZuSpan<ZuDecimal>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
+	{First, ZuSpan<int128_t>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
       };
-      df->readBy(First, ZuDecimal{int64_t(first)}, selection,
+      df->readBy(First, int128_t(first), selection,
 	[this, first](Zdf::ReadResult matched) {
 	  ZdfTestCheck(matched.is<Zdf::ReadRange>());
 	  if (matched.is<Zdf::ReadRange>()) {
 	    const auto range = matched.p<Zdf::ReadRange>();
 	    ZdfTestCheck(range.filled == 2 && range.next == first + 2);
 	  }
-	  wide = df->follow(0, Wide,
+	  wide = df->followBy(First, int128_t(first - 1), Wide,
 	    [rx = RetainedRx{this, first}](
 	      auto &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
 	      rx.value(ctrl, offset, row);

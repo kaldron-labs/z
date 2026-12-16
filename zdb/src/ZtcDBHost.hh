@@ -48,13 +48,13 @@ struct DBHostTelemetry {
 friend ZfStructPrint ZuPrintType(DBHostTelemetry *);
 friend Zfb::AsTable<"Ztc.fbs.DBHostTelemetry"> ZfbFmt(DBHostTelemetry *);
 
-  ZuID		dbID;		// primary key
-  ZuID		id;		// primary key
-  ZiIP		ip;
-  uint32_t	priority = 0;
-  uint16_t	port = 0;
-  DBHostState::T state = DBHostState::Instantiated;
-  uint8_t	voted = 0;
+  ZuID			dbID;		// primary key
+  ZuID			id;		// primary key
+  ZiIP			ip;
+  uint32_t		priority = 0;
+  uint16_t		port = 0;
+  DBHostState::T	state = DBHostState::Instantiated;
+  uint8_t		voted = 0;
 
   RAG::T rag() const {
     switch (state) {

@@ -58,8 +58,8 @@ namespace Zi {
 template <typename Node> struct RxSlice : ZmHeap<RxSlice<Node>>, Node {
 friend inline ZuStringT<"Zi.RxSlice"> ZmHeapID(RxSlice *);
   struct Allocator : IOBufAllocator {
-    mutable ZmRef<ZiIOBuf> source;
-    IOBufAllocator *heap;
+    mutable ZmRef<ZiIOBuf>	source;
+    IOBufAllocator		*heap;
 
     Allocator(ZmRef<ZiIOBuf> source_, IOBufAllocator *heap_) :
       IOBufAllocator{nullptr, IOBufType::App, 0},

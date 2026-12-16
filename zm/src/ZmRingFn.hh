@@ -220,11 +220,11 @@ private:
   }
 
 private:
-  InvokeFn	m_invokeFn = nullptr; // invoke lambda, destroy it, return size
-  MoveFn	m_moveFn = nullptr;   // move lambda
-  AllocFn	m_allocFn = nullptr;  // size+alloc+free (overloaded function)
-  uintptr_t	m_ptr = 0;            // pointer to lambda instance
-  alignas(uintptr_t) uint8_t m_inline[InlineSize];
+  InvokeFn			m_invokeFn = nullptr; // invoke lambda, destroy it, return size
+  MoveFn			m_moveFn = nullptr;   // move lambda
+  AllocFn			m_allocFn = nullptr;  // size+alloc+free (overloaded function)
+  uintptr_t			m_ptr = 0;            // pointer to lambda instance
+  alignas(uintptr_t) uint8_t	m_inline[InlineSize];
 };
 
 // permit use of an optional trailing NTP (named template parameter)

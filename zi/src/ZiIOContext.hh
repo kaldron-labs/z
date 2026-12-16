@@ -61,20 +61,20 @@ public:
   }
 
 private:
-  ZmRef<ZmPolymorph> m_receiver;
-  void (*m_deliver)(ZmPolymorph *, Zi::IOQueue) = nullptr;
-  Zi::IOQueue m_packets;
+  ZmRef<ZmPolymorph>	m_receiver;
+  void			(*m_deliver)(ZmPolymorph *, Zi::IOQueue) = nullptr;
+  Zi::IOQueue		m_packets;
 };
 
 struct ZiRxContext {
-  ZiConnection	*cxn = nullptr;	// connection - set by ZiMultiplex
-  ZmAnyFn	fn;		// callback - set by app
-  ZmRef<Zi::IOBuf> buf;		// original backing, moved through the I/O path
-  ZiRxBurst	*burst = nullptr; // borrowed for this provider receive callback only
-  ZiSockAddr	addr;		// source address for UDP
-  unsigned	flags = 0;	// platform-native receive message flags
-  uint8_t	state = 0;	// ZiIOState
-  ZiTOS		tos;		// TOS raw byte
+  ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
+  ZmAnyFn		fn;		// callback - set by app
+  ZmRef<Zi::IOBuf>	buf;		// original backing, moved through the I/O path
+  ZiRxBurst		*burst = nullptr; // borrowed for this provider receive callback only
+  ZiSockAddr		addr;		// source address for UDP
+  unsigned		flags = 0;	// platform-native receive message flags
+  uint8_t		state = 0;	// ZiIOState
+  ZiTOS			tos;		// TOS raw byte
 
 private:
 friend ZiConnection;
@@ -115,14 +115,14 @@ using ZiRxFn = ZmFn<bool(ZiRxContext &), ZmFnHeapID<"ZiRxFn">>;
 inline bool ZiRxContext::operator ()() { return fn.as<ZiRxFn>()(*this); }
 
 struct ZiTxContext {
-  ZiConnection	*cxn = nullptr;	// connection - set by ZiMultiplex
-  ZmAnyFn	fn;		// callback - set by app
-  ZmRef<Zi::IOBuf> buf;		// backing for the current send
-  ZiSockAddr	addr;		// destination address for UDP
-  unsigned	offset = 0;	// partial-send cursor
-  int		length = 0;	// latest send result (-1 on error)
-  uint8_t	state = 0;	// ZiIOState
-  ZiTOS		tos;		// TOS raw byte
+  ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
+  ZmAnyFn		fn;		// callback - set by app
+  ZmRef<Zi::IOBuf>	buf;		// backing for the current send
+  ZiSockAddr		addr;		// destination address for UDP
+  unsigned		offset = 0;	// partial-send cursor
+  int			length = 0;	// latest send result (-1 on error)
+  uint8_t		state = 0;	// ZiIOState
+  ZiTOS			tos;		// TOS raw byte
 
   template <typename L>
   void init(L &&l, ZmRef<Zi::IOBuf> buf_) {

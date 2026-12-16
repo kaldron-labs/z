@@ -11,7 +11,7 @@ int main()
   return zdfexample::main("zdfread", [](Zdf::Store &store) {
     ZuDecimal values[2];
     return zdfexample::wait<int>([&store, &values](auto done) {
-      store.openSeries<Zdf::Decoder, true>(0, "samples", [&values, done](auto series) {
+      store.openSeries<Zdf::DecimalDecoder, true>(0, "samples", [&values, done](auto series) {
 	if (!series) { done(1); return; }
 	auto failed = [done](ZeException error) {
 	  zdfexample::report(ZuMv(error));

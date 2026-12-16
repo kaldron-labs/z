@@ -8,12 +8,28 @@ make -C zdf test
 
 | Program | Coverage |
 | --- | --- |
-| `ZdfCompressTest` | Short and 17-byte integer encodings, signed predictor wrap, retry after a short buffer, and resume for each predictor mode |
-| `ZdfStoreTest` | Catalog opens across two shards, native and runtime row bindings, decimal-to-integer projection, timestamp providers, epoch defaults, version rules, and getter-only fields |
-| `ZdfOpenFailureTest` | Startup scan, catalog lookup, and block-index failures across backing, database and shard workers |
-| `ZdfSeriesTest` | Decimal reads and searches into later blocks, resumed append, writer contention, cold block failures, and reader cancellation |
-| `ZdfTest` | Frame writer contention, projection bounds and retention, direct writer notifications, reentrant appends, and repair |
-| `ZdfFloatTest` | Mixed decimal and floating-point projections, indexed continuations, and native and runtime subscribers |
+| `ZdfCompressTest` | Exact prefix and payload bytes for both integer and decimal histograms, signed predictor wrap, short-buffer retry, and resume for each predictor mode |
+| `ZdfStoreTest` | Catalog opens across two shards, native and runtime integer bindings, projection bounds, timestamp providers, epoch defaults, and schema compatibility |
+| `ZdfOpenFailureTest` | Startup scan, catalog lookup, integer and decimal block-index failures, and contention for the last usable series ID |
+| `ZdfSeriesTest` | Integer and decimal reads, later-block lookup, resumed append, purge and abort recovery, cold block failures, and reader cancellation |
+| `ZdfTest` | Typed buffers and keys, retention, direct writer notifications, reentrant appends, and repair |
+| `ZdfFloatTest` | Mixed integer and floating-point projections, indexed continuations, and native and runtime subscribers |
+| `ZdfStatsTest` | Incremental statistics, including count and extrema |
+
+The integer series tests cover nulls, both usable signed 128-bit limits,
+wrapping predictor differences and a difference with the null bit pattern.
+For plain, delta and delta-of-delta encoding they force byte-limited and
+4,096-value rollover independently, then check resumed writes and lookup
+across block boundaries. Duplicate keys return the earliest retained match
+after payload eviction, purge and writer reacquisition.
+
+The binding tests round-trip nulls and usable limits for every signed and
+unsigned integer field through native rows and runtime tuples. A non-null
+`UInt128` above the signed 128-bit maximum reports the field and logical
+offset before any column advances or subscriber receives a row. The tests
+exercise two checked fields, a leading external timestamp and a getter that
+stops its writer. Narrow projections also reject negative unsigned values,
+overflow and values that would narrow to a reserved null sentinel.
 
 `ZdfOpenFailureTest` injects scan errors after one startup ID or block
 index row. It also fails a catalog lookup and covers an ordinary missing
@@ -31,11 +47,25 @@ ctest --test-dir build/clang-debug -L '^zdf-integration$' --output-on-failure
 The integration driver creates a disposable database per scenario. It runs
 each phase in a fresh process and reuses the database within that scenario.
 The TAP harness supplies the SQLite backend through `ZDB_MODULE`.
-The driver passes the database path to each worker. Key-only opens recover the saved
-catalog, row layout, and column starts. Upgrade scenarios confirm the new
+The driver passes the database path to each worker. Key-only opens recover
+the saved catalog, row layout and column starts. Upgrade scenarios confirm the new
 schema is durable even when the upgrading process appends no rows.
 Decimal scenarios reopen stored values spanning both ends of the 38-digit
 range.
+
+Standalone integer scenarios reopen a partial last block for each predictor
+in a fresh process. They verify typed block endpoints and counts, reject
+conflicting family and predictor opens, resume appending at the saved
+offset and reopen again to read the combined sequence. Separate scenarios
+verify ID recovery across value families, ID exhaustion and retained
+offsets after purge.
+
+A mixed dataframe scenario stores an indexed `Int128` sequence, a decimal,
+a timestamp and a floating-point value. After restart, lookup finds the
+first of two identical keys spanning the 4,096-value boundary. The
+follower replays both rows and delivers one subsequent live append at
+offset 4,097. A final process verifies that all 4,098 rows persist and
+checks the last three through the restored runtime schema.
 
 See [ZdbSL](../../zdb_sl/README.md) for backend configuration.
 

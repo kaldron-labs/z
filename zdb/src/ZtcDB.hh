@@ -55,29 +55,29 @@ struct DBTelemetry {
 friend ZfStructPrint ZuPrintType(DBTelemetry *);
 friend Zfb::AsTable<"Ztc.fbs.DBTelemetry"> ZfbFmt(DBTelemetry *);
 
-  ZuID		thread;
-  ZuID		self;
-  ZuID		leader;
-  ZuID		prev;
-  ZuID		next;
-  DBThreads	threads;
-  uint64_t	nRows = UINT64_MAX;
-  uint64_t	sizeBytes = 0;
-  uint64_t	sizeTime = 0;
-  uint32_t	nShards = 0;
-  uint32_t	nCxns = 0;
-  uint32_t	heartbeatFreq = 0;
-  uint32_t	heartbeatTimeout = 0;
-  uint32_t	reconnectFreq = 0;
-  uint32_t	electionTimeout = 0;
-  uint16_t	nTables = 0;
-  uint8_t	nHosts = 0;
-  uint8_t	nPeers = 0;
-  DBHostState::T state = -1;
-  uint8_t	active = 0;
-  uint8_t	recovering = 0;
-  uint8_t	replicating = 0;
-  uint8_t	sizeBasis = 0;
+  ZuID			thread;
+  ZuID			self;
+  ZuID			leader;
+  ZuID			prev;
+  ZuID			next;
+  DBThreads		threads;
+  uint64_t		nRows = UINT64_MAX;
+  uint64_t		sizeBytes = 0;
+  uint64_t		sizeTime = 0;
+  uint32_t		nShards = 0;
+  uint32_t		nCxns = 0;
+  uint32_t		heartbeatFreq = 0;
+  uint32_t		heartbeatTimeout = 0;
+  uint32_t		reconnectFreq = 0;
+  uint32_t		electionTimeout = 0;
+  uint16_t		nTables = 0;
+  uint8_t		nHosts = 0;
+  uint8_t		nPeers = 0;
+  DBHostState::T	state = -1;
+  uint8_t		active = 0;
+  uint8_t		recovering = 0;
+  uint8_t		replicating = 0;
+  uint8_t		sizeBasis = 0;
 
   RAG::T rag() const {
     switch (state) {

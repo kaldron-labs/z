@@ -4,6 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <zof/ZuBox.hh>
+
 #include "zdfexample.hh"
 
 using namespace ZuFieldProp;
@@ -34,9 +36,9 @@ static int followTrade(Store &store)
 	  const SeriesIndex selection[]{
 	    frame->seriesIndex("price"), frame->seriesIndex("quantity")
 	  };
-	  frame->followBy(frame->seriesIndex("sequence"), ZuDecimal{20}, selection,
+	  frame->followBy(frame->seriesIndex("sequence"), int128_t{20}, selection,
 	    [&writer, done](FollowCtrl &ctrl, Offset offset, RowView row) {
-	      std::cout << row.floating(0) << ' ' << row.decimal(1) << '\n';
+	      std::cout << row.floating(0) << ' ' << ZuBoxed(row.integer(1)) << '\n';
 	      if (offset == 2) ctrl.stop([&writer, done] { writer.stop([done] { done(0); }); });
 	    },
 	    [&writer] { writer.write({30, 103.5, 8}); },

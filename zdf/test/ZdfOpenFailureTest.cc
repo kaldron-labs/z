@@ -24,8 +24,13 @@ struct Frame {
 };
 ZfStruct(, Frame, (value, (Series), Int64));
 
+struct DecimalFrame {
+  ZuDecimal	value;
+};
+ZfStruct(, DecimalFrame, (value, (Series), Decimal));
+
 struct Fault {
-  enum { None, Startup, Catalog, Index };
+  enum { None, Startup, Catalog, IntIndex, DecimalIndex };
 };
 
 class FaultTable : public ZdbMem::StoreTbl {
@@ -54,8 +59,9 @@ public:
     bool row, bool next, bool inclusive, Zdb_::KeyID key,
     ZmRef<Zdb_::IOBuf> request, unsigned limit, Zdb_::TupleFn fn) override
   {
-    int fault = id() == "zdf.series_decimal" ? Fault::Startup :
-      id() == "zdf.blk_decimal" ? Fault::Index : Fault::None;
+    int fault = id() == "zdf.series" ? Fault::Startup :
+      id() == "zdf.blk_int" ? Fault::IntIndex :
+      id() == "zdf.blk_decimal" ? Fault::DecimalIndex : Fault::None;
     if (fault != Fault::None && m_fault.cmpXch(Fault::None, fault) == fault) {
       StoreTbl::select(row, next, inclusive, key, ZuMv(request), limit,
 	[fn = ZuMv(fn)](Zdb_::TupleResult result) mutable {
@@ -151,13 +157,14 @@ public:
     });
   }
 
+  template <typename Row = Frame, typename Decoder = Zdf::IntDecoder>
   Result openDF(const Zdf::FrameKey &key, bool create)
   {
     return ZmBlock<Result>{}([this, &key, create](auto done) {
       Zdf::Store::OpenDFFn fn = [this, done](ZmRef<Zdf::DataFrame> frame) mutable {
 	Zdf::SeriesID id = 0;
 	if (frame) {
-	  auto series = frame->series<Zdf::Series<Zdf::Decoder>>(0);
+	  auto series = frame->series<Zdf::Series<Decoder>>(0);
 	  if (series) id = series->id();
 	}
 	bool ok = bool(frame);
@@ -165,7 +172,7 @@ public:
 	done(Result{ok, m_db->failures(), id});
       };
       if (create)
-	m_store.openDF(key, {1, 0, 0}, ZfSchema<Frame>::instance(),
+	m_store.openDF(key, {1, 0, 0}, ZfSchema<Row>::instance(),
 	  Zdf::OpenMode::CreateIfMissing, ZuMv(fn));
       else
 	m_store.openDF(key, ZuMv(fn));
@@ -205,8 +212,8 @@ static void startup()
   ZuCheck(started);
   if (!started) return;
   auto &store = session.store();
-  ZuCheck(session.insert(0, store.seriesDecimalTbl(), Zdf::DB::SeriesDecimal{
-    .id = 41, .name = "standalone", .epoch = ZuTime{0}
+  ZuCheck(session.insert(0, store.seriesTbl(), Zdf::DB::Series{
+    .id = 41, .name = "standalone", .type = Zdf::SeriesType::Decimal, .epoch = ZuTime{0}
   }));
   FaultTable::arm(Fault::Startup);
   auto result = session.open();
@@ -231,15 +238,20 @@ static void catalog()
   FaultTable::arm(Fault::Catalog);
   auto result = session.openDF(key, true);
   ZuCheck(!result.ok && result.failures == 1);
-  ZuCheck(!store.frameTbl()->count() && !store.seriesDecimalTbl()->count());
+  ZuCheck(!store.frameTbl()->count() && !store.seriesTbl()->count());
   result = session.openDF(key, true);
   ZuCheck(!result.ok && result.failures == 1);
   ZuCheck(session.stop());
 }
 
+template <bool Integer>
 static void index()
 {
   ZuTestScope(index);
+  using namespace Zdf;
+  using Row = ZuIf<Integer, Frame, DecimalFrame>;
+  using Decoder = ZuIf<Integer, IntDecoder, DecimalDecoder>;
+  using Block = ZuIf<Integer, DB::BlkInt, DB::BlkDecimal>;
   Session session;
   auto started = session.start();
   ZuCheck(started);
@@ -247,22 +259,65 @@ static void index()
   auto &store = session.store();
   auto opened = session.open();
   ZuCheck(opened.ok && !opened.failures);
-  Zdf::FrameKey key{"failure", "index"};
-  auto created = session.openDF(key, true);
+  FrameKey key{"failure", "index"};
+  auto created = session.openDF<Row, Decoder>(key, true);
   ZuCheck(created.ok && created.seriesID);
   if (!created.ok || !created.seriesID) return;
   auto shard = store.shard(key);
-  ZuCheck(session.insert(shard, store.blkDecimalTbl(), Zdf::DB::BlkDecimal{
+  auto table = [&store] {
+    if constexpr (Integer) return store.blkIntTbl();
+    else return store.blkDecimalTbl();
+  }();
+  ZuCheck(session.insert(shard, table, Block{
     .blkOffset = 0, .offset = 0, .last = 3,
     .seriesID = created.seriesID, .count = 1
   }));
 
-  FaultTable::arm(Fault::Index);
-  auto result = session.openDF(key, false);
+  FaultTable::arm(Integer ? Fault::IntIndex : Fault::DecimalIndex);
+  auto result = session.openDF<Row, Decoder>(key, false);
   ZuCheck(!result.ok && result.failures == 1);
   ZuCheck(FaultTable::rows() == 1);
-  ZuCheck(store.frameTbl()->count() == 1 && store.seriesDecimalTbl()->count() == 1);
-  ZuCheck(store.blkDecimalTbl()->count() == 1);
+  ZuCheck(store.frameTbl()->count() == 1 && store.seriesTbl()->count() == 1);
+  ZuCheck(table->count() == 1);
+  ZuCheck(session.stop());
+}
+
+static void seriesLimit()
+{
+  ZuTestScope(seriesLimit);
+  using namespace Zdf;
+  Session session;
+  auto started = session.start();
+  ZuCheck(started);
+  if (!started) return;
+  auto &store = session.store();
+  constexpr auto limit = ZuCmp<SeriesID>::maximum();
+  ZuCheck(session.insert(0, store.seriesTbl(), DB::Series{
+    .id = limit - 1, .name = "penultimate", .type = SeriesType::Decimal, .epoch = ZuTime{0}
+  }));
+  auto opened = session.open();
+  ZuCheck(opened.ok && !opened.failures);
+  if (!opened.ok) return;
+
+  constexpr const char *names[]{"contender0", "contender1"};
+  SeriesID ids[2]{};
+  ZmSemaphore complete;
+  for (Shard shard = 0; shard < 2; ++shard)
+    store.openSeries<DecimalDecoder, true>(shard, names[shard],
+      [shard, &ids, &complete](auto series) {
+	if (series) ids[shard] = series->id();
+	complete.post();
+      });
+  complete.wait();
+  complete.wait();
+  ZuCheck((ids[0] == limit && !ids[1]) || (ids[1] == limit && !ids[0]));
+  ZuCheck(store.seriesTbl()->count() == 2);
+  auto existing = ZmBlock<SeriesID>{}([&store](auto done) {
+    store.openSeries<DecimalDecoder, true>(0, "penultimate", [done](auto series) mutable {
+      done(series ? series->id() : 0);
+    });
+  });
+  ZuCheck(existing == limit - 1 && store.seriesTbl()->count() == 2);
   ZuCheck(session.stop());
 }
 
@@ -274,6 +329,8 @@ int main(int argc, char **argv)
   ZiLog::start();
   ZuTestCall(startup);
   ZuTestCall(catalog);
-  ZuTestCall(index);
+  ZuTestCall(index<true>);
+  ZuTestCall(index<false>);
+  ZuTestCall(seriesLimit);
   ZiLog::stop();
 }

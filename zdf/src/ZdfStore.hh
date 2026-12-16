@@ -41,6 +41,7 @@ using OpenFn = ZmFn<void(bool), ZmFnHeapID<"Zdf.Store.OpenFn">>;
 
 class ZdfAPI Store {
 friend class DataFrame;
+template <typename> friend class Series;
 public:
   Store() { }
 
@@ -60,7 +61,7 @@ public:
   }
   bool invoked(Shard shard) const { return m_db->shardInvoked(shard); }
 
-  void open(OpenFn);	// establishes nextSeriesID
+  void open(OpenFn);	// recovers lastSeriesID
   void close();
 
   bool active() const {
@@ -74,6 +75,7 @@ public:
     ZmFnHeapID<"Zdf.Store.OpenSeriesFn">>;
 
   Shard shard(const FrameKey &) const;
+  // Wait for the open callback before opening the same key again.
   void openDF(FrameKey, OpenDFFn);
   void openDF(FrameKey, ZuSemVer minimum, OpenDFFn);
   void openDF(
@@ -94,26 +96,11 @@ private:
     OpenMode::T, OpenEpoch, OpenDFFn);
 
   using DFTask = ZmFn<void(), ZmFnHeapID<"Zdf.Store.DFTask">>;
-  class DFOpen : public ZmHeap<DFOpen>, public ZmObject {
-    friend ZuStringT<"Zdf.Store.DFOpen"> ZmHeapID(DFOpen *);
-
-  public:
-    void push(DFTask fn) { m_waiters.push(ZuMv(fn)); }
-    DFTask shift() { return m_waiters.shiftVal(); }
-
-  private:
-    ZmList<DFTask, ZmListHeapID<"Zdf.Store.DFWaiters">> m_waiters;
-  };
-  using DFOpenMap = ZmLHashKV<FrameString, ZmRef<DFOpen>,
-    ZmLHashLocal<ZmLHashID<[] { return "Zdf.Store.DFOpens"; }>>>;
   using DFActiveMap = ZmLHashKV<FrameString, DataFrame *,
     ZmLHashLocal<ZmLHashID<[] { return "Zdf.Store.DFActive"; }>>>;
-  using DFOpenMaps = ZtArray<ZuPtr<DFOpenMap>, ZtArrayHeapID<"Zdf.Store.DFOpenMaps">>;
   using DFActiveMaps =
     ZtArray<ZuPtr<DFActiveMap>, ZtArrayHeapID<"Zdf.Store.DFActiveMaps">>;
 
-  void queueDFOpen(Shard, const FrameString &, DFTask);
-  void finishDFOpen(Shard, const FrameString &);
   ZmRef<DataFrame> activeDF(Shard, const FrameString &);
   void publishDF(DataFrame *);
   void retireDF(DataFrame *);
@@ -123,33 +110,28 @@ private:
 
   static bool reserved(ZuCSpan);
 
-  template <typename Series>
-  auto seriesTbl() const {
-    if constexpr (Series::Decimal)
-      return m_seriesDecimalTbl.ptr();
-    else
-      return m_seriesFloatTbl.ptr();
-  }
+  SeriesID allocSeriesID();
 
   template <typename Series>
   void insertSeries(
     Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn)
   {
-    using DBSeries = Series::DBSeries;
-    auto table = seriesTbl<Series>();
-    ZmRef<ZdbRow<DBSeries>> row = new ZdbRow<DBSeries>{table, shard};
-    table->insert(ZuMv(row), [
-      this, name = ZuMv(name), epoch, fn = ZuMv(fn)
-    ](ZdbRow<DBSeries> *row) mutable {
+    auto id = allocSeriesID();
+    if (!id) { fn(nullptr); return; }
+    ZdbRowRef<DB::Series> row = new ZdbRow<DB::Series>{seriesTbl(), shard};
+    seriesTbl()->insert(ZuMv(row), [
+      this, id, name = ZuMv(name), epoch, fn = ZuMv(fn)
+    ](ZdbRow<DB::Series> *row) mutable {
       if (!row) { fn(nullptr); return; }
-      new (row->ptr_()) DBSeries{
-	.id = m_nextSeriesID++,
+      new (row->ptr_()) DB::Series{
+	.id = id,
 	.name = ZuMv(name),
+	.type = Series::Type,
 	.epoch = epoch,
 	.blkOffset = 0
       };
       if (!admitting() || !row->commit()) { fn(nullptr); return; }
-      ZmRef<Series> series = new Series{this, ZmRef<ZdbRow<DBSeries>>{row}};
+      ZmRef<Series> series = new Series{this, ZdbRowRef<DB::Series>{row}};
       series->open(ZuMv(fn));
     });
   }
@@ -158,22 +140,27 @@ private:
   void openSeries_(
     Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn)
   {
-    using DBSeries = Series::DBSeries;
     run(shard, [
       this, shard, name = ZuMv(name), epoch, fn = ZuMv(fn)
     ]() mutable {
       if (!admitting()) { fn(nullptr); return; }
-      seriesTbl<Series>()->template find<1>(shard, ZuFwdTuple(name), [
+      seriesTbl()->find<1>(shard, ZuFwdTuple(name), [
 	this, shard, name, epoch, fn = ZuMv(fn)
-      ](ZdbRowRef<DBSeries> row) mutable {
+      ](ZdbRowRef<DB::Series> row) mutable {
 	if (!admitting()) { fn(nullptr); return; }
 	if (row) {
+	  if (row->data().type != Series::Type) { fn(nullptr); return; }
 	  ZmRef<Series> series = new Series{this, ZuMv(row)};
 	  series->open(ZuMv(fn));
 	  return;
 	}
-	if constexpr (Create) insertSeries<Series>(shard, ZuMv(name), epoch, ZuMv(fn));
-	else fn(nullptr);
+	if constexpr (Create) {
+	  insertSeries<Series>(shard, ZuMv(name), epoch, ZuMv(fn));
+	} else {
+	  (void)shard;
+	  (void)epoch;
+	  fn(nullptr);
+	}
       });
     });
   }
@@ -204,8 +191,8 @@ public:
   }
 
   ZdbTable<DB::Frame> *frameTbl() const { return m_frameTbl; }
-  ZdbTable<DB::SeriesDecimal> *seriesDecimalTbl() const { return m_seriesDecimalTbl; }
-  ZdbTable<DB::SeriesFloat> *seriesFloatTbl() const { return m_seriesFloatTbl; }
+  ZdbTable<DB::Series> *seriesTbl() const { return m_seriesTbl; }
+  ZdbTable<DB::BlkInt> *blkIntTbl() const { return m_blkIntTbl; }
   ZdbTable<DB::BlkDecimal> *blkDecimalTbl() const { return m_blkDecimalTbl; }
   ZdbTable<DB::BlkFloat> *blkFloatTbl() const { return m_blkFloatTbl; }
   ZdbTable<DB::BlkData> *blkDataTbl() const { return m_blkDataTbl; }
@@ -213,21 +200,19 @@ public:
 private:
   void open_0();
   void open_1();
-  void open_2();
   void openEnd(DFTask);
   void opened(bool ok);
 
 private:
   Zdb				*m_db = nullptr;
-  ZmAtomic<int>	m_state = StoreState::Uninitialized;
+  ZmAtomic<int>		m_state = StoreState::Uninitialized;
   ZdbTblRef<DB::Frame>		m_frameTbl;
-  ZdbTblRef<DB::SeriesDecimal>	m_seriesDecimalTbl;
-  ZdbTblRef<DB::SeriesFloat>	m_seriesFloatTbl;
+  ZdbTblRef<DB::Series>		m_seriesTbl;
+  ZdbTblRef<DB::BlkInt>		m_blkIntTbl;
   ZdbTblRef<DB::BlkDecimal>	m_blkDecimalTbl;
   ZdbTblRef<DB::BlkFloat>	m_blkFloatTbl;
   ZdbTblRef<DB::BlkData>	m_blkDataTbl;
-  ZmAtomic<uint32_t>		m_nextSeriesID = 1;
-  DFOpenMaps			m_dfOpens;
+  ZmAtomic<SeriesID>		m_lastSeriesID = 0;
   DFActiveMaps			m_dfActive;
   OpenFn			m_openFn;
 
@@ -254,9 +239,27 @@ inline bool Series<Decoder>::invoked() const
   return m_store->invoked(m_shard);
 }
 template <typename Decoder>
-inline bool Series<Decoder>::active() const
+inline bool Series<Decoder>::admitting() const
 {
-  return m_store->active();
+  return m_store->admitting();
+}
+
+template <typename Decoder>
+template <typename L>
+void Series<Decoder>::openEnd(bool loaded, L fn)
+{
+  // Zdb delivers a failed scan's terminator only after deactivating on the DB worker.
+  m_store->m_db->invoke([self = ZmRef(this), loaded, fn = ZuMv(fn)]() mutable {
+    bool ok = loaded && self->m_store->m_db->active();
+    self->run([self = ZuMv(self), ok, fn = ZuMv(fn)]() mutable {
+      if (!ok || !self->admitting() || !self->dbSeries()) {
+	fn(nullptr);
+	return;
+      }
+      self->m_opened = true;
+      fn(ZuMv(self));
+    });
+  });
 }
 
 template <typename Decoder>
@@ -265,19 +268,16 @@ ZdbTable<DB::BlkData> *Series<Decoder>::blkDataTbl() const
   return m_store->blkDataTbl();
 }
 template <typename Decoder>
-auto Series<Decoder>::seriesTbl() const ->
-ZuIf<Decimal, ZdbTable<DB::SeriesDecimal> *, ZdbTable<DB::SeriesFloat> *>
+ZdbTable<DB::Series> *Series<Decoder>::seriesTbl() const
 {
-  if constexpr (Decimal)
-    return m_store->seriesDecimalTbl();
-  else
-    return m_store->seriesFloatTbl();
+  return m_store->seriesTbl();
 }
 template <typename Decoder>
-auto Series<Decoder>::blkTbl() const ->
-ZuIf<Decimal, ZdbTable<DB::BlkDecimal> *, ZdbTable<DB::BlkFloat> *>
+auto Series<Decoder>::blkTbl() const -> ZdbTable<DBBlk> *
 {
-  if constexpr (Decimal)
+  if constexpr (ZuIsSame<DBBlk, DB::BlkInt>{})
+    return m_store->blkIntTbl();
+  else if constexpr (ZuIsSame<DBBlk, DB::BlkDecimal>{})
     return m_store->blkDecimalTbl();
   else
     return m_store->blkFloatTbl();

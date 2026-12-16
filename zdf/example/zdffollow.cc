@@ -6,7 +6,7 @@
 
 #include "zdfexample.hh"
 
-using Series = Zdf::Series<Zdf::Decoder>;
+using Series = Zdf::Series<Zdf::DecimalDecoder>;
 using Done = ZmFn<void(int), ZmFnHeapID<"ZdfExample.Done">>;
 
 struct Receiver {
@@ -39,7 +39,7 @@ int main()
 {
   return zdfexample::main("zdffollow", [](Zdf::Store &store) {
     return zdfexample::wait<int>([&store](auto done) {
-      store.openSeries<Zdf::Decoder, true>(0, "samples", [done](auto series) {
+      store.openSeries<Zdf::DecimalDecoder, true>(0, "samples", [done](auto series) {
 	if (!series) { done(1); return; }
 	if (!series->write([series, done](auto writer) {
 	  if (!writer->write(10) || !writer->write(20)) return;

@@ -40,16 +40,23 @@ friend class FollowCtrl;
 
 public:
   struct Codec {
-    using T = uint8_t;
-    enum { Plain, Delta, Delta2, Float, Time };
+    using T = SeriesType::T;
+    enum {
+      Plain = SeriesType::Decimal, Delta = SeriesType::DecimalDelta,
+      Delta2 = SeriesType::DecimalDelta2, Float = SeriesType::Float, Time = SeriesType::Time,
+      Int = SeriesType::Int, IntDelta = SeriesType::IntDelta, IntDelta2 = SeriesType::IntDelta2
+    };
   };
 
   using SeriesRef = ZuUnion<
-    ZmRef<Series<Decoder>>,
-    ZmRef<Series<DeltaDecoder<>>>,
-    ZmRef<Series<DeltaDecoder<DeltaDecoder<>>>>,
+    ZmRef<Series<DecimalDecoder>>,
+    ZmRef<Series<DeltaDecoder<DecimalDecoder>>>,
+    ZmRef<Series<DeltaDecoder<DeltaDecoder<DecimalDecoder>>>>,
     ZmRef<Series<FloatDecoder>>,
-    ZmRef<TimeSeries>>;
+    ZmRef<TimeSeries>,
+    ZmRef<Series<IntDecoder>>,
+    ZmRef<Series<DeltaDecoder<IntDecoder>>>,
+    ZmRef<Series<DeltaDecoder<DeltaDecoder<IntDecoder>>>>>;
 
   struct Column {
     const ZfVField	*field = nullptr;
@@ -59,6 +66,7 @@ public:
     SeriesRef		series;
     Offset		start = 0;
 
+    unsigned valueType() const;
     Offset end() const;
   };
 
@@ -232,7 +240,9 @@ private:
   };
   using Fields = ZtArray<Field, ZtArrayHeapID<"Zdf.Binding.Fields">>;
   using Selection = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.Binding.Selection">>;
+  using Positions = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Binding.UInt128">>;
 
+  const Positions &checkedFields() const { return m_checkedFields; }
   template <unsigned Code> static void bindField(Field &);
   class ReadContext;
   using DecodeFn = ZmFn<Event(Offset, RowView)>;
@@ -245,6 +255,7 @@ private:
   ZfVSchema		*m_schema;
   Fields		m_fields;
   Selection		m_selection;
+  Positions		m_checkedFields;
   Event			m_error;
   SeriesIndex		m_timeIndex;
   bool			m_project;
@@ -264,11 +275,15 @@ public:
 
 private:
   using WriterRef = ZuUnion<
-    ZmRef<Writer<Decoder>>,
-    ZmRef<Writer<DeltaDecoder<>>>,
-    ZmRef<Writer<DeltaDecoder<DeltaDecoder<>>>>,
-    ZmRef<Writer<FloatDecoder>>>;
+    ZmRef<Writer<DecimalDecoder>>,
+    ZmRef<Writer<DeltaDecoder<DecimalDecoder>>>,
+    ZmRef<Writer<DeltaDecoder<DeltaDecoder<DecimalDecoder>>>>,
+    ZmRef<Writer<FloatDecoder>>,
+    ZmRef<Writer<IntDecoder>>,
+    ZmRef<Writer<DeltaDecoder<IntDecoder>>>,
+    ZmRef<Writer<DeltaDecoder<DeltaDecoder<IntDecoder>>>>>;
   using Writers = ZtArray<WriterRef, ZtArrayHeapID<"Zdf.Writers">>;
+  using CheckedValues = ZtArray<int128_t, ZtArrayHeapID<"Zdf.Writer.UInt128">>;
 
   DFWriter(RowBinding *, RowBinding::TimeFn, RowBinding::ReadyFn, ErrorFn);
   bool start();
@@ -281,6 +296,7 @@ private:
   RowBinding::ReadyFn	m_ready;
   ErrorFn		m_error;
   Writers		m_writers;
+  CheckedValues		m_checkedValues;
   unsigned		m_pending = 0;
   uint64_t		m_pendingStop = 0;
   StopFn		m_stopFn;

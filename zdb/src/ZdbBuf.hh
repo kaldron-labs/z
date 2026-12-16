@@ -85,8 +85,8 @@ struct IOBuf_ : public ZiIOBuf {
   }
 
   struct Print {
-    const IOBuf_ *buf = nullptr;
-    const AnyTable *table = nullptr;
+    const IOBuf_	*buf = nullptr;
+    const AnyTable	*table = nullptr;
     template <typename S> void print(S &s) const;
     friend ZuPrintFn ZuPrintType(Print *);
   };

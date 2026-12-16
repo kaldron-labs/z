@@ -13,7 +13,10 @@
 
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuSpan.hh>
+#include <zof/ZuSwitch.hh>
 #include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuUnroll.hh>
 #include <zof/ZmFn.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmPolymorph.hh>
@@ -27,10 +30,49 @@ class DataFrame;
 class FollowCtrl;
 class RowBinding;
 
-using ColumnValue = ZuUnion<ZuDecimal, double>;
-using ColumnBuffer = ZuUnion<ZuSpan<ZuDecimal>, ZuSpan<double>>;
+using ColumnValue = ZuUnion<ZuDecimal, double, int128_t>;
+using ColumnBuffer = ZuUnion<ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>>;
 using ReadColumn = ZuTuple<SeriesIndex, ColumnBuffer>;
-using ReadDoneFn = Reader<Decoder>::ReadDoneFn;
+using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
+
+// Owns the selected column storage for successive historical reads.
+class ReadBatch {
+  template <typename T>
+  using Values = ZtArray<T, ZtArrayHeapID<"Zdf.ReadBatch">>;
+
+public:
+  enum { Size = 32 };
+
+  template <typename ValueType>
+  void init(ZuSpan<ReadColumn> selection, ValueType &&valueType) {
+    uint64_t counts[ColumnValue::N]{};
+    for (const auto &entry : selection) ++counts[valueType(entry.p<0>())];
+    ZuUnroll::all<ZuMkSeq<ColumnValue::N>>([this, &counts](auto i) {
+      if (counts[i]) m_values.p<i>().length(counts[i] * Size);
+    });
+    uint64_t offsets[ColumnValue::N]{};
+    for (auto &entry : selection)
+      ZuSwitch::dispatch<ColumnValue::N>(valueType(entry.p<0>()), [
+	this, &entry, &offsets
+      ](auto i) {
+	using Span = ColumnBuffer::Type<i>;
+	entry.p<1>() = Span{m_values.p<i>().data() + offsets[i], Size};
+	offsets[i] += Size;
+      });
+  }
+
+  static void resize(ZuSpan<ReadColumn> selection, unsigned length) {
+    for (auto &entry : selection)
+      entry.p<1>().dispatch([length](auto, auto &span) {
+	span = ZuDecay<decltype(span)>{span.data(), length};
+      });
+  }
+
+  void null() { m_values.all([](auto &values) { values.null(); }); }
+
+private:
+  ZuTuple<Values<ZuDecimal>, Values<double>, Values<int128_t>> m_values;
+};
 
 // The view borrows the selected values for the duration of the callback.
 class RowView {
@@ -46,20 +88,23 @@ public:
   unsigned size() const { return m_columns.length(); }
   // Matches the discriminants of ColumnValue and ColumnBuffer.
   unsigned type(unsigned i) const { return m_columns[i].p<1>().type(); }
-  ZuDecimal decimal(unsigned i) const {
-    return m_live ? m_live[m_columns[i].p<0>()].p<0>() :
-      m_columns[i].p<1>().p<0>()[m_row];
-  }
-  double floating(unsigned i) const {
-    return m_live ? m_live[m_columns[i].p<0>()].p<1>() :
-      m_columns[i].p<1>().p<1>()[m_row];
-  }
+  ZuDecimal decimal(unsigned i) const { return get<ZuDecimal>(i); }
+  double floating(unsigned i) const { return get<double>(i); }
+  int128_t integer(unsigned i) const { return get<int128_t>(i); }
   ColumnValue value(unsigned i) const {
-    if (type(i)) return floating(i);
-    return decimal(i);
+    const auto &entry = m_columns[i];
+    if (m_live) return m_live[entry.p<0>()];
+    return entry.p<1>().cdispatch([row = m_row](auto, auto span) -> ColumnValue {
+      return span[row];
+    });
   }
 
 private:
+  template <typename T> T get(unsigned i) const {
+    const auto &entry = m_columns[i];
+    return m_live ? m_live[entry.p<0>()].p<T>() : entry.p<1>().p<ZuSpan<T>>()[m_row];
+  }
+
   ZuSpan<const ReadColumn>	m_columns;
   ZuSpan<const ColumnValue>	m_live;
   unsigned			m_row = 0;
@@ -73,11 +118,6 @@ friend DataFrame;
 friend class RowBinding;
 friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
-  enum { Batch = 32 };
-  struct DecimalBuffer { ZuDecimal values[Batch]; };
-  struct FloatBuffer { double values[Batch]; };
-  using Buffer = ZuUnion<void, DecimalBuffer, FloatBuffer>;
-  using Buffers = ZtArray<Buffer, ZtArrayHeapID<"Zdf.Follow.Buffer">>;
   using Selection = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.Follow.Selection">>;
 
   FollowCtrl(
@@ -114,7 +154,7 @@ private:
   FollowCtrl		*m_prev = nullptr;
   FollowCtrl		*m_nextReader = nullptr;
   Selection		m_selection;
-  Buffers		m_buffers;
+  ReadBatch		m_buffers;
   RowFn			m_row;
   CaughtUpFn		m_caughtUpFn;
   ErrorFn		m_error;

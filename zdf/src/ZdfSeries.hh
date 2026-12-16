@@ -7,7 +7,7 @@
 // Data Series
 // - chunked into blocks
 // - compressed (see ZdfCompress)
-// - decimal (ZuDecimal) and floating point (64bit double)
+// - integer (int128_t), decimal (ZuDecimal) and floating point (double)
 // - indexable (monotonically increasing, e.g. time series)
 // - support archiving of old data with purge()
 // - in-memory or file-backed (see ZdfMem / ZdfFile)
@@ -74,15 +74,44 @@ using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
 using StopFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.StopFn">>;
 using CaughtUpFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.CaughtUpFn">>;
 
-// the decoder determines the value type (decimal or floating point)
+template <typename Decoder> struct SeriesTraits;
+
+template <> struct SeriesTraits<IntDecoder> {
+  using Value = int128_t;
+  using DBBlk = DB::BlkInt;
+  static constexpr SeriesType::T Type = SeriesType::Int;
+};
+
+template <> struct SeriesTraits<DecimalDecoder> {
+  using Value = ZuDecimal;
+  using DBBlk = DB::BlkDecimal;
+  static constexpr SeriesType::T Type = SeriesType::Decimal;
+};
+
+template <> struct SeriesTraits<FloatDecoder> {
+  using Value = double;
+  using DBBlk = DB::BlkFloat;
+  static constexpr SeriesType::T Type = SeriesType::Float;
+};
+
+template <typename Base>
+struct SeriesTraits<DeltaDecoder<Base>> : SeriesTraits<Base> {
+  ZuAssert(
+    SeriesTraits<Base>::Type == SeriesType::Int ||
+    SeriesTraits<Base>::Type == SeriesType::IntDelta ||
+    SeriesTraits<Base>::Type == SeriesType::Decimal ||
+    SeriesTraits<Base>::Type == SeriesType::DecimalDelta);
+  static constexpr SeriesType::T Type = SeriesTraits<Base>::Type + 1;
+};
+
+// The decoder determines the series value type.
 template <typename Decoder_>
 class Reader : public ZmObject {
 public:
   using Decoder = Decoder_;
   using Series = Zdf::Series<Decoder>;
   using PValue = Decoder::Value; // primitive value
-  enum { Decimal = ZuIsSame<PValue, int128_t>{} };
-  using Value = ZuIf<Decimal, ZuDecimal, double>;
+  using Value = SeriesTraits<Decoder>::Value;
 
 private:
 friend Series;
@@ -275,10 +304,10 @@ inline auto node(Reader<Decoder> *ptr) {
 template <typename Decoder, typename PValue_ = Decoder::Value>
 class Writer__ : public ZmObject {
 public:
-  using Encoder = Zdf::Encoder<Decoder>;
+  using Encoder = Decoder::Encoder;
   using Series = Zdf::Series<Decoder>;
   using PValue = PValue_;
-  using Value = ZuIf<ZuIsSame<PValue, int128_t>{}, ZuDecimal, double>;
+  using Value = SeriesTraits<Decoder>::Value;
 
 private:
   friend Series;
@@ -383,7 +412,7 @@ template <typename Decoder_>
 class Series : public ZmObject {
 public:
   using Decoder = Decoder_;
-  using Encoder = Zdf::Encoder<Decoder>;
+  using Encoder = Decoder::Encoder;
   using Reader = Zdf::Reader<Decoder>;
   using ReadFn = Reader::Fn;
   using ReadDoneFn = Reader::ReadDoneFn;
@@ -392,10 +421,18 @@ public:
   using WriteFn = ZmFn<void(ZmRef<Writer>),
     ZmFnHeapID<"Zdf.Series.WriteFn">>;
   using PValue = Decoder::Value;
-  enum { Decimal = ZuIsSame<PValue, int128_t>{} };
-  using Value = ZuIf<Decimal, ZuDecimal, double>;
+  using Value = SeriesTraits<Decoder>::Value;
+  enum {
+    Decimal = ZuIsSame<Value, ZuDecimal>{},
+    Float = ZuIsSame<Value, double>{}
+  };
 
 private:
+  static Value fromRaw(PValue value) {
+    if constexpr (Decimal) return ZuDecimal{ZuDecimal::Unscaled{value}};
+    else return value;
+  }
+
   using ReaderList = Zdf::ReaderList<Decoder>;
   using RdrNode = Zdf::RdrNode<Decoder>;
 
@@ -407,8 +444,7 @@ protected:
       raw % NanoScale == 0;
   }
 
-  using DBSeries = ZuIf<Decimal, DB::SeriesDecimal, DB::SeriesFloat>;
-  using DBBlk = ZuIf<Decimal, DB::BlkDecimal, DB::BlkFloat>;
+  using DBBlk = SeriesTraits<Decoder>::DBBlk;
 
 private:
 friend Store;
@@ -421,25 +457,35 @@ template <typename, typename> friend class Writer__;
   void frameOwner(DataFrame *owner) { m_frameOwner = owner; }
 
 protected:
-  Series(Store *store, ZdbRowRef<DBSeries> dbSeries, bool timeSeries = false) :
+  Series(Store *store, ZdbRowRef<DB::Series> dbSeries, bool timeSeries = false) :
     m_store{store}, m_dbSeries{ZuMv(dbSeries)}, m_timeSeries{timeSeries}
   {
     m_dbSeries->pin();
     // these are immutable and frequently accessed, so cache them
     m_shard = m_dbSeries->shard();
     m_id = m_dbSeries->data().id;
-    m_name = &m_dbSeries->data().name;
+    m_name = m_dbSeries->data().name;
   }
 
 public:
-  virtual ~Series() { m_dbSeries->unpin(); }
+  virtual ~Series() {
+    if (!m_dbSeries) return;
+    invoke([row = ZuMv(m_dbSeries)] {
+      if (row->state() != ZdbRowState::Aborted) row->unpin();
+    });
+  }
+
+  static constexpr SeriesType::T Type = SeriesTraits<Decoder>::Type;
 
   Store *store() const { return m_store; }
   bool opened() const { return m_opened; }
-  ZdbRow<DBSeries> *dbSeries() const { return m_dbSeries; }
+  // Access the metadata row on its owning shard.
+  ZdbRow<DB::Series> *dbSeries() const {
+    return m_dbSeries && m_dbSeries->state() != ZdbRowState::Aborted ? m_dbSeries.ptr() : nullptr;
+  }
   unsigned shard() const { return m_shard; }
   SeriesID id() const { return m_id; }
-  const IDString &name() const { return *m_name; }
+  const IDString &name() const { return m_name; }
 
 public:
   // run/invoke on shard
@@ -675,13 +721,16 @@ private:
   }
 
   // open() - open series and query blk table to fill index
-  bool active() const;
+  bool admitting() const;
+  template <typename L> void openEnd(bool loaded, L fn);
 
   void open(auto fn) {
     ZmAssert(invoked());
 
-    m_index.head(m_dbSeries->data().blkOffset);
-    const auto &data = m_dbSeries->data();
+    auto row = dbSeries();
+    if (!row) { fn(nullptr); return; }
+    const auto &data = row->data();
+    m_index.head(data.blkOffset);
     blkTbl()->template nextRows<0>(
       ZuFwdTuple(data.id, data.blkOffset), true, IndexBlkSize,
       ZuLambda{[
@@ -689,29 +738,25 @@ private:
       ](auto &&self, auto result, unsigned) mutable {
 	if (done) return;
 	using Row = ZuStructTuple<DBBlk>;
-	if (result.template is<Row>()) { // fill index
-	  if (!this_->open_loadBlk(result.template p<Row>())) goto opened;
-	  const_cast<bool &>(rowRcvd) = true; // clang needs const_cast
-	} else { // complete
-	  if (!this_->active()) goto opened;
-	  if (!rowRcvd) goto opened;
-	  const_cast<bool &>(rowRcvd) = false; // clang needs const_cast
-	  this_->blkTbl()->template nextRows<0>(
-	    ZuFwdTuple(this_->m_dbSeries->data().id, this_->m_lastBlkOffset),
-	    false, IndexBlkSize, ZuMv(self));
-	}
-	return;
-      opened:
-	const_cast<bool &>(done) = true; // clang needs const_cast
-	// run open callback on the correct shard
-	this_->run([this_ = ZuMv(this_), fn = ZuMv(fn)]() mutable {
-	  if (!this_->active()) {
-	    fn(nullptr);
+	bool loaded = this_->admitting();
+	if (loaded) {
+	  if (result.template is<Row>()) {
+	    if (this_->open_loadBlk(result.template p<Row>())) {
+	      const_cast<bool &>(rowRcvd) = true; // clang needs const_cast
+	      return;
+	    }
+	    loaded = false;
+	  } else if (rowRcvd) {
+	    const_cast<bool &>(rowRcvd) = false; // clang needs const_cast
+	    this_->blkTbl()->template nextRows<0>(
+	      ZuFwdTuple(this_->id(), this_->m_lastBlkOffset),
+	      false, IndexBlkSize, ZuMv(self));
 	    return;
 	  }
-	  this_->m_opened = true;
-	  fn(ZuMv(this_));
-	});
+	}
+	const_cast<bool &>(done) = true; // clang needs const_cast
+	auto series = ZuMv(this_);
+	series->openEnd(loaded, ZuMv(fn));
       }});
   }
 
@@ -728,10 +773,8 @@ private:
   }
 
   ZdbTable<DB::BlkData> *blkDataTbl() const;
-  ZuIf<Decimal, ZdbTable<DB::SeriesDecimal> *, ZdbTable<DB::SeriesFloat> *>
-  seriesTbl() const;
-  ZuIf<Decimal, ZdbTable<DB::BlkDecimal> *, ZdbTable<DB::BlkFloat> *>
-  blkTbl() const;
+  ZdbTable<DB::Series> *seriesTbl() const;
+  ZdbTable<DBBlk> *blkTbl() const;
 
   BlkData *newBlkData(BlkOffset blkOffset) const {
     return newBlkData(blkOffset, blkDataTbl());
@@ -748,8 +791,8 @@ private:
 public:
   ZeException error(const char *op, Offset offset) const {
     return ZeEXCEPT(Error, "Zdf",
-      ([name = IDString{name()}, op, offset](auto &s) {
-	s << name << ": " << op << " at offset " << offset;
+      ([name = IDString{name()}, id = id(), op, offset](auto &s) {
+	s << name << " (series " << id << "): " << op << " at offset " << offset;
       }));
   }
 
@@ -842,7 +885,7 @@ private:
       write_newWriter(ZuMv(fn));
       return;
     }
-    if (m_lastBlk->count() == MaxBlkCount || (!Decimal && m_lastBlk->space() < 3)) {
+    if (m_lastBlk->count() == MaxBlkCount || (Float && m_lastBlk->space() < 3)) {
       write_rollover(ZuMv(fn));
       return;
     }
@@ -917,21 +960,9 @@ private:
     return &indexBlk->blks[blkOffset - indexBlk->offset];
   }
 
-  // store the first value in a new series (used for subsequent searching)
-  bool write_firstValue(Value value) {
-    bool committed = false;
-    seriesTbl()->template update<>(m_dbSeries, [value, &committed](ZdbRow<DBSeries> *row) {
-      if (!row) return;
-      auto &data = row->data();
-      data.first = value;
-      committed = bool(row->commit());
-    });
-    return committed;
-  }
   // main write function
   bool write_(Writer *writer, Value value) {
     auto offset = writer->encoder().offset();
-    if (ZuUnlikely(!(writer->offset() + offset)) && !write_firstValue(value)) return false;
     auto raw = [value] {
       if constexpr (Decimal) return value.value;
       else return value;
@@ -1025,10 +1056,7 @@ private:
       blkData->unpin();
       if (stopping && this_->m_writer.ptr() == stopping.ptr()) this_->savedBlk();
     };
-    auto last = [blk] {
-      if constexpr (Decimal) return ZuDecimal{ZuDecimal::Unscaled{blk->last.decimal}};
-      else return blk->last.float_;
-    }();
+    auto last = fromRaw(blk->template last<PValue>());
 
     if (blkData->state() == ZdbRowState::Undefined) {
       ZdbRowRef<DBBlk> dbBlk = new ZdbRow<DBBlk>{blkTbl(), m_shard};
@@ -1111,10 +1139,10 @@ private:
   const uint8_t *blockEnd(const Blk *blk, const BlkData *data) const {
     if (blk == m_lastBlk && m_writer && m_writer->encoder()) {
       const auto &encoder = m_writer->encoder();
-      if constexpr (Decimal)
-	return encoder.pos();
-      else
+      if constexpr (Float)
 	return encoder.pos() + bool(encoder.outBits());
+      else
+	return encoder.pos();
     }
     const auto &buf = data->data().buf;
     return buf.data() + buf.length();
@@ -1144,58 +1172,47 @@ private:
     auto i = ZuSearchPos(ZuSearch<false>(n, [this, first, target, appended](auto i) {
       auto blk = block(first + i);
       if (ZuUnlikely(!blk)) throw readError("find", first + i);
-      Value last = [this, blk, appended] {
-	if constexpr (Decimal) {
-	  if (blk == m_lastBlk && appended)
-	    return ZuDecimal{ZuDecimal::Unscaled{m_writer->encoder().last()}};
-	  return ZuDecimal{ZuDecimal::Unscaled{blk->last.decimal}};
-	} else {
-	  if (blk == m_lastBlk && appended) return m_writer->encoder().last();
-	  return blk->last.float_;
-	}
-      }();
-      return last < target ? 1 : -1;
+      auto last = blk == m_lastBlk && appended ?
+	m_writer->encoder().last() : blk->template last<PValue>();
+      return fromRaw(last) < target ? 1 : -1;
     }));
     return i < n ? first + i : m_lastBlkOffset + 1;
   }
 
   // called from Reader::purge()
   // - purge index up to, but not including, blkOffset
-  void purge(Reader *reader, BlkOffset blkOffset) {
+  void purge(BlkOffset blkOffset) {
+    if (!dbSeries()) {
+      m_dbSeries = nullptr;
+      ZiLogEvent(error("purge requires reopening series", blkOffset));
+      return;
+    }
     if (ZuUnlikely(!m_lastBlkOffset)) return;
     // The upper bound is exclusive, so the final block can be the new head.
     if (ZuUnlikely(blkOffset > m_lastBlkOffset)) blkOffset = m_lastBlkOffset;
     blkOffset &= ~IndexBlkMask;
     if (blkOffset <= m_index.head()) return;
-    auto prevBlk = getBlk(blkOffset - 1);
-    ZiAssert(prevBlk, "Zdf",
-      (name = ZeString{name()}),
-      name << " internal error - null prevBlk", return);
-    seriesTbl()->template update<>(m_dbSeries,
-      [this, prevBlk, blkOffset](ZdbRow<DBSeries> *row) {
-	if (!row) {
-	  ZiLogEvent(error("purge update failed", blkOffset));
-	  return;
-	}
-	auto &data = row->data();
-	if constexpr (Decimal) {
-	  data.first = ZuDecimal{ZuDecimal::Unscaled{prevBlk->last.decimal}};
-	} else {
-	  data.first = prevBlk->last.float_;
-	}
-	data.blkOffset = blkOffset;
-	if (row->commit()) m_index.head(blkOffset);
-	else ZiLogEvent(error("purge commit failed", blkOffset));
-      });
+    bool committed = false;
+    seriesTbl()->update(m_dbSeries, [blkOffset, &committed](ZdbRow<DB::Series> *row) {
+      if (!row) return;
+      row->data().blkOffset = blkOffset;
+      committed = bool(row->commit());
+    });
+    if (committed) {
+      m_index.head(blkOffset);
+      return;
+    }
+    if (!dbSeries()) m_dbSeries = nullptr;
+    ZiLogEvent(error("purge update failed", blkOffset));
   }
 
 private:
   Store			*m_store = nullptr;
   DataFrame		*m_frameOwner = nullptr;
-  ZdbRowRef<DBSeries>	m_dbSeries;
+  ZdbRowRef<DB::Series>	m_dbSeries;
   Shard			m_shard;
   SeriesID		m_id;
-  const IDString	*m_name = nullptr;
+  IDString		m_name;
   mutable Index		m_index;
   Blk			*m_lastBlk = nullptr;
   BlkOffset		m_lastBlkOffset = 0;
@@ -1211,12 +1228,12 @@ private:
   bool			m_timeSeries;
 };
 
-class TimeSeries : public Series<DeltaDecoder<>> {
-  using Base = Series<DeltaDecoder<>>;
+class TimeSeries : public Series<DeltaDecoder<DecimalDecoder>> {
+  using Base = Series<DeltaDecoder<DecimalDecoder>>;
 
 friend Store;
 
-  TimeSeries(Store *store, ZdbRowRef<Base::DBSeries> dbSeries) :
+  TimeSeries(Store *store, ZdbRowRef<DB::Series> dbSeries) :
     Base{store, ZuMv(dbSeries), true}
   {
     m_epoch = this->dbSeries()->data().epoch.as_time();
@@ -1224,6 +1241,8 @@ friend Store;
 
 public:
   virtual ~TimeSeries() = default;
+
+  static constexpr SeriesType::T Type = SeriesType::Time;
 
   ZuTime epoch() const { return m_epoch; }
 
@@ -1529,10 +1548,7 @@ inline void Reader<Decoder>::drain()
       auto value = m_target.template p<Value>();
       bool found = m_decoder.search(
 	[value](PValue skip, unsigned rle) {
-	  if constexpr (Decimal)
-	    return ZuDecimal{ZuDecimal::Unscaled{skip}} < value ? rle : 0;
-	  else
-	    return skip < value ? rle : 0;
+	  return Series::fromRaw(skip) < value ? rle : 0;
 	});
       m_next = m_blkFirst + m_decoder.offset();
       if (found && m_next < blockEnd) {
@@ -1561,11 +1577,7 @@ inline void Reader<Decoder>::drain()
       fail(m_series->readError("decode block", m_next));
       return;
     }
-    Value value;
-    if constexpr (Decimal)
-      value = ZuDecimal{ZuDecimal::Unscaled{raw}};
-    else
-      value = raw;
+    auto value = Series::fromRaw(raw);
 
     ++m_next;
     if (m_dest.length())
@@ -1626,7 +1638,7 @@ inline void Reader<Decoder>::complete(ReadResult result)
 template <typename Decoder>
 inline void Reader<Decoder>::Ctrl::purge()
 {
-  const_cast<Series *>(reader.series())->purge(&reader, reader.m_blkOffset);
+  const_cast<Series *>(reader.series())->purge(reader.m_blkOffset);
 }
 
 // Writer implementation

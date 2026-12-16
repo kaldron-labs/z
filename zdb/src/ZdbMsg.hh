@@ -45,9 +45,9 @@ ZfStruct(ZdbAPI, (DBState, FB),
 Zfb::AsTable<"Zdb_.fbs.DBState"> ZfbFmt(DBState *);
 
 struct Heartbeat {
-  ZuCSpan host;
-  uint32_t state, nShards;
-  const DBState *dbState;
+  ZuCSpan	host;
+  uint32_t	state, nShards;
+  const DBState	*dbState;
 };
 ZfStruct(ZdbAPI, (Heartbeat, FB),
   (host,,			String),
@@ -57,12 +57,12 @@ ZfStruct(ZdbAPI, (Heartbeat, FB),
 Zfb::AsTable<"Zdb_.fbs.Heartbeat"> ZfbFmt(Heartbeat *);
 
 struct Record {
-  ZuCSpan table;
-  UN un;
-  SN sn;
-  VN vn;
-  Shard shard;
-  ZuBSpan data;
+  ZuCSpan	table;
+  UN		un;
+  SN		sn;
+  VN		vn;
+  Shard		shard;
+  ZuBSpan	data;
 };
 ZfStruct(ZdbAPI, (Record, FB),
   (table,,			String),

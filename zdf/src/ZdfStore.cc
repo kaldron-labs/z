@@ -19,10 +19,10 @@ namespace DB {
 
 ZfStructImpl(Frame);
 ZfStructImpl(Frame, FB);
-ZfStructImpl(SeriesDecimal);
-ZfStructImpl(SeriesDecimal, FB);
-ZfStructImpl(SeriesFloat);
-ZfStructImpl(SeriesFloat, FB);
+ZfStructImpl(Series);
+ZfStructImpl(Series, FB);
+ZfStructImpl(BlkInt);
+ZfStructImpl(BlkInt, FB);
 ZfStructImpl(BlkDecimal);
 ZfStructImpl(BlkDecimal, FB);
 ZfStructImpl(BlkFloat);
@@ -54,8 +54,8 @@ void Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
 
   constexpr const char *tables[]{
     "zdf.frame",
-    "zdf.series_decimal",
-    "zdf.series_float",
+    "zdf.series",
+    "zdf.blk_int",
     "zdf.blk_decimal",
     "zdf.blk_float",
     "zdf.blk_data"
@@ -73,11 +73,10 @@ void Store::init(Zdb *db)
     (state = m_state), "invalid state=" << state, return);
 
   m_db = db;
-  m_dfOpens.length(db->nShards());
   m_dfActive.length(db->nShards());
   m_frameTbl = db->initTable<DB::Frame>("zdf.frame");
-  m_seriesDecimalTbl = db->initTable<DB::SeriesDecimal>("zdf.series_decimal");
-  m_seriesFloatTbl = db->initTable<DB::SeriesFloat>("zdf.series_float");
+  m_seriesTbl = db->initTable<DB::Series>("zdf.series");
+  m_blkIntTbl = db->initTable<DB::BlkInt>("zdf.blk_int");
   m_blkDecimalTbl = db->initTable<DB::BlkDecimal>("zdf.blk_decimal");
   m_blkFloatTbl = db->initTable<DB::BlkFloat>("zdf.blk_float");
   m_blkDataTbl = db->initTable<DB::BlkData>("zdf.blk_data");
@@ -89,13 +88,12 @@ void Store::final()
 {
   m_state = StoreState::Uninitialized;
   m_db = nullptr;
-  m_dfOpens.null();
   m_dfActive.null();
   m_major = 0;
   m_frameTbl = nullptr;
 
-  m_seriesDecimalTbl = nullptr;
-  m_seriesFloatTbl = nullptr;
+  m_seriesTbl = nullptr;
+  m_blkIntTbl = nullptr;
   m_blkDecimalTbl = nullptr;
   m_blkFloatTbl = nullptr;
   m_blkDataTbl = nullptr;
@@ -111,7 +109,7 @@ void Store::open(OpenFn fn)
     }
     m_state = StoreState::Opening;
     m_major = 0;
-    m_nextSeriesID = 1;
+    m_lastSeriesID = 0;
     m_openFn = ZuMv(fn);
     open_0();
   });
@@ -138,27 +136,16 @@ void Store::openEnd(DFTask next)
 
 void Store::open_0()
 {
-  m_seriesDecimalTbl->selectKeys<0>(ZuTuple<>{}, 1, [this](auto max, unsigned) {
-    using Key = ZuStructKeyT<DB::SeriesDecimal>;
+  m_seriesTbl->selectKeys<0>(ZuTuple<>{}, 1, [this](auto max, unsigned) {
+    using Key = ZuStructKeyT<DB::Series>;
     if (max.template is<Key>())
-      m_nextSeriesID.maximum(max.template p<Key>().template p<0>() + 1);
+      m_lastSeriesID = max.template p<Key>().template p<0>();
     else
       openEnd([this] { open_1(); });
   });
 }
 
 void Store::open_1()
-{
-  m_seriesFloatTbl->selectKeys<0>(ZuTuple<>{}, 1, [this](auto max, unsigned) {
-    using Key = ZuStructKeyT<DB::SeriesFloat>;
-    if (max.template is<Key>())
-      m_nextSeriesID.maximum(max.template p<Key>().template p<0>() + 1);
-    else
-      openEnd([this] { open_2(); });
-  });
-}
-
-void Store::open_2()
 {
   // All catalog rows agree on the major, so one row across the DB suffices.
   using Row = ZdbTable<DB::Frame>::Tuple;
@@ -183,6 +170,17 @@ void Store::opened(bool ok)
   fn(ok);
 }
 
+SeriesID Store::allocSeriesID()
+{
+  SeriesID last = m_lastSeriesID;
+  while (last < ZuCmp<SeriesID>::maximum()) {
+    auto previous = m_lastSeriesID.cmpXch(last + 1, last);
+    if (previous == last) return last + 1;
+    last = previous;
+  }
+  return 0;
+}
+
 static constexpr char framePrefix[] = "@df/";
 
 bool Store::reserved(ZuCSpan name)
@@ -204,27 +202,6 @@ static Shard route(const Zdb *db, ZuCSpan name)
 }
 
 Shard Store::shard(const FrameKey &key) const { return route(m_db, canonical(key)); }
-
-void Store::queueDFOpen(Shard shard, const FrameString &name, DFTask start)
-{
-  auto &slot = m_dfOpens[shard];
-  if (!slot) slot = new DFOpenMap{ZmHashParams{}.bits(2)};
-  if (auto opens = slot->findVal(name)) {
-    opens->push(ZuMv(start));
-    return;
-  }
-  slot->add(name, ZmRef<DFOpen>{new DFOpen});
-  start();
-}
-
-void Store::finishDFOpen(Shard shard, const FrameString &name)
-{
-  auto &opens = m_dfOpens[shard];
-  if (auto next = opens->findVal(name)->shift())
-    run(shard, [next = ZuMv(next)] { next(); });
-  else
-    opens->del(name);
-}
 
 ZmRef<DataFrame> Store::activeDF(Shard shard, const FrameString &key)
 {
@@ -284,8 +261,7 @@ friend ZuStringT<"Zdf.Store.Open"> ZmHeapID(Open *);
 
   using FrameRow = ZdbRow<DB::Frame>;
   using FrameRef = ZdbRowRef<DB::Frame>;
-  using DecimalRef = ZdbRowRef<DB::SeriesDecimal>;
-  using FloatRef = ZdbRowRef<DB::SeriesFloat>;
+  using SeriesRef = ZdbRowRef<DB::Series>;
   using Codec = DataFrame::Codec;
 
 public:
@@ -300,7 +276,6 @@ public:
 
   void start()
   {
-    if (!m_store->admitting()) { finish(); return; }
     if (m_schema) {
       if (!m_schema->allocFn) { fail("unfinished supplied schema"); return; }
       unsigned major = m_store->m_major;
@@ -371,11 +346,12 @@ private:
   bool validStarts(const Starts &) const;
   ZuTime proposedEpoch() const;
   FrameString component(SeriesIndex) const;
-  bool epochMatches(const DB::SeriesDecimal &);
+  bool epochMatches(const DB::Series &);
   void inspect(SeriesIndex);
-  void inspected(SeriesIndex, DecimalRef, FloatRef);
+  void inspected(SeriesIndex, SeriesRef);
   void inspected();
-  template <typename Series> void open(SeriesIndex, ZdbRowRef<typename Series::DBSeries>);
+  template <typename L> void dispatchSeries(Codec::T, L);
+  template <typename Series> void open(SeriesIndex, SeriesRef);
   template <typename Series> void opened(SeriesIndex, bool creating, ZmRef<Series>);
   void step(SeriesIndex, bool creating);
   bool fits() const;
@@ -598,7 +574,7 @@ FrameString Store::Open::component(SeriesIndex i) const
   return name;
 }
 
-bool Store::Open::epochMatches(const DB::SeriesDecimal &series)
+bool Store::Open::epochMatches(const DB::Series &series)
 {
   auto found = series.epoch.as_time();
   auto expected = m_frame->epoch();
@@ -616,43 +592,26 @@ void Store::Open::inspect(SeriesIndex i)
   if (!m_store->admitting()) { finish(); return; }
   if (i == m_frame->columns().length()) { inspected(); return; }
   IDString name{component(i)};
-  m_store->m_seriesDecimalTbl->find<1>(m_shard, ZuFwdTuple(name), [
-    self = ZmRef(this), i, name
-  ](DecimalRef decimal) mutable {
-    if (!self->m_store->admitting()) { self->finish(); return; }
-    self->m_store->m_seriesFloatTbl->find<1>(self->m_shard, ZuFwdTuple(name), [
-      self, i, decimal = ZuMv(decimal)
-    ](FloatRef floating) mutable {
-      self->inspected(i, ZuMv(decimal), ZuMv(floating));
-    });
+  m_store->seriesTbl()->find<1>(m_shard, ZuFwdTuple(name), [
+    self = ZmRef(this), i
+  ](SeriesRef row) {
+    self->inspected(i, ZuMv(row));
   });
 }
 
-void Store::Open::inspected(SeriesIndex i, DecimalRef decimal, FloatRef floating)
+void Store::Open::inspected(SeriesIndex i, SeriesRef row)
 {
   if (!m_store->admitting()) { finish(); return; }
-  auto &column = m_frame->columns()[i];
-  if ((decimal && (i >= m_existing || column.codec == Codec::Float)) ||
-      (floating && (i >= m_existing || column.codec != Codec::Float))) {
-    fail("catalog component collides with a stored series");
-    return;
-  }
-  if (decimal) {
-    switch (column.codec) {
-      case Codec::Time:
-	if (epochMatches(decimal->data())) open<TimeSeries>(i, ZuMv(decimal));
-	break;
-      case Codec::Plain: open<Series<Decoder>>(i, ZuMv(decimal)); break;
-      case Codec::Delta: open<Series<DeltaDecoder<>>>(i, ZuMv(decimal)); break;
-      case Codec::Delta2:
-	open<Series<DeltaDecoder<DeltaDecoder<>>>>(i, ZuMv(decimal));
-	break;
-      default: fail("invalid component codec"); break;
+  if (row) {
+    auto codec = m_frame->columns()[i].codec;
+    if (i >= m_existing || row->data().type != codec) {
+      fail("catalog component collides with a stored series");
+      return;
     }
-    return;
-  }
-  if (floating) {
-    open<Series<FloatDecoder>>(i, ZuMv(floating));
+    if (codec != Codec::Time || epochMatches(row->data()))
+      dispatchSeries(codec, [this, i, row = ZuMv(row)]<typename Series>() mutable {
+	open<Series>(i, ZuMv(row));
+      });
     return;
   }
   if (i < m_existing && (!m_schema || m_row)) {
@@ -662,8 +621,26 @@ void Store::Open::inspected(SeriesIndex i, DecimalRef decimal, FloatRef floating
   step(i + 1, false);
 }
 
+template <typename L>
+void Store::Open::dispatchSeries(Codec::T codec, L fn)
+{
+  using IntDelta = DeltaDecoder<IntDecoder>;
+  using DecimalDelta = DeltaDecoder<DecimalDecoder>;
+  switch (codec) {
+    case Codec::Int: fn.template operator()<Series<IntDecoder>>(); break;
+    case Codec::IntDelta: fn.template operator()<Series<IntDelta>>(); break;
+    case Codec::IntDelta2: fn.template operator()<Series<DeltaDecoder<IntDelta>>>(); break;
+    case Codec::Plain: fn.template operator()<Series<DecimalDecoder>>(); break;
+    case Codec::Delta: fn.template operator()<Series<DecimalDelta>>(); break;
+    case Codec::Delta2: fn.template operator()<Series<DeltaDecoder<DecimalDelta>>>(); break;
+    case Codec::Float: fn.template operator()<Series<FloatDecoder>>(); break;
+    case Codec::Time: fn.template operator()<TimeSeries>(); break;
+    default: fail("invalid component codec"); break;
+  }
+}
+
 template <typename Series>
-void Store::Open::open(SeriesIndex i, ZdbRowRef<typename Series::DBSeries> row)
+void Store::Open::open(SeriesIndex i, SeriesRef row)
 {
   ZmRef<Series> series = new Series{m_store, ZuMv(row)};
   series->open([self = ZmRef(this), i](ZmRef<Series> series) mutable {
@@ -779,13 +756,9 @@ void Store::Open::create(SeriesIndex i)
     return;
   }
 
-  switch (columns[i].codec) {
-    case Codec::Plain: create<Series<Decoder>>(i); break;
-    case Codec::Delta: create<Series<DeltaDecoder<>>>(i); break;
-    case Codec::Delta2: create<Series<DeltaDecoder<DeltaDecoder<>>>>(i); break;
-    case Codec::Float: create<Series<FloatDecoder>>(i); break;
-    case Codec::Time: create<TimeSeries>(i); break;
-  }
+  dispatchSeries(columns[i].codec, [this, i]<typename Series>() {
+    create<Series>(i);
+  });
 }
 
 template <typename Series>
@@ -816,7 +789,6 @@ void Store::Open::fail(ZuCSpan why)
 void Store::Open::finish(ZmRef<DataFrame> frame)
 {
   auto fn = ZuMv(m_fn);
-  m_store->finishDFOpen(m_shard, m_name);
   fn(ZuMv(frame));
 }
 
@@ -878,8 +850,8 @@ void Store::openDF_(
       return;
     }
     auto request = ZmRef<Open>{new Open{
-      this, shard, ZuMv(key), name, version, schema, mode, epoch, ZuMv(fn)
+      this, shard, ZuMv(key), ZuMv(name), version, schema, mode, epoch, ZuMv(fn)
     }};
-    queueDFOpen(shard, name, [request = ZuMv(request)] { request->start(); });
+    request->start();
   });
 }

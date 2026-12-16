@@ -10,6 +10,7 @@
 #include <zof/ZuHash.hh>
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
+#include <zof/ZuUnroll.hh>
 
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmBlock.hh>
@@ -159,9 +160,75 @@ ZfStruct(, TickSize,
   (unsignedSize,	(Series),	UInt64));
 
 struct ProjectionQuantity {
-  uint64_t	quantity;
+  uint8_t	quantity;
 };
-ZfStruct(, ProjectionQuantity, (quantity, (Series), UInt64));
+ZfStruct(, ProjectionQuantity, (quantity, (Series), UInt8));
+
+struct IntegerRow {
+  int128_t	signedWide;
+  uint128_t	unsignedWide;
+  int64_t	signedLarge;
+  uint64_t	unsignedLarge;
+  int32_t	signedWord;
+  uint32_t	unsignedWord;
+  int16_t	signedShort;
+  uint16_t	unsignedShort;
+  int8_t	signedByte;
+  uint8_t	unsignedByte;
+};
+ZfStruct(, IntegerRow,
+  (signedWide,	 (Series),		Int128),
+  (unsignedWide, (Series),		UInt128),
+  (signedLarge,	 (Series, Delta2),	Int64),
+  (unsignedLarge,(Series, Delta2),	UInt64),
+  (signedWord,	 (Series, Delta),	Int32),
+  (unsignedWord, (Series, Delta),	UInt32),
+  (signedShort,	 (Series),		Int16),
+  (unsignedShort,(Series),		UInt16),
+  (signedByte,	 (Series),		Int8),
+  (unsignedByte, (Series),		UInt8));
+
+struct CheckedGetters {
+  ZmFn<void()>	stop;
+  unsigned	firstCalls = 0;
+  unsigned	secondCalls = 0;
+
+  uint128_t first(uint128_t value) {
+    ++firstCalls;
+    if (stop) stop();
+    return value;
+  }
+  uint128_t second(uint128_t value) {
+    ++secondCalls;
+    return value;
+  }
+};
+
+struct CheckedRow {
+  uint128_t		firstValue;
+  uint128_t		secondValue;
+  double		price;
+  CheckedGetters	*getters;
+
+  uint128_t first() const { return getters->first(firstValue); }
+  uint128_t second() const { return getters->second(secondValue); }
+};
+ZfStruct(, CheckedRow,
+  (price,	   (Series),	Float),
+  ((first, RdFn),  (Series),	UInt128),
+  ((second, RdFn), (Series),	UInt128));
+
+struct TimedCheckedRow {
+  uint128_t	first;
+  uint128_t	second;
+  double	price;
+  ZuTime	event;
+};
+ZfStruct(, TimedCheckedRow,
+  (event,	(Series, Index),	Time),
+  (price,	(Series),		Float),
+  (first,	(Series),		UInt128),
+  (second,	(Series),		UInt128));
 
 template <typename T, typename L>
 static auto onShard(Zdf::Shard shard, L start)
@@ -534,10 +601,8 @@ static void concurrentEpoch()
   FrameKey key{"race", "history"};
   const ZuTime epoch{"1980/01/01"};
   const ZuTime alternate{"1975/01/01"};
-  FrameRef first, second, unrelated;
+  FrameRef first, unrelated;
   FrameKey other{"race", "unrelated"};
-  // Select a key on the opposite shard so the queue cannot serialize it.
-  if (store->shard(key) == store->shard(other)) other.name << 'x';
   for (unsigned i = 0; i < 32 && store->shard(key) == store->shard(other); ++i)
     other.name << 'x';
   ZuCheck(store->shard(key) != store->shard(other));
@@ -547,17 +612,14 @@ static void concurrentEpoch()
       first = ZuMv(frame);
       completions.post();
     });
-  store->openDF(key, {1, 0, 0}, ZfSchema<HistoricalRow>::instance(),
-    OpenMode::CreateIfMissing, alternate, [&second, &completions](auto frame) {
-      second = ZuMv(frame);
-      completions.post();
-    });
   store->openDF(other, {1, 0, 0}, ZfSchema<HistoricalRow>::instance(),
     OpenMode::CreateIfMissing, [&unrelated, &completions](auto frame) {
       unrelated = ZuMv(frame);
       completions.post();
     });
-  for (unsigned i = 0; i < 3; ++i) completions.wait();
+  completions.wait();
+  completions.wait();
+  auto second = open<HistoricalRow>(key, {1, 0, 0}, OpenMode::CreateIfMissing, alternate);
   ZuCheck(first && second && unrelated && first.ptr() == second.ptr());
   ZuCheck(first && second && first->epoch() == epoch && second->epoch() == epoch);
 }
@@ -581,21 +643,20 @@ static void componentNames()
   ZuCheck(open<Tick>(longKey, {1, 0, 0}));
   longKey.name << '0';
   ZuCheck(!open<Tick>(longKey, {1, 0, 0}));
-  using DirectRef = ZmRef<Series<Decoder>>;
+  using DirectRef = ZmRef<Series<DecimalDecoder>>;
   auto reserved = ZmBlock<DirectRef>{}([](auto done) {
-    store->openSeries<Decoder, true>(0, "@df/1:n1:k/0", ZuMv(done));
+    store->openSeries<DecimalDecoder, true>(0, "@df/1:n1:k/0", ZuMv(done));
   });
   ZuCheck(!reserved);
 }
 
-static void mismatchedEpoch()
+static void damagedComponent(const Zdf::FrameKey &key, uint8_t type, ZuTime actual)
 {
-  ZuTestScope(mismatchedEpoch);
+  ZuTestScope(damagedComponent);
   using namespace Zdf;
-  const FrameKey key{"test", "wrongEpoch"};
   auto shard = store->shard(key);
-  const ZuTime expected{"1980/01/01"}, actual{"1975/01/01"};
-  auto staged = onShard<bool>(shard, [key, shard, expected, actual](auto done) {
+  const ZuTime expected{"1980/01/01"};
+  auto staged = onShard<bool>(shard, [key, shard, expected, actual, type](auto done) {
     auto table = store->frameTbl();
     ZmRef<ZdbRow<DB::Frame>> row = new ZdbRow<DB::Frame>{table, shard};
     FrameString json;
@@ -605,14 +666,16 @@ static void mismatchedEpoch()
       .version = ZuSemVer(1, 0, 0).value(),
       .json = ZuMv(json), .epoch = expected, .starts = {0, 0}
     };
-    table->insert(ZuMv(row), [shard, actual, done](ZdbRow<DB::Frame> *record) {
+    table->insert(ZuMv(row), [key, shard, actual, type, done](ZdbRow<DB::Frame> *record) {
       if (!record || !record->commit()) { done(false); return; }
-      auto table = store->seriesDecimalTbl();
-      ZmRef<ZdbRow<DB::SeriesDecimal>> row = new ZdbRow<DB::SeriesDecimal>{table, shard};
-      new (row->ptr()) DB::SeriesDecimal{
-	.id = 0xffffU, .name = "@df/4:test10:wrongEpoch/0", .epoch = actual
+      auto table = store->seriesTbl();
+      ZmRef<ZdbRow<DB::Series>> row = new ZdbRow<DB::Series>{table, shard};
+      IDString name;
+      name << "@df/4:test" << ZuBoxed(key.name.length()) << ':' << key.name << "/0";
+      new (row->ptr()) DB::Series{
+	.id = 0xffffU + uint32_t(type), .name = name, .type = type, .epoch = actual
       };
-      table->insert(ZuMv(row), [done](ZdbRow<DB::SeriesDecimal> *record) {
+      table->insert(ZuMv(row), [done](ZdbRow<DB::Series> *record) {
 	done(record && record->commit());
       });
     });
@@ -620,6 +683,63 @@ static void mismatchedEpoch()
   ZuCheck(staged);
   ZuCheck(!open(key));
   ZuCheck(!open<HistoricalRow>(key, {1, 0, 0}));
+}
+
+static void standaloneNames()
+{
+  ZuTestScope(standaloneNames);
+  using namespace Zdf;
+  using Delta = DeltaDecoder<DecimalDecoder>;
+  using DirectRef = ZmRef<Series<Delta>>;
+  using PlainRef = ZmRef<Series<DecimalDecoder>>;
+  using FloatRef = ZmRef<Series<FloatDecoder>>;
+  constexpr Shard shard = 1;
+  const IDString name{"standalone"};
+  const auto before = store->seriesTbl()->count();
+  ZuCheck(!ZmBlock<DirectRef>{}([&name](auto done) {
+    store->openSeries<Delta, false>(shard, name, ZuMv(done));
+  }));
+  ZuCheck(store->seriesTbl()->count() == before);
+  auto first = ZmBlock<DirectRef>{}([&name](auto done) {
+    store->openSeries<Delta, true>(shard, name, ZuMv(done));
+  });
+  ZuCheck(first);
+  if (!first) return;
+  const auto rows = store->seriesTbl()->count();
+  ZuCheck(rows == before + 1);
+  auto second = ZmBlock<DirectRef>{}([&name](auto done) {
+    store->openSeries<Delta, false>(shard, name, ZuMv(done));
+  });
+  ZuCheck(second && first->id() == second->id());
+  ZuCheck(onShard<bool>(shard, [first](auto done) {
+    done(first->dbSeries()->data().type == SeriesType::DecimalDelta);
+  }));
+  ZuCheck(!ZmBlock<PlainRef>{}([&name](auto done) {
+    store->openSeries<DecimalDecoder, true>(shard, name, ZuMv(done));
+  }));
+  ZuCheck(!ZmBlock<FloatRef>{}([&name](auto done) {
+    store->openSeries<FloatDecoder, true>(shard, name, ZuMv(done));
+  }));
+  ZuCheck(!ZmBlock<ZmRef<TimeSeries>>{}([&name](auto done) {
+    store->openTimeSeries<true>(shard, name, ZuTime{0}, ZuMv(done));
+  }));
+  ZuCheck(store->seriesTbl()->count() == rows);
+}
+
+static void closedStore()
+{
+  ZuTestScope(closedStore);
+  using namespace Zdf;
+  auto rows = store->seriesTbl()->count();
+  using DirectRef = ZmRef<Series<DecimalDecoder>>;
+  ZuCheck(!onShard<DirectRef>(1, [](auto done) {
+    store->openSeries<DecimalDecoder, true>(1, "atClose", [done](DirectRef series) {
+      done(ZuMv(series));
+    });
+    store->close();
+  }));
+  ZuCheck(!open<Tick>({"test", "afterClose"}, {1, 0, 0}));
+  ZuCheck(store->seriesTbl()->count() == rows);
 }
 
 static void compatibility()
@@ -705,6 +825,248 @@ static void compatibility()
   ZuCheck(catalogJSON() == original);
 }
 
+template <typename T>
+static T integerBound(unsigned row)
+{
+  if (!row) return ZuCmp<T>::null();
+  if (row == 1) return ZuCmp<T>::minimum();
+  if constexpr (ZuIsSame<T, uint128_t>{}) return uint128_t(ZuCmp<int128_t>::maximum());
+  else return ZuCmp<T>::maximum();
+}
+
+static void integerBindings()
+{
+  ZuTestScope(integerBindings);
+  using namespace Zdf;
+  FrameKey key{"test", "integerBindings"};
+  auto frame = open<IntegerRow>(key, {1, 0, 0});
+  ZuCheck(frame);
+  if (!frame) return;
+  using Fields = ZuFields<IntegerRow>;
+  ZuCheck(append<IntegerRow>(frame, [](auto &writer) {
+    for (unsigned i = 0; i < 3; ++i) {
+      IntegerRow row;
+      ZuUnroll::all<Fields>([&row, i]<typename F> {
+	F::set(row, integerBound<typename F::T>(i));
+      });
+      if (!writer.write(row)) return false;
+    }
+    return true;
+  }));
+  frame = nullptr;
+  frame = open(key);
+  ZuCheck(frame);
+  if (!frame) return;
+  auto factory = frame->factory();
+  ZuCheck(append(frame, factory, [factory](auto &writer) {
+    auto row = ZfLocal(factory);
+    for (unsigned i = 0; i < 3; ++i) {
+      ZuUnroll::all<Fields>([factory, &row, i]<typename F> {
+	auto slot = factory->lookup(F::id());
+	factory->fields[slot]->set.template set<F::Code>(
+	  row.ptr(), slot, integerBound<typename F::T>(i));
+      });
+      if (!writer.write(*row)) return false;
+    }
+    return true;
+  }));
+  unsigned next = 0;
+  bool matches = true;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &next, &matches](auto done) {
+    frame->bind(ZfSchema<IntegerRow>::instance()).read(0, 6,
+      [&next, &matches](Offset offset, const IntegerRow &row) {
+	matches = matches && offset == next++;
+	ZuUnroll::all<Fields>([&row, offset, &matches]<typename F> {
+	  matches = matches && F::get(row) == integerBound<typename F::T>(offset % 3);
+	});
+      }, [&next, &matches, done](ReadResult result) {
+	done(matches && next == 6 && result.is<ReadRange>() && result.p<ReadRange>().next == 6);
+      });
+  }));
+  next = 0;
+  matches = true;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, factory, &next, &matches](auto done) {
+    frame->bind(factory).read(0, 6, [factory, &next, &matches](
+      Offset offset, const ZfVTuple &row
+    ) {
+      matches = matches && offset == next++;
+      ZuUnroll::all<Fields>([factory, &row, offset, &matches]<typename F> {
+	auto slot = factory->lookup(F::id());
+	matches = matches && factory->fields[slot]->get.template get<F::Code>(&row, slot) ==
+	  integerBound<typename F::T>(offset % 3);
+      });
+    }, [&next, &matches, done](ReadResult result) {
+      done(matches && next == 6 && result.is<ReadRange>() && result.p<ReadRange>().next == 6);
+    });
+  }));
+}
+
+struct CheckedAttempt {
+  uint128_t	first;
+  uint128_t	second;
+  const char	*invalid = nullptr;
+  bool		stopInGetter = false;
+};
+
+static int128_t checkedValue(uint128_t value)
+{
+  return value == ZuCmp<uint128_t>::null() ? ZuCmp<int128_t>::null() : int128_t(value);
+}
+
+template <bool External, typename Schema, typename Put>
+static bool checkedAppend(
+  const FrameRef &frame, Schema *schema, Zdf::Offset before, CheckedAttempt attempt, Put put)
+{
+  using namespace Zdf;
+  struct State {
+    CheckedGetters	getters;
+    ZmRef<FollowCtrl>	reader;
+    StopFn		stopped;
+    unsigned		delivered = 0;
+    unsigned		errors = 0;
+    bool		matches = true;
+    bool		acquired = false;
+    bool		stoppedInGetter = false;
+  } state;
+  return onShard<bool>(frame->shard(), [
+    frame, schema, before, attempt, &state, put = ZuMv(put)
+  ](auto done) {
+    const SeriesIndex selected[]{
+      frame->seriesIndex("price"), frame->seriesIndex("first"), frame->seriesIndex("second")
+    };
+    state.reader = frame->follow(before, selected,
+      [&state, before, attempt](FollowCtrl &, Offset offset, RowView row) {
+	++state.delivered;
+	state.matches = state.matches && !attempt.invalid && !attempt.stopInGetter &&
+	  offset == before && row.floating(0) == 9. &&
+	  row.integer(1) == checkedValue(attempt.first) &&
+	  row.integer(2) == checkedValue(attempt.second);
+      }, [frame, schema, before, attempt, &state, put, done] {
+	auto ready = [frame, before, attempt, &state, put, done](auto writer) {
+	  if (attempt.stopInGetter) state.getters.stop = [&writer, &state] {
+	    writer.stop([&state] {
+	      state.stoppedInGetter = true;
+	      auto stopped = ZuMv(state.stopped);
+	      stopped();
+	    });
+	  };
+	  state.acquired = true;
+	  auto written = put(writer, state.getters, attempt);
+	  state.getters.stop = {};
+	  const bool accept = !attempt.invalid && !attempt.stopInGetter;
+	  const auto end = before + accept;
+	  const bool firstInvalid = attempt.invalid && ZuCSpan{attempt.invalid} == "first";
+	  bool ok = written == accept && writer.failed() == bool(attempt.invalid) &&
+	    writer.stopped() == !accept && state.getters.firstCalls == 1 &&
+	    state.getters.secondCalls == unsigned(!attempt.stopInGetter && !firstInvalid) &&
+	    state.delivered == unsigned(accept) && state.matches &&
+	    state.errors == unsigned(attempt.invalid != nullptr) && frame->count() == end;
+	  for (const auto &column : frame->columns()) ok = ok && column.end() == end;
+	  auto finish = [ok, &state, done] {
+	    state.reader->stop([ok, done] { done(ok); });
+	  };
+	  if (attempt.stopInGetter && state.getters.firstCalls) {
+	    if (state.stoppedInGetter) finish();
+	    else state.stopped = ZuMv(finish);
+	  } else writer.stop(ZuMv(finish));
+	};
+	auto error = [before, attempt, &state, done](Event event) {
+	  ++state.errors;
+	  auto where = ZeString{} << "offset " << ZuBoxed(before);
+	  auto what = ZeString{} << event;
+	  state.matches = state.matches && attempt.invalid &&
+	    ZuCSpan{what}.find(attempt.invalid) >= 0 && ZuCSpan{what}.find(where) >= 0;
+	  if (!state.acquired) state.reader->stop([done] { done(false); });
+	};
+	frame->run([
+	  frame, schema, before, &state, done, ready = ZuMv(ready), error = ZuMv(error)
+	]() mutable {
+	  static_cast<void>(before); // Only external time bindings use this offset.
+	  bool started;
+	  if constexpr (External) {
+	    auto binding = frame->bindTime(schema, 0);
+	    started = binding.write([before](const auto &) { return ns(before + 10); },
+	      ZuMv(ready), ZuMv(error));
+	  } else {
+	    started = frame->bind(schema).write(ZuMv(ready), ZuMv(error));
+	  }
+	  if (!started) state.reader->stop([done] { done(false); });
+	});
+      }, [&state, done](Event) {
+	state.matches = false;
+	if (!state.acquired) done(false);
+      });
+  });
+}
+
+template <bool External, typename Schema, typename Put>
+static void checkUInt128(const FrameRef &frame, Schema *schema, Put put)
+{
+  ZuTestScopeRT(checkUInt128);
+  constexpr auto null = ZuCmp<uint128_t>::null();
+  constexpr auto max = uint128_t(ZuCmp<int128_t>::maximum());
+  ZuCheckRT(checkedAppend<External>(frame, schema, 0, {0, max}, put));
+  ZuCheckRT(checkedAppend<External>(frame, schema, 1, {null, 0}, put));
+  ZuCheckRT(checkedAppend<External>(frame, schema, 2, {max + 1, 0, "first"}, put));
+  ZuCheckRT(checkedAppend<External>(frame, schema, 2, {0, null - 1, "second"}, put));
+  ZuCheckRT(checkedAppend<External>(frame, schema, 2, {0, max, nullptr, true}, put));
+  ZuCheckRT(checkedAppend<External>(frame, schema, 2, {max, null}, put));
+  if constexpr (External) {
+    constexpr int64_t expected[]{10, 11, 12};
+    ZuCheckRT(timeOffsets(frame, 0, ZuTime{0}, expected));
+  }
+}
+
+static CheckedGetters *runtimeGetters;
+
+static void checkedUInt128()
+{
+  ZuTestScope(checkedUInt128);
+  using namespace Zdf;
+  using namespace ZfFieldTC;
+  auto nativePut = [](auto &writer, CheckedGetters &getters, CheckedAttempt attempt) {
+    return writer.write({attempt.first, attempt.second, 9., &getters});
+  };
+  auto native = open<CheckedRow>({"test", "checkedNative"}, {1, 0, 0});
+  auto timed = open<TimedCheckedRow>(
+    {"test", "checkedTimedNative"}, {1, 0, 0}, OpenMode::CreateIfMissing, ZuTime{0});
+  ZuCheck(native && timed);
+  if (!native || !timed) return;
+  ZuTestCall(checkUInt128<false>, native, ZfSchema<CheckedRow>::instance(), nativePut);
+  ZuTestCall(checkUInt128<true>, timed, ZfSchema<CheckedRow>::instance(), nativePut);
+
+  ZfFactory factory;
+  factory.addField(factory.addType(Float), "price", ZfVFieldProp::Series());
+  auto type = factory.addType(UInt128);
+  auto first = factory.addField(type, "first", ZfVFieldProp::Series());
+  using TupleField = ZfTupleAccess<UInt128, ZfVTuple>::F;
+  first->get.get_.uint128 = [](const void *row, unsigned slot) {
+    return runtimeGetters->first(TupleField::get(row, slot));
+  };
+  auto second = factory.addField(type, "second", ZfVFieldProp::Series());
+  second->get.get_.uint128 = [](const void *row, unsigned slot) {
+    return runtimeGetters->second(TupleField::get(row, slot));
+  };
+  factory.finish();
+  auto put = [&factory](auto &writer, CheckedGetters &getters, CheckedAttempt attempt) {
+    auto row = ZfLocal(&factory);
+    factory.fields[0]->set.set<Float>(row.ptr(), 0, 9.);
+    factory.fields[1]->set.set<UInt128>(row.ptr(), 1, attempt.first);
+    factory.fields[2]->set.set<UInt128>(row.ptr(), 2, attempt.second);
+    runtimeGetters = &getters;
+    auto written = writer.write(*row);
+    runtimeGetters = nullptr;
+    return written;
+  };
+  auto runtime = open<CheckedRow>({"test", "checkedRuntime"}, {1, 0, 0});
+  auto timedRuntime = open<TimedCheckedRow>(
+    {"test", "checkedTimedRuntime"}, {1, 0, 0}, OpenMode::CreateIfMissing, ZuTime{0});
+  ZuCheck(runtime && timedRuntime);
+  if (!runtime || !timedRuntime) return;
+  ZuTestCall(checkUInt128<false>, runtime, &factory, put);
+  ZuTestCall(checkUInt128<true>, timedRuntime, &factory, put);
+}
+
 static void projectionRange()
 {
   ZuTestScope(projectionRange);
@@ -712,13 +1074,13 @@ static void projectionRange()
   auto frame = open<ProjectionQuantity>({"test", "projectionRange"}, {1, 0, 0});
   ZuCheck(frame);
   if (!frame) return;
-  auto column = frame->series<Series<Decoder>>(0);
+  auto column = frame->series<Series<IntDecoder>>(0);
   ZuCheck(bool(column));
   if (!column) return;
   ZuCheck(onShard<bool>(frame->shard(), [column](auto done) {
     if (!column->write([done](auto writer) {
-      if (!writer->write(ZuDecimal{"0.1"}) || !writer->write(ZuDecimal{-1}) ||
-          !writer->write(ZuDecimal{ZuCmp<uint64_t>::null()})) return;
+      if (!writer->write(256) || !writer->write(-1) ||
+	  !writer->write(ZuCmp<uint8_t>::null())) return;
       writer->stop([done] { done(true); });
     }, [done](Event) { done(false); })) done(false);
   }));
@@ -753,10 +1115,19 @@ static void catalog()
   ZuTestCall(getterOnly);
   ZuTestCall(versionAndRetry);
   ZuTestCall(prefixNulls);
+  ZuTestCall(integerBindings);
+  ZuTestCall(checkedUInt128);
   ZuTestCall(projectionRange);
   ZuTestCall(concurrentEpoch);
   ZuTestCall(componentNames);
-  ZuTestCall(mismatchedEpoch);
+  ZuTestCall(damagedComponent, (Zdf::FrameKey{"test", "wrongEpoch"}),
+    Zdf::SeriesType::Time, ZuTime{"1975/01/01"});
+  ZuTestCall(damagedComponent, (Zdf::FrameKey{"test", "unknownType"}),
+    uint8_t{255}, ZuTime{"1980/01/01"});
+  ZuTestCall(damagedComponent, (Zdf::FrameKey{"test", "decimalDelta"}),
+    Zdf::SeriesType::DecimalDelta, ZuTime{"1980/01/01"});
+  ZuTestCall(standaloneNames);
+  ZuTestCall(closedStore);
 }
 
 int main(int argc, char **argv)

@@ -97,11 +97,24 @@ ZfStruct(ZuPP_Empty(), ExtendedAgain,
   (quantity,	(Series, Index),	Int32),
   (mid,		(Series),		Float));
 
+struct Mixed {
+  int128_t	key;
+  ZuDecimal	price;
+  ZuTime	event;
+  double	measurement;
+};
+ZfStruct(ZuPP_Empty(), Mixed,
+  (key,		(Series, Index),	Int128),
+  (price,	(Series),		Decimal),
+  (event,	(Series),		Time),
+  (measurement,	(Series),		Float));
+
 static const FrameKey NativeKey{"app/n:s", "native"};
 static const FrameKey ManualKey{"app/n:s", "manual"};
 static const FrameKey CompiledKey{"app/n:s", "compiled"};
 static const FrameKey ScalarKey{"app/n:s", "scalar"};
 static const FrameKey QuotesKey{"market", "quotes"};
+static const FrameKey MixedKey{"market", "mixed"};
 static constexpr ZuSemVer V10{1, 0, 0}, V11{1, 1, 0}, V111{1, 1, 1}, V12{1, 2, 0}, V20{2, 0, 0};
 static const ZuTime Epoch{"2020/01/01"};
 
@@ -296,12 +309,57 @@ public:
 
   bool rejectsReserved() {
     return on<bool>(0, [this](auto complete) {
-      m_store.openSeries<Decoder, true>(0, "@df/reserved", [this, complete](auto series) {
+      m_store.openSeries<DecimalDecoder, true>(0, "@df/reserved", [this, complete](auto series) {
 	if (series) { complete(false); return; }
 	m_store.openTimeSeries<true>(0, "@df/reserved", Epoch, [complete](auto time) {
 	  complete(!time);
 	});
       });
+    });
+  }
+
+  template <typename Decoder, bool Create = false>
+  ZmRef<Series<Decoder>> openSeries(Shard shard, IDString name) {
+    return wait<ZmRef<Series<Decoder>>>([this, shard, name = ZuMv(name)](auto complete) {
+      m_store.openSeries<Decoder, Create>(shard, name, ZuMv(complete));
+    });
+  }
+
+  uint64_t seriesCount() const { return m_store.seriesTbl()->count(); }
+
+  DB::BlkInt integerBlock(Shard shard, SeriesID id, BlkOffset block) {
+    return on<DB::BlkInt>(shard, [this, shard, id, block](auto complete) {
+      m_store.blkIntTbl()->find<0>(shard, ZuFwdTuple(id, block), [complete](auto row) {
+	complete(row ? *row->ptr() : DB::BlkInt{});
+      });
+    });
+  }
+
+  bool stageSeries(Shard shard, DB::Series data) {
+    return on<bool>(shard, [this, shard, data = ZuMv(data)](auto complete) mutable {
+      auto table = m_store.seriesTbl();
+      ZdbRowRef<DB::Series> row = new ZdbRow<DB::Series>{table, shard};
+      new (row->ptr()) DB::Series{ZuMv(data)};
+      table->insert(ZuMv(row), [complete](ZdbRow<DB::Series> *record) {
+	complete(record && record->commit());
+      });
+    });
+  }
+
+  template <typename Decoder, typename Fn>
+  bool appendSeries(Series<Decoder> &series, Fn append) {
+    bool acquired = false;
+    return on<bool>(series.shard(), [&series, &acquired, append = ZuMv(append)](
+      auto complete
+    ) mutable {
+      if (!series.write([&acquired, append = ZuMv(append), complete](auto writer) mutable {
+	acquired = true;
+	bool ok = append(*writer);
+	writer->stop([ok, complete] { complete(ok); });
+      }, [&acquired, complete](ZeException error) {
+	ZiLogEvent(ZuMv(error));
+	if (!acquired) complete(false);
+      })) complete(false);
     });
   }
 
@@ -417,7 +475,7 @@ static void nativeSeed(Fixture &fixture)
     return append(Scalar{ZuDecimal::Unscaled{ZuDecimal::minimum()}}) &&
       append(Scalar{ZuDecimal::Unscaled{ZuDecimal::maximum()}});
   }), "append standalone numeric column");
-  fixture.recordIDs("scalar", {seriesID<Series<DeltaDecoder<>>>(*frame, 0)});
+  fixture.recordIDs("scalar", {seriesID<Series<DeltaDecoder<DecimalDecoder>>>(*frame, 0)});
 }
 
 static void runtimeAppend(Fixture &fixture)
@@ -446,7 +504,7 @@ static void runtimeAppend(Fixture &fixture)
   frame = fixture.open(ScalarKey);
   require(frameInfo(frame, V10, 2) && frame->seriesIndex("value") == 0,
     "reopen numeric column by key");
-  fixture.checkIDs("scalar", {seriesID<Series<DeltaDecoder<>>>(*frame, 0)});
+  fixture.checkIDs("scalar", {seriesID<Series<DeltaDecoder<DecimalDecoder>>>(*frame, 0)});
   factory = frame->factory();
   require(fixture.read(*frame, factory, 0, 2, [factory](Offset index, const ZfVTuple &row) {
     return factory->fields[0]->get.get<ZfFieldTC::Decimal>(&row, 0).value ==
@@ -513,7 +571,7 @@ static void inspectExtension(Fixture &fixture)
     "old epoch and new series start");
   fixture.checkIDs("seed",
     {seriesID<TimeSeries>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
-  auto quantity = frame->series<Series<Decoder>>(2);
+  auto quantity = frame->series<Series<IntDecoder>>(2);
   require(quantity && fixture.on<bool>(frame->shard(), [&quantity](auto complete) {
     complete(quantity->count() == 0);
   }), "new series has no rows");
@@ -537,18 +595,19 @@ static void appendExtension(Fixture &fixture)
       row.quantity == (offset == 100 ? 7 : ZuCmp<int32_t>::null());
   }), "cross-start object read");
 
-  ZuDecimal quantity[3];
-  ReadColumn columns[]{{2, ZuSpan<ZuDecimal>{quantity}}};
+  int128_t quantity[3];
+  ReadColumn columns[]{{2, ZuSpan<int128_t>{quantity}}};
   auto past = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
     frame->read(97, columns, ZuMv(complete));
   });
   require(!past.type() && past.p<0>().filled == 3 && past.p<0>().next == 100 &&
-    !*quantity[0] && !*quantity[1] && !*quantity[2], "null-only batch in added column");
+    ZuNull(quantity[0]) && ZuNull(quantity[1]) && ZuNull(quantity[2]),
+    "null-only batch in added column");
   auto atStart = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
-    frame->readBy(2, ZuDecimal{7}, columns, ZuMv(complete));
+    frame->readBy(2, int128_t(7), columns, ZuMv(complete));
   });
   require(!atStart.type() && atStart.p<0>().filled == 1 && atStart.p<0>().next == 101 &&
-    quantity[0] == ZuDecimal{7}, "added index searches stored values from its logical start");
+    quantity[0] == 7, "added index searches stored values from its logical start");
 }
 
 static void staleSchema(Fixture &fixture)
@@ -621,8 +680,21 @@ static void unchangedMinor(Fixture &fixture)
 static void followExtension(Fixture &fixture)
 {
   auto schema = ZfSchema<Extended>::instance();
-  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
-  require(frameInfo(frame, V11, 101), "open history crossing an extension");
+  auto frame = fixture.open(QuotesKey);
+  require(frameInfo(frame, V11, 101) && frame->start(2) == 100,
+    "open history crossing an extension");
+  auto quantity = frame->series<Series<IntDecoder>>(2);
+  require(quantity && fixture.on<bool>(frame->shard(), [&quantity](auto complete) {
+    complete(quantity->firstOffset() == 0 && quantity->count() == 1);
+  }), "recover physical offsets of extended series");
+  int128_t value;
+  ReadColumn columns[]{{2, ZuSpan<int128_t>{&value, 1}}};
+  auto match = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
+    frame->readBy(2, int128_t(7), columns, ZuMv(complete));
+  });
+  require(match.is<ReadRange>() && match.p<ReadRange>().filled == 1 &&
+    match.p<ReadRange>().next == 101 && value == 7, "recover index at extended series start");
+
   unsigned caughtUp = 0;
   Offset next = 98;
   bool ok = true;
@@ -638,8 +710,8 @@ static void followExtension(Fixture &fixture)
     ) {
       ok &= row.size() == 2 && index == next++ &&
 	row.floating(1) == double(index) + .5;
-      if (index < 100) ok &= !*row.decimal(0) && caughtUp == 0;
-      else ok &= row.decimal(0) == ZuDecimal{index == 100 ? 7 : 8} &&
+      if (index < 100) ok &= ZuNull(row.integer(0)) && caughtUp == 0;
+      else ok &= row.integer(0) == (index == 100 ? 7 : 8) &&
 	caughtUp == unsigned(index == 101);
     }, [&caughtUp, &replayed] {
       ++caughtUp;
@@ -732,7 +804,7 @@ static void stageExtension(Fixture &fixture, bool firstAdded)
     auto frame = fixture.open(QuotesKey, V11, ZfSchema<Extended>::instance(), OpenMode::FindOnly);
     require(frameInfo(frame, V11, 100) && frame->start(2) == 100,
       "pre-existing component at interrupted boundary");
-    fixture.recordIDs("quantity", {seriesID<Series<Decoder>>(*frame, 2)});
+    fixture.recordIDs("quantity", {seriesID<Series<IntDecoder>>(*frame, 2)});
   }
   TestString json;
   ZfJSON::save(json, *ZfSchema<ExtendedAgain>::instance());
@@ -749,7 +821,7 @@ static void recoverExtension(Fixture &fixture, bool firstAdded)
     "retry changed saved starts");
   fixture.checkIDs("seed",
     {seriesID<TimeSeries>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
-  auto quantity = seriesID<Series<Decoder>>(*frame, 2);
+  auto quantity = seriesID<Series<IntDecoder>>(*frame, 2);
   if (firstAdded) fixture.checkIDs("quantity", {quantity});
   require(seriesID<Series<FloatDecoder>>(*frame, 3) != quantity, "retry reused a series ID");
   require(fixture.append(*frame, schema, [](auto append) {
@@ -855,6 +927,277 @@ static void oversizedCatalog(Fixture &fixture)
   require(!fixture.catalog(key).ns, "oversized open wrote a catalog record");
 }
 
+static constexpr auto RetainedOffset = Offset(IndexBlkSize) * MaxBlkCount;
+
+static void seriesMetadataSeed(Fixture &fixture, bool highestFloat)
+{
+  if (!highestFloat) {
+    auto floats = fixture.openSeries<FloatDecoder, true>(1, "floating");
+    require(floats && floats->id() == 1, "first floating-point series ID");
+  }
+  auto retained = fixture.openSeries<DecimalDecoder, true>(0, "retained");
+  require(retained && retained->id() == (highestFloat ? 1 : 2), "seed retained series ID");
+  require(fixture.appendSeries(*retained, [](auto &writer) {
+    for (Offset i = 0; i < RetainedOffset; ++i)
+      if (!writer.write(ZuDecimal{1})) return false;
+    return writer.write(ZuDecimal{2});
+  }), "seed full index group and tail");
+  require(fixture.on<bool>(retained->shard(), [retained](auto complete) {
+    retained->seek(RetainedOffset, [retained, complete](auto &ctrl, ZuDecimal value) {
+      ctrl.purge();
+      bool ok = value == ZuDecimal{2} && retained->head() == IndexBlkSize &&
+	retained->firstOffset() == RetainedOffset;
+      ctrl.stop([complete, ok] { complete(ok); });
+      return false;
+    }, [complete](Event) { complete(false); });
+  }), "persist retained head");
+  if (highestFloat) {
+    auto floats = fixture.openSeries<FloatDecoder, true>(1, "floating");
+    require(floats && floats->id() == 2, "highest floating-point series ID");
+  }
+  require(fixture.seriesCount() == 2, "seed two series metadata rows");
+}
+
+static void seriesMetadataInspect(Fixture &fixture, bool highestFloat)
+{
+  auto retained = fixture.openSeries<DecimalDecoder>(0, "retained");
+  auto floats = fixture.openSeries<FloatDecoder>(1, "floating");
+  require(retained && retained->id() == (highestFloat ? 1 : 2) &&
+    floats && floats->id() == (highestFloat ? 2 : 1), "recover both series IDs");
+  require(fixture.on<bool>(retained->shard(), [retained](auto complete) {
+    if (retained->head() != IndexBlkSize || retained->firstOffset() != RetainedOffset ||
+	retained->count() != RetainedOffset + 1) {
+      complete(false);
+      return;
+    }
+    retained->lookup(0, ZuDecimal{1}, [complete](LookupResult result) {
+      complete(result.is<Offset>() && result.p<Offset>() == RetainedOffset);
+    });
+  }), "recover retained block and logical offset");
+  auto next = fixture.openSeries<DecimalDecoder, true>(1, "next");
+  require(next && next->id() == 3 && fixture.seriesCount() == 3,
+    "allocate after highest series ID");
+}
+
+static constexpr auto LastSeriesID = ZuCmp<SeriesID>::maximum();
+
+static void seriesLimitSeed(Fixture &fixture)
+{
+  require(fixture.stageSeries(0, DB::Series{
+    .id = LastSeriesID - 1, .name = "penultimate", .type = SeriesType::Decimal,
+    .epoch = ZuTime{0}
+  }), "seed penultimate series ID");
+}
+
+static void seriesLimitAllocate(Fixture &fixture)
+{
+  auto series = fixture.openSeries<FloatDecoder, true>(1, "last");
+  require(series && series->id() == LastSeriesID && fixture.seriesCount() == 2,
+    "allocate last usable series ID after restart");
+}
+
+static void seriesLimitInspect(Fixture &fixture)
+{
+  auto existing = fixture.openSeries<FloatDecoder, true>(1, "last");
+  require(existing && existing->id() == LastSeriesID, "reopen last usable series ID");
+  auto earlier = fixture.openSeries<DecimalDecoder>(0, "penultimate");
+  require(earlier && earlier->id() == LastSeriesID - 1, "reopen penultimate series ID");
+  auto extra = fixture.openSeries<DecimalDecoder, true>(0, "over-limit");
+  require(!extra && fixture.seriesCount() == 2, "reject new name after ID exhaustion");
+}
+
+using IntDelta = DeltaDecoder<IntDecoder>;
+using IntDelta2 = DeltaDecoder<IntDelta>;
+enum { IntSeed = MaxBlkCount + 3, IntEnd = IntSeed + 2 };
+
+template <typename Fn>
+static void integerModes(Fn fn)
+{
+  fn.template operator()<IntDecoder>(0, "int-plain", 1);
+  fn.template operator()<IntDelta>(1, "int-delta", 2);
+  fn.template operator()<IntDelta2>(0, "int-delta2", 3);
+}
+
+static int128_t integerValue(Offset offset)
+{
+  if (offset < MaxBlkCount) return 0;
+  auto tail = int128_t(offset - MaxBlkCount);
+  return (int128_t(1)<<100) + (tail * (tail + 1)>>1);
+}
+
+template <typename Decoder>
+static void appendIntegers(Fixture &fixture, Series<Decoder> &series, Offset first, Offset end)
+{
+  require(fixture.appendSeries(series, [first, end](auto &writer) {
+    if (writer.offset() != first) return false;
+    for (auto offset = first; offset < end; ++offset)
+      if (!writer.write(integerValue(offset))) return false;
+    return true;
+  }), "append integer series from expected writer offset");
+}
+
+template <typename Decoder>
+static void checkIntegers(Fixture &fixture, Series<Decoder> &series, Offset end)
+{
+  auto first = fixture.integerBlock(series.shard(), series.id(), 0);
+  auto last = fixture.integerBlock(series.shard(), series.id(), 1);
+  require(first.seriesID == series.id() && first.blkOffset == 0 && first.offset == 0 &&
+    first.count == MaxBlkCount && first.last == 0, "recover full integer block index");
+  require(last.seriesID == series.id() && last.blkOffset == 1 && last.offset == MaxBlkCount &&
+    last.count == end - MaxBlkCount && last.last == integerValue(end - 1),
+    "recover partial integer block index");
+
+  ZtArray<int128_t, ZtArrayHeapID<"Zdf.Persistence.IntValues">> values;
+  values.length(end, false);
+  ReadResult read = fixture.on<ReadResult>(series.shard(), [&series, &values](auto complete) {
+    series.read(0, values, ZuMv(complete));
+  });
+  require(read.is<ReadRange>() && read.p<ReadRange>().filled == end &&
+    read.p<ReadRange>().next == end, "recover integer series offsets");
+  for (Offset i = 0; i < end; ++i)
+    require(values[i] == integerValue(i), "recover exact integer series value");
+}
+
+static void integerSeed(Fixture &fixture)
+{
+  integerModes([&fixture]<typename Decoder>(Shard shard, const char *name, SeriesID id) {
+    auto series = fixture.openSeries<Decoder, true>(shard, name);
+    require(series && series->id() == id, "create integer series");
+    appendIntegers(fixture, *series, 0, IntSeed);
+  });
+  require(fixture.seriesCount() == 3, "seed one series per integer mode");
+}
+
+static void integerResume(Fixture &fixture)
+{
+  integerModes([&fixture]<typename Decoder>(Shard shard, const char *name, SeriesID id) {
+    using Other = ZuIf<ZuIsSame<Decoder, IntDecoder>{}, IntDelta, IntDecoder>;
+    require(!fixture.openSeries<DecimalDecoder, true>(shard, name),
+      "conflicting decimal family open fails after restart");
+    require(!fixture.openSeries<Other, true>(shard, name),
+      "conflicting integer predictor open fails after restart");
+    require(fixture.seriesCount() == 3, "conflicting opens leave the series count unchanged");
+
+    auto series = fixture.openSeries<Decoder>(shard, name);
+    require(series && series->id() == id, "reopen saved integer series");
+    checkIntegers(fixture, *series, IntSeed);
+    appendIntegers(fixture, *series, IntSeed, IntEnd);
+    checkIntegers(fixture, *series, IntEnd);
+  });
+}
+
+static void integerInspect(Fixture &fixture)
+{
+  require(fixture.seriesCount() == 3, "reopen exactly three integer series");
+  integerModes([&fixture]<typename Decoder>(Shard shard, const char *name, SeriesID id) {
+    auto series = fixture.openSeries<Decoder>(shard, name);
+    require(series && series->id() == id, "reopen resumed integer series");
+    checkIntegers(fixture, *series, IntEnd);
+  });
+}
+
+static constexpr int128_t DuplicateKey = int128_t(1000000000000ULL) * 1000000000;
+enum { FirstDuplicate = MaxBlkCount - 1, MixedSeedCount = MaxBlkCount + 1 };
+
+static Mixed mixedRow(Offset offset)
+{
+  int128_t key = 0;
+  if (offset >= FirstDuplicate) key = DuplicateKey + (offset >= MixedSeedCount);
+  return {
+    key, ZuDecimal{ZuDecimal::Unscaled{int128_t(offset + 1)}},
+    Epoch + ZuTime{0, int64_t(offset + 1)}, double(offset) + .5
+  };
+}
+
+static void mixedSeed(Fixture &fixture)
+{
+  auto schema = ZfSchema<Mixed>::instance();
+  auto frame = create(fixture, MixedKey, schema);
+  require(fixture.append(*frame, schema, [](auto append) {
+    for (Offset i = 0; i < MixedSeedCount; ++i)
+      if (!append(mixedRow(i))) return false;
+    return true;
+  }), "seed mixed rows across the integer block boundary");
+
+  auto id = seriesID<Series<IntDecoder>>(*frame, 0);
+  auto first = fixture.integerBlock(frame->shard(), id, 0);
+  auto second = fixture.integerBlock(frame->shard(), id, 1);
+  require(first.offset == 0 && first.count == MaxBlkCount && first.last == DuplicateKey &&
+    second.offset == MaxBlkCount && second.count == 1 && second.last == DuplicateKey,
+    "duplicate integer key lies in two persisted blocks");
+}
+
+static void mixedResume(Fixture &fixture)
+{
+  auto frame = fixture.open(MixedKey);
+  require(frameInfo(frame, V10, MixedSeedCount) && frame->epoch() == Epoch,
+    "reopen catalog with both duplicate rows");
+  auto key = frame->series<Series<IntDecoder>>(0);
+  require(key && fixture.on<bool>(frame->shard(), [&key](auto complete) {
+    key->lookup(DuplicateKey, [complete](LookupResult result) {
+      complete(result.is<Offset>() && result.p<Offset>() == FirstDuplicate);
+    });
+  }), "integer lookup locates the first duplicate across blocks");
+
+  unsigned caughtUp = 0;
+  Offset next = FirstDuplicate;
+  bool ok = true;
+  ZmRef<FollowCtrl> follower;
+  ZmFn<void(bool)> replayed;
+  const SeriesIndex selection[]{0, 1, 2, 3};
+  bool replay = fixture.on<bool>(frame->shard(), [
+    &frame, &selection, &follower, &caughtUp, &next, &ok, &replayed
+  ](auto complete) {
+    replayed = complete;
+    follower = frame->followBy(0, DuplicateKey, selection, [&caughtUp, &next, &ok](
+      FollowCtrl &, Offset offset, RowView row
+    ) {
+      const auto expected = mixedRow(offset);
+      ok &= offset == next++ && caughtUp == unsigned(offset >= MixedSeedCount) &&
+	row.size() == 4 && row.integer(0) == expected.key && row.decimal(1) == expected.price &&
+	row.decimal(2).value == int128_t(offset + 1) * 1000000000 &&
+	row.floating(3) == expected.measurement;
+    }, [&caughtUp, &next, &ok, &replayed] {
+      ++caughtUp;
+      auto done = ZuMv(replayed);
+      if (done) done(ok && next == MixedSeedCount);
+    }, [&replayed, &ok](ZeException event) {
+      ZiLogEvent(ZuMv(event));
+      ok = false;
+      auto done = ZuMv(replayed);
+      if (done) done(false);
+    });
+  });
+  bool appended = replay && fixture.append(*frame, ZfSchema<Mixed>::instance(), [](auto append) {
+    return append(mixedRow(MixedSeedCount));
+  });
+  bool followed = fixture.on<bool>(frame->shard(), [
+    &follower, &next, &caughtUp, &ok
+  ](auto complete) {
+    if (!follower) { complete(false); return; }
+    follower->stop([complete, result = ok && next == MixedSeedCount + 1 && caughtUp == 1] {
+      complete(result);
+    });
+  });
+  require(replay && appended && followed, "replay both duplicates and deliver one live row");
+}
+
+static void mixedInspect(Fixture &fixture)
+{
+  auto frame = fixture.open(MixedKey);
+  require(frameInfo(frame, V10, MixedSeedCount + 1), "reopen mixed frame with live row saved");
+  auto factory = frame->factory();
+  require(fixture.read(*frame, factory, FirstDuplicate, 3, [factory](
+    Offset offset, const ZfVTuple &row
+  ) {
+    const auto expected = mixedRow(offset);
+    return factory->fields[0]->get.get<ZfFieldTC::Int128>(&row, 0) == expected.key &&
+      factory->fields[1]->get.get<ZfFieldTC::Decimal>(&row, 1) == expected.price &&
+      factory->fields[2]->get.get<ZfFieldTC::Time>(&row, 2) == expected.event &&
+      factory->fields[3]->get.get<ZfFieldTC::Float>(&row, 3) == expected.measurement;
+  }), "project mixed duplicates and live row through restored runtime schema");
+}
+
 static constexpr struct {
   const char	*name;
   void		(*fn)(Fixture &);
@@ -889,6 +1232,19 @@ static constexpr struct {
   {"zero-seed", zeroSeed},
   {"zero-inspect", zeroInspect},
   {"keys", catalogKeys},
+  {"highest-float-seed", [](Fixture &f) { seriesMetadataSeed(f, true); }},
+  {"highest-float-inspect", [](Fixture &f) { seriesMetadataInspect(f, true); }},
+  {"highest-decimal-seed", [](Fixture &f) { seriesMetadataSeed(f, false); }},
+  {"highest-decimal-inspect", [](Fixture &f) { seriesMetadataInspect(f, false); }},
+  {"series-limit-seed", seriesLimitSeed},
+  {"series-limit-allocate", seriesLimitAllocate},
+  {"series-limit-inspect", seriesLimitInspect},
+  {"integer-seed", integerSeed},
+  {"integer-resume", integerResume},
+  {"integer-inspect", integerInspect},
+  {"mixed-seed", mixedSeed},
+  {"mixed-resume", mixedResume},
+  {"mixed-inspect", mixedInspect},
   {"oversized", oversizedCatalog}
 };
 
@@ -973,6 +1329,13 @@ int main(int argc, char **argv)
   const char *const packedMax[]{"max-seed", "max-inspect"};
   const char *const packedZero[]{"zero-seed", "zero-inspect"};
   const char *const keys[]{"keys"};
+  const char *const highestFloat[]{"highest-float-seed", "highest-float-inspect"};
+  const char *const highestDecimal[]{"highest-decimal-seed", "highest-decimal-inspect"};
+  const char *const seriesLimit[]{
+    "series-limit-seed", "series-limit-allocate", "series-limit-inspect"
+  };
+  const char *const integers[]{"integer-seed", "integer-resume", "integer-inspect"};
+  const char *const mixed[]{"mixed-seed", "mixed-resume", "mixed-inspect"};
   ZuTestCall(scenario, argv[0], "native", native);
   ZuTestCall(scenario, argv[0], "upgrade", upgrades);
   ZuTestCall(scenario, argv[0], "patch", patches);
@@ -985,4 +1348,9 @@ int main(int argc, char **argv)
   ZuTestCall(scenario, argv[0], "packed-max", packedMax);
   ZuTestCall(scenario, argv[0], "packed-zero", packedZero);
   ZuTestCall(scenario, argv[0], "keys", keys);
+  ZuTestCall(scenario, argv[0], "highest-float", highestFloat);
+  ZuTestCall(scenario, argv[0], "highest-decimal", highestDecimal);
+  ZuTestCall(scenario, argv[0], "series-limit", seriesLimit);
+  ZuTestCall(scenario, argv[0], "integers", integers);
+  ZuTestCall(scenario, argv[0], "mixed", mixed);
 }

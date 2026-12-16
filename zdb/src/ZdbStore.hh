@@ -40,8 +40,8 @@ namespace Zdb_ {
 // Borrowed BFBS plus a compiled native-ID resolver. Backends populate their
 // existing XField records once; no second field-map container is retained.
 struct Schema {
-  Zfb::Reflect::SchemaView view;
-  unsigned (*fieldSlot)(ZuCSpan);
+  Zfb::Reflect::SchemaView	view;
+  unsigned			(*fieldSlot)(ZuCSpan);
 
   template <typename O>
   static Schema from(ZuBSpan bytes) {
@@ -145,7 +145,7 @@ struct OpenData {
 
   StoreTbl	*storeTbl = nullptr;
   uint64_t	count = 0;		// row count
-  OpenUN		un;			// last UN applied to each shard
+  OpenUN	un;			// last UN applied to each shard
   SN		sn = 0;			// last SN applied to table (*)
 };
 // result of table open

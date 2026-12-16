@@ -24,17 +24,13 @@ static Offset retained(const DataFrame::Column &column) {
   return head ? column.start + head : 0;
 }
 
-static bool isFloat(const DataFrame::Column &column) {
-  return column.series.type() == DataFrame::Codec::Float;
-}
-
 static bool checkRead(const DataFrame &frame, ZuSpan<const ReadColumn> selection) {
   if (!selection.length()) return false;
   const auto &columns = frame.columns();
   for (const auto &entry : selection) {
     auto index = entry.p<0>();
     const auto &buffer = entry.p<1>();
-    if (index >= columns.length() || buffer.type() != unsigned(isFloat(columns[index])))
+    if (index >= columns.length() || buffer.type() != columns[index].valueType())
       return false;
     if (!buffer.cdispatch([](auto, auto span) { return !span.length() || span.data(); }))
       return false;
@@ -47,9 +43,9 @@ static bool checkKey(const DataFrame &frame, SeriesIndex index, const ColumnValu
   if (index >= columns.length()) return false;
   const auto &column = columns[index];
   return (((column.field->props | column.field->type->props) & ZfVFieldProp::Index()) != 0) &&
-    key.type() == unsigned(isFloat(column)) &&
-    key.cdispatch([](auto i, auto value) {
-      if constexpr (i == 0) return ZuDecimal::valid(value.value);
+    key.type() == column.valueType() &&
+    key.cdispatch([](auto, auto value) {
+      if constexpr (ZuIsSame<decltype(value), ZuDecimal>{}) return ZuDecimal::valid(value.value);
       else return !ZuNull(value);
     });
 }
@@ -64,7 +60,7 @@ static SeriesIndex timeIndex(const DataFrame &frame) {
 static bool timeKey(
   const DataFrame::Column &column, ZuTime time, ColumnValue &key)
 {
-  auto &series = *column.series.p<DataFrame::Codec::Time>();
+  auto &series = *column.series.p<ZmRef<TimeSeries>>();
   int64_t ns = 0;
   if (time < series.epoch() || series.timeOffset(time, ns)) {
     key = TimeSeries::decimalOffset(ns);
@@ -75,16 +71,14 @@ static bool timeKey(
 
 using FindFn = ZmFn<void(Offset, LookupResult)>;
 
-// Capture the search end before I/O so a concurrent append cannot turn
-// an exhausted search into a match.
+// Keep appends after the captured end outside this lookup.
 static void locateColumn(
-  const DataFrame::Column &column, Offset first, ColumnValue key, FindFn fn)
+  const DataFrame::Column &column, Offset first, Offset end, ColumnValue key, FindFn fn)
 {
-  column.series.cdispatch([&column, &key, &fn, first](auto, const auto &series) {
+  column.series.cdispatch([&column, &key, &fn, first, end](auto, const auto &series) {
     using Series = typename ZuDecay<decltype(series)>::T;
     using Value = typename Series::Value;
     auto start = column.start;
-    auto end = column.end();
     auto floor = first > start ? first - start : 0;
     series->lookup(floor, key.p<Value>(), [
       start, end, fn = ZuMv(fn)
@@ -105,7 +99,8 @@ void DataFrame::locate(SeriesIndex index, ColumnValue key, FindFn fn) const
     fn(0, readError("invalid dataframe index or key"));
     return;
   }
-  locateColumn(columns()[index], 0, ZuMv(key), ZuMv(fn));
+  const auto &column = columns()[index];
+  locateColumn(column, 0, column.end(), ZuMv(key), ZuMv(fn));
 }
 
 void DataFrame::locateTime(ZuTime time, FindFn fn) const
@@ -123,7 +118,7 @@ void DataFrame::locateTime(ZuTime time, FindFn fn) const
     fn(end, end);
     return;
   }
-  locateColumn(column, 0, ZuMv(key), ZuMv(fn));
+  locateColumn(column, 0, column.end(), ZuMv(key), ZuMv(fn));
 }
 
 struct ReadJoin : public ZmHeap<ReadJoin>, public ZmObject {
@@ -240,7 +235,8 @@ void DataFrame::readBy(
     fn(readError("invalid dataframe indexed read"));
     return;
   }
-  locateColumn(columns()[index], 0, ZuMv(key), [
+  const auto &column = columns()[index];
+  locateColumn(column, 0, column.end(), ZuMv(key), [
     frame = ZmRef<const DataFrame>{this}, selection = ReadSelection{selection},
     fn = ZuMv(fn)
   ](Offset end, LookupResult result) mutable {
@@ -383,18 +379,7 @@ void FollowCtrl::start() {
     fail(readError("invalid dataframe follow selection or row callback"));
     return;
   }
-  m_buffers.length(m_selection.length());
-  for (unsigned i = 0; i < m_selection.length(); ++i) {
-    const auto &column = columns[m_selection[i].p<0>()];
-    auto &buffer = m_buffers[i];
-    if (isFloat(column)) {
-      auto storage = new (buffer.new_<FloatBuffer>()) FloatBuffer;
-      m_selection[i].p<1>() = ZuSpan<double>{storage->values, Batch};
-    } else {
-      auto storage = new (buffer.new_<DecimalBuffer>()) DecimalBuffer;
-      m_selection[i].p<1>() = ZuSpan<ZuDecimal>{storage->values, Batch};
-    }
-  }
+  m_buffers.init(m_selection, [&columns](SeriesIndex i) { return columns[i].valueType(); });
 
   ref(); // the active list holds a reference until stop
   m_linked = true;
@@ -415,12 +400,14 @@ Offset FollowCtrl::end() const {
 }
 
 void FollowCtrl::locate() {
+  const auto &column = m_frame->columns()[m_index];
+  m_searchEnd = column.end();
   m_pending = true;
-  locateColumn(m_frame->columns()[m_index], m_next, m_key,
+  locateColumn(column, m_next, m_searchEnd, m_key,
     {ZmRef<FollowCtrl>{this}, ZmFnPtr<&FollowCtrl::located>{}});
 }
 
-void FollowCtrl::located(Offset end, LookupResult result) {
+void FollowCtrl::located(Offset, LookupResult result) {
   m_pending = false;
   if (m_stopped) {
     settle();
@@ -435,9 +422,8 @@ void FollowCtrl::located(Offset end, LookupResult result) {
     fail(ZuMv(result.p<1>()));
     return;
   }
-  m_searchEnd = end;
   m_next = result.p<0>();
-  m_matched = m_next != end;
+  m_matched = m_next != m_searchEnd;
   pump();
 }
 
@@ -542,7 +528,7 @@ void FollowCtrl::pump() {
     auto limit = m_caughtUp ? end() : m_replayEnd;
     if (first < limit) {
       auto count = limit - first;
-      load(first, count < Batch ? count : Batch);
+      load(first, count < ReadBatch::Size ? count : ReadBatch::Size);
       continue;
     }
     if (m_caughtUp) break;
