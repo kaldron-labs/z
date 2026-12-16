@@ -144,6 +144,8 @@ static void exercise()
   ZuTestCallRT(rejectPage, path, BadDictionary, "symbol");
   ZuTestCallRT(rejectPage, path, BadLevels, "signal");
   ZuTestCallRT(rejectPage, path, BadCompression, "signal");
+  ZuTestCallRT(rejectPage, path, ShortSnappy, "symbol");
+  ZuTestCallRT(rejectPage, path, WrongPrefix, "symbol");
   ZuTestCallRT(rejectPage, path, BadEncoding, "signal");
   ZuCheckRT(dir.close() == Zi::OK);
 }

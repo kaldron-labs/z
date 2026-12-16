@@ -9,7 +9,7 @@
 #include <limits.h>
 #include <string.h>
 
-#include <snappy-c.h>
+#include "csnappy/csnappy.h"
 #include <zstd.h>
 
 #include <zof/ZuByteSwap.hh>
@@ -489,11 +489,15 @@ private:
     m_compressed.clear();
     size_t size;
     if (m_codec == Codec::Snappy) {
-      size = snappy_max_compressed_length(expanded);
-      m_compressed.length(size);
-      if (snappy_compress(
-	    input.data(), expanded, ZuSpan<char>{m_compressed}.data(), &size) != SNAPPY_OK)
-	return pageError(column, "compression failed");
+      // csnappy accepts workspaces up to 2^15 bytes. Reuse one across pages.
+      constexpr unsigned workBits = 15;
+      if (!m_work.length()) m_work.length(1U<<workBits);
+      m_compressed.length(csnappy_max_compressed_length(expanded));
+      uint32_t stored;
+      csnappy_compress(
+	input.data(), expanded, ZuSpan<char>{m_compressed}.data(), &stored,
+	m_work.data(), workBits);
+      size = stored;
     } else {
       if (!m_zstd) m_zstd = ZSTD_createCCtx();
       if (!m_zstd) return pageError(column, "could not initialize compressor");
@@ -643,6 +647,7 @@ private:
   WriteBytes		m_pageHeader;
   WriteBytes		m_groups;
   WriteBytes		m_body;
+  WriteBytes		m_work;
   WriteBytes		m_compressed;
   ZSTD_CCtx		*m_zstd = nullptr;
   uint64_t		m_offset = 0;

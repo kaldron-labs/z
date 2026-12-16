@@ -1,8 +1,8 @@
 # Zdf Parquet
 
 `ZdfPq` loads Parquet observations into a [Zdf store](../zdf/README.md)
-and exports a dataframe by key. The adapter requires Zdf, libsnappy
-and libzstd. Only the interoperability tests need Apache Parquet C++.
+and exports a dataframe by key. The adapter requires Zdf and libzstd.
+It builds [csnappy](src/csnappy/) directly into the library for Snappy pages. Only the interoperability tests need Apache Parquet C++.
 
 ## Load and save
 

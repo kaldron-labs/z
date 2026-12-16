@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include <snappy-c.h>
+#include "csnappy/csnappy.h"
 #include <zstd.h>
 
 #include <zof/ZuByteSwap.hh>
@@ -798,12 +798,17 @@ private:
       if (auto err = read(offset, {src, unsigned(page.compressed)})) return err;
     }
     if (codec == Codec::Snappy) {
-      size_t got = page.uncompressed;
+      uint32_t declared;
+      uint32_t got = column.page.length();
       char empty; // An empty dictionary still needs a valid destination.
       ZuCSpan input{src, unsigned(page.compressed)};
-      auto dest = got ? ZuSpan<char>{column.page}.data() : &empty;
-      if (snappy_uncompress(input.data(), input.length(), dest, &got) != SNAPPY_OK ||
-	  got != unsigned(page.uncompressed))
+      auto dest = page.uncompressed ? ZuSpan<char>{column.page}.data() : &empty;
+      // Check both the block prefix and the number of bytes actually produced.
+      auto prefix = csnappy_get_uncompressed_length(input.data(), input.length(), &declared);
+      if (prefix < 0 || declared != got ||
+	  csnappy_decompress_noheader(
+	    input.data() + prefix, input.length() - prefix, dest, &got) != CSNAPPY_E_OK ||
+	  got != declared)
 	return rowError("invalid Snappy page", field.name);
       return {};
     }

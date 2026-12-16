@@ -392,7 +392,6 @@ function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
             'tls' { 'libcrypto >= 3.5' }
             'brotli' { 'libbrotlienc'; 'libbrotlidec' }
             'sqlite' { 'sqlite3 >= 3.37.0' }
-            'snappy' { 'snappy' }
             'postgresql' { 'libpq >= 16' }
             'gtk' { 'gtk+-3.0 >= 3.24.0' }
             'parquet' { 'parquet' }
@@ -725,7 +724,6 @@ if ($Foundation -or $TLS -or $Brotli) { Install-ZSdk foundation }
 if ($TLS -or $Brotli) { Install-ZSdk tls }
 if ($Brotli -or $requirements -contains 'gtk') { Install-ZSdk brotli }
 if ($requirements -contains 'sqlite') { Install-ZSdk sqlite }
-if ($requirements -contains 'snappy') { Install-ZSdk snappy }
 if ($requirements -contains 'libpq') { Install-ZSdk postgresql }
 if ($requirements -contains 'gtk') { Install-ZSdk gtk }
 if ($requirements -contains 'parquet') { Install-ZParquetPeer }

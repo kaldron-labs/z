@@ -7,7 +7,7 @@
 #ifndef ZdfPqTestData_HH
 #define ZdfPqTestData_HH
 
-#include <snappy-c.h>
+#include "../src/csnappy/csnappy.h"
 #include <zstd.h>
 
 #include <zof/ZuBox.hh>
@@ -22,7 +22,7 @@ namespace ZdfPqTest {
 
 enum {
   Good, Repeated, BadCodec, BadDictionary, BadLevels, BadCompression, BadEncoding,
-  BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy
+  BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy, ShortSnappy, WrongPrefix
 };
 
 enum { Symbol, Time, Price, Fraction, Count, Signal, Fields };
@@ -227,16 +227,21 @@ private:
 
 inline bool appendPage(
   Bytes &file, Chunk &chunk, const Bytes &payload,
-  bool dictionary, unsigned count, unsigned encoding, bool corrupt)
+  bool dictionary, unsigned count, unsigned encoding, bool corrupt, int fault = Good)
 {
   Bytes compressed;
   const Bytes *data = &payload;
   if (chunk.codec == 1) {
-    auto size = snappy_max_compressed_length(payload.length());
-    compressed.length(size);
-    if (snappy_compress(
-	  ZuCSpan{payload}.data(), payload.length(),
-	  ZuSpan<char>{compressed}.data(), &size) != SNAPPY_OK) return false;
+    uint16_t work[256];
+    uint32_t size;
+    compressed.length(csnappy_max_compressed_length(payload.length()));
+    csnappy_compress(
+      ZuCSpan{payload}.data(), payload.length(), ZuSpan<char>{compressed}.data(),
+      &size, work, 9);
+    // The dictionary length fits in one byte. Keep just that prefix for
+    // a valid empty instruction stream, or change it without touching the body.
+    if (fault == ShortSnappy) size = 1;
+    if (fault == WrongPrefix) ++compressed[0];
     compressed.length(corrupt ? size - 1 : size);
     data = &compressed;
   } else if (chunk.codec == 6) {
@@ -272,7 +277,8 @@ inline bool appendPage(
 
 inline unsigned codec(unsigned column, unsigned group, int fault)
 {
-  if (column == Symbol) return fault == Mixed && !group ? 1 : 6;
+  if (column == Symbol)
+    return !group && (fault == Mixed || fault == ShortSnappy || fault == WrongPrefix) ? 1 : 6;
   if (column != Signal) return 0;
   if (fault == BadCodec) return 2; // GZIP
   if ((fault == Mixed && group) || (fault == BadSnappy && !group)) return 1;
@@ -295,7 +301,7 @@ inline bool writeFixture(const Zi::Path &path, int fault)
 	auto text = symbol(group);
 	word(dictionary, text.length(), 4);
 	dictionary.append(reinterpret_cast<const uint8_t *>(text.data()), text.length());
-	if (!appendPage(file, chunk, dictionary, true, 1, 0, false)) return false;
+	if (!appendPage(file, chunk, dictionary, true, 1, 0, false, fault)) return false;
       }
       chunk.data = file.length();
       // One column spans both pages of another; logical row positions
