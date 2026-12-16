@@ -99,6 +99,8 @@ Call `Zfb::verify<Type>(bytes)` at an external input boundary before typed
 access. Verification and access are explicit separate operations; `view()`
 does not implicitly verify an arbitrary incoming buffer. The verification
 APIs support resource limits, file identifiers, and size-prefixed framing.
+Typed verification checks each decimal's 38-digit mantissa range and accepts
+the native null word.
 
 `view<Type>()` reads fields directly from encoded storage, including nested
 objects and vectors. `handler<Type>()` provides `ctor()`, `alloc()`, `load()`,
@@ -289,7 +291,7 @@ rejected under `--ref`, before either output is replaced.
 | Enums / `bit_flags` | Canonical integer members, `ZtEnum` / `ZtFlags` maps |
 | Unions | `ZuUnion` plus named `Zfb::Alt` mappings |
 | IDs, defaults, required/deprecated fields, alignment | Recovered `ZfStruct` / FB properties |
-| Built-in `Zf` value schemas | Canonical 128-bit integers, fixed/decimal, time/date types, bytes and bitmap mappings |
+| Built-in `Zf` value schemas | Canonical 128-bit integers, decimal, time/date types, bytes and bitmap mappings |
 | `Zi.IPv4`, `Zi.IPv6`, `Zi.IP` | `Zfb::IPv4`, `Zfb::IPv6`, and `ZiIP` |
 
 The field-type inventory comes from `ZfFieldTC` and Zfb's retained mappings:
@@ -302,11 +304,11 @@ The field-type inventory comes from `ZfFieldTC` and Zfb's retained mappings:
 | `Int8`/`UInt8` through `Int64`/`UInt64` | Corresponding FBS integer | Corresponding canonical integer |
 | `Int128`, `UInt128` | `Zf.Int128`, `Zf.UInt128` inline values | `int128_t`, `uint128_t` |
 | `Float` | `float` or `double` | Matching wire-width floating type |
-| `Fixed`, `Decimal` | `Zf.Fixed`, `Zf.Decimal` inline values | `ZuFixed`, `ZuDecimal` |
+| `Decimal` | `Zf.Decimal` inline value | `ZuDecimal` |
 | `Time`, `DateTime` | `Zf.Time`, `Zf.DateTime` inline values | `ZuTime`, `ZuDateTime` |
 | `CStringVec`, `StringVec` | `[string]` | Identified arrays of identified owning string wrappers |
 | `BytesVec` | `[Zf.Bytes]` | Identified arrays of identified owning byte wrappers |
-| Integer, `Float`, `Fixed`, `Decimal`, `Time`, `DateTime` vector codes | Vectors of the corresponding wire value | Identified arrays of the corresponding native type |
+| Integer, `Float`, `Decimal`, `Time`, `DateTime` vector codes | Vectors of the corresponding wire value | Identified arrays of the corresponding native type |
 | `UDT` | Declared table, inline value, union, or mapped built-in | Selected owning table reference, native inline value, `ZuUnion`, or canonical built-in |
 | `UDTVec` | Vector of tables, inline values or mapped records | Array of the corresponding native elements |
 

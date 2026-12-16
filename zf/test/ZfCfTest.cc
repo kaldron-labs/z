@@ -197,7 +197,7 @@ struct CfNumbers {
   int			enum_ = CfValues::Normal;
   uint128_t		flags = 0;
   double		float_ = 0;
-  ZuFixed		fixed;
+  ZuDecimal		fixed;
   ZuDecimal		decimal;
   ZuTime		time;
   TestArray<int>	ints;
@@ -210,7 +210,7 @@ ZfStruct(, (CfNumbers, Cf),
   (flags,		(Ctor<3>, Flags<CfFlags::Map>),		UInt128),
   (float_,		(Ctor<4>, (Range<-1000.0, 1000.0>)),	Float),
   (fixed,		(Ctor<5>,
-    (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),		Fixed),
+    (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),		Decimal),
   (decimal,		(Ctor<6>,
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),		Decimal),
   (time,		(Ctor<7>, CfUnix9),			Time),
@@ -867,7 +867,7 @@ static void loadTypes() {
     ZuCheck(value.enum_ == CfValues::Low);
     ZuCheck(value.flags == (CfFlags::Bit0() | CfFlags::Bit2()));
     ZuCheck(value.float_ == 125.0);
-    ZuCheck(value.fixed == ZuFixed{ZuDecimal{"12.5"}});
+    ZuCheck(value.fixed == ZuDecimal{"12.5"});
     ZuCheck(value.decimal == ZuDecimal{"-0.125"});
     ZuCheck(value.time.sec() == 1700000000);
     ZuCheck(value.time.nsec() == 250000000);
@@ -1006,7 +1006,7 @@ static void compatibility()
   value.enum_ = CfValues::Low;
   value.flags = CfFlags::Bit0() | CfFlags::Bit2();
   value.float_ = 125;
-  value.fixed = ZuFixed{ZuDecimal{"12.5"}};
+  value.fixed = ZuDecimal{"12.5"};
   value.decimal = ZuDecimal{"-0.125"};
   value.time = ZuTime{1700000000, 250000000};
   value.ints = TestArray<int>{1, -2, 3};

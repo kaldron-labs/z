@@ -78,6 +78,10 @@ Datum zdecimal_recv(PG_FUNCTION_ARGS) {
   zu_decimal *v = (zu_decimal *)palloc(sizeof(zu_decimal));
   pq_copymsgbytes(buf, (char *)v, 16);
   v->value = pg_bswap128(v->value);
+  if (v->value != zu_decimal_null() &&
+      (v->value < zu_decimal_minimum() || v->value > zu_decimal_maximum()))
+    ereport(ERROR, (errcode(ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE),
+      errmsg("value out of range: overflow")));
   PG_RETURN_POINTER(v);
 }
 
@@ -98,8 +102,12 @@ Datum zdecimal_send(PG_FUNCTION_ARGS) {
 PG_FUNCTION_INFO_V1(zdecimal_to_int4);
 Datum zdecimal_to_int4(PG_FUNCTION_ARGS) {
   const zu_decimal *p = (const zu_decimal *)PG_GETARG_POINTER(0);
-  if (p->value == zu_decimal_null()) PG_RETURN_NULL();
-  PG_RETURN_INT32((int32)zu_decimal_to_int(p));
+  int128_t i = zu_decimal_to_int(p);
+  if (i == zu_decimal_null()) PG_RETURN_NULL();
+  if (i < PG_INT32_MIN || i > PG_INT32_MAX)
+    ereport(ERROR, (errcode(ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE),
+      errmsg("value out of range for type integer")));
+  PG_RETURN_INT32((int32)i);
 }
 
 PG_FUNCTION_INFO_V1(zdecimal_from_int4);
@@ -112,8 +120,12 @@ Datum zdecimal_from_int4(PG_FUNCTION_ARGS) {
 PG_FUNCTION_INFO_V1(zdecimal_to_int8);
 Datum zdecimal_to_int8(PG_FUNCTION_ARGS) {
   const zu_decimal *p = (const zu_decimal *)PG_GETARG_POINTER(0);
-  if (p->value == zu_decimal_null()) PG_RETURN_NULL();
-  PG_RETURN_INT64(zu_decimal_to_int(p));
+  int128_t i = zu_decimal_to_int(p);
+  if (i == zu_decimal_null()) PG_RETURN_NULL();
+  if (i < PG_INT64_MIN || i > PG_INT64_MAX)
+    ereport(ERROR, (errcode(ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE),
+      errmsg("value out of range for type bigint")));
+  PG_RETURN_INT64((int64)i);
 }
 
 PG_FUNCTION_INFO_V1(zdecimal_from_int8);
@@ -152,7 +164,12 @@ Datum zdecimal_from_float8(PG_FUNCTION_ARGS) {
 PG_FUNCTION_INFO_V1(zdecimal_round);
 Datum zdecimal_round(PG_FUNCTION_ARGS) {
   const zu_decimal *p = (const zu_decimal *)PG_GETARG_POINTER(0);
-  PG_RETURN_INT64(zu_decimal_round(p));
+  int128_t i = zu_decimal_round(p);
+  if (i == zu_decimal_null()) PG_RETURN_NULL();
+  if (i < PG_INT64_MIN || i > PG_INT64_MAX)
+    ereport(ERROR, (errcode(ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE),
+      errmsg("value out of range for type bigint")));
+  PG_RETURN_INT64((int64)i);
 }
 
 PG_FUNCTION_INFO_V1(zdecimal_neg);

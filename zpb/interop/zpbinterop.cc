@@ -133,8 +133,8 @@ Zpb::AsUnion<"demo.RequiredChoice",
 struct RequiredChoiceRow { RequiredChoice choice; };
 ZfStruct(, (RequiredChoiceRow, PB), (choice,, UDT));
 Zpb::AsMessage<"demo.RequiredChoiceRow"> Zpb_Fmt(RequiredChoiceRow *);
-struct NativeMappedRow { ZuFixed amount; };
-ZfStruct(, (NativeMappedRow, PB), (amount,, Fixed));
+struct NativeMappedRow { ZuDecimal amount; };
+ZfStruct(, (NativeMappedRow, PB), (amount,, Decimal));
 Zpb::AsMessage<"demo.NativeMappedRow"> Zpb_Fmt(NativeMappedRow *);
 struct NativeDefaults {
   int32_t number;
@@ -1151,13 +1151,13 @@ static void testNativeMapped()
   ZuCheck(!exportSchema<NativeMappedRow>(descriptor,
     "native_mapped.proto", "demo", Syntax::Proto3));
   ZuCheck(!descriptor.files.length());
-  ZuCheck(exportSchema<ZuFixed>(descriptor,
-    "fixed_dep.proto", "Zf", Syntax::Proto3) &&
+  ZuCheck(exportSchema<ZuDecimal>(descriptor,
+    "decimal_dep.proto", "Zf", Syntax::Proto3) &&
     exportSchema<NativeMappedRow>(descriptor,
       "native_mapped.proto", "demo", Syntax::Proto3));
   if (descriptor.files.length() != 2) return;
   ZuCheck(descriptor.files[1].dependencies.length() == 1 &&
-    descriptor.files[1].dependencies[0] == "fixed_dep.proto");
+    descriptor.files[1].dependencies[0] == "decimal_dep.proto");
   Output descriptorOutput;
   Zpb::ArrayStorage descriptorStorage{descriptorOutput};
   Zpb::Builder descriptorBuilder{descriptorStorage};
@@ -1165,30 +1165,30 @@ static void testNativeMapped()
   ZuCheck(!descriptorBuilder.failed() && verifySchema(descriptorWire));
   if (descriptorBuilder.failed() || !verifySchema(descriptorWire)) return;
   Schema schema{descriptorWire};
-  auto fixedFile = schema.file("fixed_dep.proto");
+  auto decimalFile = schema.file("decimal_dep.proto");
   auto rowFile = schema.file("native_mapped.proto");
-  ProtoText fixedText, rowText;
-  ZuCheck(fixedFile && rowFile &&
-    emitProto(fixedText, schema, *fixedFile,
-      fileSyntax(*fixedFile)) &&
+  ProtoText decimalText, rowText;
+  ZuCheck(decimalFile && rowFile &&
+    emitProto(decimalText, schema, *decimalFile,
+      fileSyntax(*decimalFile)) &&
     emitProto(rowText, schema, *rowFile,
       fileSyntax(*rowFile)) &&
-    strstr(rowText.data(), "import \"fixed_dep.proto\";"));
-  if (!fixedFile || !rowFile) return;
-  google::protobuf::FileDescriptorProto fixedProto, rowProto;
-  ZuCheck(parse(fixedText, "fixed_dep.proto", fixedProto) &&
+    strstr(rowText.data(), "import \"decimal_dep.proto\";"));
+  if (!decimalFile || !rowFile) return;
+  google::protobuf::FileDescriptorProto decimalProto, rowProto;
+  ZuCheck(parse(decimalText, "decimal_dep.proto", decimalProto) &&
     parse(rowText, "native_mapped.proto", rowProto));
   google::protobuf::DescriptorPool pool;
-  auto fixed = pool.BuildFile(fixedProto);
-  auto file = fixed ? pool.BuildFile(rowProto) : nullptr;
-  ZuCheck(fixed && file);
+  auto decimal = pool.BuildFile(decimalProto);
+  auto file = decimal ? pool.BuildFile(rowProto) : nullptr;
+  ZuCheck(decimal && file);
   if (!file) return;
   auto type = file->FindMessageTypeByName("NativeMappedRow");
   auto amount = type ? type->FindFieldByName("amount") : nullptr;
   ZuCheck(amount && amount->message_type() ==
-    fixed->FindMessageTypeByName("Fixed"));
+    decimal->FindMessageTypeByName("Decimal"));
   if (!amount) return;
-  NativeMappedRow native{ZuFixed{-12345, 2}};
+  NativeMappedRow native{ZuDecimal{"-123.45"}};
   Output output;
   Zpb::ArrayStorage storage{output};
   Zpb::Builder builder{storage};
@@ -1201,10 +1201,11 @@ static void testNativeMapped()
   if (parsed) {
     const auto &child = canonical->GetReflection()->GetMessage(
       *canonical, amount);
-    auto mantissa = amount->message_type()->FindFieldByName("mantissa");
-    auto ndp = amount->message_type()->FindFieldByName("ndp");
-    ZuCheck(child.GetReflection()->GetInt64(child, mantissa) == -12345 &&
-      child.GetReflection()->GetUInt32(child, ndp) == 2);
+    auto h = amount->message_type()->FindFieldByName("h");
+    auto l = amount->message_type()->FindFieldByName("l");
+    uint128_t bits = uint128_t(native.amount.value);
+    ZuCheck(child.GetReflection()->GetUInt64(child, h) == uint64_t(bits >> 64) &&
+      child.GetReflection()->GetUInt64(child, l) == uint64_t(bits));
   }
   delete canonical;
 }
@@ -1496,70 +1497,6 @@ static void testIPMapping()
   delete invalid;
 }
 
-static void testFixedMapping()
-{
-  ZuTestScope(testFixedMapping);
-  DescSet descriptor;
-  ZuCheck(exportSchema<ZuFixed>(descriptor,
-    "fixed.proto", "Zf", Syntax::Proto3));
-  Output descriptorOutput;
-  Zpb::ArrayStorage descriptorStorage{descriptorOutput};
-  Zpb::Builder descriptorBuilder{descriptorStorage};
-  auto descriptorWire = Zpb::save(descriptorBuilder, descriptor);
-  ZuCheck(!descriptorBuilder.failed() && verifySchema(descriptorWire));
-  if (descriptorBuilder.failed() || !verifySchema(descriptorWire)) return;
-  Schema schema{descriptorWire};
-  auto reflected = schema.message(".Zf.Fixed");
-  auto importedFile = schema.file("fixed.proto");
-  ProtoText source;
-  ZuCheck(reflected && importedFile &&
-    emitProto(source, schema, *importedFile,
-      fileSyntax(*importedFile)));
-  if (!reflected || !importedFile) return;
-  google::protobuf::FileDescriptorProto proto;
-  ZuCheck(parse(source, "fixed.proto", proto));
-  google::protobuf::DescriptorPool pool;
-  auto file = pool.BuildFile(proto);
-  ZuCheck(file);
-  if (!file) return;
-  auto type = file->FindMessageTypeByName("Fixed");
-  auto mantissa = type ? type->FindFieldByName("mantissa") : nullptr;
-  auto ndp = type ? type->FindFieldByName("ndp") : nullptr;
-  ZuCheck(type && mantissa && ndp &&
-    mantissa->type() == google::protobuf::FieldDescriptor::TYPE_INT64 &&
-    ndp->type() == google::protobuf::FieldDescriptor::TYPE_UINT32);
-  if (!mantissa || !ndp) return;
-
-  ZuFixed native{-12345, 2};
-  Output output;
-  Zpb::ArrayStorage storage{output};
-  Zpb::Builder builder{storage};
-  auto wire = Zpb::save(builder, native);
-  ZuCheck(!builder.failed() && Zpb::verify<ZuFixed>(wire) &&
-    verify(schema, *reflected, wire));
-  google::protobuf::DynamicMessageFactory factory;
-  auto canonical = factory.GetPrototype(type)->New();
-  ZuCheck(canonical->ParseFromArray(wire.data(), wire.length()) &&
-    canonical->GetReflection()->GetInt64(*canonical, mantissa) == -12345 &&
-    canonical->GetReflection()->GetUInt32(*canonical, ndp) == 2);
-  canonical->Clear();
-  auto fields = canonical->GetReflection();
-  fields->SetInt64(canonical, mantissa, -12345);
-  fields->SetUInt32(canonical, ndp, 2);
-  std::string reverse;
-  bool serialized = canonical->SerializeToString(&reverse);
-  ZuBSpan bytes{reverse};
-  ZuCheck(serialized && verify(schema, *reflected, bytes) &&
-    Zpb::verify<ZuFixed>(bytes) && Zpb::load<ZuFixed>(bytes) == native);
-  fields->SetUInt32(canonical, ndp, 19);
-  std::string invalid;
-  serialized = canonical->SerializeToString(&invalid);
-  ZuBSpan invalidBytes{invalid};
-  ZuCheck(serialized && verify(schema, *reflected, invalidBytes) &&
-    Zpb::verify<ZuFixed>(invalidBytes));
-  delete canonical;
-}
-
 template <typename T>
 static bool exchangeWords(const T &native, ZuCSpan fileName, ZuCSpan name,
   uint64_t high, uint64_t low)
@@ -1621,7 +1558,7 @@ static bool exchangeWords(const T &native, ZuCSpan fileName, ZuCSpan name,
     bool serialized = canonical->SerializeToString(&wrong);
     ZuBSpan invalidBytes{wrong};
     ok &= serialized && verify(schema, *reflected, invalidBytes) &&
-      Zpb::verify<T>(invalidBytes);
+      !Zpb::verify<T>(invalidBytes);
   }
   delete canonical;
   return ok;
@@ -2987,7 +2924,8 @@ static void testGeneratedValues()
   if (!rowFile) return;
   auto type = rowFile->FindMessageTypeByName("ValueRow");
   auto signedWide = type ? type->FindFieldByName("signedWide") : nullptr;
-  auto fixed = type ? type->FindFieldByName("fixed") : nullptr;
+  auto amount = type ? type->FindFieldByName("amount") : nullptr;
+  auto indexed = type ? type->FindFieldByName("indexed") : nullptr;
   auto ip = type ? type->FindFieldByName("ip") : nullptr;
   auto bitmap = type ? type->FindFieldByName("bitmap") : nullptr;
   auto hwBitmap = type ? type->FindFieldByName("hwBitmap") : nullptr;
@@ -2999,21 +2937,22 @@ static void testGeneratedValues()
   auto hwByName = type ? type->FindFieldByName("hwByName") : nullptr;
   auto signedValues = type ? type->FindFieldByName("signedValues") : nullptr;
   auto unsignedValues = type ? type->FindFieldByName("unsignedValues") : nullptr;
-  auto fixedValues = type ? type->FindFieldByName("fixedValues") : nullptr;
+  auto amounts = type ? type->FindFieldByName("amounts") : nullptr;
   auto decimalValues = type ? type->FindFieldByName("decimalValues") : nullptr;
   auto timeValues = type ? type->FindFieldByName("timeValues") : nullptr;
   auto dateValues = type ? type->FindFieldByName("dateValues") : nullptr;
-  ZuCheck(type && signedWide && fixed && ip && bitmap && hwBitmap &&
+  ZuCheck(type && signedWide && amount && indexed && indexed->is_map() &&
+    ip && bitmap && hwBitmap &&
     bitmaps && hwBitmaps && ips &&
     mappedIPs && mappedIPs->is_map() && bitsByName &&
     bitsByName->is_map() && hwByName && hwByName->is_map() &&
     signedValues && unsignedValues &&
-    fixedValues && decimalValues && timeValues && dateValues);
+    amounts && decimalValues && timeValues && dateValues);
   if (!signedWide || !mappedIPs || !bitsByName || !hwByName ||
-    !fixed || !ip || !bitmap ||
+    !amount || !indexed || !ip || !bitmap ||
     !hwBitmap || !bitmaps || !hwBitmaps || !ips ||
     !signedValues || !unsignedValues ||
-    !fixedValues || !decimalValues || !timeValues || !dateValues) return;
+    !amounts || !decimalValues || !timeValues || !dateValues) return;
 
   google::protobuf::FileDescriptorSet dependencies;
   *dependencies.add_file() = valuesProto;
@@ -3068,13 +3007,14 @@ static void testGeneratedValues()
 
   demo::ValueRow native;
   native.signedWide = -42;
-  native.fixed = ZuFixed{-12345, 2};
+  native.amount = ZuDecimal{"-99999999999999999999.999999999999999999"};
   native.signedValues.push(-123);
   native.unsignedValues.push((uint128_t(1) << 80) | 7);
-  native.fixedValues.push(ZuFixed{17, 1});
+  native.amounts.push(ZuDecimal{"1.7"});
   native.decimalValues.push(ZuDecimal{"-12.25"});
   native.timeValues.push(ZuTime{456, 789});
   native.dateValues.push(ZuDateTime{2025, 1, 2, 3, 4, 5, 6});
+  native.indexed.add("one", ZuDecimal{"-3.125"});
   native.ip = ZiIP{"127.0.0.1"};
   native.ips.push(ZiIP{"::1"});
   native.ipsByName.add("loop", native.ip);
@@ -3098,12 +3038,11 @@ static void testGeneratedValues()
   if (!parsed) { delete canonical; return; }
   auto fields = canonical->GetReflection();
   const auto &wide = fields->GetMessage(*canonical, signedWide);
-  const auto &number = fields->GetMessage(*canonical, fixed);
+  const auto &number = fields->GetMessage(*canonical, amount);
   const auto &addr = fields->GetMessage(*canonical, ip);
   const auto &bits = fields->GetMessage(*canonical, bitmap);
   const auto &ranges = fields->GetMessage(*canonical, hwBitmap);
   auto wideFields = wide.GetReflection();
-  auto numberFields = number.GetReflection();
   auto addrFields = addr.GetReflection();
   auto bitsFields = bits.GetReflection();
   auto rangeFields = ranges.GetReflection();
@@ -3113,7 +3052,7 @@ static void testGeneratedValues()
     addr.GetDescriptor()->FindFieldByName("addr"));
   bool vectorSizes = fields->FieldSize(*canonical, signedValues) == 1 &&
     fields->FieldSize(*canonical, unsignedValues) == 1 &&
-    fields->FieldSize(*canonical, fixedValues) == 1 &&
+    fields->FieldSize(*canonical, amounts) == 1 &&
     fields->FieldSize(*canonical, decimalValues) == 1 &&
     fields->FieldSize(*canonical, timeValues) == 1 &&
     fields->FieldSize(*canonical, dateValues) == 1;
@@ -3123,22 +3062,35 @@ static void testGeneratedValues()
     signedValues, 0);
   const auto &unsignedValue = fields->GetRepeatedMessage(*canonical,
     unsignedValues, 0);
-  const auto &fixedValue = fields->GetRepeatedMessage(*canonical,
-    fixedValues, 0);
+  const auto &amountValue = fields->GetRepeatedMessage(*canonical,
+    amounts, 0);
   const auto &decimalValue = fields->GetRepeatedMessage(*canonical,
     decimalValues, 0);
   const auto &timeValue = fields->GetRepeatedMessage(*canonical,
     timeValues, 0);
   const auto &dateValue = fields->GetRepeatedMessage(*canonical,
     dateValues, 0);
+  auto checkDecimal = [](const google::protobuf::Message &msg, ZuDecimal expected) {
+    auto reflection = msg.GetReflection();
+    auto desc = msg.GetDescriptor();
+    uint128_t bits = uint128_t(expected.value);
+    return reflection->GetUInt64(msg, desc->FindFieldByName("h")) == uint64_t(bits >> 64) &&
+      reflection->GetUInt64(msg, desc->FindFieldByName("l")) == uint64_t(bits);
+  };
+  bool mappedAmount = fields->FieldSize(*canonical, indexed) == 1;
+  if (mappedAmount) {
+    const auto &entry = fields->GetRepeatedMessage(*canonical, indexed, 0);
+    auto reflection = entry.GetReflection();
+    auto desc = entry.GetDescriptor();
+    mappedAmount = reflection->GetString(entry, desc->FindFieldByName("key")) == "one" &&
+      checkDecimal(reflection->GetMessage(entry, desc->FindFieldByName("value")),
+        native.indexed.findVal("one"));
+  }
   ZuCheck(wideFields->GetUInt64(wide,
       wide.GetDescriptor()->FindFieldByName("h")) == UINT64_MAX &&
     wideFields->GetUInt64(wide,
       wide.GetDescriptor()->FindFieldByName("l")) == uint64_t(-42) &&
-    numberFields->GetInt64(number,
-      number.GetDescriptor()->FindFieldByName("mantissa")) == -12345 &&
-    numberFields->GetUInt32(number,
-      number.GetDescriptor()->FindFieldByName("ndp")) == 2 &&
+    checkDecimal(number, native.amount) && mappedAmount &&
     rawAddr == std::string("\x7f\0\0\x01", 4) &&
     words.length() == 16 && uint8_t(words[0]) == 1 &&
     uint8_t(words[8]) == 2 &&
@@ -3152,7 +3104,6 @@ static void testGeneratedValues()
     fields->FieldSize(*canonical, hwByName) == 1);
   auto signedFields = signedValue.GetReflection();
   auto unsignedFields = unsignedValue.GetReflection();
-  auto fixedVectorFields = fixedValue.GetReflection();
   auto decimalFields = decimalValue.GetReflection();
   auto timeFields = timeValue.GetReflection();
   auto dateFields = dateValue.GetReflection();
@@ -3168,10 +3119,7 @@ static void testGeneratedValues()
     unsignedFields->GetUInt64(unsignedValue,
       unsignedValue.GetDescriptor()->FindFieldByName("l")) ==
       uint64_t(unsignedBits) &&
-    fixedVectorFields->GetInt64(fixedValue,
-      fixedValue.GetDescriptor()->FindFieldByName("mantissa")) == 17 &&
-    fixedVectorFields->GetUInt32(fixedValue,
-      fixedValue.GetDescriptor()->FindFieldByName("ndp")) == 1 &&
+    checkDecimal(amountValue, native.amounts[0]) &&
     decimalFields->GetUInt64(decimalValue,
       decimalValue.GetDescriptor()->FindFieldByName("h")) ==
       uint64_t(decimalBits >> 64) &&
@@ -3192,12 +3140,22 @@ static void testGeneratedValues()
       dateValue.GetDescriptor()->FindFieldByName("nsec")) ==
       native.dateValues[0].nsec());
 
-  auto mutableFixed = fields->MutableMessage(canonical, fixed);
-  auto fixedFields = mutableFixed->GetReflection();
-  fixedFields->SetInt64(mutableFixed,
-    mutableFixed->GetDescriptor()->FindFieldByName("mantissa"), 6789);
-  fixedFields->SetUInt32(mutableFixed,
-    mutableFixed->GetDescriptor()->FindFieldByName("ndp"), 1);
+  auto setDecimal = [](google::protobuf::Message *msg, ZuDecimal value) {
+    auto reflection = msg->GetReflection();
+    auto desc = msg->GetDescriptor();
+    uint128_t bits = uint128_t(value.value);
+    reflection->SetUInt64(msg, desc->FindFieldByName("h"), uint64_t(bits >> 64));
+    reflection->SetUInt64(msg, desc->FindFieldByName("l"), uint64_t(bits));
+  };
+  ZuDecimal reverseAmount{"99999999999999999999.999999999999999999"};
+  setDecimal(fields->MutableMessage(canonical, amount), reverseAmount);
+  auto amountEntry = fields->AddMessage(canonical, indexed);
+  auto amountEntryFields = amountEntry->GetReflection();
+  auto amountEntryDesc = amountEntry->GetDescriptor();
+  amountEntryFields->SetString(amountEntry, amountEntryDesc->FindFieldByName("key"), "extra");
+  ZuDecimal extraAmount{"5.123456789012345678"};
+  setDecimal(amountEntryFields->MutableMessage(
+    amountEntry, amountEntryDesc->FindFieldByName("value")), extraAmount);
   auto mutableIP = fields->MutableMessage(canonical, ip);
   std::string v6(16, '\0');
   v6[15] = 1;
@@ -3262,12 +3220,8 @@ static void testGeneratedValues()
     uint64_t(secondUnsigned));
   addWords(decimalValues, uint64_t(secondDecimalBits >> 64),
     uint64_t(secondDecimalBits));
-  auto secondFixed = fields->AddMessage(canonical, fixedValues);
-  auto secondFixedFields = secondFixed->GetReflection();
-  secondFixedFields->SetInt64(secondFixed,
-    secondFixed->GetDescriptor()->FindFieldByName("mantissa"), 27);
-  secondFixedFields->SetUInt32(secondFixed,
-    secondFixed->GetDescriptor()->FindFieldByName("ndp"), 2);
+  ZuDecimal secondAmount{"0.27"};
+  setDecimal(fields->AddMessage(canonical, amounts), secondAmount);
   auto secondTime = fields->AddMessage(canonical, timeValues);
   auto secondTimeFields = secondTime->GetReflection();
   secondTimeFields->SetInt64(secondTime,
@@ -3292,8 +3246,6 @@ static void testGeneratedValues()
   ZuCheck(serialized && Zpb::verify<demo::ValueRow>(bytes));
   if (serialized && Zpb::verify<demo::ValueRow>(bytes)) {
     auto loaded = Zpb::load<demo::ValueRow>(bytes);
-    ZuFixed reverseFixed{6789, 1};
-    ZuFixed secondFixedNative{27, 2};
     ZuTime secondTimeNative{654, 321};
     ZiIP reverseIP{"::1"};
     ZmBitmap reverseHw{"2,4"};
@@ -3304,7 +3256,7 @@ static void testGeneratedValues()
     extraBitmap.set(3);
     ZmBitmap extraHw{"12-14"};
     ZuCheck(loaded.signedWide == native.signedWide &&
-      loaded.fixed == reverseFixed && loaded.ip == reverseIP &&
+      loaded.amount == reverseAmount && loaded.ip == reverseIP &&
       loaded.bitmap == native.bitmap &&
       loaded.hwBitmap == reverseHw &&
       loaded.bitmaps.length() == 2 &&
@@ -3323,9 +3275,11 @@ static void testGeneratedValues()
       loaded.unsignedValues.length() == 2 &&
       loaded.unsignedValues[0] == native.unsignedValues[0] &&
       loaded.unsignedValues[1] == secondUnsigned &&
-      loaded.fixedValues.length() == 2 &&
-      loaded.fixedValues[0] == native.fixedValues[0] &&
-      loaded.fixedValues[1] == secondFixedNative &&
+      loaded.amounts.length() == 2 &&
+      loaded.amounts[0] == native.amounts[0] &&
+      loaded.amounts[1] == secondAmount &&
+      loaded.indexed.findVal("one") == native.indexed.findVal("one") &&
+      loaded.indexed.findVal("extra") == extraAmount &&
       loaded.decimalValues.length() == 2 &&
       loaded.decimalValues[0] == native.decimalValues[0] &&
       loaded.decimalValues[1] == secondDecimal &&
@@ -3381,7 +3335,6 @@ int main(int argc, char **argv)
   ZuTestCall(testCStringInterop);
   ZuTestCall(testWireNumbers);
   ZuTestCall(testIPMapping);
-  ZuTestCall(testFixedMapping);
   ZuTestCall(testWordMappings);
   ZuTestCall(testTemporalMappings);
   ZuTestCall(testBitmapMappings);

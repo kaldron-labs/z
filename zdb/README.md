@@ -755,6 +755,12 @@ the visibility of intermediate saga effects.
 
 ## Backend stores
 
+Use `Decimal` and `DecimalVec` for exact values in application schemas.
+Scalars, vector elements, and keys use the signed 128-bit mantissa with
+implicit scale 18. The same numeric value sorts identically in memory,
+SQLite, and PostgreSQL. Recreate stores and regenerate bindings when
+migrating fields declared with the former variable-scale type.
+
 Pass an explicit `ZmRef<Zdb_::Store>` to `init()` or omit it and configure
 `store.module` to load a module exporting the `ZdbStore` entry point. `store.preload`
 controls module preloading. A `store` configuration object is required even when

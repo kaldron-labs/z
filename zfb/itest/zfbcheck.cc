@@ -47,7 +47,7 @@ ZuAssert((ZuIsSame<decltype(flatctest::Scalars::u64), uint64_t>{}));
 ZuAssert((ZuIsSame<decltype(flatctest::Scalars::f32), float>{}));
 ZuAssert((ZuIsSame<decltype(flatctest::Scalars::f64), double>{}));
 ZuAssert((ZuIsSame<decltype(flatctest::Wide::signedValue), int128_t>{}));
-ZuAssert((ZuIsSame<decltype(flatctest::Wide::fixed), ZuFixed>{}));
+ZuAssert((ZuIsSame<decltype(flatctest::Wide::amount), ZuDecimal>{}));
 ZuAssert((ZuIsSame<decltype(flatctest::Wide::decimal), ZuDecimal>{}));
 ZuAssert((ZuIsSame<decltype(flatctest::Wide::time), ZuTime>{}));
 ZuAssert((ZuIsSame<decltype(flatctest::Wide::date), ZuDateTime>{}));
@@ -135,7 +135,8 @@ int main(int argc, char **argv)
     ZuCheckRT(row->kind == 1 && row->mode == 3 && row->Zflatc_SPARE == 105, passed = false);
     ZuCheckRT(row->wide && row->wide->signedValue == -123, passed = false);
     ZuCheckRT(row->wide->unsignedValue == uint128_t(1) << 100, passed = false);
-    ZuCheckRT(row->wide->fixed == ZuFixed{123.25} && row->wide->decimal == ZuDecimal{"456.125"},
+    ZuCheckRT(row->wide->amount == ZuDecimal{"123.25"} &&
+      row->wide->decimal == ZuDecimal{"456.125"},
       passed = false);
     ZuCheckRT((row->wide->time == ZuTime{123, 456}), passed = false);
     ZuCheckRT(row->wide->values.length() == 2 && row->wide->values[1] == -456, passed = false);

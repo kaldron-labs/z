@@ -34,9 +34,9 @@ static int followTrade(Store &store)
 	  const SeriesIndex selection[]{
 	    frame->seriesIndex("price"), frame->seriesIndex("quantity")
 	  };
-	  frame->followBy(frame->seriesIndex("sequence"), ZuFixed{20, 0}, selection,
+	  frame->followBy(frame->seriesIndex("sequence"), ZuDecimal{20}, selection,
 	    [&writer, done](FollowCtrl &ctrl, Offset offset, RowView row) {
-	      std::cout << row.floating(0) << ' ' << row.fixed(1) << '\n';
+	      std::cout << row.floating(0) << ' ' << row.decimal(1) << '\n';
 	      if (offset == 2) ctrl.stop([&writer, done] { writer.stop([done] { done(0); }); });
 	    },
 	    [&writer] { writer.write({30, 103.5, 8}); },

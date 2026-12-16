@@ -222,7 +222,7 @@ struct Foo {
   uint128_t			daFlags = Flags::Bit1();
   double			float_ = ZuCmp<double>::null();
   double			float_ranged = 0.42;
-  ZuFixed			fixed;
+  ZuDecimal			fixed;
   ZuDecimal			decimal;
   ZuTime			time_;
   Nested			nested;
@@ -245,7 +245,7 @@ ZfStruct(, (Foo, JSON),
   (enum_,		(Ctor<6>, Enum<Values::Map>, Deflt<Values::Normal>),	Int32),
   (daFlags,		(Ctor<7>, Flags<Flags::Map>, Deflt<Flags::Bit1()>),	UInt128),
   FooFloatFields,
-  (fixed,		(Ctor<10>, (Range<ZuDecimal{0}, ZuDecimal{1}>)),	Fixed),
+  (fixed,		(Ctor<10>, (Range<ZuDecimal{0}, ZuDecimal{1}>)),	Decimal),
   (decimal,		(Ctor<11>, (Range<ZuDecimal{0}, ZuDecimal{1}>)),	Decimal),
   (time_,		(Ctor<12>),						Time),
   (nested,		(Ctor<13>),						UDT),
@@ -970,16 +970,69 @@ static void scanInPlace()
   ZuCheck(dst.wholeWrites == 0 && ScanChild::copies == 0);
 }
 
+struct JSONWideNumbers {
+  ZuDecimal	quoted;
+  ZuDecimal	number;
+};
+
+ZfStruct(, (JSONWideNumbers, JSON),
+  (quoted, (Ctor<0>, JSON::String<>),	Decimal),
+  (number, (Ctor<1>),			Decimal));
+
+static void wideNumbers()
+{
+  ZuTestScope(wideNumbers);
+  auto max = ZfJSON::eov_Decimal("99999999999999999999999999999999999999e-18");
+  ZuCheck(max.p<1>().value == ZuDecimal::maximum());
+  auto min = ZfJSON::eov_Decimal("-99999999999999999999.999999999999999999");
+  ZuCheck(min.p<1>().value == ZuDecimal::minimum());
+  auto overflow = ZfJSON::eov_Decimal("100000000000000000000");
+  ZuCheck(overflow.p<0>() < 0 && !*overflow.p<1>());
+  auto lastDigit = ZfJSON::eov_Decimal("0.00000000000000000001e2");
+  ZuCheck(lastDigit.p<1>().value == 1);
+  auto subUnit = ZfJSON::eov_Decimal("0.00000000000000000001e1");
+  ZuCheck(subUnit.p<1>().value == 0);
+  auto longCoefficient = ZfJSON::eov_Decimal("999999999999999999999999999999999999990e-19");
+  ZuCheck(longCoefficient.p<1>().value == ZuDecimal::maximum());
+  auto zero = ZfJSON::eov_Decimal("0e99999999999999999999999999");
+  ZuCheck(zero.p<1>().value == 0);
+
+  auto integer = ZfJSON::eov_Scaled("340282366920938463463374607431768211454",
+    0, ZuCmp<uint128_t>::maximum(), 0);
+  ZuCheck(integer.p<1>() == ZuCmp<uint128_t>::maximum());
+  auto unsignedNegative = ZfJSON::eov_Scaled("-1", 0, ZuCmp<uint128_t>::maximum(), 0);
+  ZuCheck(unsignedNegative.p<0>() < 0);
+  auto narrowOverflow = ZfJSON::eov_Scaled("2.56e2", 0, ZuCmp<uint8_t>::maximum(), 0);
+  ZuCheck(narrowOverflow.p<0>() < 0);
+
+  char input[] = "{\"quoted\":\"1e19\",\"number\":0.00000000000000000001e2}";
+  auto parsed = ZfJSON::scan(input);
+  auto values = ZfJSON::handler<JSONWideNumbers>((*parsed.p<1>())[0]).ctor();
+  ZuCheck(values.quoted == ZuDecimal{"10000000000000000000"});
+  ZuCheck(values.number.value == 1);
+
+  auto nullTimestamp = ZfJSON::loadUnixTime<ZuTime, ZfJSON::MSec>("NaN");
+  ZuCheck(!*nullTimestamp);
+  auto overflowTime = ZfJSON::loadUnixTime<ZuTime, ZfJSON::Sec>("1e19");
+  ZuCheck(!*overflowTime);
+  auto overflowDate = ZfJSON::loadUnixTime<ZuDateTime, ZfJSON::Sec>("1e18");
+  ZuCheck(!*overflowDate);
+  auto milli = ZfJSON::loadUnixTime<ZuTime, ZfJSON::MSec>("-1.25");
+  ZuCheck(milli.sec() == -1 && milli.nsec() == 998750000);
+  auto nano = ZfJSON::loadUnixTime<ZuTime, ZfJSON::NSec>("9223372036854775807999999999");
+  ZuCheck(nano.sec() == INT64_MAX && nano.nsec() == 999999999);
+}
+
 static void codeLayout()
 {
   ZuTestScopeRT(codeLayout);
   using namespace ZfFieldTC;
   constexpr unsigned codes[] = {
     CString, String, Bytes, Bool, Int8, UInt8, Int16, UInt16, Int32, UInt32,
-    Int64, UInt64, Int128, UInt128, Float, Fixed, Decimal, Time, DateTime, UDT,
+    Int64, UInt64, Int128, UInt128, Float, Decimal, Time, DateTime, UDT,
     CStringVec, StringVec, BytesVec, Int8Vec, UInt8Vec, Int16Vec, UInt16Vec,
     Int32Vec, UInt32Vec, Int64Vec, UInt64Vec, Int128Vec, UInt128Vec, FloatVec,
-    FixedVec, DecimalVec, TimeVec, DateTimeVec, UDTVec};
+    DecimalVec, TimeVec, DateTimeVec, UDTVec};
   ZuAssert(sizeof(codes) / sizeof(*codes) == N);
   ZuAssert(UDTVec == DateTimeVec + 1);
   ZuAssert(Elem<UDTVec>{} == UDT);
@@ -1031,6 +1084,7 @@ int main(int argc, char **argv)
   ZuTestCall(recordScopes);
   ZuTestCall(scanInPlace);
   ZuTestCall(codeLayout);
+  ZuTestCall(wideNumbers);
   {
     TestText json;
     ZfJSON::AsObject::Handler<FieldBase, ZuFacet::NoFields>::save<ZfFieldFilter::Save>(
@@ -1196,7 +1250,6 @@ int main(int argc, char **argv)
 	case Int32:
 	case UInt32:
 	case Float:
-	case Fixed:
 	case Decimal:
 	  std::cerr << " minimum=";
 	  vprint(std::cerr, i, ZfVFieldConstant::Minimum);
@@ -1367,7 +1420,7 @@ int main(int argc, char **argv)
     ZuCheck(outsideHandler.valid);
     auto outside = outsideHandler.ctor();
     ZuCheck(ZuCmp<double>::null(outside.float_ranged));
-    ZuCheck(ZuCmp<ZuFixed>::null(outside.fixed));
+    ZuCheck(ZuCmp<ZuDecimal>::null(outside.fixed));
     ZuCheck(ZuCmp<ZuDecimal>::null(outside.decimal));
   }
 

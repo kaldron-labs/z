@@ -99,6 +99,8 @@ ZfStruct(, (DiagTwo, FB),
 Zfb::AsTable<"test.DiagTwo"> ZfbFmt(DiagTwo *);
 
 struct CodecRow {
+  using Decimals = ZtArray<ZuDecimal, ZtArrayHeapID<"ZdbPQ.Test.Decimals">>;
+
   uint64_t		id;
   int8_t		i8;
   uint8_t		u8;
@@ -106,7 +108,7 @@ struct CodecRow {
   uint32_t		u32;
   int128_t		i128;
   uint128_t		u128;
-  ZuFixed		fixed;
+  ZuDecimal		decimalKey;
   ZuDecimal		decimal;
   ZuTime		time;
   ZuDateTime		dateTime;
@@ -118,7 +120,7 @@ struct CodecRow {
   ZtArray<uint64_t>	u64Vec;
   ZtArray<int128_t>	i128Vec;
   ZtArray<uint128_t>	u128Vec;
-  ZtArray<ZuFixed>	fixedVec;
+  Decimals		signedDecimalVec;
   ZtArray<ZuDecimal>	decimalVec;
   ZtArray<ZuTime>	timeVec;
   ZtArray<ZuDateTime>	dateTimeVec;
@@ -131,7 +133,7 @@ ZfStruct(, (CodecRow, FB),
   (u32,		(Ctor<4>, Mutable),		UInt32),
   (i128,	(Ctor<5>, Mutable),		Int128),
   (u128,	(Ctor<6>, Mutable),		UInt128),
-  (fixed,	(Ctor<7>, Mutable),		Fixed),
+  (decimalKey,	(Ctor<7>, Keys<2>, Mutable),			Decimal),
   (decimal,	(Ctor<8>, Mutable),		Decimal),
   (time,	(Ctor<9>, Mutable),		Time),
   (dateTime,	(Ctor<10>, Mutable),		DateTime),
@@ -144,7 +146,7 @@ ZfStruct(, (CodecRow, FB),
   (u64Vec,	(Ctor<16>, Mutable),		UInt64Vec),
   (i128Vec,	(Ctor<17>, Mutable),		Int128Vec),
   (u128Vec,	(Ctor<18>, Mutable),		UInt128Vec),
-  (fixedVec,	(Ctor<19>, Mutable),		FixedVec),
+  (signedDecimalVec,	(Ctor<19>, Mutable),			DecimalVec),
   (decimalVec,	(Ctor<20>, Mutable),		DecimalVec),
   (timeVec,	(Ctor<21>, Mutable),		TimeVec),
   (dateTimeVec,	(Ctor<22>, Mutable),		DateTimeVec));
@@ -163,7 +165,7 @@ static CodecRow codecRow(bool populated)
   row.u32 = UINT32_MAX;
   row.i128 = -high;
   row.u128 = top;
-  row.fixed = ZuFixed{"-12.34", 2};
+  row.decimalKey = ZuDecimal{"-99999999999999999999.999999999999999999"};
   row.decimal = ZuDecimal{"123.000000000000000001"};
   row.time = ZuTime{-1, 999999999};
   row.dateTime = ZuDateTime{ZuDateTime::Julian{-1}, 86399, 999999999};
@@ -177,7 +179,8 @@ static CodecRow codecRow(bool populated)
     row.u64Vec = {0, 1, UINT64_MAX};
     row.i128Vec = {-high, 0, high};
     row.u128Vec = {0, 1, top};
-    row.fixedVec = {ZuFixed{"-1.25", 2}, ZuFixed{"1.25", 2}};
+    row.signedDecimalVec = {
+      row.decimalKey, ZuDecimal{}, ZuDecimal{"99999999999999999999.999999999999999999"}};
     row.decimalVec = {ZuDecimal{"-1.000000000000000001"}, row.decimal};
     row.timeVec = {row.time, ZuTime{0, 0}, ZuTime{0, 1}};
     row.dateTimeVec = {row.dateTime, ZuDateTime{ZuDateTime::Julian{0}, 0, 1}};
@@ -190,13 +193,13 @@ static bool matchCodecRow(const CodecRow &row, const CodecRow &expected)
   return row.id == expected.id &&
     row.i8 == expected.i8 && row.u8 == expected.u8 && row.u16 == expected.u16 &&
     row.u32 == expected.u32 && row.i128 == expected.i128 && row.u128 == expected.u128 &&
-    row.fixed == expected.fixed && row.decimal == expected.decimal &&
+    row.decimalKey == expected.decimalKey && row.decimal == expected.decimal &&
     row.time == expected.time && row.dateTime == expected.dateTime &&
     row.bitmap == expected.bitmap && row.bitmap.length() == expected.bitmap.length() &&
     row.i8Vec == expected.i8Vec && row.u8Vec == expected.u8Vec &&
     row.u16Vec == expected.u16Vec && row.u32Vec == expected.u32Vec &&
     row.u64Vec == expected.u64Vec && row.i128Vec == expected.i128Vec &&
-    row.u128Vec == expected.u128Vec && row.fixedVec == expected.fixedVec &&
+    row.u128Vec == expected.u128Vec && row.signedDecimalVec == expected.signedDecimalVec &&
     row.decimalVec == expected.decimalVec && row.timeVec == expected.timeVec &&
     row.dateTimeVec == expected.dateTimeVec;
 }
@@ -254,6 +257,7 @@ static void codecBindings(Zi::IOBufAllocator *allocator)
   auto shorter = codecRow(true);
   shorter.id = UINT64_MAX - 1;
   shorter.i8Vec = {-4};
+  shorter.decimalKey = ZuDecimal{"99999999999999999999.999999999999999999"};
   if (state.count && find(full).is<RowData>())
     ZuCheckRT(write.template operator()<ZfFieldFilter::Del>(full, -1));
   if (state.count && find(shorter).is<RowData>())
@@ -279,6 +283,22 @@ static void codecBindings(Zi::IOBufAllocator *allocator)
     });
     ZuCheckRT(outcome, log_("store resumes a mixed key with a signed vector"));
   }
+  using DecimalKey = ZuStructKeyT<CodecRow, 2>;
+  auto ordered = ZmBlock<bool>{}([table,
+    buf = keyBuf(ZuStructKey<2>(full)), first = full.decimalKey, last = shorter.decimalKey]
+    (auto wake) mutable {
+      table->select(false, true, true, 2, ZuMv(buf), 3,
+	[wake = ZuMv(wake), first, last, count = 0U, matched = true](TupleResult result) mutable {
+	  if (!result.is<TupleData>()) {
+	    wake(result.is<void>() && matched && count == 2);
+	    return;
+	  }
+	  auto key = Zfb::load<DecimalKey>(result.p<TupleData>().buf->cspan());
+	  matched &= count < 2 && key.p<0>() == (count ? last : first);
+	  ++count;
+	});
+  });
+  ZuCheckRT(ordered, log_("decimal keys retain signed order across the full range"));
   ZuCheckRT(write.template operator()<ZfFieldFilter::Del>(shorter, -1));
   auto empty = codecRow(false);
   ZuCheckRT(write.template operator()<ZfFieldFilter::Upd>(empty, 1));

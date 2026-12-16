@@ -124,21 +124,4 @@ ZuDecimal loadDecimal_(const uint8_t *ptr) {
   return ZuDecimal{ZuDecimal::Unscaled{loadS128_(ptr)}};
 }
 
-void saveFixed(uint8_t *ptr, ZuFixed v)
-{
-  saveDecimal(ptr, *v ? v.decimal() : ZuDecimal{});
-}
-
-bool loadFixed(ZuBSpan data, ZuFixed &v)
-{
-  if (data.length() != sizeof(int128_t)) return false;
-  v = loadFixed_(data.data());
-  return true;
-}
-
-ZuFixed loadFixed_(const uint8_t *ptr) {
-  ZuDecimal decimal = loadDecimal_(ptr);
-  return decimal.value == ZuDecimal::null() ? ZuFixed{} : ZuFixed{decimal};
-}
-
 } // ZdbSL

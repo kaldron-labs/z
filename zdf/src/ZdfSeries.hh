@@ -7,7 +7,7 @@
 // Data Series
 // - chunked into blocks
 // - compressed (see ZdfCompress)
-// - fixed (ZuFixed) and floating point (64bit double)
+// - decimal (ZuDecimal) and floating point (64bit double)
 // - indexable (monotonically increasing, e.g. time series)
 // - support archiving of old data with purge()
 // - in-memory or file-backed (see ZdfMem / ZdfFile)
@@ -22,7 +22,7 @@
 #include <zof/ZuDerive.hh>
 #include <zof/ZuAssert.hh>
 #include <zof/ZuUnion.hh>
-#include <zof/ZuFixed.hh>
+#include <zof/ZuDecimal.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuSort.hh>
 #include <zof/ZuSearch.hh>
@@ -74,15 +74,15 @@ using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
 using StopFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.StopFn">>;
 using CaughtUpFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.CaughtUpFn">>;
 
-// the decoder determines the value type (fixed or floating point)
+// the decoder determines the value type (decimal or floating point)
 template <typename Decoder_>
 class Reader : public ZmObject {
 public:
   using Decoder = Decoder_;
   using Series = Zdf::Series<Decoder>;
   using PValue = Decoder::Value; // primitive value
-  enum { Fixed = ZuIsSame<PValue, int64_t>{} };
-  using Value = ZuIf<Fixed, ZuFixed, double>;
+  enum { Decimal = ZuIsSame<PValue, int128_t>{} };
+  using Value = ZuIf<Decimal, ZuDecimal, double>;
 
 private:
 friend Series;
@@ -105,7 +105,6 @@ public:
   bool reading() const { return RdrState::reading(m_state); }
   bool live() const { return m_state == RdrState::Live; }
   bool failed() const { return m_failed; }
-  NDP ndp() const { return m_ndp; }
   Offset offset() const { return m_next; }
 
   // the reader control interface is passed to the app's read callback
@@ -241,7 +240,6 @@ private:
   Offset		m_blkFirst = 0;
   BlkOffset		m_blkOffset = MaxOffset;
   ZmRef<BlkData>	m_blkData;
-  NDP			m_ndp = 0;
   RdrState::T		m_state = RdrState::Stopped;
   Target		m_target;
   Decoder		m_decoder;
@@ -280,6 +278,7 @@ public:
   using Encoder = Zdf::Encoder<Decoder>;
   using Series = Zdf::Series<Decoder>;
   using PValue = PValue_;
+  using Value = ZuIf<ZuIsSame<PValue, int128_t>{}, ZuDecimal, double>;
 
 private:
   friend Series;
@@ -297,16 +296,15 @@ public:
   bool failed() const { return m_failed; }
 
   // append value to series, notifying any live readers
-  bool write(PValue);
+  bool write(Value);
 
   // stop writing (idempotent)
   void stop(StopFn fn = {});
 
 protected:
-  template <typename ...NDP>
-  void finish(Blk *lastBlk, NDP... ndp) {
+  void finish(Blk *lastBlk) {
     m_encoder.finish();
-    lastBlk->sync(m_encoder, m_encoder.last(), ndp...);
+    lastBlk->sync(m_encoder);
   }
 
 private:
@@ -319,8 +317,8 @@ private:
     errorFn(ZuMv(error));
   }
 
-  template <typename L> void encoder(L &&l) {
-    m_encoder = ZuFwd<L>(l)();
+  void encoder(Encoder encoder) {
+    m_encoder = ZuMv(encoder);
     m_ready = true;
   }
   bool encode(PValue value) { return m_encoder.write(value); }
@@ -348,36 +346,6 @@ protected:
 
 public:
   virtual ~Writer_() = default;
-};
-template <typename Decoder>
-class Writer_<Decoder, int64_t> :
-  public ZmHeap<Writer_<Decoder, int64_t>>,
-  public Writer__<Decoder, int64_t>
-{
-friend inline ZuStringT<"Zdf.Writer"> ZmHeapID(Writer_ *);
-
-  using Base = Writer__<Decoder, int64_t>;
-
-public:
-  using typename Base::Series;
-
-private:
-  friend Series;
-
-protected:
-  Writer_(Series *series, Offset offset, ErrorFn errorFn, NDP ndp) :
-    Base{series, offset, ZuMv(errorFn)}, m_ndp{ndp} { }
-public:
-  virtual ~Writer_() = default;
-
-  NDP ndp() const { return m_ndp; }
-
-  void finish(Blk *lastBlk) {
-    Base::finish(lastBlk, m_ndp);
-  }
-
-private:
-  NDP		m_ndp;
 };
 template <typename Decoder>
 ZuDerive(Writer, (Writer_<Decoder>));
@@ -424,16 +392,23 @@ public:
   using WriteFn = ZmFn<void(ZmRef<Writer>),
     ZmFnHeapID<"Zdf.Series.WriteFn">>;
   using PValue = Decoder::Value;
-  enum { Fixed = ZuIsSame<PValue, int64_t>{} };
-  using Value = ZuIf<Fixed, ZuFixed, double>;
+  enum { Decimal = ZuIsSame<PValue, int128_t>{} };
+  using Value = ZuIf<Decimal, ZuDecimal, double>;
 
 private:
   using ReaderList = Zdf::ReaderList<Decoder>;
   using RdrNode = Zdf::RdrNode<Decoder>;
 
 protected:
-  using DBSeries = ZuIf<Fixed, DB::SeriesFixed, DB::SeriesFloat>;
-  using DBBlk = ZuIf<Fixed, DB::BlkFixed, DB::BlkFloat>;
+  static constexpr int64_t NanoScale = 1000000000L;
+  static bool validTimeOffset(ZuDecimal offset) {
+    auto raw = offset.value;
+    return raw >= 0 && raw <= int128_t(ZuCmp<int64_t>::maximum()) * NanoScale &&
+      raw % NanoScale == 0;
+  }
+
+  using DBSeries = ZuIf<Decimal, DB::SeriesDecimal, DB::SeriesFloat>;
+  using DBBlk = ZuIf<Decimal, DB::BlkDecimal, DB::BlkFloat>;
 
 private:
 friend Store;
@@ -746,23 +721,16 @@ private:
     BlkOffset blkOffset = row.template p<1>();
     auto blk = setBlk(blkOffset);
     if (!blk) return false;
-    if constexpr (Fixed)
-      blk->init(
-	row.template p<2>(), row.template p<4>(),
-	row.template p<5>(), row.template p<3>());
-    else
-      blk->init(
-	row.template p<2>(), row.template p<4>(),
-	row.template p<3>());
+    blk->init(row.template p<2>(), row.template p<4>(), row.template p<3>());
     m_lastBlk = blk;
     m_lastBlkOffset = blkOffset;
     return true;
   }
 
   ZdbTable<DB::BlkData> *blkDataTbl() const;
-  ZuIf<Fixed, ZdbTable<DB::SeriesFixed> *, ZdbTable<DB::SeriesFloat> *>
+  ZuIf<Decimal, ZdbTable<DB::SeriesDecimal> *, ZdbTable<DB::SeriesFloat> *>
   seriesTbl() const;
-  ZuIf<Fixed, ZdbTable<DB::BlkFixed> *, ZdbTable<DB::BlkFloat> *>
+  ZuIf<Decimal, ZdbTable<DB::BlkDecimal> *, ZdbTable<DB::BlkFloat> *>
   blkTbl() const;
 
   BlkData *newBlkData(BlkOffset blkOffset) const {
@@ -787,42 +755,38 @@ public:
 
   // On the owning shard, a busy writer slot returns false without callbacks.
   // On acceptance the ready callback may run inline or after a block load.
-  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
-  bool write(WriteFn fn, ErrorFn errorFn, NDP... ndp) {
-    auto writer = claimWriter(ZuMv(errorFn), ndp...);
+  bool write(WriteFn fn, ErrorFn errorFn) {
+    auto writer = claimWriter(ZuMv(errorFn));
     if (!writer) return false;
     auto failed = [writer](ZeException error) { writer->fail(ZuMv(error)); };
     prepareWriter(ZuMv(writer), [fn = ZuMv(fn)](ZmRef<Writer> ready) mutable {
       if (ready) fn(ZuMv(ready));
-    }, ZuMv(failed), ndp...);
+    }, ZuMv(failed));
     return true;
   }
 
 private:
-  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
-  ZmRef<Writer> claimWriter(ErrorFn errorFn, NDP... ndp) {
+  ZmRef<Writer> claimWriter(ErrorFn errorFn) {
     ZmAssert(invoked());
-    if constexpr (Fixed) ZuAssert(ZuTraits<NDP...>::IsIntegral);
 
     if (m_writer) return {};
     auto offset = count();
-    m_writer = new Writer{this, offset, ZuMv(errorFn), ndp...};
+    m_writer = new Writer{this, offset, ZuMv(errorFn)};
     return m_writer;
   }
 
-  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
-  void prepareWriter(ZmRef<Writer> writer, WriteFn fn, ErrorFn errorFn, NDP... ndp) {
+  void prepareWriter(ZmRef<Writer> writer, WriteFn fn, ErrorFn errorFn) {
     if (!m_lastBlk) pushFirstBlk();
     if (m_lastBlk->blkData) {
-      write_loadedBlk(ZuMv(fn), ZuMv(errorFn), ndp...);
+      write_loadedBlk(ZuMv(fn), ZuMv(errorFn));
     } else if (m_lastBlkEmpty) {
       m_lastBlk->blkData = newBlkData(m_lastBlkOffset);
-      write_loadedBlk(ZuMv(fn), ZuMv(errorFn), ndp...);
+      write_loadedBlk(ZuMv(fn), ZuMv(errorFn));
     } else {
       auto blkOffset = m_lastBlkOffset;
       loadBlk(blkOffset, [
 	this_ = ZmRef(this), writer = ZuMv(writer), fn = ZuMv(fn),
-	errorFn = ZuMv(errorFn), blkOffset, ndp...
+	errorFn = ZuMv(errorFn), blkOffset
       ](ZmRef<BlkData> blkData) mutable {
 	if (this_->m_writer.ptr() != writer.ptr()) {
 	  fn(ZmRef<Writer>{});
@@ -830,7 +794,7 @@ private:
 	  errorFn(this_->error("writer block lookup failed", blkOffset));
 	} else {
 	  this_->m_lastBlk->blkData = ZuMv(blkData);
-	  this_->write_loadedBlk(ZuMv(fn), ZuMv(errorFn), ndp...);
+	  this_->write_loadedBlk(ZuMv(fn), ZuMv(errorFn));
 	}
       });
     }
@@ -872,28 +836,18 @@ public:
   }
 
 private:
-  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
-  void
-  write_loadedBlk(WriteFn fn, ErrorFn errorFn, NDP... ndp) {
+  void write_loadedBlk(WriteFn fn, ErrorFn errorFn) {
     m_lastBlk->blkData->pin();
     if (m_lastBlkEmpty) {
-      write_newWriter(ZuMv(fn), ndp...);
+      write_newWriter(ZuMv(fn));
       return;
     }
-    bool newBlk = m_lastBlk->space() < 3;		// need >3 bytes' space
-    if constexpr (Fixed)
-      if (!newBlk && m_lastBlk->ndp() != (..., ndp))	// NDP must coincide
-	newBlk = true;
-    if (newBlk) {
-      auto data = ZuMv(m_lastBlk->blkData);
-      data->unpin();
-      pushBlk();
-      write_newWriter(ZuMv(fn), ndp...);
+    if (m_lastBlk->count() == MaxBlkCount || (!Decimal && m_lastBlk->space() < 3)) {
+      write_rollover(ZuMv(fn));
       return;
     }
     // continue writing to partially-full last block
-    auto &buf = m_lastBlk->blkData->data().buf;
-    Decoder decoder{buf.data(), buf.data() + buf.length()};
+    auto decoder = m_lastBlk->decoder<Decoder>();
     if (!decoder.seek(m_lastBlk->count())) {
       auto data = ZuMv(m_lastBlk->blkData);
       data->unpin();
@@ -901,16 +855,22 @@ private:
       return;
     }
     // construct encoder from decoder to continue writing block
-    m_writer->encoder([&decoder, &buf]{
-      return Encoder{decoder, buf.data() + BlkSize};
-    });
+    Encoder encoder{decoder, m_lastBlk->blkData->data().buf.data() + BlkSize};
+    if (!encoder) {
+      write_rollover(ZuMv(fn));
+      return;
+    }
+    m_writer->encoder(ZuMv(encoder));
     fn(ZmRef<Writer>{m_writer});
   }
-  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
-  void
-  write_newWriter(WriteFn fn, NDP... ndp) {
-    if constexpr (Fixed) m_lastBlk->ndp(ndp...);
-    m_writer->encoder([this]{ return m_lastBlk->encoder<Decoder>(this); });
+  void write_rollover(WriteFn fn) {
+    auto data = ZuMv(m_lastBlk->blkData);
+    data->unpin();
+    pushBlk();
+    write_newWriter(ZuMv(fn));
+  }
+  void write_newWriter(WriteFn fn) {
+    m_writer->encoder(m_lastBlk->encoder<Decoder>());
     // call async to constrain stack depth
     run([this_ = ZmRef(this), writer = m_writer, fn = ZuMv(fn)]() mutable {
       fn(this_->m_writer.ptr() == writer.ptr() && !writer->m_stopping ?
@@ -963,39 +923,35 @@ private:
     seriesTbl()->template update<>(m_dbSeries, [value, &committed](ZdbRow<DBSeries> *row) {
       if (!row) return;
       auto &data = row->data();
-      if constexpr (Fixed) {
-	data.first = value.mantissa;
-	data.ndp = value.ndp;
-      } else {
-	data.first = value;
-      }
+      data.first = value;
       committed = bool(row->commit());
     });
     return committed;
   }
   // main write function
-  bool write_(Writer *writer, PValue value) {
+  bool write_(Writer *writer, Value value) {
     auto offset = writer->encoder().offset();
-    if (ZuUnlikely(!(writer->offset() + offset))) {
-      if constexpr (Fixed) {
-	auto ndp = writer->ndp();
-	if (!write_firstValue(ZuFixed{value, ndp})) return false;
-	m_lastBlk->ndp(ndp);
-      } else {
-	if (!write_firstValue(value)) return false;
-      }
-    }
-    if (offset < MaxBlkCount && writer->encode(value)) {
+    if (ZuUnlikely(!(writer->offset() + offset)) && !write_firstValue(value)) return false;
+    auto raw = [value] {
+      if constexpr (Decimal) return value.value;
+      else return value;
+    }();
+    if (offset < MaxBlkCount && writer->encode(raw)) {
       m_lastBlkEmpty = false;
       return true;
     }
     if (!offset) return false;
-    writer->finish(m_lastBlk);
-    saveBlk();
+    if (hasAppended()) {
+      writer->finish(m_lastBlk);
+      saveBlk();
+    } else {
+      // The first write after the resume marker did not fit.
+      auto data = ZuMv(m_lastBlk->blkData);
+      data->unpin();
+    }
     pushBlk();
-    writer->encoder([this]() { return m_lastBlk->encoder<Decoder>(this); });
-    if constexpr (Fixed) m_lastBlk->ndp(writer->ndp());
-    m_lastBlkEmpty = !writer->encode(value);
+    writer->encoder(m_lastBlk->encoder<Decoder>());
+    m_lastBlkEmpty = !writer->encode(raw);
     return !m_lastBlkEmpty;
   }
   // Callbacks may remove any reader or append during this traversal.
@@ -1017,13 +973,16 @@ private:
     m_notifying = false;
   }
   // called from Writer_::write
-  bool write(Writer *writer, PValue value) {
-    if constexpr (ZuIsSame<Decoder, DeltaDecoder<>>{})
-      if (ZuUnlikely(value < 0 && m_timeSeries)) {
+  bool write(Writer *writer, Value value) {
+    if constexpr (Decimal) {
+      if (ZuUnlikely(m_timeSeries ?
+	  !validTimeOffset(value) : *value && !ZuDecimal::valid(value.value))) {
 	ZmRef<Writer> hold{writer};
-	hold->fail(error("timestamp below epoch", count()));
+	hold->fail(error(m_timeSeries ? "timestamp out of range" : "decimal out of range",
+	  count()));
 	return false;
       }
+    }
     bool ok = write_(writer, value);
     if (ok) write_notify();
     else writer->fail(error("append failed", count()));
@@ -1031,17 +990,23 @@ private:
   }
 
   // called from Writer::stop
-  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
-  void
-  stop(Encoder &encoder, NDP... ndp) {
+  void stop(Encoder &encoder) {
     if (m_lastBlkEmpty) {
       encoder = {};
       m_lastBlk->blkData->unpin();
       savedBlk();
       return;
     }
+    // A resumed encoder has emitted its reset marker but has no new values yet.
+    if (!hasAppended()) {
+      encoder = {};
+      auto data = ZuMv(m_lastBlk->blkData);
+      data->unpin();
+      savedBlk();
+      return;
+    }
     encoder.finish();
-    m_lastBlk->sync(encoder, encoder.last(), ndp...);
+    m_lastBlk->sync(encoder);
     encoder = {};
     saveBlk(m_writer);
   }
@@ -1061,7 +1026,7 @@ private:
       if (stopping && this_->m_writer.ptr() == stopping.ptr()) this_->savedBlk();
     };
     auto last = [blk] {
-      if constexpr (Fixed) return blk->last.fixed;
+      if constexpr (Decimal) return ZuDecimal{ZuDecimal::Unscaled{blk->last.decimal}};
       else return blk->last.float_;
     }();
 
@@ -1074,7 +1039,6 @@ private:
 	.seriesID = id(),
 	.count = blk->count(),
       };
-      if constexpr (Fixed) dbBlk->ptr()->ndp = blk->ndp();
       blkTbl()->insert(ZuMv(dbBlk), [
 	tbl = blkDataTbl(), blkData = ZuMv(blkData), done = ZuMv(done)
       ](ZdbRow<DBBlk> *row) mutable {
@@ -1085,14 +1049,13 @@ private:
       blkTbl()->template findUpd<0>(
 	shard(), ZuFwdTuple(id(), blkOffset), [
 	  tbl = blkDataTbl(), blkData = ZuMv(blkData), done = ZuMv(done),
-	  offset = blk->offset(), count = blk->count(), ndp = blk->ndp(), last
+	  offset = blk->offset(), count = blk->count(), last
 	](ZdbRow<DBBlk> *row) mutable {
 	  if (!row) { done(nullptr); return; }
 	  auto &data = row->data();
 	  data.offset = offset;
 	  data.last = last;
 	  data.count = count;
-	  if constexpr (Fixed) data.ndp = ndp;
 	  if (!row->commit()) { done(nullptr); return; }
 	  tbl->template update<>(blkData, ZuMv(done));
 	});
@@ -1128,6 +1091,11 @@ private:
     m_liveReaders.delNode(n);
   }
 
+  bool hasAppended() const {
+    return m_writer && m_writer->encoder() &&
+      m_lastBlk->offset() + m_writer->encoder().offset() > m_writer->offset();
+  }
+
   unsigned blockCount(const Blk *blk) const {
     if (blk == m_lastBlk) {
       if (m_lastBlkEmpty) return 0;
@@ -1143,7 +1111,7 @@ private:
   const uint8_t *blockEnd(const Blk *blk, const BlkData *data) const {
     if (blk == m_lastBlk && m_writer && m_writer->encoder()) {
       const auto &encoder = m_writer->encoder();
-      if constexpr (Fixed)
+      if constexpr (Decimal)
 	return encoder.pos();
       else
 	return encoder.pos() + bool(encoder.outBits());
@@ -1172,20 +1140,21 @@ private:
   BlkOffset findBlk(BlkOffset first, uint64_t n, Value target) const {
     if (!m_lastBlk || !n) return m_lastBlkOffset + 1;
     if (first + n - 1 == m_lastBlkOffset && !blockCount(m_lastBlk)) --n;
-    auto i = ZuSearchPos(ZuSearch<false>(n, [this, first, target](auto i) {
+    const bool appended = hasAppended();
+    auto i = ZuSearchPos(ZuSearch<false>(n, [this, first, target, appended](auto i) {
       auto blk = block(first + i);
       if (ZuUnlikely(!blk)) throw readError("find", first + i);
-      PValue last;
-      if (blk == m_lastBlk && m_writer && m_writer->encoder())
-	last = m_writer->encoder().last();
-      else if constexpr (Fixed)
-	last = blk->last.fixed;
-      else
-	last = blk->last.float_;
-      if constexpr (Fixed)
-	return ZuFixed{last, blk->ndp()} < target ? 1 : -1;
-      else
-	return last < target ? 1 : -1;
+      Value last = [this, blk, appended] {
+	if constexpr (Decimal) {
+	  if (blk == m_lastBlk && appended)
+	    return ZuDecimal{ZuDecimal::Unscaled{m_writer->encoder().last()}};
+	  return ZuDecimal{ZuDecimal::Unscaled{blk->last.decimal}};
+	} else {
+	  if (blk == m_lastBlk && appended) return m_writer->encoder().last();
+	  return blk->last.float_;
+	}
+      }();
+      return last < target ? 1 : -1;
     }));
     return i < n ? first + i : m_lastBlkOffset + 1;
   }
@@ -1209,9 +1178,8 @@ private:
 	  return;
 	}
 	auto &data = row->data();
-	if constexpr (Fixed) {
-	  data.first = prevBlk->last.fixed;
-	  data.ndp = prevBlk->ndp();
+	if constexpr (Decimal) {
+	  data.first = ZuDecimal{ZuDecimal::Unscaled{prevBlk->last.decimal}};
 	} else {
 	  data.first = prevBlk->last.float_;
 	}
@@ -1259,22 +1227,28 @@ public:
 
   ZuTime epoch() const { return m_epoch; }
 
-private:
-  static constexpr int64_t pow10_9 = 1000000000L;
-public:
   // The common time origin is inclusive. Any difference between two accepted
   // offsets is also representable by the signed delta encoder.
   bool timeOffset(ZuTime time, int64_t &offset) const {
     if (ZuUnlikely(!*time || !*m_epoch)) return false;
-    auto ns = (int128_t(time.sec()) - m_epoch.sec()) * pow10_9 +
+    auto ns = (int128_t(time.sec()) - m_epoch.sec()) * NanoScale +
       time.nsec() - m_epoch.nsec();
     if (ZuUnlikely(ns < 0 || ns > ZuCmp<int64_t>::maximum())) return false;
     offset = int64_t(ns);
     return true;
   }
 
+  static ZuDecimal decimalOffset(int64_t offset) {
+    return ZuDecimal{ZuDecimal::Unscaled{int128_t(offset) * NanoScale}};
+  }
+
+  ZuTime time(ZuDecimal offset) const {
+    if (ZuUnlikely(!validTimeOffset(offset))) return {};
+    return time(int64_t(offset.value / NanoScale));
+  }
+
   ZuTime time(int64_t offset) const {
-    return ZuTime{offset / pow10_9, offset % pow10_9} + m_epoch;
+    return ZuTime{offset / NanoScale, offset % NanoScale} + m_epoch;
   }
 
 private:
@@ -1468,7 +1442,6 @@ inline void Reader<Decoder>::loaded(ZmRef<BlkData> data)
   m_blkData = ZuMv(data);
   m_blkData->pin();
   m_blkFirst = blk->offset();
-  m_ndp = blk->ndp();
   m_decoder = {
     m_blkData->data().buf.data(), m_series->blockEnd(blk, m_blkData)};
   nextValue();
@@ -1555,9 +1528,9 @@ inline void Reader<Decoder>::drain()
     if (m_target.template is<Value>()) {
       auto value = m_target.template p<Value>();
       bool found = m_decoder.search(
-	[value, ndp = m_ndp](PValue skip, unsigned rle) {
-	  if constexpr (Fixed)
-	    return ZuFixed{skip, ndp} < value ? rle : 0;
+	[value](PValue skip, unsigned rle) {
+	  if constexpr (Decimal)
+	    return ZuDecimal{ZuDecimal::Unscaled{skip}} < value ? rle : 0;
 	  else
 	    return skip < value ? rle : 0;
 	});
@@ -1589,8 +1562,8 @@ inline void Reader<Decoder>::drain()
       return;
     }
     Value value;
-    if constexpr (Fixed)
-      value = ZuFixed{raw, m_ndp};
+    if constexpr (Decimal)
+      value = ZuDecimal{ZuDecimal::Unscaled{raw}};
     else
       value = raw;
 
@@ -1658,8 +1631,8 @@ inline void Reader<Decoder>::Ctrl::purge()
 
 // Writer implementation
 
-template <typename Decoder, typename Value>
-inline bool Writer__<Decoder, Value>::write(Value value)
+template <typename Decoder, typename PValue>
+inline bool Writer__<Decoder, PValue>::write(Value value)
 {
   if (ZuUnlikely(m_failed || m_stopping || !m_ready)) return false;
 
@@ -1694,12 +1667,7 @@ void Writer__<Decoder, Value>::stop(StopFn fn)
     m_series->savedBlk();
     return;
   }
-  if constexpr (ZuIsSame<Value, int64_t>{}) {
-    NDP ndp = static_cast<Writer<Decoder> *>(this)->ndp();
-    m_series->stop(m_encoder, ndp);
-  } else {
-    m_series->stop(m_encoder);
-  }
+  m_series->stop(m_encoder);
 }
 
 template <typename Decoder, typename Value>

@@ -233,14 +233,14 @@ struct Numbers {
   int128_t	signed_ = 0;
   uint128_t	unsigned_ = 0;
   double	float_ = 0;
-  ZuFixed	fixed;
+  ZuDecimal	fixed;
 };
 
 ZfStruct(, (Numbers, FIX),
   (signed_, (FIX::ID<8001>),	Int128),
   (unsigned_, (FIX::ID<8002>),	UInt128),
   (float_, (FIX::ID<8003>),	Float),
-  (fixed, (FIX::ID<8004>, NDP<3>),	Fixed));
+  (fixed, (FIX::ID<8004>, NDP<3>),	Decimal));
 ZfStructImpl(Numbers);
 ZfStructImpl(Numbers, FIX);
 
@@ -254,12 +254,17 @@ static void numbers()
   Numbers n;
   ZuCheck(!load(n, Wire));
   ZuCheck(n.signed_ == ZuCmp<int128_t>::null() && n.unsigned_ == ~uint128_t(0));
-  ZuCheck(n.float_ == -1.25 && n.fixed == ZuFixed{"-12.125"});
+  ZuCheck(n.float_ == -1.25 && n.fixed == ZuDecimal{"-12.125"});
   char bytes[(sizeof(Wire) - 1)];
   Sink out{{bytes, sizeof(bytes)}};
   ZuCheck(save(out, n) && out.data() == Wire);
   ZuCheck(!load(n, "8003=1e2\1"));
   ZuCheck(!load(n, "8004=nan\1"));
+  using Comma = ZuFmt::Comma<>;
+  auto wide = loadDecimal<Comma>("90,000,000,000,000,000,000.001");
+  ZuCheck(wide == ZuDecimal{"90000000000000000000.001"});
+  auto wrapped = loadDecimal<Comma>("340,282,366,920,938,463,463,374,607,431,768,211,456");
+  ZuCheck(!*wrapped);
   Record r;
   auto nullTime = handler<Record, ZuFacet::Millis>("60=\1");
   ZuCheck(nullTime.load(r) && !nullTime.error() && !*r.time);
@@ -924,6 +929,8 @@ static void timeFormats()
   ZuCheck(!load(copy, "6301=1970-01-01T00:20:34.567Z\1"));
   ZuCheck(!load(copy, "6303=not-a-time\1"));
   ZuCheck(!load(copy, "6305=1e3\1"));
+  ZuCheck(!load(copy, "6305=10000000000000000000\1") && !*copy.sec);
+  ZuCheck(!load(copy, "6306=nan\1") && !*copy.msec);
 }
 
 // Each pair occupies one position; bytes after its count are opaque.

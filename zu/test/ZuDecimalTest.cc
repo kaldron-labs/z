@@ -9,7 +9,6 @@
 #include <zof/ZuArray.hh>
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuFixed.hh>
 
 #include <zof/zu_decimal.h>
 
@@ -19,9 +18,118 @@ static void log_(Args &&...args) {
     (std::cerr << ...<< ZuFwd<Args>(args)) << '\n';
 }
 
+static void testWideDecimal()
+{
+  ZuTestScope(testWideDecimal);
+  constexpr auto integer = int128_t(ZuDecimal::Pow10<20>{}) - 1;
+  constexpr char positive[] = "99999999999999999999.999999999999999999";
+  constexpr char negative[] = "-99999999999999999999.999999999999999999";
+  auto max = ZuDecimal{positive};
+  auto min = ZuDecimal{negative};
+  auto ulp = ZuDecimal{ZuDecimal::Unscaled{1}};
+  auto reset = ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::reset()}};
+  ZuCheck(max.value == ZuDecimal::maximum());
+  ZuCheck(min.value == ZuDecimal::minimum());
+  ZuCheck(min == -max);
+  ZuCheck((ZuDecimal{} < reset && reset < min));
+  ZuCheck(reset.hash() == ZuHash<int128_t>::hash(ZuDecimal::reset()));
+  ZuCheck(!*ZuDecimal::fromScaled(ZuDecimal::reset(), 18));
+  ZuCheck(!*ZuDecimal::fromScaled(ZuDecimal::null(), 18));
+  ZuCheck(!*(reset + ulp));
+  ZuCheck(!*(max + ulp));
+  ZuCheck(!*(min - ulp));
+  ZuCheck(!*(max - min));
+  ZuCheck(max + min == ZuDecimal{0});
+  ZuCheck(max * ZuDecimal{1} == max);
+  ZuCheck(min * ZuDecimal{-1} == max);
+  ZuCheck(!*(max * ZuDecimal{2}));
+  ZuCheck(max / ZuDecimal{1} == max);
+  ZuCheck(min / ZuDecimal{-1} == max);
+  ZuCheck(!*(max / ulp));
+  ZuCheck(!*(max + ZuDecimal{}));
+  ZuCheck(!*(max / ZuDecimal{0}));
+  ZuCheck(max.floor() == integer);
+  ZuCheck(min.floor() == -integer);
+  ZuCheck(max.round() == integer + 1);
+  ZuCheck(min.round() == -integer - 1);
+  ZuCheck(ZuDecimal{}.frac() == 0);
+  ZuCheck(ZuDecimal{}.floor() == ZuDecimal::null());
+  ZuCheck(ZuDecimal{"12.5"}.round() == 13);
+  ZuCheck(ZuDecimal{"-12.5"}.round() == -13);
+  ZuCheck(ZuDecimal{"-12.499999999999999999"}.round() == -12);
+  ZuCheck(ZuDecimal{integer}.floor() == integer);
+  ZuCheck(ZuDecimal{-integer}.floor() == -integer);
+  ZuCheck(!*ZuDecimal{integer + 1});
+  ZuCheck(!*ZuDecimal{-integer - 1});
+  ZuCheck(!*ZuDecimal{ZuDecimal::null()});
+  ZuCheck(ZuDecimal{uint128_t(integer)}.floor() == integer);
+  ZuCheck(!*ZuDecimal{uint128_t(integer + 1)});
+  ZuCheck(!*ZuDecimal{~uint128_t(0)});
+  ZuCheck(!*ZuDecimal{1e20L});
+  ZuCheck(!*ZuDecimal{-1e20L});
+  ZuCheck(!*ZuDecimal{ZuFP<double>::inf()});
+  ZuCheck(!*ZuDecimal{ZuFP<double>::nan()});
+  ZuCheck(!*ZuDecimal{"-100000000000000000000"});
+  ZuCheck(!*ZuDecimal{"340282366920938463463374607431768211456"});
+  ZuCheck((ZuCArray<41>{} << max) == positive);
+  ZuCheck((ZuCArray<41>{} << min.vfmt()) == negative);
+  ZuCheck((ZuCArray<48>{} << min.fmt<ZuFmt::Comma<>>()) ==
+    "-99,999,999,999,999,999,999.999999999999999999");
+  ZuCheck((ZuCArray<32>{} << ZuDecimal{"123"}.fp<2>()) == "123.00");
+  ZuCheck((ZuCArray<32>{} << ZuDecimal{"123.456"}.vfmt().fp(2)) == "123.45");
+
+  auto d = ZuDecimal::fromScaled(123456789, 12);
+  ZuCheck(d.value == 123456789000000);
+  ZuCheck(d.toScaled(12) == 123456789);
+  ZuCheck(d.toScaled(20) == 12345678900000000);
+  ZuCheck(!*ZuDecimal::fromScaled(1, 19));
+  ZuCheck(ZuDecimal::fromScaled(10, 19) == ulp);
+  ZuCheck(ZuDecimal::fromScaled(1, -1) == ZuDecimal{10});
+  ZuCheck(ZuDecimal::fromScaled(0, ZuDecimal::null()) == ZuDecimal{0});
+  ZuCheck(ZuDecimal{0}.toScaled(ZuDecimal::null()) == 0);
+  ZuCheck(!*ZuDecimal::fromScaled(1, ZuDecimal::null()));
+  ZuCheck(!*ZuDecimal::fromScaled(1, ZuCmp<int128_t>::maximum()));
+  ZuCheck(ulp.toScaled(17) == ZuDecimal::null());
+  ZuCheck(max.toScaled(19) == ZuDecimal::null());
+  ZuCheck(ulp.toScaled(56) == int128_t(ZuDecimal::Pow10<38>{}));
+
+  zu_decimal c;
+  ZuCheck(zu_decimal_in(&c, negative) == sizeof(negative) - 1);
+  ZuCheck(zu_decimal_to_int(&c) == -integer);
+  ZuCheck(zu_decimal_round(&c) == -integer - 1);
+  char buf[sizeof(negative)] = {'?'};
+  ZuCheck(zu_decimal_out_len(&c) == sizeof(negative));
+  ZuCheck(!zu_decimal_out(buf, sizeof(buf) - 1, &c));
+  ZuCheck(buf[0] == '?');
+  ZuCheck(zu_decimal_out(buf, sizeof(buf), &c) == buf + sizeof(buf) - 1);
+  ZuCheck(ZuCSpan(&buf[0]) == negative);
+  ZuCheck(zu_decimal_in(&c, positive) == sizeof(positive) - 1);
+  ZuCheck(zu_decimal_to_int(&c) == integer);
+  ZuCheck(zu_decimal_round(&c) == integer + 1);
+  ZuCheck(zu_decimal_out_len(&c) == sizeof(positive));
+  ZuCheck(zu_decimal_out(buf, sizeof(positive), &c) == buf + sizeof(positive) - 1);
+  ZuCheck(ZuCSpan(&buf[0]) == positive);
+  zu_decimal_from_int(&c, integer);
+  ZuCheck(zu_decimal_to_int(&c) == integer);
+  ZuCheck(zu_decimal_out_len(&c) == 21);
+  ZuCheck(zu_decimal_out(buf, 21, &c) == buf + 20);
+  ZuCheck(ZuCSpan(&buf[0]) == "99999999999999999999");
+  zu_decimal_from_int(&c, integer + 1);
+  ZuCheck(zu_decimal_to_int(&c) == zu_decimal_null());
+  ZuCheck(zu_decimal_round(&c) == zu_decimal_null());
+  ZuCheck(zu_decimal_out_len(&c) == 4);
+  ZuCheck(zu_decimal_out(buf, 4, &c) == buf + 3);
+  ZuCheck(ZuCSpan(&buf[0]) == "nan");
+  zu_decimal_in(&c, "-0.012300");
+  ZuCheck(zu_decimal_out_len(&c) == 8);
+  ZuCheck(zu_decimal_out(buf, 8, &c) == buf + 7);
+  ZuCheck(ZuCSpan(&buf[0]) == "-0.0123");
+}
+
 int main()
 {
   ZuTestMain();
+  ZuTestCall(testWideDecimal);
   // check basic string scan
   ZuCheck((double)(ZuDecimal{"0"}.as_fp()) == 0.0);
   ZuCheck((double)(ZuDecimal{"."}.as_fp()) == 0.0);
@@ -82,7 +190,7 @@ int main()
   }
   ZuCheck((!*ZuDecimal{""}));
   // check overflow/underflow strings
-  ZuCheck((!*ZuDecimal{"1000000000000000000"}));
+  ZuCheck((!*ZuDecimal{"100000000000000000000"}));
   ZuCheck((!ZuDecimal{".0000000000000000001"}));
   // check formatted printing
   {
@@ -111,14 +219,6 @@ int main()
   ZuCheck((ZuDecimal{"0"}.ndp() == 0));
   ZuCheck((ZuDecimal{"1"}.ndp() == 0));
   ZuCheck((ZuDecimal{"100000000000000000"}.ndp() == 0));
-  ZuCheck((ZuFixed{ZuDecimal("1.0001")}.ndp == 4));
-  ZuCheck(((ZuCArray<32>{} << ZuFixed{ZuDecimal("1.0001")}) == "1.0001"));
-  ZuCheck(((ZuCArray<32>{} << ZuFixed{ZuDecimal("-12.34")}) == "-12.34"));
-  ZuCheck(((ZuCArray<32>{} << ZuFixed{ZuDecimal("0")}) == "0"));
-  ZuCheck(((ZuCArray<32>{} << ZuFixed{ZuDecimal("1")}) == "1"));
-  ZuCheck(((ZuCArray<48>{} << ZuFixed{ZuDecimal(".000000000000000001")}) ==
-    "0.000000000000000001"));
-  ZuCheck(((ZuCArray<48>{} << ZuFixed{ZuDecimal("999999999999999999")}) == "999999999999999999"));
 
   {
     ZuPun<zu_decimal, ZuDecimal> u;
@@ -158,15 +258,6 @@ int main()
     ZuCheck(nan.p<0>() == 3);
     ZuCheck(!*nan.p<1>());
 
-    auto v = ZuFixed::eov("42.5junk");
-    ZuCheck(v.p<0>() == 4);
-    ZuCheck(v.p<1>() == ZuFixed{ZuDecimal{"42.5"}});
-    auto vf = ZuFixed::eov("junk");
-    ZuCheck(vf.p<0>() < 0);
-    ZuCheck(!*vf.p<1>());
-    auto vnan = ZuFixed::eov("nanjunk");
-    ZuCheck(vnan.p<0>() == 3);
-    ZuCheck(!*vnan.p<1>());
   }
   {
     ZuDecimal d;
@@ -174,7 +265,7 @@ int main()
     ZuCheck(!*e);
   }
   {
-    ZuDecimal d{"100000000000000000"};
+    ZuDecimal d{"10000000000000000000"};
     ZuDecimal e{"-0.1"};
     d /= e; // overflow
     ZuCheck(!*d);

@@ -648,8 +648,7 @@ bool scalarPresent(const T &v_)
     }
   } else if constexpr (TypeCode == ZfFieldTC::Float) {
     return !ZuNull(double(v_));
-  } else if constexpr (
-      TypeCode == ZfFieldTC::Fixed || TypeCode == ZfFieldTC::Decimal) {
+  } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     return bool(*v_);
   } else if constexpr (
       TypeCode == ZfFieldTC::Time || TypeCode == ZfFieldTC::DateTime) {
@@ -671,7 +670,7 @@ consteval bool scalarFmtValid()
     return false;
   } else if constexpr (
       (TypeCode >= ZfFieldTC::Int8 && TypeCode <= ZfFieldTC::UInt128) ||
-      TypeCode == ZfFieldTC::Float || TypeCode == ZfFieldTC::Fixed ||
+      TypeCode == ZfFieldTC::Float ||
       TypeCode == ZfFieldTC::Decimal) {
     return ZuFieldProp::GetNumberFmt<Props>::String ||
       ZuFieldProp::HasEnum<Props>{} || ZuFieldProp::HasFlags<Props>{};
@@ -724,7 +723,7 @@ void saveScalar(S &s, const T &v, ZuCSpan key = {})
         ZfTOMLError::badValue(nullptr, "non-null", "null"));
     constexpr bool Number =
       (TypeCode >= ZfFieldTC::Int8 && TypeCode <= ZfFieldTC::UInt128) ||
-      TypeCode == ZfFieldTC::Float || TypeCode == ZfFieldTC::Fixed ||
+      TypeCode == ZfFieldTC::Float ||
       TypeCode == ZfFieldTC::Decimal;
     constexpr bool Date =
       TypeCode == ZfFieldTC::Time || TypeCode == ZfFieldTC::DateTime;
@@ -746,6 +745,11 @@ void saveScalar(S &s, const T &v, ZuCSpan key = {})
 	saveUnquoted<Facet, Filter, TypeCode, Props>(s, v);
       } else {
 	ZfJSON::saveValue<Facet, Filter, TypeCode, Props>(s, v);
+	if constexpr (TypeCode == ZfFieldTC::Decimal) {
+	  // A wider integer part requires TOML's floating token syntax.
+	  auto integer = ZuDecimal{v}.floor();
+	  if (integer < INT64_MIN || integer > INT64_MAX) s << "e0";
+	}
       }
     } else if constexpr (Date) {
       using Fmt = ZuFieldProp::GetTimeFmt<Props>;

@@ -12,3 +12,4 @@
 - [repair5_results.md](repair5_results.md) — repair5 implementation and validation (formerly `arc/zfb/repair5-results.md`)
 - [repair_plan_intrusive_container_ownership.md](repair_plan_intrusive_container_ownership.md) — Repair plan: intrusive container ownership (formerly `arc/zfb/repair5.md`)
 - [zflatc.md](zflatc.md) — zflatc implementation plan (formerly `arc/zfb/zflatc.md`)
+- [Canonical source contracts before Zfb](canonical_source_contracts.md)

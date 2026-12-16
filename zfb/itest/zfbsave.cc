@@ -66,32 +66,41 @@ ZfStructRender(, Scalars, Wire, i8, u8, i16, u16, i32, u32, i64, u64, f32, f64);
 Zfb::AsStruct<"flatctest.Scalars"> ZfbFmt(Scalars *);
 
 struct Wide {
-  int128_t signedValue = -123;
-  uint128_t unsignedValue = uint128_t(1) << 100;
-  ZuFixed fixed{123.25};
-  ZuDecimal decimal{"456.125"};
-  ZuTime time{123, 456};
-  ZuDateTime date{ZuDateTime::Julian{2461000}, 123, 456};
-  Array<int128_t> values;
-  Array<Array<uint8_t>> parts;
-  Blob blob;
-  ZtBitmap bitmap;
-  ZiIP ip4{"192.0.2.37"}, ip6{"2001:db8::19"}, noIP;
+  int128_t		signedValue = -123;
+  uint128_t		unsignedValue = uint128_t(1) << 100;
+  ZuDecimal		amount{"123.25"};
+  ZuDecimal		decimal{"456.125"};
+  ZuTime		time{123, 456};
+  ZuDateTime		date{ZuDateTime::Julian{2461000}, 123, 456};
+  Array<int128_t>	values;
+  Array<Array<uint8_t>>	parts;
+  Blob			blob;
+  ZtBitmap		bitmap;
+  ZiIP			ip4{"192.0.2.37"}, ip6{"2001:db8::19"}, noIP;
 #define FlatcMember(T, C, M, V) Array<T> M;
   FlatcVecs(FlatcMember)
 #undef FlatcMember
 };
 #define FlatcField(T, C, M, V) , (M,, C##Vec)
 ZfStruct(, (Wide, FB),
-  (signedValue,, Int128), (unsignedValue,, UInt128),
-  (fixed,, Fixed), (decimal,, Decimal), (time,, Time), (date,, DateTime),
-  (values,, Int128Vec), (parts,, BytesVec), (blob,, UDT), (bitmap,, UDT),
-  (ip4,, UDT), (ip6,, UDT), (noIP,, UDT)
+  (signedValue,,	Int128),
+  (unsignedValue,,	UInt128),
+  (amount,,		Decimal),
+  (decimal,,		Decimal),
+  (time,,		Time),
+  (date,,		DateTime),
+  (values,,		Int128Vec),
+  (parts,,		BytesVec),
+  (blob,,		UDT),
+  (bitmap,,		UDT),
+  (ip4,,		UDT),
+  (ip6,,		UDT),
+  (noIP,,		UDT)
   FlatcVecs(FlatcField));
 #undef FlatcField
 #define FlatcRender(T, C, M, V) , M
 ZfStructRender(, Wide, Wire,
-  signedValue, unsignedValue, fixed, decimal, time, date, values, parts, blob, bitmap,
+  signedValue, unsignedValue, amount, decimal, time, date, values, parts, blob, bitmap,
   ip4, ip6, noIP
   FlatcVecs(FlatcRender));
 #undef FlatcRender

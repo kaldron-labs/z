@@ -16,7 +16,6 @@
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuDerive.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuStruct.hh>
 #include <zof/ZuTime.hh>
@@ -46,20 +45,20 @@ struct PackedMap {
 PackedMap ZfbTransform(Packed *);
 
 struct Row {
-  int128_t signedValue;
-  uint128_t unsignedValue;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time;
-  ZuDateTime date;
-  ZuSpan<const int128_t> values;
-  ZuSpan<const ZuBSpan> bytes;
-  Packed packed;
+  int128_t			signedValue;
+  uint128_t			unsignedValue;
+  ZuDecimal			amount;
+  ZuDecimal			decimal;
+  ZuTime			time;
+  ZuDateTime			date;
+  ZuSpan<const int128_t>	values;
+  ZuSpan<const ZuBSpan>		bytes;
+  Packed			packed;
 };
 ZfStruct(, (Row, FB),
   (signedValue,,	Int128),
   (unsignedValue,,	UInt128),
-  (fixed,,		Fixed),
+  (amount,,		Decimal),
   (decimal,,		Decimal),
   (time,,		Time),
   (date,,		DateTime),
@@ -70,7 +69,6 @@ Zfb::AsTable<"test.Values"> ZfbFmt(Row *);
 
 ZuAssert(Zfb::As<Zfb::Values::Int128>::template Handler<Zfb::Values::Int128>::Size == 16);
 ZuAssert(Zfb::As<Zfb::Values::UInt128>::template Handler<Zfb::Values::UInt128>::Size == 16);
-ZuAssert(Zfb::As<Zfb::Values::Fixed>::template Handler<Zfb::Values::Fixed>::Size == 16);
 ZuAssert(Zfb::As<Zfb::Values::Decimal>::template Handler<Zfb::Values::Decimal>::Size == 16);
 ZuAssert(Zfb::As<Zfb::Values::Time>::template Handler<Zfb::Values::Time>::Size == 16);
 ZuAssert(Zfb::As<Zfb::Values::DateTime>::template Handler<Zfb::Values::DateTime>::Size == 12);

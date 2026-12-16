@@ -13,6 +13,8 @@
 #include <zof/ZdfLib.hh>
 #endif
 
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuDecimal.hh>
 #include <zof/ZuUnion.hh>
 #include <zof/ZuSemVer.hh>
 
@@ -63,9 +65,7 @@ struct ReadRange {
 using ReadResult = ZuUnion<ReadRange, ZeException>;
 using LookupResult = ZuUnion<Offset, ZeException>;
 
-using Fixed0 = ZuBox0(int64_t);
 using Float0 = ZuBox0(double);
-using NDP = ZuFixedNDP;			// number of decimal places
 
 using BlkCount = uint16_t;		// count of values within a block
 

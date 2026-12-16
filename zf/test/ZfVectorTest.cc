@@ -34,7 +34,7 @@ struct Row {
   TestArray<int128_t>	i128;
   TestArray<uint128_t>	u128;
   TestArray<double>	reals;
-  TestArray<ZuFixed>	fixed;
+  TestArray<ZuDecimal>	fixed;
   TestArray<ZuDecimal>	decimal;
   TestArray<ZuTime>	time;
   TestArray<ZuDateTime>	dateTime;
@@ -68,7 +68,7 @@ ZfStruct(, (Row, Cf, CSV),
   (i128,	(Mutable),	Int128Vec),
   (u128,	(Mutable),	UInt128Vec),
   (reals,	(Mutable),	FloatVec),
-  (fixed,	(Mutable),	FixedVec),
+  (fixed,	(Mutable),	DecimalVec),
   (decimal,	(Mutable),	DecimalVec),
   (time,	(Mutable),	TimeVec),
   (dateTime,	(Mutable),	DateTimeVec));
@@ -89,7 +89,7 @@ static Row values()
   r.u64 = {7, uint64_t(1)<<63};
   r.i128 = {r.i, 7};		r.u128 = {7, r.u};
   r.reals = {-1.25, 4.5};
-  r.fixed = {ZuFixed{-2.5}, ZuFixed{3.75}};
+  r.fixed = {ZuDecimal{-2.5}, ZuDecimal{3.75}};
   r.decimal = {ZuDecimal{"-3.125"}, ZuDecimal{"4.25"}};
   r.time = {ZuTime{1710000000, 125000000}, ZuTime{1710003600, 250000000}};
   r.dateTime = {ZuDateTime{r.time[1]}, ZuDateTime{r.time[0]}};

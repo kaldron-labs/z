@@ -68,7 +68,7 @@ Named type defaults are outside the inventory.
 | [zu/src/ZuDecimal.hh](../../../zu/src/ZuDecimal.hh#L444) | 3 | 444, 454, 464 |
 | [zu/src/ZuDecimalFn.hh](../../../zu/src/ZuDecimalFn.hh#L73) | 1 | 73 |
 | [zu/src/ZuDerive.hh](../../../zu/src/ZuDerive.hh#L49) | 2 | 49, 54 |
-| [zu/src/ZuFixed.hh](../../../zu/src/ZuFixed.hh#L133) | 3 | 133, 136, 139 |
+| [zu/src/ZuFixed.hh](https://github.com/kaldron-labs/z/blob/f2f418fefa506c1309209f1faadd295d908ac3ab/zu/src/ZuFixed.hh#L133) | 3 | 133, 136, 139 |
 | [zu/src/ZuHash.hh](../../../zu/src/ZuHash.hh#L193) | 4 | 193, 263, 326, 362 |
 | [zu/src/ZuLib.hh](../../../zu/src/ZuLib.hh#L357) | 1 | 357 |
 | [zu/src/ZuMArray.hh](../../../zu/src/ZuMArray.hh#L51) | 4 | 51, 133, 140, 146 |

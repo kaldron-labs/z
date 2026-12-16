@@ -1452,12 +1452,6 @@ inline void saveValue_(S &s, const T &v_, L &&l)
       }
       s << e;
     }
-  } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
-    using Fmt = ZuFieldProp::URI::GetNumberFmt<Props>;
-    ZuFixed v = v_;
-    if (ZuUnlikely(!*v)) return;
-    l(s);
-    s << v.fmt<typename Fmt::Fmt>();
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     using Fmt = ZuFieldProp::URI::GetNumberFmt<Props>;
     ZuDecimal v = v_;
@@ -1744,24 +1738,13 @@ inline T loadValue_(ZuSpan<char> span)
     ZuUnreachable();
   } else if constexpr (
       TypeCode == ZfFieldTC::Float ||
-      TypeCode == ZfFieldTC::Fixed ||
       TypeCode == ZfFieldTC::Decimal) {
-    if constexpr (
-	TypeCode == ZfFieldTC::Decimal ||
-	TypeCode == ZfFieldTC::Fixed) {
+    if constexpr (TypeCode == ZfFieldTC::Decimal) {
       auto d = ZfJSON::eov_Decimal(span);
       if (d.p<0>() < 0) return T{};
       auto v = d.p<1>();
       ZfFieldLimit<Props>(v);
-      if constexpr (TypeCode == ZfFieldTC::Decimal)
-	return v;
-      else {
-	if (!*v) return ZuFixed{};
-	if constexpr (ZuFieldProp::HasNDP<Props>{})
-	  return ZuFixed{v, ZuFieldProp::GetNDP<Props>{}};
-	else
-	  return ZuFixed{v};
-      }
+      return v;
     } else {
       auto d = ZfJSON::eov_Float(span);
       if (d.p<0>() < 0) return ZuCmp<T>::null();
@@ -1774,20 +1757,7 @@ inline T loadValue_(ZuSpan<char> span)
       TypeCode == ZfFieldTC::DateTime) {
     using TimeFmt = ZuFieldProp::URI::GetTimeFmt<Props>;
     if constexpr (TimeFmt::Fmt == ZfURI::Unix) {
-      auto d = ZfJSON::eov_Decimal(span);
-      if (d.p<0>() < 0) return ZuCmp<T>::null();
-      auto &v = d.p<1>();
-      if constexpr (TimeFmt::Unit == ZfURI::MSec) {
-	v.value /= 1000;
-      } else if constexpr (TimeFmt::Unit == ZfURI::USec) {
-	v.value /= 1000000;
-      } else if constexpr (TimeFmt::Unit == ZfURI::NSec) {
-	v.value /= 1000000000;
-      }
-      if constexpr (ZuIs_<T, ZuTime>{})
-	return ZuTime{v};
-      else
-	return ZuDateTime{ZuTime{v}};
+      return ZfJSON::loadUnixTime<T, TimeFmt::Unit>(span);
     } else if constexpr (TimeFmt::Fmt == ZfURI::CSV) {
       auto &fmt = ZmTLS<ZuDateTimeScan::CSV, (int Props::*){}>();
       ZuDateTime v;

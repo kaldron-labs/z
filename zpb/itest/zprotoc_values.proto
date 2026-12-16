@@ -11,11 +11,6 @@ message UInt128 {
   uint64 l = 2;
 }
 
-message Fixed {
-  int64 mantissa = 1;
-  uint32 ndp = 2;
-}
-
 message Decimal {
   uint64 h = 1;
   uint64 l = 2;

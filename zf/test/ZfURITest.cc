@@ -288,7 +288,7 @@ struct Foo {
   uint128_t		flags = Flags::Bit1();
   double		float_ = ZuCmp<double>::null();
   double		float_ranged = 0.42;
-  ZuFixed		fixed;
+  ZuDecimal		fixed;
   ZuDecimal		decimal;
   ZuTime		time_;
   Nested		nested;
@@ -310,7 +310,7 @@ ZfStruct(, Foo,
   (float_,		(Ctor<8>),						Float),
   (float_ranged,	(Ctor<9>, (Range<0.0, 1>), Deflt<0.42>),		Float),
   (fixed,		(Ctor<10>,
-      (Range<ZuDecimal{0}, ZuDecimal{1}>)),					Fixed),
+      (Range<ZuDecimal{0}, ZuDecimal{1}>)),					Decimal),
   (decimal,		(Ctor<11>,
       (Range<ZuDecimal{0}, ZuDecimal{1}>)),					Decimal),
   (time_,		(Ctor<12>),						Time),
@@ -534,7 +534,7 @@ void realRange()
   ZuCheck(outsideHandler.valid);
   auto outside = outsideHandler.ctor();
   ZuCheck(ZuCmp<double>::null(outside.float_ranged));
-  ZuCheck(ZuCmp<ZuFixed>::null(outside.fixed));
+  ZuCheck(ZuCmp<ZuDecimal>::null(outside.fixed));
   ZuCheck(ZuCmp<ZuDecimal>::null(outside.decimal));
 }
 

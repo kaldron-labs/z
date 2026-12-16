@@ -11,6 +11,7 @@
 #include <zof/ZdfLib.hh>
 #endif
 
+#include <zof/ZuDecimal.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuTuple.hh>
 #include <zof/ZmFn.hh>
@@ -26,15 +27,14 @@ class DataFrame;
 class FollowCtrl;
 class RowBinding;
 
-using ColumnValue = ZuUnion<ZuFixed, double>;
-using ColumnBuffer = ZuUnion<ZuSpan<ZuFixed>, ZuSpan<double>>;
+using ColumnValue = ZuUnion<ZuDecimal, double>;
+using ColumnBuffer = ZuUnion<ZuSpan<ZuDecimal>, ZuSpan<double>>;
 using ReadColumn = ZuTuple<SeriesIndex, ColumnBuffer>;
 using ReadDoneFn = Reader<Decoder>::ReadDoneFn;
 
 // The view borrows the selected values for the duration of the callback.
 class RowView {
 friend FollowCtrl;
-friend RowBinding;
 friend class RowBinding;
 
   RowView(ZuSpan<const ReadColumn> columns, unsigned row) :
@@ -46,7 +46,7 @@ public:
   unsigned size() const { return m_columns.length(); }
   // Matches the discriminants of ColumnValue and ColumnBuffer.
   unsigned type(unsigned i) const { return m_columns[i].p<1>().type(); }
-  ZuFixed fixed(unsigned i) const {
+  ZuDecimal decimal(unsigned i) const {
     return m_live ? m_live[m_columns[i].p<0>()].p<0>() :
       m_columns[i].p<1>().p<0>()[m_row];
   }
@@ -56,7 +56,7 @@ public:
   }
   ColumnValue value(unsigned i) const {
     if (type(i)) return floating(i);
-    return fixed(i);
+    return decimal(i);
   }
 
 private:
@@ -70,18 +70,13 @@ using RowFn = ZmFn<void(FollowCtrl &, Offset, RowView), ZmFnHeapID<"Zdf.RowFn">>
 // Control operations and callbacks execute on the dataframe's shard.
 class ZdfAPI FollowCtrl : public ZmHeap<FollowCtrl>, public ZmPolymorph {
 friend DataFrame;
+friend class RowBinding;
 friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
   enum { Batch = 32 };
-  struct FixedBuffer { ZuFixed values[Batch]; };
+  struct DecimalBuffer { ZuDecimal values[Batch]; };
   struct FloatBuffer { double values[Batch]; };
-  union Buffer {
-    FixedBuffer	fixed;
-    FloatBuffer	floating;
-
-    Buffer() { }
-  };
-
+  using Buffer = ZuUnion<void, DecimalBuffer, FloatBuffer>;
   using Buffers = ZtArray<Buffer, ZtArrayHeapID<"Zdf.Follow.Buffer">>;
   using Selection = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.Follow.Selection">>;
 

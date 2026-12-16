@@ -166,17 +166,17 @@ ZfStruct(, (Float32Row, PB),
 Zpb::AsMessage<"test.Float32Row"> Zpb_Fmt(Float32Row *);
 
 struct MappedRow {
-  int128_t signedWide;
-  uint128_t unsignedWide;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time;
-  ZuDateTime dateTime;
+  int128_t	signedWide;
+  uint128_t	unsignedWide;
+  ZuDecimal	amount;
+  ZuDecimal	decimal;
+  ZuTime	time;
+  ZuDateTime	dateTime;
 };
 ZfStruct(, (MappedRow, PB),
   (signedWide, (PB::FieldID<1>),	Int128),
   (unsignedWide, (PB::FieldID<2>),	UInt128),
-  (fixed, (PB::FieldID<3>),		Fixed),
+  (amount, (PB::FieldID<3>),		Decimal),
   (decimal, (PB::FieldID<4>),		Decimal),
   (time, (PB::FieldID<5>),		Time),
   (dateTime, (PB::FieldID<6>),		DateTime));
@@ -186,8 +186,8 @@ ZuDerive(SignedWideValues,
   (ZtArray<int128_t, ZtArrayHeapID<"ZpbTest.SignedWideValues">>));
 ZuDerive(UnsignedWideValues,
   (ZtArray<uint128_t, ZtArrayHeapID<"ZpbTest.UnsignedWideValues">>));
-ZuDerive(FixedValues,
-  (ZtArray<ZuFixed, ZtArrayHeapID<"ZpbTest.FixedValues">>));
+ZuDerive(Amounts,
+  (ZtArray<ZuDecimal, ZtArrayHeapID<"ZpbTest.Amounts">>));
 ZuDerive(DecimalValues,
   (ZtArray<ZuDecimal, ZtArrayHeapID<"ZpbTest.DecimalValues">>));
 ZuDerive(TimeValues,
@@ -195,17 +195,17 @@ ZuDerive(TimeValues,
 ZuDerive(DateTimeValues,
   (ZtArray<ZuDateTime, ZtArrayHeapID<"ZpbTest.DateTimeValues">>));
 struct MappedVecRow {
-  SignedWideValues signedWide;
-  UnsignedWideValues unsignedWide;
-  FixedValues fixed;
-  DecimalValues decimal;
-  TimeValues time;
-  DateTimeValues dateTime;
+  SignedWideValues	signedWide;
+  UnsignedWideValues	unsignedWide;
+  Amounts		amount;
+  DecimalValues		decimal;
+  TimeValues		time;
+  DateTimeValues	dateTime;
 };
 ZfStruct(, (MappedVecRow, PB),
   (signedWide, (PB::FieldID<1>),	Int128Vec),
   (unsignedWide, (PB::FieldID<2>),	UInt128Vec),
-  (fixed, (PB::FieldID<3>),		FixedVec),
+  (amount, (PB::FieldID<3>),		DecimalVec),
   (decimal, (PB::FieldID<4>),		DecimalVec),
   (time, (PB::FieldID<5>),		TimeVec),
   (dateTime, (PB::FieldID<6>),		DateTimeVec));
@@ -2098,7 +2098,7 @@ static void testMappedMap()
   Zpb::Builder invalidBuilder{invalidStorage};
   auto invalidWire = Zpb::save(invalidBuilder, invalid);
   ZuCheck(!invalidBuilder.failed() &&
-    Zpb::verify<DecimalMapRow>(invalidWire));
+    !Zpb::verify<DecimalMapRow>(invalidWire));
 
   WrappedMapRow wrapped;
   wrapped.entries.add(3, WrappedWide{(uint128_t(1) << 64) | 2});
@@ -2135,7 +2135,7 @@ static void testMapped()
   MappedRow input{
     -42,
     (uint128_t(0x1234) << 64) | 0x5678,
-    ZuFixed{12345, 2},
+    ZuDecimal{"99999999999999999999.999999999999999999"},
     ZuDecimal{"123.456"},
     ZuTime{123, 456},
     ZuDateTime{2024, 2, 29, 12, 34, 56, 789}
@@ -2149,15 +2149,15 @@ static void testMapped()
   auto loaded = Zpb::load<MappedRow>(wire);
   ZuCheck(loaded.signedWide == input.signedWide &&
     loaded.unsignedWide == input.unsignedWide);
-  ZuCheck(loaded.fixed == input.fixed && loaded.decimal == input.decimal);
+  ZuCheck(loaded.amount == input.amount && loaded.decimal == input.decimal);
   ZuCheck(loaded.time == input.time && loaded.dateTime == input.dateTime);
 
   MappedVecRow vectors;
   vectors.signedWide.push(-42);
   vectors.signedWide.push(123);
   vectors.unsignedWide.push((uint128_t(1) << 100) | 99);
-  vectors.fixed.push(ZuFixed{-12345, 3});
-  vectors.fixed.push(ZuFixed{0, 2});
+  vectors.amount.push(ZuDecimal{"-12.345"});
+  vectors.amount.push(ZuDecimal{0});
   vectors.decimal.push(ZuDecimal{"-123.456"});
   vectors.decimal.push(ZuDecimal{0});
   vectors.time.push(ZuTime{123, 456});
@@ -2171,7 +2171,7 @@ static void testMapped()
   auto vecLoaded = Zpb::load<MappedVecRow>(vecWire);
   ZuCheck(vecLoaded.signedWide == vectors.signedWide &&
     vecLoaded.unsignedWide == vectors.unsignedWide);
-  ZuCheck(vecLoaded.fixed == vectors.fixed &&
+  ZuCheck(vecLoaded.amount == vectors.amount &&
     vecLoaded.decimal == vectors.decimal);
   ZuCheck(vecLoaded.time == vectors.time &&
     vecLoaded.dateTime == vectors.dateTime);
@@ -2202,20 +2202,20 @@ static void testMapped()
       Zpb::load<V>(wire) == value;
   };
   ZuCheck(root(input.signedWide) && root(input.unsignedWide));
-  ZuCheck(root(input.fixed) && root(input.decimal));
+  ZuCheck(root(input.amount) && root(input.decimal));
   ZuCheck(root(input.time) && root(input.dateTime));
-  ZuFixed fixedZero{0, 2};
+  ZuDecimal amountZero{0};
   ZuDecimal decimalZero{0};
   ZuTime timeZero{int64_t(0)};
-  ZuCheck(root(fixedZero) && root(decimalZero) && root(timeZero));
-  MappedRow zeroInput{0, 0, fixedZero, decimalZero, timeZero, input.dateTime};
+  ZuCheck(root(amountZero) && root(decimalZero) && root(timeZero));
+  MappedRow zeroInput{0, 0, amountZero, decimalZero, timeZero, input.dateTime};
   Output zeroOutput;
   Zpb::ArrayStorage zeroStorage{zeroOutput};
   Zpb::Builder zeroBuilder{zeroStorage};
   auto zeroWire = Zpb::save(zeroBuilder, zeroInput);
   ZuCheck(!zeroBuilder.failed() && Zpb::verify<MappedRow>(zeroWire));
   auto zeroRound = Zpb::load<MappedRow>(zeroWire);
-  ZuCheck(zeroRound.fixed.mantissa == 0 && zeroRound.fixed.ndp == 2 &&
+  ZuCheck(zeroRound.amount == amountZero &&
     zeroRound.decimal == decimalZero && zeroRound.time == timeZero);
   auto nullRoot = []<typename V>(const V &value) {
     Output bytes;
@@ -2224,7 +2224,7 @@ static void testMapped()
     auto wire = Zpb::save(builder, value);
     return !builder.failed() && Zpb::verify<V>(wire);
   };
-  ZuCheck(nullRoot(ZuFixed{}) && nullRoot(ZuDecimal{}) && nullRoot(ZuTime{}));
+  ZuCheck(nullRoot(ZuDecimal{}) && nullRoot(ZuTime{}));
 
   WrappedWide wrapped{(uint128_t(1) << 64) | 2};
   Output wrappedOutput;
@@ -2265,24 +2265,8 @@ static void testMappedRange()
     return !builder.failed() && Zpb::verify<V>(wire) &&
       Zpb::load<V>(wire) == value;
   };
-  ZuCheck(root(ZuFixed{ZuFixedMin, 0}) &&
-    root(ZuFixed{ZuFixedMax, 18}));
   ZuCheck(root(ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::minimum()}}) &&
     root(ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::maximum()}}));
-
-  Zpb::Values::Fixed fixed{ZuFixedReset, 0};
-  Output fixedOutput;
-  Zpb::ArrayStorage fixedStorage{fixedOutput};
-  Zpb::Builder fixedBuilder{fixedStorage};
-  auto fixedWire = Zpb::save(fixedBuilder, fixed);
-  ZuCheck(!fixedBuilder.failed() && Zpb::verify<ZuFixed>(fixedWire));
-  fixed.ndp = 19;
-  fixed.mantissa = 0;
-  Output ndpOutput;
-  Zpb::ArrayStorage ndpStorage{ndpOutput};
-  Zpb::Builder ndpBuilder{ndpStorage};
-  auto ndpWire = Zpb::save(ndpBuilder, fixed);
-  ZuCheck(!ndpBuilder.failed() && Zpb::verify<ZuFixed>(ndpWire));
 
   auto invalidDecimal = ZuDecimal{ZuDecimal::Unscaled{
     ZuDecimal::maximum() + 1}};
@@ -2292,22 +2276,43 @@ static void testMappedRange()
   Zpb::Builder decimalBuilder{decimalStorage};
   auto decimalWire = Zpb::save(decimalBuilder, decimal);
   ZuCheck(!decimalBuilder.failed() &&
-    Zpb::verify<ZuDecimal>(decimalWire));
+    Zpb::verify<Zpb::Values::Decimal>(decimalWire) &&
+    !Zpb::verify<ZuDecimal>(decimalWire));
 
   MappedRow scalar{};
-  scalar.fixed = ZuFixed{ZuFixedReset, 0};
+  scalar.amount = invalidDecimal;
   Output scalarOutput;
   Zpb::ArrayStorage scalarStorage{scalarOutput};
   Zpb::Builder scalarBuilder{scalarStorage};
   auto scalarWire = Zpb::save(scalarBuilder, scalar);
-  ZuCheck(!scalarBuilder.failed() && Zpb::verify<MappedRow>(scalarWire));
+  ZuCheck(!scalarBuilder.failed() && !Zpb::verify<MappedRow>(scalarWire));
   MappedVecRow vector;
   vector.decimal.push(invalidDecimal);
   Output vectorOutput;
   Zpb::ArrayStorage vectorStorage{vectorOutput};
   Zpb::Builder vectorBuilder{vectorStorage};
   auto vectorWire = Zpb::save(vectorBuilder, vector);
-  ZuCheck(!vectorBuilder.failed() && Zpb::verify<MappedVecRow>(vectorWire));
+  ZuCheck(!vectorBuilder.failed() && !Zpb::verify<MappedVecRow>(vectorWire));
+
+  // The high word alone is below the minimum. The merged value is valid.
+  auto minimum = ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::minimum()}};
+  auto words = Zpb::Values::DecimalMap::save(minimum);
+  uint64_t limbs[] = {words.h, words.l};
+  Output fragments;
+  for (unsigned i = 0; i < 2; ++i) {
+    Output part;
+    Zpb::ArrayStorage storage{part};
+    Zpb::Builder builder{storage};
+    builder.varint(limbs[i]);
+    builder.tag(i + 1, Zpb::Wire::Varint);
+    auto wire = builder.bytes();
+    ZuCheck(!builder.failed() && wire.length() < 128);
+    fragments.push(0x1a); // MappedRow.amount, singular length-delimited field 3
+    fragments.push(wire.length());
+    for (auto byte : wire) fragments.push(byte);
+  }
+  ZuCheck(Zpb::verify<MappedRow>(fragments) &&
+    Zpb::load<MappedRow>(fragments).amount == minimum);
 }
 
 static void testIP()

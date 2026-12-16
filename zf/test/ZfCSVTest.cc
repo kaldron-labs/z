@@ -60,14 +60,14 @@ ZfStruct(, (RangeData, CSV),
 
 struct RealRange {
   double	float_ = 0.5;
-  ZuFixed	fixed;
+  ZuDecimal	fixed;
   ZuDecimal	decimal;
 };
 
 ZfStruct(, (RealRange, CSV),
   (float_, (Ctor<0>, (Range<0.0, 1.0>), Deflt<0.5>),		Float),
   (fixed, (Ctor<1>,
-      (Range<ZuDecimal{0}, ZuDecimal{1}>)),			Fixed),
+      (Range<ZuDecimal{0}, ZuDecimal{1}>)),			Decimal),
   (decimal, (Ctor<2>,
       (Range<ZuDecimal{0}, ZuDecimal{1}>)),			Decimal));
 
@@ -502,7 +502,7 @@ void testRealRange()
   });
   ZuCheck(rows == 1);
   ZuCheck(ZuCmp<double>::null(value.float_));
-  ZuCheck(ZuCmp<ZuFixed>::null(value.fixed));
+  ZuCheck(ZuCmp<ZuDecimal>::null(value.fixed));
   ZuCheck(ZuCmp<ZuDecimal>::null(value.decimal));
 }
 

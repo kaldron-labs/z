@@ -71,14 +71,11 @@ static void finish()
 
 struct Frame {
   uint64_t	v1;
-  int64_t	v2_;
-
-  ZuFixed v2() const { return ZuFixed{v2_, 9}; }
-  void v2(ZuFixed v) { v2_ = v.adjust(9); }
+  ZuDecimal	v2;
 };
 ZfStruct(, Frame,
   (v1,	(Ctor<0>, Series, Index, Delta),		UInt64),
-  ((v2, Fn),	(Series, Delta, NDP<9>),		Fixed));
+  (v2,	(Series, Delta, NDP<9>),			Decimal));
 
 struct RetainedSeed {
   uint64_t	v1;
@@ -87,10 +84,10 @@ ZfStruct(, RetainedSeed, (v1, (Ctor<0>, Series, Index, Delta), UInt64));
 
 using DF = Zdf::DataFrame;
 using DFWriter = Zdf::FrameWriter<Frame>;
-using FixedSeries = Zdf::Series<Zdf::DeltaDecoder<>>;
-using FixedCtrl = FixedSeries::Reader::Ctrl;
-using FirstWriter = FixedSeries::Writer;
-using SecondWriter = FixedSeries::Writer;
+using DecimalSeries = Zdf::Series<Zdf::DeltaDecoder<>>;
+using DecimalCtrl = DecimalSeries::Reader::Ctrl;
+using FirstWriter = DecimalSeries::Writer;
+using SecondWriter = DecimalSeries::Writer;
 
 constexpr Zdf::SeriesIndex First = 0, Second = 1;
 constexpr Zdf::SeriesIndex Wide[]{First, Second};
@@ -101,12 +98,12 @@ struct Test {
   ZmRef<DF>			df;
   DFWriter			rowWriter;
   ZmRef<Zdf::FollowCtrl>	wide, narrow;
-  ZmRef<FixedSeries::Reader>	scalar;
-  ZmRef<FixedSeries::Reader>	forwarding;
+  ZmRef<DecimalSeries::Reader>	scalar;
+  ZmRef<DecimalSeries::Reader>	forwarding;
   Zdf::Offset			expectedWide = 0, expectedNarrow = 0, expectedScalar = 0;
   unsigned			wideCalls = 0, narrowCalls = 0, scalarCalls = 0, writeErrors = 0;
   bool				reentrant = false;
-  ZuFixed			left[3], right[2];
+  ZuDecimal			left[3], right[2];
 
   static void projectionError(ZeException error) {
     ZiLogEvent(ZuMv(error));
@@ -114,19 +111,20 @@ struct Test {
     finish();
   }
 
-  static int64_t second(Zdf::Offset offset) {
+  static ZuDecimal second(Zdf::Offset offset) {
     auto x = (offset + 1) * uint64_t(0x9e3779b97f4a7c15);
     x = (x ^ (x >> 30)) * uint64_t(0xbf58476d1ce4e5b9);
-    return int64_t(x >> 7);
+    auto magnitude = ZuDecimal::maximum() - int128_t(x) * ZuDecimal::scale();
+    return ZuDecimal{ZuDecimal::Unscaled{offset & 1 ? -magnitude : magnitude}};
   }
 
   struct WideRx {
     Test *test;
     void value(Zdf::FollowCtrl &, Zdf::Offset offset, Zdf::RowView row) {
-      auto v1 = row.fixed(0), v2 = row.fixed(1);
-      ZdfTestCheck(test->df->series<FixedSeries>(Second)->count() > offset);
-      ZdfTestCheck(offset == test->expectedWide++ && v1.mantissa == int64_t(offset));
-      ZdfTestCheck(v2.mantissa == second(offset) && v2.ndp == 9);
+      auto v1 = row.decimal(0), v2 = row.decimal(1);
+      ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() > offset);
+      ZdfTestCheck(offset == test->expectedWide++ && v1 == int64_t(offset));
+      ZdfTestCheck(v2 == second(offset));
       ++test->wideCalls;
     }
     void error(ZeException e) { projectionError(ZuMv(e)); }
@@ -134,9 +132,9 @@ struct Test {
   struct NarrowRx {
     Test *test;
     void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
-      auto v = row.fixed(0);
-      ZdfTestCheck(offset == test->expectedNarrow++ && v.mantissa == int64_t(offset));
-      ZdfTestCheck(test->df->series<FixedSeries>(Second)->count() > offset);
+      auto v = row.decimal(0);
+      ZdfTestCheck(offset == test->expectedNarrow++ && v == int64_t(offset));
+      ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() > offset);
       ++test->narrowCalls;
       if (!test->reentrant) return;
       ZdfTestCheck(ctrl.stop() == offset + 1);
@@ -146,10 +144,10 @@ struct Test {
   };
   struct ScalarRx {
     Test *test;
-    void value(FixedCtrl &, ZuFixed v) {
+    void value(DecimalCtrl &, ZuDecimal v) {
       auto offset = test->expectedScalar++;
-      ZdfTestCheck(v.mantissa == int64_t(offset));
-      ZdfTestCheck(test->df->series<FixedSeries>(Second)->count() == offset);
+      ZdfTestCheck(v == int64_t(offset));
+      ZdfTestCheck(test->df->series<DecimalSeries>(Second)->count() == offset);
       auto calls = test->narrowCalls;
       test->narrow->notify();
       ZdfTestCheck(test->narrowCalls == calls);
@@ -159,12 +157,12 @@ struct Test {
   };
   struct ForwardingRx {
     Test *test;
-    void value(FixedCtrl &, ZuFixed) { test->wide->notify(); }
+    void value(DecimalCtrl &, ZuDecimal) { test->wide->notify(); }
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
   struct StopWriterRx {
     Test *test;
-    void value(FixedCtrl &ctrl, ZuFixed) {
+    void value(DecimalCtrl &ctrl, ZuDecimal) {
       ctrl.stop();
       test->rowWriter.stop();
     }
@@ -175,9 +173,9 @@ struct Test {
     Test		*test;
     Zdf::Offset		first;
     void value(Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) {
-      auto v1 = row.fixed(0), v2 = row.fixed(1);
-      ZdfTestCheck(offset == first && v1.mantissa == int64_t(first));
-      ZdfTestCheck(v2.mantissa == second(first));
+      auto v1 = row.decimal(0), v2 = row.decimal(1);
+      ZdfTestCheck(offset == first && v1 == int64_t(first));
+      ZdfTestCheck(v2 == second(first));
       ctrl.stop([test = test] {
 	test->wide = {};
 	test->df = {};
@@ -201,7 +199,7 @@ struct Test {
   }
 
   void run() {
-    open("fixed_frame", [this](ZmRef<DF> frame) { run_opened(ZuMv(frame)); });
+    open("decimal_frame", [this](ZmRef<DF> frame) { run_opened(ZuMv(frame)); });
   }
   void run_opened(ZmRef<DF> df_) {
     if (!df_) {
@@ -226,27 +224,27 @@ struct Test {
 
   template <Zdf::SeriesIndex I, typename Next>
   void frameBusyPrefix(Next next) {
-    auto series = df->series<FixedSeries>(I);
+    auto series = df->series<DecimalSeries>(I);
     ZdfTestCheck(series->write([this, next](auto held) {
       ZdfTestCheck(!binding().write(
 	[](auto) { failure = "frameBusyPrefix ready callback"; },
 	[](ZeException) { failure = "frameBusyPrefix error callback"; }));
       ZdfTestCheck(!held->failed() && held->series());
       if constexpr (I == Second) {
-	auto first = df->series<FixedSeries>(First);
+	auto first = df->series<DecimalSeries>(First);
 	ZdfTestCheck(first->write([held, next](auto prefix) {
 	  prefix->stop([held, next] { held->stop(next); });
 	}, [](ZeException) {
 	  failure = "frameBusyPrefix reacquisition failed";
 	  finish();
-	}, 0));
+	}));
       } else {
 	held->stop(next);
       }
     }, [](ZeException) {
       failure = "frameBusyPrefix initial acquisition failed";
       finish();
-    }, I == First ? 0 : 9));
+    }));
   }
 
   void acquire() {
@@ -260,17 +258,17 @@ struct Test {
     Frame frame;
     for (uint64_t i = 0; i < 300; i++) { // 1000
       frame.v1 = i;
-      frame.v2_ = i * 42;
+      frame.v2 = second(i);
       ZdfTestCheck(w.write(frame));
     }
     w.stop([this] { run_read1(); });
   }
   void run_read1() {
-    df->series<FixedSeries>(First)->find(ZuFixed{20, 0}, [this](auto &ctrl, ZuFixed v) {
+    df->series<DecimalSeries>(First)->find(ZuDecimal{20}, [this](auto &ctrl, ZuDecimal v) {
       auto offset = ctrl.stop() - 1;
-      ZdfTestCheck(v.mantissa == 20 && !v.ndp);
-      df->series<FixedSeries>(Second)->seek(offset, [this](auto &ctrl, ZuFixed value) {
-	ZdfTestCheck(value.mantissa == 20 * 42 && value.ndp == 9);
+      ZdfTestCheck(v == 20);
+      df->series<DecimalSeries>(Second)->seek(offset, [this](auto &ctrl, ZuDecimal value) {
+	ZdfTestCheck(value == second(20));
 	ctrl.stop();
 	open("projected_frame", [this](ZmRef<DF> frame) { rowNotify(ZuMv(frame)); });
 	return false;
@@ -299,12 +297,12 @@ struct Test {
       [rx = NarrowRx{this}](Zdf::FollowCtrl &ctrl, Zdf::Offset offset, Zdf::RowView row) mutable {
 	rx.value(ctrl, offset, row);
       }, {}, ZmFnPtr<&Test::projectionError>{});
-    scalar = df->series<FixedSeries>(First)->follow(Zdf::MaxOffset, ScalarRx{this});
+    scalar = df->series<DecimalSeries>(First)->follow(Zdf::MaxOffset, ScalarRx{this});
     df->run([this] {
       ZdfTestCheck(binding().write([this](DFWriter w) {
 	rowWriter = ZuMv(w);
-	auto first = df->series<FixedSeries>(First);
-	auto next = df->series<FixedSeries>(Second);
+	auto first = df->series<DecimalSeries>(First);
+	auto next = df->series<DecimalSeries>(Second);
 	bool rolled = false;
 	for (unsigned i = 0; i <= Zdf::MaxBlkCount && !rolled; ++i) {
 	  auto offset = first->count();
@@ -336,14 +334,14 @@ struct Test {
   }
 
   void standaloneNotify() {
-    ZdfTestCheck(df->series<FixedSeries>(First)->write([this](ZmRef<FirstWriter> first) {
-      auto column = df->series<FixedSeries>(Second);
+    ZdfTestCheck(df->series<DecimalSeries>(First)->write([this](ZmRef<FirstWriter> first) {
+      auto column = df->series<DecimalSeries>(Second);
       ZdfTestCheck(column->write([this, first](ZmRef<SecondWriter> secondWr) {
 	auto offset = df->count();
 	auto calls = wideCalls;
 	ZdfTestCheck(first->write(offset));
 	const Zdf::ReadColumn selection[]{
-	  {First, ZuSpan<ZuFixed>{left}}, {Second, ZuSpan<ZuFixed>{right}}
+	  {First, ZuSpan<ZuDecimal>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
 	};
 	df->read(offset - 1, selection,
 	  [this, first, secondWr, offset, calls](Zdf::ReadResult result) {
@@ -353,7 +351,7 @@ struct Test {
 	    wide->stop();
 	    expectedWide = offset + 1;
 	    wide = followWide();
-	    forwarding = df->series<FixedSeries>(Second)->follow(
+	    forwarding = df->series<DecimalSeries>(Second)->follow(
 	      Zdf::MaxOffset, ForwardingRx{this});
 	    df->run([this, first, secondWr, offset, calls] {
 	      ZdfTestCheck(first->write(offset + 1));
@@ -366,8 +364,8 @@ struct Test {
 	      first->stop([this, secondWr] { secondWr->stop([this] { rowNotifyFailure(); }); });
 	    });
 	  });
-      }, ZmFnPtr<&Test::projectionError>{}, 9));
-    }, ZmFnPtr<&Test::projectionError>{}, 0));
+      }, ZmFnPtr<&Test::projectionError>{}));
+    }, ZmFnPtr<&Test::projectionError>{}));
   }
 
   void projectionBounds(const Zdf::ReadResult &result, Zdf::Offset offset) {
@@ -375,13 +373,13 @@ struct Test {
     if (!result.is<Zdf::ReadRange>()) return;
     auto [filled, next] = result.p<Zdf::ReadRange>();
     ZdfTestCheck(filled == 1 && next == offset);
-    ZdfTestCheck(left[0].mantissa == int64_t(offset - 1));
-    ZdfTestCheck(right[0].mantissa == second(offset - 1));
+    ZdfTestCheck(left[0] == int64_t(offset - 1));
+    ZdfTestCheck(right[0] == second(offset - 1));
   }
 
   void rowNotifyFailure() {
     ZdfTestCheck(binding().write([this](DFWriter w) {
-      auto col = df->series<FixedSeries>(Second);
+      auto col = df->series<DecimalSeries>(Second);
       rowWriter = ZuMv(w);
       col->stopWriting([this, col] {
 	auto offset = df->count();
@@ -402,7 +400,7 @@ struct Test {
 	  ZdfTestCheck(col->write([this, offset](auto wr) {
 	    ZdfTestCheck(wr->write(second(offset)));
 	    wr->stop([this] { rowNotifyStopped(); });
-	  }, ZmFnPtr<&Test::projectionError>{}, 9));
+	  }, ZmFnPtr<&Test::projectionError>{}));
 	});
       });
     }, [this](ZeException error) {
@@ -416,7 +414,7 @@ struct Test {
     auto calls = wideCalls;
     expectedWide = offset;
     wide = followWide();
-    forwarding = df->series<FixedSeries>(Second)->follow(Zdf::MaxOffset, StopWriterRx{this});
+    forwarding = df->series<DecimalSeries>(Second)->follow(Zdf::MaxOffset, StopWriterRx{this});
     df->run([this, offset, calls] {
       ZdfTestCheck(binding().write([this, offset, calls](DFWriter w) {
 	rowWriter = ZuMv(w);
@@ -457,12 +455,12 @@ struct Test {
     }
     df = ZuMv(frame);
     ZdfTestCheck(df->start(Second) == 100);
-    if (df->series<FixedSeries>(Second)->firstOffset()) {
+    if (df->series<DecimalSeries>(Second)->firstOffset()) {
       projectionRetention();
       return;
     }
     ZdfTestCheck(binding().write([this](DFWriter writer) {
-      auto col = df->series<FixedSeries>(Second);
+      auto col = df->series<DecimalSeries>(Second);
       for (auto offset = df->count(); col->blkCount() <= Zdf::IndexBlkSize; ++offset) {
 	if (!writer.write({offset, second(offset)})) return;
       }
@@ -471,7 +469,7 @@ struct Test {
       ZdfTestCheck(col->blkCount() == Zdf::IndexBlkSize + 1);
       writer.stop([this] {
 	auto last = df->count() - 1 - df->start(Second);
-	df->series<FixedSeries>(Second)->seek(last, [this](FixedCtrl &ctrl, ZuFixed) {
+	df->series<DecimalSeries>(Second)->seek(last, [this](DecimalCtrl &ctrl, ZuDecimal) {
 	  ctrl.purge();
 	  ctrl.stop();
 	  df->run([this] { appendRetained(); });
@@ -491,11 +489,11 @@ struct Test {
   }
 
   void projectionRetention() {
-    auto first = df->series<FixedSeries>(Second)->firstOffset();
-    ZdfTestCheck(first && !df->series<FixedSeries>(First)->firstOffset());
+    auto first = df->series<DecimalSeries>(Second)->firstOffset();
+    ZdfTestCheck(first && !df->series<DecimalSeries>(First)->firstOffset());
     first += df->start(Second);
     const Zdf::ReadColumn buffers[]{
-      {First, ZuSpan<ZuFixed>{left}}, {Second, ZuSpan<ZuFixed>{right}}
+      {First, ZuSpan<ZuDecimal>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
     };
     df->read(0, buffers, [this, first](Zdf::ReadResult read) {
       ZdfTestCheck(read.is<Zdf::ReadRange>());
@@ -503,14 +501,14 @@ struct Test {
 	const auto range = read.p<Zdf::ReadRange>();
 	ZdfTestCheck(range.filled == 2 && range.next == first + 2);
 	for (unsigned i = 0; i < 2; ++i) {
-	  ZdfTestCheck(left[i].mantissa == int64_t(first + i));
-	  ZdfTestCheck(right[i].mantissa == second(first + i));
+	  ZdfTestCheck(left[i] == int64_t(first + i));
+	  ZdfTestCheck(right[i] == second(first + i));
 	}
       }
       const Zdf::ReadColumn selection[]{
-	{First, ZuSpan<ZuFixed>{left}}, {Second, ZuSpan<ZuFixed>{right}}
+	{First, ZuSpan<ZuDecimal>{left}}, {Second, ZuSpan<ZuDecimal>{right}}
       };
-      df->readBy(First, ZuFixed{int64_t(first), 0}, selection,
+      df->readBy(First, ZuDecimal{int64_t(first)}, selection,
 	[this, first](Zdf::ReadResult matched) {
 	  ZdfTestCheck(matched.is<Zdf::ReadRange>());
 	  if (matched.is<Zdf::ReadRange>()) {

@@ -717,7 +717,8 @@ static void run()
   const uint8_t data[] = {0, 1, 0, 255};
   const ZuBSpan bytes[] = {data, {}};
   Row row{-(int128_t(1) << 100), (uint128_t(1) << 127) | 42,
-    ZuFixed{1234, 2}, ZuDecimal{ZuDecimal::Unscaled{-123456}},
+    ZuDecimal{"-99999999999999999999.999999999999999999"},
+    ZuDecimal{ZuDecimal::Unscaled{-123456}},
     ZuTime{1700000000, 123456789},
     ZuDateTime{ZuDateTime::Julian{2460000}, 43210, 987654321},
     values, bytes, {0x10203}};
@@ -729,7 +730,7 @@ static void run()
   auto view = Zfb::view<Row>(output);
   ZuCheck(view.get<ZfField(Row, signedValue)>() == row.signedValue);
   ZuCheck(view.get<ZfField(Row, unsignedValue)>() == row.unsignedValue);
-  ZuCheck(view.get<ZfField(Row, fixed)>() == row.fixed);
+  ZuCheck(view.get<ZfField(Row, amount)>() == row.amount);
   ZuCheck(view.get<ZfField(Row, decimal)>() == row.decimal);
   ZuCheck(view.get<ZfField(Row, time)>() == row.time);
   ZuCheck(view.get<ZfField(Row, date)>() == row.date);
@@ -738,6 +739,11 @@ static void run()
   ZuCheck(vector.length() == 3 && vector[0] == -1 && vector[2] == values[2]);
   auto blobs = view.get<ZfField(Row, bytes)>();
   ZuCheck(blobs.length() == 2 && blobs[0] == ZuBSpan{data} && blobs[1].length() == 0);
+
+  builder.clear();
+  row.amount = ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::maximum() + 1}};
+  auto invalidDecimal = builder.finish(Zfb::save(builder, row));
+  ZuCheck(!builder.failed() && !Zfb::verify<Row>(invalidDecimal));
 
   builder.clear();
   auto empty = builder.finish(builder.endTable(builder.startTable()));

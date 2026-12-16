@@ -27,7 +27,6 @@
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuDerive.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuIter.hh>
 #include <zof/ZuMatcher.hh>
 #include <zof/ZuPrint.hh>
@@ -976,11 +975,6 @@ ZfStruct(ZfbAPI, (UInt128, FB),
   (h,	(Deflt<0>),	UInt64),
   (l,	(Deflt<0>),	UInt64));
 AsStruct<"Zf.UInt128"> ZfbFmt(UInt128 *);
-struct Fixed { int64_t mantissa; uint8_t ndp; };
-ZfStruct(ZfbAPI, (Fixed, FB),
-  (mantissa,	(Deflt<0>),	Int64),
-  (ndp,		(Deflt<0>),	UInt8));
-AsStruct<"Zf.Fixed"> ZfbFmt(Fixed *);
 struct Decimal { uint64_t h, l; };
 ZfStruct(ZfbAPI, (Decimal, FB),
   (h,	(Deflt<0>),	UInt64),
@@ -1066,15 +1060,6 @@ struct UInt128Map {
   static uint128_t load(const V &v) {
     return (uint128_t(v.template get<ZfField(UInt128, h)>()) << 64) |
       v.template get<ZfField(UInt128, l)>();
-  }
-};
-struct FixedMap {
-  using T = Fixed;
-  enum { Code = ZfFieldTC::UDT };
-  static T save(const ZuFixed &v) { return {int64_t(v.mantissa), uint8_t(v.ndp)}; }
-  template <typename V>
-  static ZuFixed load(const V &v) {
-    return {v.template get<ZfField(Fixed, mantissa)>(), v.template get<ZfField(Fixed, ndp)>()};
   }
 };
 struct DecimalMap {
@@ -1163,7 +1148,6 @@ struct Mapping<T_, Code_, decltype(Transform<T_>::Code, void())> :
   }
 Zfb_ValueMap(Int128);
 Zfb_ValueMap(UInt128);
-Zfb_ValueMap(Fixed);
 Zfb_ValueMap(Decimal);
 Zfb_ValueMap(Time);
 Zfb_ValueMap(DateTime);
@@ -1177,7 +1161,6 @@ Zfb_ValueMap(DateTime);
       public Mapping<Type_, ZfFieldTC::Code_> { }
 Zfb_UDTMap(int128_t, Int128);
 Zfb_UDTMap(uint128_t, UInt128);
-Zfb_UDTMap(ZuFixed, Fixed);
 Zfb_UDTMap(ZuDecimal, Decimal);
 Zfb_UDTMap(ZuTime, Time);
 Zfb_UDTMap(ZuDateTime, DateTime);
@@ -1675,20 +1658,44 @@ template <typename V>
 bool verifyValue(Verifier &, unsigned, unsigned = valueAlign<V>());
 
 template <typename V>
+consteval bool checksInline() {
+  if constexpr (V::Kind == ValueKind::Array)
+    return checksInline<typename V::Elem>();
+  else if constexpr (V::Kind == ValueKind::Inline)
+    return As<typename V::Native>::template Handler<typename V::Native>::ChecksInline;
+  else
+    return false;
+}
+
+template <typename V>
+bool verifyInline(const uint8_t *p) {
+  if constexpr (checksInline<V>()) {
+    if constexpr (V::Kind == ValueKind::Array) {
+      using E = V::Elem;
+      for (unsigned i = 0; i < V::Count; ++i)
+	if (!verifyInline<E>(p + i * E::Size)) return false;
+    } else
+      return As<typename V::Native>::template Handler<typename V::Native>::verifyInline(p);
+  }
+  return true;
+}
+
+template <typename V>
 bool verifyValue(Verifier &v, unsigned at, unsigned alignment) {
   if constexpr (V::Kind == ValueKind::Scalar || V::Kind == ValueKind::Array)
-    return v.range(at, V::Size, alignment);
+    return v.range(at, V::Size, alignment) && verifyInline<V>(v.data() + at);
   else if constexpr (V::Kind == ValueKind::String)
     return v.string(at);
   else if constexpr (V::Kind == ValueKind::Vector) {
     using E = V::Elem;
     unsigned n;
     if (!v.vector(at, E::Size, alignment, n)) return false;
-    if constexpr (IsOffset<E>) {
+    if constexpr (IsOffset<E> || checksInline<E>()) {
       for (unsigned i = 0; i < n; ++i) {
 	unsigned elem = at + sizeof(Offset) + i * E::Size;
-	if (!v.offset_(elem, elem)) return false;
-	if (!verifyValue<E>(v, elem)) return false;
+	if constexpr (IsOffset<E>) {
+	  if (!v.offset_(elem, elem) || !verifyValue<E>(v, elem)) return false;
+	} else if (!verifyInline<E>(v.data() + elem)) return false;
       }
     }
     return true;
@@ -1951,6 +1958,10 @@ public:
   using typename Base::AllFields;
   using typename Base::SchemaFields;
   using Children = ZuTypeApply<ZuTypeConcat, ZuTypeMap<WireFieldDeps, AllFields>>;
+  enum { ChecksInline = ZuIsSame<ZuUnder<O>, Values::Decimal>{} ||
+    ZuUnroll::all<typename L::Fields>(false, []<typename F>(bool any) {
+      return any || checksInline<FieldWire<F>>();
+    }) };
   template <typename F>
   static consteval unsigned id() {
     return Base::template ordinal<F>();
@@ -1962,7 +1973,19 @@ public:
   }
   template <template <typename> class Filter = ZfFieldFilter::All>
   static bool verify(Verifier &v, unsigned at) {
-    return v.range(at, L::Size, L::Align);
+    return v.range(at, L::Size, L::Align) && verifyInline(v.data() + at);
+  }
+  static bool verifyInline(const uint8_t *p) {
+    if constexpr (ZuIsSame<ZuUnder<O>, Values::Decimal>{}) {
+      uint128_t h = read<uint64_t>(field<Values::ZfField(Decimal, h)>(p));
+      uint128_t l = read<uint64_t>(field<Values::ZfField(Decimal, l)>(p));
+      int128_t raw = int128_t(h << 64 | l);
+      return raw == ZuDecimal::null() || ZuDecimal::valid(raw);
+    } else if constexpr (ChecksInline) {
+      return ZuUnroll::all<typename L::Fields>(true, [p]<typename F>(bool ok) {
+	return ok && Zfb::verifyInline<FieldWire<F>>(p + L::template offset<F>());
+      });
+    } else return true;
   }
   static void save(uint8_t *, const O &);
 };
@@ -2023,7 +2046,7 @@ bool AsTable<Name>::Handler<O, Facet>::verify(Verifier &v, unsigned at) {
 	  if constexpr (IsOffset<V>)
 	    return v.offset_(field, field) &&
 	      verifyValue<V>(v, field, V::alignment());
-	  return true;
+	  return verifyInline<V>(v.data() + field);
 	}
     });
   v.leave();

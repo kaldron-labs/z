@@ -74,18 +74,7 @@ public:
       m_nsec = (v - ldouble(m_sec)) * 1000000000;
     }
   }
-  constexpr ZuTime(const ZuDecimal &v) noexcept {
-    if (!*v) {
-      null();
-    } else {
-      m_sec = v.floor();
-      m_nsec = v.frac() / 1000000000;
-      if (ZuUnlikely(v < 0 && m_nsec)) {
-	--m_sec;
-	m_nsec = 1000000000 - m_nsec;
-      }
-    }
-  }
+  constexpr ZuTime(const ZuDecimal &v) noexcept { *this = v; }
   constexpr ZuTime(int64_t t, int64_t n) noexcept : m_sec{t}, m_nsec{n} { }
 
   // Value types with signed 64-bit second and nanosecond accessors.
@@ -142,7 +131,7 @@ public:
   template <typename S, ZuMatchString<S, int> = 0>
   ZuTime(const S &s) noexcept { scan(s); }
 
-  void null() {
+  constexpr void null() {
     m_sec = ZuCmp<int64_t>::null();
     m_nsec = 0;
   }
@@ -184,8 +173,23 @@ public:
     return *this;
   }
   constexpr ZuTime &operator =(const ZuDecimal &d) noexcept {
-    m_sec = d.floor();
-    m_nsec = d.frac() / 1000000000;
+    if (ZuUnlikely(!ZuDecimal::valid(d.value))) {
+      null();
+      return *this;
+    }
+    auto nanosecs = d.value/1000000000;
+    auto sec = nanosecs/1000000000;
+    auto nsec = nanosecs % 1000000000;
+    if (nsec < 0) {
+      --sec;
+      nsec += 1000000000;
+    }
+    if (ZuUnlikely(sec < ZuCmp<int64_t>::minimum() || sec > ZuCmp<int64_t>::maximum()))
+      null();
+    else {
+      m_sec = int64_t(sec);
+      m_nsec = int64_t(nsec);
+    }
     return *this;
   }
 

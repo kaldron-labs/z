@@ -25,6 +25,8 @@ struct MappedTime {
 ZfStruct(, MappedTime, (sec, (Ctor<0>), Int64));
 
 struct AllTypes {
+  using Decimals = ZtArray<ZuDecimal, ZtArrayHeapID<"ZdbSL.Test.Decimals">>;
+
 friend ZfStructPrint ZuPrintType(AllTypes *);
 friend ZuStringT<"zdbsltest.allTypes"> ZdbHeapID(AllTypes *);
 friend ZuUnsigned<2048> ZdbBufSize(AllTypes *);
@@ -46,7 +48,7 @@ friend Zfb::AsTable<"zdbsltest.fbs.AllTypes"> ZfbFmt(AllTypes *);
   int128_t		int128Value = 0;
   uint128_t		uint128Value = 0;
   double		floatValue = 0;
-  ZuFixed		fixedValue;
+  ZuDecimal		decimalKey;
   ZuDecimal		decimalValue;
   ZuTime		timeValue;
   ZuDateTime		dateTimeValue;
@@ -65,7 +67,7 @@ friend Zfb::AsTable<"zdbsltest.fbs.AllTypes"> ZfbFmt(AllTypes *);
   ZtArray<int128_t>	int128Vec;
   ZtArray<uint128_t>	uint128Vec;
   ZtArray<double>	floatVec;
-  ZtArray<ZuFixed>	fixedVec;
+  Decimals		signedDecimalVec;
   ZtArray<ZuDecimal>	decimalVec;
   ZtArray<ZuTime>	timeVec;
   ZtArray<ZuDateTime>	dateTimeVec;
@@ -102,7 +104,7 @@ ZfStruct(, (AllTypes, FB),
   (int128Value,		(Ctor<12>, Mutable),				Int128),
   (uint128Value,	(Ctor<13>, Mutable),				UInt128),
   (floatValue,		(Ctor<14>, Mutable),				Float),
-  (fixedValue,		(Ctor<15>, Mutable),				Fixed),
+  (decimalKey,		(Ctor<15>, Keys<2>, Mutable),			Decimal),
   (decimalValue,	(Ctor<16>, Mutable),				Decimal),
   (timeValue,		(Ctor<17>, Keys<1>, Mutable),			Time),
   (dateTimeValue,	(Ctor<18>, Keys<1>, Mutable, Descend<1>),	DateTime),
@@ -121,7 +123,7 @@ ZfStruct(, (AllTypes, FB),
   (int128Vec,		(Ctor<31>, Mutable),				Int128Vec),
   (uint128Vec,		(Ctor<32>, Mutable),				UInt128Vec),
   (floatVec,		(Ctor<33>, Mutable),				FloatVec),
-  (fixedVec,		(Ctor<34>, Mutable),				FixedVec),
+  (signedDecimalVec,		(Ctor<34>, Mutable),			DecimalVec),
   (decimalVec,		(Ctor<35>, Mutable),				DecimalVec),
   (timeVec,		(Ctor<36>, Mutable),				TimeVec),
   (dateTimeVec,		(Ctor<37>, Mutable),				DateTimeVec),

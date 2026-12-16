@@ -42,14 +42,13 @@
 // Int<Size>     <Integral>
 // UInt<Size>    <Integral>
 // Float         <FloatingPoint>
-// Fixed         ZuFixed
 // Decimal       ZuDecimal
 // Time          ZuTime
 // DateTime      ZuDateTime
 // UDT           <UDT>
 //
 // Range<Minimum, Maximum> is a field property specifying inclusive bounds
-// for Int, UInt, Float, Fixed and Decimal fields
+// for Int, UInt, Float and Decimal fields
 //
 // *Vec          ZuSpan<T>
 // CStringVec
@@ -58,7 +57,6 @@
 // Int<Size>Vec
 // UInt<Size>Vec
 // FloatVec
-// FixedVec
 // DecimalVec
 // TimeVec
 // DateTimeVec
@@ -135,7 +133,6 @@
 #include <zof/ZuSwitch.hh>
 #include <zof/ZuInt.hh>
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuTime.hh>
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuPrint.hh>
@@ -221,7 +218,6 @@ ZtEnum(ZfAPI, ZfFieldTC, int8_t,
   Int128,	// 128bit integer
   UInt128,	// 128bit unsigned integer
   Float,	// floating point type
-  Fixed,	// ZuFixed
   Decimal,	// ZuDecimal
   Time,		// ZuTime
   DateTime,	// ZuDateTime - Julian date, seconds, nanoseconds
@@ -243,7 +239,6 @@ ZtEnum(ZfAPI, ZfFieldTC, int8_t,
   Int128Vec,
   UInt128Vec,
   FloatVec,
-  FixedVec,
   DecimalVec,
   TimeVec,
   DateTimeVec,
@@ -266,7 +261,6 @@ template <> struct Type_<UInt32> { using T = uint32_t; };
 template <> struct Type_<UInt64> { using T = uint64_t; };
 template <> struct Type_<UInt128> { using T = uint128_t; };
 template <> struct Type_<Float> { using T = double; };
-template <> struct Type_<Fixed> { using T = ZuFixed; };
 template <> struct Type_<Decimal> { using T = ZuDecimal; };
 template <> struct Type_<Time> { using T = ZuTime; };
 template <> struct Type_<DateTime> { using T = ZuDateTime; };
@@ -288,7 +282,6 @@ template <> struct Elem<UInt64Vec> : public ZuUnsigned<UInt64> { };
 template <> struct Elem<Int128Vec> : public ZuUnsigned<Int128> { };
 template <> struct Elem<UInt128Vec> : public ZuUnsigned<UInt128> { };
 template <> struct Elem<FloatVec> : public ZuUnsigned<Float> { };
-template <> struct Elem<FixedVec> : public ZuUnsigned<Fixed> { };
 template <> struct Elem<DecimalVec> : public ZuUnsigned<Decimal> { };
 template <> struct Elem<TimeVec> : public ZuUnsigned<Time> { };
 template <> struct Elem<DateTimeVec> : public ZuUnsigned<DateTime> { };
@@ -482,7 +475,7 @@ namespace ZuFieldProp {
     static constexpr decltype(auto) maximum() { return (Max); }
   };
 
-  template <int8_t> struct NDP { }; // NDP for printing float/fixed/decimal
+  template <int8_t> struct NDP { }; // NDP for printing float/decimal
 
   // get group key IDs
   template <typename Props>
@@ -850,7 +843,6 @@ ZuDerive(UInt64Vec, ZuVArray<uint64_t>);
 ZuDerive(Int128Vec, ZuVArray<int128_t>);
 ZuDerive(UInt128Vec, ZuVArray<uint128_t>);
 ZuDerive(FloatVec, ZuVArray<double>);
-ZuDerive(FixedVec, ZuVArray<ZuFixed>);
 ZuDerive(DecimalVec, ZuVArray<ZuDecimal>);
 ZuDerive(TimeVec, ZuVArray<ZuTime>);
 ZuDerive(DateTimeVec, ZuVArray<ZuDateTime>);
@@ -872,7 +864,6 @@ ZuDerive(UDTVec, ZuVArray<const void *>);
   Fn(Int128, int128_t, int128) \
   Fn(UInt128, uint128_t, uint128) \
   Fn(Float, double, float_) \
-  Fn(Fixed, ZuFixed, fixed) \
   Fn(Decimal, ZuDecimal, decimal) \
   Fn(Time, ZuTime, time) \
   Fn(DateTime, ZuDateTime, dateTime) \
@@ -891,7 +882,6 @@ ZuDerive(UDTVec, ZuVArray<const void *>);
   Fn(Int128Vec, ZfStruct_::Int128Vec, int128Vec) \
   Fn(UInt128Vec, ZfStruct_::UInt128Vec, uint128Vec) \
   Fn(FloatVec, ZfStruct_::FloatVec, floatVec) \
-  Fn(FixedVec, ZfStruct_::FixedVec, fixedVec) \
   Fn(DecimalVec, ZfStruct_::DecimalVec, decimalVec) \
   Fn(TimeVec, ZfStruct_::TimeVec, timeVec) \
   Fn(DateTimeVec, ZfStruct_::DateTimeVec, dateTimeVec) \
@@ -920,7 +910,6 @@ struct VGet {
     int			(*enum_)(const void *, unsigned);	// Enum
     uint128_t		(*flags)(const void *, unsigned);	// Flags
     double		(*float_)(const void *, unsigned);	// Float
-    ZuFixed		(*fixed)(const void *, unsigned);	// Fixed
     ZuDecimal		(*decimal)(const void *, unsigned);	// Decimal
     ZuTime		(*time)(const void *, unsigned);	// Time
     ZuDateTime		(*dateTime)(const void *, unsigned);	// DateTime
@@ -940,7 +929,6 @@ struct VGet {
     Int128Vec		(*int128Vec)(const void *, unsigned, bool);
     UInt128Vec		(*uint128Vec)(const void *, unsigned, bool);
     FloatVec		(*floatVec)(const void *, unsigned, bool);
-    FixedVec		(*fixedVec)(const void *, unsigned, bool);
     DecimalVec		(*decimalVec)(const void *, unsigned, bool);
     TimeVec		(*timeVec)(const void *, unsigned, bool);
     DateTimeVec		(*dateTimeVec)(const void *, unsigned, bool);
@@ -996,7 +984,6 @@ struct VSet {
     void	(*int128)(void *, unsigned, int128_t);		// Int128
     void	(*uint128)(void *, unsigned, uint128_t);	// UInt128
     void	(*float_)(void *, unsigned, double);		// Float
-    void	(*fixed)(void *, unsigned, ZuFixed);		// Fixed
     void	(*decimal)(void *, unsigned, ZuDecimal);	// Decimal
     void	(*time)(void *, unsigned, ZuTime);		// Time
     void	(*dateTime)(void *, unsigned, ZuDateTime);	// DateTime
@@ -1016,7 +1003,6 @@ struct VSet {
     void	(*int128Vec)(void *, unsigned, Int128Vec);
     void	(*uint128Vec)(void *, unsigned, UInt128Vec);
     void	(*floatVec)(void *, unsigned, FloatVec);
-    void	(*fixedVec)(void *, unsigned, FixedVec);
     void	(*decimalVec)(void *, unsigned, DecimalVec);
     void	(*timeVec)(void *, unsigned, TimeVec);
     void	(*dateTimeVec)(void *, unsigned, DateTimeVec);
@@ -1561,8 +1547,6 @@ VGet::print(
 
   else if constexpr (Code == ZfFieldTC::Float) {
     printNumber(s, ZuBox<double>{get_.float_(o, i)}, field, fmt);
-  } else if constexpr (Code == ZfFieldTC::Fixed) {
-    printNumber(s, get_.fixed(o, i), field, fmt);
   } else if constexpr (Code == ZfFieldTC::Decimal) {
     printNumber(s, get_.decimal(o, i), field, fmt);
   } else if constexpr (Code == ZfFieldTC::Time) {
@@ -1657,18 +1641,6 @@ VGet::print(
     FloatVec vec{get<Code>(o, i)};
     bool first = true;
     vec.all([&s, &fmt, &first, field](ZuBox<double> v) {
-      if (!first)
-	printDelim(s, fmt.vecDelim, fmt.compact);
-      else
-	first = false;
-      printNumber(s, v, field, fmt);
-    });
-    s << fmt.vecClose;
-  } else if constexpr (Code == ZfFieldTC::FixedVec) {
-    s << fmt.vecOpen;
-    FixedVec vec{get<Code>(o, i)};
-    bool first = true;
-    vec.all([&s, &fmt, &first, field](const ZuFixed &v) {
       if (!first)
 	printDelim(s, fmt.vecDelim, fmt.compact);
       else
@@ -1881,10 +1853,6 @@ VSet::scan(
     ZuBox<double> v;
     scanNumber(v, numberSpan(s, field), field, fmt);
     set_.float_(o, i, v);
-  } else if constexpr (Code == ZfFieldTC::Fixed) {
-    ZuFixed v;
-    scanNumber(v, numberSpan(s, field), field, fmt);
-    set_.fixed(o, i, v);
   } else if constexpr (Code == ZfFieldTC::Decimal) {
     ZuDecimal v;
     scanNumber(v, numberSpan(s, field), field, fmt);
@@ -2685,95 +2653,6 @@ struct ZfField_Float<Base, false> :
   static ZfVFieldSet setFn() {
     return {.set_ = {.float_ = [](void *o, unsigned, double v) {
       Base::set(*static_cast<O *>(o), v);
-    }}};
-  }
-};
-
-// --- Fixed
-
-template <typename T_, typename Props_>
-struct ZfFieldType_Fixed : public ZfFieldType_<Props_> {
-  enum { Code = ZfFieldTC::Fixed };
-  using T = T_;
-  using Props = Props_;
-  template <typename Fmt = ZtFmt::Default> struct Print {
-    ZuFixed v;
-    template <typename S>
-    friend inline decltype(auto) operator <<(S &s, const Print &print) {
-      if constexpr (ZuFieldProp::HasNDP<Props>{})
-	return
-	  s << print.v.template fp<ZuFieldProp::GetNDP<Props>{}, '\0', Fmt>();
-      else
-	return s << print.v.template fmt<Fmt>();
-    }
-  };
-  inline static ZfVFieldType *vtype();
-};
-template <typename T, typename Props>
-struct ZfFieldType<ZfFieldTC::Fixed, T, Props> :
-    public ZfFieldType_Fixed<T, Props> { };
-
-template <typename T, typename Props>
-struct ZfVFieldType_Fixed : public ZfVFieldType {
-  ZfVFieldType_Fixed() : ZfVFieldType{
-    .code = ZfFieldTC::Fixed,
-    .props = ZfVFieldProp::Value<Props>{},
-    .info = {.null = nullptr}
-  } { }
-};
-template <typename T, typename Props>
-ZfVFieldType *ZfFieldType_Fixed<T, Props>::vtype() {
-  return ZmSingleton<ZfVFieldType_Fixed<T, Props>>::instance();
-}
-
-struct ZfField_Fixed_Def {
-  static constexpr ZuFixed minimum() { return {ZuFixedMin, 0}; }
-  static constexpr ZuFixed maximum() { return {ZuFixedMax, 0}; }
-};
-template <typename Base, bool = !ZfFieldWritable<Base>{}>
-struct ZfField_Fixed : public ZfField_<Base> {
-  template <template <typename> class Override>
-  using Adapt = ZfField_Fixed<Override<Base>>;
-  using O = Base::O;
-  using T = Base::T;
-  using Props = Base::Props;
-  using Range = ZfFieldRange<T, Props,
-    ZfField_Fixed_Def::minimum, ZfField_Fixed_Def::maximum>;
-  using Type = ZfFieldType_Fixed<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
-  enum { Code = Type::Code };
-  static ZfVFieldGet getFn() {
-    return {.get_ = {.fixed = [](const void *o, unsigned) -> ZuFixed {
-      return Base::get(*static_cast<const O *>(o));
-    }}};
-  }
-  static ZfVFieldSet setFn() {
-    return {.set_ = {.fixed = [](void *, unsigned, ZuFixed) { }}};
-  }
-  static constexpr auto deflt() {
-    return ZfFieldDeflt<Props, ZuFixed{}>();
-  }
-  static constexpr auto minimum() { return Range::minimum(); }
-  static constexpr auto maximum() { return Range::maximum(); }
-  static ZfVFieldGet constantFn() {
-    using namespace ZfVFieldConstant;
-    return {.get_ = {.fixed = [](const void *o, unsigned) -> ZuFixed {
-      switch (int(reinterpret_cast<uintptr_t>(o))) {
-	case Deflt:   return deflt();
-	case Minimum: return minimum();
-	case Maximum: return maximum();
-	default:      return {};
-      }
-    }}};
-  }
-};
-template <typename Base>
-struct ZfField_Fixed<Base, false> :
-    public ZfField_Fixed<Base, true> {
-  using O = Base::O;
-  using T = Base::T;
-  static ZfVFieldSet setFn() {
-    return {.set_ = {.fixed = [](void *o, unsigned, ZuFixed v) {
-      Base::set(*static_cast<O *>(o), ZuMv(v));
     }}};
   }
 };
@@ -3779,92 +3658,6 @@ struct ZfField_FloatVec<Base, false> :
   }
 };
 
-// --- FixedVec
-
-template <typename T_, typename Props_>
-struct ZfFieldType_FixedVec : public ZfFieldType_<Props_> {
-  enum { Code = ZfFieldTC::FixedVec };
-  using T = T_;
-  using Props = Props_;
-  template <typename Fmt = ZtFmt::Default> struct Print {
-    const T &vec;
-    template <typename S>
-    friend inline decltype(auto) operator <<(S &s, const Print &print) {
-      s << Fmt::VecOpen();
-      bool first = true;
-      for (unsigned i = 0, n = ZuTraits<T>::length(print.vec); i < n; i++) {
-	if (!first)
-	  ZfStruct_::printDelim(s, Fmt::VecDelim(), Fmt::Compact_);
-	else
-	  first = false;
-	s << print.vec[i].template fmt<Fmt>();
-      }
-      return s << Fmt::VecClose();
-    }
-  };
-  inline static ZfVFieldType *vtype();
-};
-template <typename T, typename Props>
-struct ZfFieldType<ZfFieldTC::FixedVec, T, Props> :
-    public ZfFieldType_FixedVec<T, Props> { };
-
-template <typename T, typename Props>
-struct ZfVFieldType_FixedVec : public ZfVFieldType {
-  ZfVFieldType_FixedVec() : ZfVFieldType{
-    .code = ZfFieldTC::FixedVec,
-    .props = ZfVFieldProp::Value<Props>{},
-    .info = {.null = nullptr}
-  } { }
-};
-template <typename T, typename Props>
-ZfVFieldType *ZfFieldType_FixedVec<T, Props>::vtype() {
-  return ZmSingleton<ZfVFieldType_FixedVec<T, Props>>::instance();
-}
-
-template <typename Base, bool = !ZfFieldWritable<Base>{}>
-struct ZfField_FixedVec : public ZfField_<Base> {
-  template <template <typename> class Override>
-  using Adapt = ZfField_FixedVec<Override<Base>>;
-  using O = Base::O;
-  using T = Base::T;
-  using Props = Base::Props;
-  using Type = ZfFieldType_FixedVec<T, ZuTypeGrep<ZfFieldType_Props, Props>>;
-  using FixedVec = ZfStruct_::FixedVec;
-  enum { Code = Type::Code };
-  static ZfVFieldGet getFn() {
-    return {.get_ = {.fixedVec = [](const void *o, unsigned, bool writable) -> FixedVec {
-      return ZfStruct_::vecGet<Base, FixedVec>(o, writable);
-    }}};
-  }
-  static ZfVFieldSet setFn() {
-    using namespace ZfStruct_;
-    return {.set_ = {.fixedVec = [](void *, unsigned, FixedVec) { }}};
-  }
-  static constexpr FixedVec deflt() {
-    return ZfFieldDeflt<Props, [] { return FixedVec{}; }>();
-  }
-  static ZfVFieldGet constantFn() {
-    using namespace ZfVFieldConstant;
-    return {.get_ = {.fixedVec = [](const void *o, unsigned, bool) -> FixedVec {
-      switch (int(reinterpret_cast<uintptr_t>(o))) {
-	case Deflt:   return ZfStruct_::vecRO(deflt());
-	default:      return {};
-      }
-    }}};
-  }
-};
-template <typename Base>
-struct ZfField_FixedVec<Base, false> :
-    public ZfField_FixedVec<Base, true> {
-  using O = Base::O;
-  static ZfVFieldSet setFn() {
-    using namespace ZfStruct_;
-    return {.set_ = {.fixedVec = [](void *o, unsigned, FixedVec v) {
-      ZfStruct_::vecSet<Base>(o, ZuMv(v));
-    }}};
-  }
-};
-
 // --- DecimalVec
 
 template <typename T_, typename Props_>
@@ -4435,7 +4228,7 @@ void printFormatted(S &s, const T &v, const ZfVField *field, const ZtVFmt &fmt)
     ZfVField_printInt_(s, ZuBox<Type<Code>>{v}, field, fmt);
   else if constexpr (Code == Float)
     printNumber(s, ZuBox<double>{v}, field, fmt);
-  else if constexpr (Code == Fixed || Code == Decimal)
+  else if constexpr (Code == Decimal)
     printNumber(s, Type<Code>{v}, field, fmt);
   else if constexpr (Code == Time || Code == DateTime)
     printDateTime(s, ZuDateTime{v}, field, fmt);

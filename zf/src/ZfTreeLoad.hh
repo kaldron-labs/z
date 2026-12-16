@@ -565,13 +565,10 @@ inline T loadValue_(const ZfTree::AnyNode *node)
       return T(v.val());
   } else if constexpr (
       TypeCode == ZfFieldTC::Float ||
-      TypeCode == ZfFieldTC::Fixed ||
       TypeCode == ZfFieldTC::Decimal) {
     ZuCSpan span = scalar<Policy>(
       node, ScalarMask::String() | ScalarMask::Number(), "number");
-    if constexpr (
-	TypeCode == ZfFieldTC::Decimal ||
-	TypeCode == ZfFieldTC::Fixed) {
+    if constexpr (TypeCode == ZfFieldTC::Decimal) {
       auto r = NumberScan<Policy>::decimal(span);
       if (ZuUnlikely(r.template p<0>() < 0 ||
           unsigned(r.template p<0>()) != span.length()))
@@ -586,14 +583,7 @@ inline T loadValue_(const ZfTree::AnyNode *node)
 	    node, {}, Range::minimum(), Range::maximum(), d_);
 	}
       }
-      if constexpr (TypeCode == ZfFieldTC::Decimal)
-	return d;
-      else {
-	if constexpr (ZuFieldProp::HasNDP<Props>{})
-	  return ZuFixed{d, ZuFieldProp::GetNDP<Props>{}};
-	else
-	  return ZuFixed{d};
-      }
+      return d;
     } else {
       auto d = NumberScan<Policy>::floating(span);
       if (ZuUnlikely(d.template p<0>() < 0 ||
@@ -624,22 +614,9 @@ inline T loadValue_(const ZfTree::AnyNode *node)
     ZuCSpan span = scalar<Policy>(
       node, ScalarMask::String() | ScalarMask::Number(), "date/time");
     if constexpr (Fmt::Fmt == ZfJSON::Unix) {
-      auto d = ZfJSON::eov_Decimal(span);
-      if (ZuUnlikely(d.p<0>() < 0 || unsigned(d.p<0>()) != span.length()))
-	Policy::badValue(node, "date/time", span);
-      auto &v = d.p<1>();
-      if (ZuUnlikely(!*v)) Policy::badValue(node, "date/time", span);
-      if constexpr (Fmt::Unit == ZfJSON::MSec) {
-	v.value /= 1000;
-      } else if constexpr (Fmt::Unit == ZfJSON::USec) {
-	v.value /= 1000000;
-      } else if constexpr (Fmt::Unit == ZfJSON::NSec) {
-	v.value /= 1000000000;
-      }
-      if constexpr (ZuIs_<T, ZuTime>{})
-	return ZuTime{v};
-      else
-	return ZuDateTime{ZuTime{v}};
+      auto value = ZfJSON::loadUnixTime<T, Fmt::Unit>(span);
+      if (ZuUnlikely(!*value)) Policy::badValue(node, "date/time", span);
+      return value;
     } else if constexpr (Fmt::Fmt == ZfJSON::CSV) {
       auto &fmt = ZmTLS<ZuDateTimeScan::CSV, (int Props::*){}>();
       ZuDateTime v;

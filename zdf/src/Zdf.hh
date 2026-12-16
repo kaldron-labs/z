@@ -54,7 +54,6 @@ public:
   struct Column {
     const ZfVField	*field = nullptr;
     unsigned		slot = 0;
-    NDP			ndp = 0;
     Codec::T		codec = Codec::Plain;
     bool		primary = false;
     SeriesRef		series;
@@ -223,11 +222,10 @@ public:
 
 private:
   struct Field {
-    using Get = bool (*)(const Field &, const void *, ColumnValue &);
-    using Set = void (*)(const Field &, void *, ColumnValue, ZuTime);
+    using Get = ColumnValue (*)(const Field &, const void *);
+    using Set = bool (*)(const Field &, void *, ColumnValue, ZuTime);
     const ZfVField	*field = nullptr;
     unsigned		slot = 0;
-    NDP			ndp = 0;
     Get			get = nullptr;
     Set			set = nullptr;
     bool		readable = false;
@@ -237,11 +235,11 @@ private:
 
   template <unsigned Code> static void bindField(Field &);
   class ReadContext;
-  using DecodeFn = ZmFn<void(Offset, RowView)>;
+  using DecodeFn = ZmFn<Event(Offset, RowView)>;
   void read_(Offset first, Offset end, Offset count, DecodeFn, ReadDoneFn);
   DecodeFn decode(RowFn);
-  ZuTime populate(RowView, void *) const;
-  void deliver(Offset, RowView, const RowFn &) const;
+  Event populate(RowView, void *, ZuTime &) const;
+  Event deliver(Offset, RowView, const RowFn &) const;
 
   ZmRef<DataFrame>	m_df;
   ZfVSchema		*m_schema;

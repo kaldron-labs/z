@@ -203,11 +203,33 @@ static void typeProps()
   ZuCheck(ZuCSpan(out) == ZuCSpan(texts, sizeof(texts)));
 }
 
+struct DecimalText {
+  ZuDecimal	value;
+  ZuDecimal	price;
+};
+
+ZfStruct(, (DecimalText, ASN1),
+  (value, (Ctor<0>, ASN1::Type<PrintableString>),		Decimal),
+  (price, (Ctor<1>, ASN1::Type<PrintableString>, NDP<2>),	Decimal));
+
+static void decimalText()
+{
+  ZuTestScope(decimalText);
+  DecimalText value{
+    ZuDecimal::Unscaled{ZuDecimal::minimum()}, ZuDecimal{"-0.129"}};
+  TestText out;
+  ZfASN1::save(out, value);
+  auto decoded = ZfASN1::handler<DecimalText>(out).ctor();
+  ZuCheck(decoded.value == value.value);
+  ZuCheck(decoded.price == ZuDecimal{"-0.12"});
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(roundTrip);
   ZuTestCall(typeProps);
+  ZuTestCall(decimalText);
   return 0;
 }

@@ -21,6 +21,8 @@ typedef __int128_t int128_t;
 typedef __uint128_t uint128_t;
 
 #define zu_decimal_scale() ((int128_t)1000000000000000000ULL)
+#define zu_decimal_maximum() (((int128_t)10000000000000000000ULL)*10000000000000000000ULL - 1)
+#define zu_decimal_minimum() (-zu_decimal_maximum())
 #define zu_decimal_null() (((int128_t)1)<<127)
 
 /* prevent compiler from relying on 16-byte alignment */
@@ -34,13 +36,13 @@ typedef struct {
 ZuExtern int zu_decimal_in(zu_decimal *v, const char *s);
 /* returns output length including null terminator */
 ZuExtern unsigned zu_decimal_out_len(const zu_decimal *v);
-/* output to string, returns end pointer to null terminator */
+/* output to string, returns end pointer to terminator or NULL if n is too small */
 ZuExtern char *zu_decimal_out(char *s, unsigned n, const zu_decimal *v);
 
-/* convert to/from integer */
-ZuExtern int64_t zu_decimal_to_int(const zu_decimal *v); /* truncates */
-ZuExtern zu_decimal *zu_decimal_from_int(zu_decimal *v, int64_t i);
-ZuExtern int64_t zu_decimal_round(const zu_decimal *v); /* rounds */
+/* convert to/from integer, returns zu_decimal_null() for null integer results */
+ZuExtern int128_t zu_decimal_to_int(const zu_decimal *v); /* truncates */
+ZuExtern zu_decimal *zu_decimal_from_int(zu_decimal *v, int128_t i);
+ZuExtern int128_t zu_decimal_round(const zu_decimal *v); /* rounds */
 
 /* convert to/from double */
 ZuExtern double zu_decimal_to_double(const zu_decimal *v);

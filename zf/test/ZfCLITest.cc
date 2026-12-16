@@ -89,7 +89,7 @@ struct Foo {
   uint128_t			flags = Flags::Bit1();
   double			float_ = ZuCmp<double>::null();
   double			float_ranged = 0.42;
-  ZuFixed			fixed;
+  ZuDecimal			fixed;
   ZuDecimal			decimal;
   ZuTime			time_;
   Nested			nested;
@@ -116,7 +116,7 @@ ZfStruct(, (Foo, Bah),
   (float_ranged, (Ctor<9>, CLI::ID<"float-ranged">, (Range<0.0, 1>),
     Deflt<0.42>),								Float),
   (fixed, (Ctor<10>,
-      (Range<ZuDecimal{0}, ZuDecimal{1}>)),					Fixed),
+      (Range<ZuDecimal{0}, ZuDecimal{1}>)),					Decimal),
   (decimal, (Ctor<11>,
       (Range<ZuDecimal{0}, ZuDecimal{1}>)),					Decimal),
   (time_, (Ctor<12>, CLI::ID<"time">),						Time),
@@ -200,6 +200,13 @@ struct LongOnly {
 ZfStruct(, (LongOnly, CLI),
   (port,    (CLI::Long<"port">),	UInt32),
   (verbose, (CLI::Long<"verbose">),	Bool));
+
+struct UnixTimeOption {
+  ZuTime	time;
+};
+
+ZfStruct(, (UnixTimeOption, CLI),
+  (time, (CLI::Long<"time">, (CLI::Unix<ZfCLI::Sec, 9>)),	Time));
 
 struct FlagOptions {
   bool		verbose = false;
@@ -631,6 +638,13 @@ void diagnostics()
     ZuCheck(message.find("High") >= 0);
     ZuCheck(message.find("Low") >= 0);
     ZuCheck(message.find("Normal") >= 0);
+  }
+  {
+    char cli[] = "x --time=1e19";
+    ZfCLI::InCLI in(cli);
+    UnixTimeOption value;
+    auto message = cliError([&value, &in] { ZfCLI::load(value, in.argv); });
+    ZuCheck(message.find("invalid date/time '1e19'") >= 0);
   }
   {
     char cli[] = "x --time_=bad";

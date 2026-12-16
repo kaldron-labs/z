@@ -533,29 +533,41 @@ inline T floatValue(ZuBSpan span)
 }
 
 template <typename T>
-inline T bignumValue(ZuBSpan span, Detail::Head tag)
+inline bool bignumValue(ZuBSpan span, Detail::Head tag, T &out)
 {
-  if (tag.arg != 2 && tag.arg != 3) return T{};
+  if (tag.arg != 2 && tag.arg != 3) return false;
   span.offset(tag.length);
   Detail::Head bytes;
   ZuBSpan content;
-  if (!Detail::content(span, bytes, content) || bytes.major != 2) return T{};
+  if (!Detail::content(span, bytes, content) || bytes.major != 2) return false;
   uint128_t value = 0;
   unsigned first = 0;
   while (first < content.length() && !content[first]) ++first;
-  if (content.length() - first > sizeof(value)) return T{};
+  if (content.length() - first > sizeof(value)) return false;
   for (; first < content.length(); ++first) value = (value << 8) | content[first];
-  if (tag.arg == 2) {
-    if constexpr (ZuTraits<T>::IsSigned) {
-      uint128_t maximum = uint128_t(T(-1)) >> 1;
-      return value <= maximum ? T(value) : T{};
-    } else return value <= uint128_t(T(-1)) ? T(value) : T{};
-  }
   if constexpr (ZuTraits<T>::IsSigned) {
     uint128_t maximum = uint128_t(T(-1)) >> 1;
-    return value <= maximum ? T(-T(value) - T(1)) : T{};
+    if (value > maximum) return false;
+    out = tag.arg == 2 ? T(value) : T(-T(value) - T(1));
+  } else {
+    if (tag.arg != 2 || value > uint128_t(T(-1))) return false;
+    out = T(value);
   }
-  return T{};
+  return true;
+}
+
+template <typename T>
+inline bool integerValue(ZuBSpan span, Detail::Head head, T &out)
+{
+  if (head.major == 6) return bignumValue(span, head, out);
+  if constexpr (ZuTraits<T>::IsSigned) {
+    uint128_t maximum = uint128_t(T(-1)) >> 1;
+    if (uint128_t(head.arg) > maximum) return false;
+    if (head.major == 1) { out = T(-T(head.arg) - T(1)); return true; }
+  } else if (uint128_t(head.arg) > uint128_t(T(-1))) return false;
+  if (head.major != 0) return false;
+  out = T(head.arg);
+  return true;
 }
 
 inline bool pair(ZuBSpan span, uint64_t tag, ZuBSpan &first, ZuBSpan &second)
@@ -571,15 +583,6 @@ inline bool pair(ZuBSpan span, uint64_t tag, ZuBSpan &first, ZuBSpan &second)
   return p + second.length() == end;
 }
 
-inline bool pow10(int n, int128_t &out)
-{
-  if (n < 0 || n > 38) return false;
-  out = 1;
-  while (n--) out *= 10;
-  return true;
-}
-
-inline ZuFixed fixedValue(ZuBSpan span);
 inline ZuDecimal decimalValue(ZuBSpan span);
 inline ZuTime timeValue(ZuBSpan span);
 inline ZuDateTime dateTimeValue(ZuBSpan span);
@@ -612,7 +615,7 @@ inline auto loadValue(ZuBSpan span)
       TypeCode != ZfFieldTC::Int128 && TypeCode != ZfFieldTC::UInt8 &&
       TypeCode != ZfFieldTC::UInt16 && TypeCode != ZfFieldTC::UInt32 &&
       TypeCode != ZfFieldTC::UInt64 && TypeCode != ZfFieldTC::UInt128 &&
-      TypeCode != ZfFieldTC::Fixed && TypeCode != ZfFieldTC::Decimal &&
+      TypeCode != ZfFieldTC::Decimal &&
       TypeCode != ZfFieldTC::Time && TypeCode != ZfFieldTC::DateTime) {
     if (head.major == 6) return T{};
   }
@@ -634,8 +637,6 @@ inline auto loadValue(ZuBSpan span)
     return T(head.arg);
   } else if constexpr (TypeCode == ZfFieldTC::Float) {
     return floatValue<T>(span);
-  } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
-    return fixedValue(span);
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     return decimalValue(span);
   } else if constexpr (TypeCode == ZfFieldTC::Time) {
@@ -655,15 +656,8 @@ inline auto loadValue(ZuBSpan span)
       TypeCode == ZfFieldTC::UInt32 ||
       TypeCode == ZfFieldTC::UInt64 ||
       TypeCode == ZfFieldTC::UInt128) {
-    if (head.major == 6) return bignumValue<T>(span, head);
-    if constexpr (ZuTraits<T>::IsSigned) {
-      uint128_t maximum = uint128_t(T(-1)) >> 1;
-      if (head.major == 0 && uint128_t(head.arg) <= maximum)
-	return T(head.arg);
-      if (head.major == 1 && uint128_t(head.arg) <= maximum)
-	return T(-T(head.arg) - T(1));
-    } else if (head.major == 0 && uint128_t(head.arg) <= uint128_t(T(-1)))
-      return T(head.arg);
+    T value;
+    if (integerValue(span, head, value)) return value;
     return T{};
   } else {
     return T{};
@@ -671,34 +665,17 @@ inline auto loadValue(ZuBSpan span)
   }
 }
 
-inline ZuFixed fixedValue(ZuBSpan span)
-{
-  ZuBSpan exponent, mantissa;
-  if (!pair(span, 4, exponent, mantissa)) return {};
-  int64_t e = loadValue<ZuFacet::CBOR, ZfFieldTC::Int64, ZuTypeList<>, int64_t>(exponent);
-  int128_t m = loadValue<ZuFacet::CBOR, ZfFieldTC::Int128, ZuTypeList<>, int128_t>(mantissa);
-  if (e > 0 || e < -255 || m < ZuFixedMin || m > ZuFixedMax) return {};
-  return {int64_t(m), unsigned(-e)};
-}
-
 inline ZuDecimal decimalValue(ZuBSpan span)
 {
   ZuBSpan exponent, mantissa;
   if (!pair(span, 4, exponent, mantissa)) return {};
-  int64_t e = loadValue<ZuFacet::CBOR, ZfFieldTC::Int64, ZuTypeList<>, int64_t>(exponent);
-  int128_t m = loadValue<ZuFacet::CBOR, ZfFieldTC::Int128, ZuTypeList<>, int128_t>(mantissa);
-  if (e >= -18) {
-    if (e > 20) return m ? ZuDecimal{} : ZuDecimal::Unscaled{0};
-    int128_t scale, value;
-    if (!pow10(int(18 + e), scale) || ZuIntrin::mul(m, scale, &value) ||
-	value < ZuDecimal::minimum() || value > ZuDecimal::maximum()) return {};
-    return ZuDecimal::Unscaled{value};
-  }
-  uint64_t n = uint64_t(-(e + 18));
-  if (n > 38) return m ? ZuDecimal{} : ZuDecimal::Unscaled{0};
-  int128_t scale;
-  if (!pow10(int(n), scale) || m % scale) return {};
-  return ZuDecimal::Unscaled{m / scale};
+  Detail::Head eh, mh;
+  int128_t e, m;
+  if (!Detail::head(exponent, eh) || !integerValue(exponent, eh, e) ||
+      !Detail::head(mantissa, mh) || !integerValue(mantissa, mh, m)) return {};
+  if (!m) return ZuDecimal::Unscaled{0};
+  if (e < -56 || e > 19) return {};
+  return ZuDecimal::fromScaled(m, -e);
 }
 
 inline ZuTime timeValue(ZuBSpan span)
@@ -1162,12 +1139,6 @@ inline void saveValue(S &s, const T &v)
     else s << char(0xf8) << char(v);
   } else if constexpr (TypeCode == ZfFieldTC::Float) {
     saveFloat(s, v);
-  } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
-    if (!*v) { s << char(0xf6); return; }
-    writeHead(s, 6, 4);
-    writeHead(s, 4, 2);
-    saveInt(s, -int64_t(v.ndp));
-    saveInt(s, v.mantissa);
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     if (!*v) { s << char(0xf6); return; }
     int128_t mantissa = v.value;

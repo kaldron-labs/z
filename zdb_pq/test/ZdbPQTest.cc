@@ -205,7 +205,7 @@ static void vectorLayout()
       "empty vector header size");
   ZuCHECK(ZdbPQ::vecSize(3, 8) ==
       sizeof(ZdbPQ::VecHdr) + 3 * (sizeof(ZdbPQ::VecElem) + 8),
-      "fixed vector wire size");
+      "decimal vector wire size");
 }
 
 template <typename P>
@@ -276,13 +276,14 @@ static void scalarWire()
 }
 
 struct CodecRow {
-  ZuFixed fixed;
-  ZuDateTime date;
-  ZtArray<ZuTime> times;
-  ZtBitmap bitmap;
+  using Times = ZtArray<ZuTime, ZtArrayHeapID<"ZdbPQ.Test.Times">>;
+  ZuDecimal	decimal;
+  ZuDateTime	date;
+  Times		times;
+  ZtBitmap	bitmap;
 };
 ZfStruct(, (CodecRow, FB),
-  (fixed,, Fixed), (date,, DateTime), (times,, TimeVec), (bitmap,, UDT));
+  (decimal,, Decimal), (date,, DateTime), (times,, TimeVec), (bitmap,, UDT));
 Zfb::AsTable<"test.CodecRow"> ZfbFmt(CodecRow *);
 
 static void codecTuple()
@@ -295,8 +296,8 @@ static void codecTuple()
   auto native = ZfVFields<CodecRow>();
   auto fields = ZtScratch(XFields, 4);
   fields.push(ZdbPQ::XField{
-    Zdb_::XField{schema.view, schema.field("fixed"), 0},
-    "fixed", native[0], Value::Index<Fixed>{}});
+    Zdb_::XField{schema.view, schema.field("decimal"), 0},
+    "decimal", native[0], Value::Index<Decimal>{}});
   fields.push(ZdbPQ::XField{
     Zdb_::XField{schema.view, schema.field("date"), 1},
     "date", native[1], Value::Index<DateTime>{}});
@@ -326,9 +327,10 @@ static void codecTuple()
   }
   Value prior;
   for (unsigned pass = 0; pass < 4; ++pass) {
-    auto fixed = pass == 0 ? ZuFixed{12, 1} : pass == 1 ? ZuFixed{1200, 3} : ZuFixed{};
+    auto decimal = pass == 0 ? ZuDecimal{"1.2"} : pass == 1 ? ZuDecimal{"1.200"} :
+      pass == 2 ? ZuDecimal{"99999999999999999999.999999999999999999"} : ZuDecimal{};
     auto instant = pass == 0 ? ZuTime{-1, 999999999} : pass == 1 ? ZuTime{0, 1} : ZuTime{};
-    CodecRow row{fixed, ZuDateTime{instant}, {}, {}};
+    CodecRow row{decimal, ZuDateTime{instant}, {}, {}};
     if (pass < 3) row.times = {ZuTime{-1, -1}, ZuTime{0, 1000000000}, ZuTime{}};
     if (pass < 3) {
       row.bitmap.data.length(3);
@@ -351,8 +353,8 @@ static void codecTuple()
     loadTuple(params, bytes.span(), parts.cspan(), oids, 4, fields, fields, fbo);
     if (pass == 0) prior = params[0];
     if (pass == 1)
-      ZuCheckRT(wire<Fixed>(prior) == wire<Fixed>(params[0]),
-	log_("fixed values with different decimal places use equal keys"));
+      ZuCheckRT(wire<Decimal>(prior) == wire<Decimal>(params[0]),
+	log_("equivalent decimal spellings use equal keys"));
     if (pass < 2) {
       uint8_t expected[16] = {};
       if (pass == 0) {
@@ -398,9 +400,9 @@ static void codecTuple()
     ZuCheckRT(dest && Zfb::verify<CodecRow>(dest->cspan()), log_("verify tuple result"));
     if (!dest) continue;
     auto view = Zfb::view<CodecRow>(dest->cspan());
-    auto resultFixed = view.get<ZfField(CodecRow, fixed)>();
-    ZuCheckRT(resultFixed.mantissa == ZuFixed{fixed.decimal()}.mantissa,
-      log_("fixed conversion matches native PQ behavior"));
+    auto resultDecimal = view.get<ZfField(CodecRow, decimal)>();
+    ZuCheckRT(resultDecimal == decimal,
+      log_("decimal conversion matches native PQ behavior"));
     auto resultTime = view.get<ZfField(CodecRow, date)>().as_time();
     ZuCheckRT(resultTime.sec() == instant.sec() && resultTime.nsec() == instant.nsec(),
       log_("DateTime retains PQ time representation"));
@@ -430,7 +432,7 @@ static void malformedWire()
   auto load = [&value](ZuBSpan bytes) {
     return value.load<I>(reinterpret_cast<const char *>(bytes.data()), bytes.length());
   };
-  ZuCHECK(load(one), "one fixed-width element");
+  ZuCHECK(load(one), "one decimal-width element");
   for (unsigned n = 0; n < sizeof(one); ++n)
     ZuCHECK(!load(ZuBSpan{one, n}), "truncated vector rejected");
   uint8_t bad[sizeof(one)];
@@ -442,7 +444,7 @@ static void malformedWire()
   ZuCHECK(!load(bad), "unexpected lower bound rejected");
   memcpy(bad, one, sizeof(one));
   bad[23] = 0;
-  ZuCHECK(!load(bad), "wrong fixed element width rejected");
+  ZuCHECK(!load(bad), "wrong decimal element width rejected");
   memset(bad + 20, 0xff, 4);
   ZuCHECK(!load(bad), "SQL null element rejected");
   ZuCHECK(!value.load<Value::Index<Bitmap>{}>("0", 1), "unaligned bitmap rejected");
@@ -459,7 +461,7 @@ static void paramBounds()
   ZuCheckRT(rejected([] { return ZdbPQ::sizeAdd(Limit, 1); }));
   ZuCheckRT(rejected([] { return ZdbPQ::sizeAdd(UINT64_MAX, 1); }));
   ZuCheckRT(rejected([] { return ZdbPQ::sizeAdd(1, UINT64_MAX); }));
-  // Distinct fixed-width postgres array encodings, without allocating payloads.
+  // Distinct decimal-width postgres array encodings, without allocating payloads.
   for (unsigned width: {1U, 2U, 4U, 8U, 12U, 16U}) {
     unsigned n = (Limit - sizeof(ZdbPQ::VecHdr))/(sizeof(ZdbPQ::VecElem) + width);
     ZuCheckRT(ZdbPQ::vecSize(n, width) ==

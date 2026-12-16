@@ -33,8 +33,10 @@
 
 #include <zof/ZtArray.hh>
 #include <zof/ZtString.hh>
-#include <zof/ZfStruct.hh>
 #include <zof/ZtBytesFmt.hh>
+
+#include <zof/ZfJSON.hh>
+#include <zof/ZfStruct.hh>
 
 ZuStructFacet(CSV); // canonical CSV facet, others can be defined
 
@@ -412,10 +414,6 @@ inline void saveValue_(S &s, const T_ &v_)
     }
     s << ZuBoxed(v).fmt<Fmt>();
     if (e) { s << 'E'; if (e > 0) s << '+'; s << e; }
-  } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
-    ZuFixed v = v_;
-    if (ZuUnlikely(!*v)) return;
-    s << v.fmt<Fmt>();
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     ZuDecimal v = v_;
     if (ZuUnlikely(!*v)) return;
@@ -605,20 +603,12 @@ inline T loadValue_(ZuSpan<char> &span)
     auto v = ZuBox<double>{span}.val();
     ZfFieldLimit<Props>(v);
     return v;
-  } else if constexpr (
-      TypeCode == ZfFieldTC::Fixed ||
-      TypeCode == ZfFieldTC::Decimal) {
-    ZuDecimal d{span};
+  } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
+    auto r = ZfJSON::eov_Decimal(span);
+    if (r.p<0>() < 0 || uint64_t(r.p<0>()) != span.length()) return T{};
+    auto d = r.p<1>();
     ZfFieldLimit<Props>(d);
-    if constexpr (TypeCode == ZfFieldTC::Decimal)
-      return d;
-    else {
-      if (!*d) return ZuFixed{};
-      if constexpr (ZuFieldProp::HasNDP<Props>{})
-	return ZuFixed{d, ZuFieldProp::GetNDP<Props>{}};
-      else
-	return ZuFixed{d};
-    }
+    return d;
   } else if constexpr (
       TypeCode == ZfFieldTC::Time ||
       TypeCode == ZfFieldTC::DateTime) {

@@ -26,7 +26,7 @@ zu_time *zu_time_init(zu_time *v_)
 
 bool zu_time_null(const zu_time *v_)
 {
-  auto v = reinterpret_cast<const ZuTime *>(v_);
+  const auto &v = *reinterpret_cast<const ZuTime *>(v_);
   return !*v;
 }
 

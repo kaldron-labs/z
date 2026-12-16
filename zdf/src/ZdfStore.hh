@@ -125,8 +125,8 @@ private:
 
   template <typename Series>
   auto seriesTbl() const {
-    if constexpr (Series::Fixed)
-      return m_seriesFixedTbl.ptr();
+    if constexpr (Series::Decimal)
+      return m_seriesDecimalTbl.ptr();
     else
       return m_seriesFloatTbl.ptr();
   }
@@ -204,9 +204,9 @@ public:
   }
 
   ZdbTable<DB::Frame> *frameTbl() const { return m_frameTbl; }
-  ZdbTable<DB::SeriesFixed> *seriesFixedTbl() const { return m_seriesFixedTbl; }
+  ZdbTable<DB::SeriesDecimal> *seriesDecimalTbl() const { return m_seriesDecimalTbl; }
   ZdbTable<DB::SeriesFloat> *seriesFloatTbl() const { return m_seriesFloatTbl; }
-  ZdbTable<DB::BlkFixed> *blkFixedTbl() const { return m_blkFixedTbl; }
+  ZdbTable<DB::BlkDecimal> *blkDecimalTbl() const { return m_blkDecimalTbl; }
   ZdbTable<DB::BlkFloat> *blkFloatTbl() const { return m_blkFloatTbl; }
   ZdbTable<DB::BlkData> *blkDataTbl() const { return m_blkDataTbl; }
 
@@ -221,9 +221,9 @@ private:
   Zdb				*m_db = nullptr;
   ZmAtomic<int>	m_state = StoreState::Uninitialized;
   ZdbTblRef<DB::Frame>		m_frameTbl;
-  ZdbTblRef<DB::SeriesFixed>	m_seriesFixedTbl;
+  ZdbTblRef<DB::SeriesDecimal>	m_seriesDecimalTbl;
   ZdbTblRef<DB::SeriesFloat>	m_seriesFloatTbl;
-  ZdbTblRef<DB::BlkFixed>	m_blkFixedTbl;
+  ZdbTblRef<DB::BlkDecimal>	m_blkDecimalTbl;
   ZdbTblRef<DB::BlkFloat>	m_blkFloatTbl;
   ZdbTblRef<DB::BlkData>	m_blkDataTbl;
   ZmAtomic<uint32_t>		m_nextSeriesID = 1;
@@ -266,19 +266,19 @@ ZdbTable<DB::BlkData> *Series<Decoder>::blkDataTbl() const
 }
 template <typename Decoder>
 auto Series<Decoder>::seriesTbl() const ->
-ZuIf<Fixed, ZdbTable<DB::SeriesFixed> *, ZdbTable<DB::SeriesFloat> *>
+ZuIf<Decimal, ZdbTable<DB::SeriesDecimal> *, ZdbTable<DB::SeriesFloat> *>
 {
-  if constexpr (Fixed)
-    return m_store->seriesFixedTbl();
+  if constexpr (Decimal)
+    return m_store->seriesDecimalTbl();
   else
     return m_store->seriesFloatTbl();
 }
 template <typename Decoder>
 auto Series<Decoder>::blkTbl() const ->
-ZuIf<Fixed, ZdbTable<DB::BlkFixed> *, ZdbTable<DB::BlkFloat> *>
+ZuIf<Decimal, ZdbTable<DB::BlkDecimal> *, ZdbTable<DB::BlkFloat> *>
 {
-  if constexpr (Fixed)
-    return m_store->blkFixedTbl();
+  if constexpr (Decimal)
+    return m_store->blkDecimalTbl();
   else
     return m_store->blkFloatTbl();
 }

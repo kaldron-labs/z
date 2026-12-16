@@ -68,11 +68,14 @@ PG_FUNCTION_INFO_V1(ztime_to_int8);
 Datum ztime_to_int8(PG_FUNCTION_ARGS) {
   const zu_time *p = (const zu_time *)PG_GETARG_POINTER(0);
   zu_decimal d;
-  int64_t i;
-  if (zu_time_null(p)) PG_RETURN_NULL();
+  int128_t i;
   zu_time_to_decimal(&d, p);
   i = zu_decimal_to_int(&d);
-  PG_RETURN_INT64(i);
+  if (i == zu_decimal_null()) PG_RETURN_NULL();
+  if (i < PG_INT64_MIN || i > PG_INT64_MAX)
+    ereport(ERROR, (errcode(ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE),
+      errmsg("value out of range for type bigint")));
+  PG_RETURN_INT64((int64)i);
 }
 
 PG_FUNCTION_INFO_V1(ztime_from_int8);

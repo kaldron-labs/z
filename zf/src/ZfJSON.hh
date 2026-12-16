@@ -264,10 +264,33 @@ ZfExtern ZuTuple<int64_t, ZuPtr<AnyNode>> eov_Object(ZuSpan<char> span);
 // - returns -1 on invalid input
 ZfExtern int64_t eov_Number(ZuCSpan span);
 
+// Apply a trailing power of ten to validated decimal digits.
+ZfExtern bool scaledMagnitude(
+  ZuCSpan digits, int64_t trailing, uint128_t maximum, uint128_t &out);
+
+// Return the consumed length, bounded magnitude, and sign.
+ZfExtern ZuTuple<int, uint128_t, bool> eov_Scaled(
+  ZuCSpan span, unsigned scale, uint128_t positive, uint128_t negative);
+
 // eov_Decimal() scans a number as ZuDecimal
 // - returns {offset, value}
 // - returns {-1, {}} on invalid input
 ZfExtern ZuTuple<int, ZuDecimal> eov_Decimal(ZuCSpan span);
+
+template <typename T, unsigned Unit>
+inline auto loadUnixTime(ZuCSpan span)
+{
+  static_assert(Unit <= NSec);
+  constexpr unsigned Scale = 18 - 3 * Unit;
+  auto number = eov_Scaled(span, Scale, ZuDecimal::maximum(), ZuDecimal::maximum());
+  ZuTime time;
+  if (number.p<0>() >= 0 && uint64_t(number.p<0>()) == span.length()) {
+    int128_t value = number.p<1>();
+    time = ZuDecimal{ZuDecimal::Unscaled{number.p<2>() ? -value : value}};
+  }
+  if constexpr (ZuIs_<T, ZuTime>{}) return time;
+  else return ZuDateTime{time};
+}
 
 // eov_Float() scans a number as double
 // - returns {offset, value}
@@ -992,13 +1015,6 @@ inline void saveValue_(S &s, const T_ &v_)
     s << ZuBoxed(v).fmt<typename Fmt::Fmt>();
     if (e) { s << 'e'; if (e > 0) s << '+'; s << e; }
     if constexpr (Fmt::String) s << '"';
-  } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
-    using Fmt = ZuFieldProp::GetNumberFmt<Props>;
-    ZuFixed v = v_;
-    if (!*v) { s << "null"; return; }
-    if constexpr (Fmt::String) s << '"';
-    s << v.fmt<typename Fmt::Fmt>();
-    if constexpr (Fmt::String) s << '"';
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     using Fmt = ZuFieldProp::GetNumberFmt<Props>;
     ZuDecimal v = v_;
@@ -1223,9 +1239,19 @@ inline T loadValue_(AnyNode *node)
 	}
       }
       case ValueTC::Number: {
-	auto d = eov_Decimal(node->data<AnyNode::Number>());
-	if (d.p<0>() < 0) return ZuCmp<T>::null();
-	auto v = T(d.p<1>().floor());
+	using I = ZfFieldTC::Type<TypeCode>;
+	constexpr bool Signed = ZuTraits<I>::IsSigned;
+	constexpr uint128_t Max = Signed ? uint128_t(ZuCmp<I>::maximum()) : uint128_t(I(-1));
+	constexpr uint128_t Neg = Signed ? Max + 1 : 0;
+	auto r = eov_Scaled(node->data<AnyNode::Number>(), 0, Max, Neg);
+	if (r.template p<0>() < 0) return ZuCmp<T>::null();
+	auto magnitude = r.template p<1>();
+	I value;
+	if constexpr (Signed)
+	  value = r.template p<2>() && magnitude ? I(-I(magnitude - 1) - 1) : I(magnitude);
+	else
+	  value = I(magnitude);
+	auto v = T(value);
 	ZfFieldLimit<Props>(v);
 	return v;
       }
@@ -1235,25 +1261,16 @@ inline T loadValue_(AnyNode *node)
     ZuUnreachable();
   } else if constexpr (
       TypeCode == ZfFieldTC::Float ||
-      TypeCode == ZfFieldTC::Fixed ||
       TypeCode == ZfFieldTC::Decimal) {
     switch (type) {
       case ValueTC::String: {
 	ZuCSpan span = node->data<AnyNode::String>();
-	if constexpr (
-	    TypeCode == ZfFieldTC::Decimal ||
-	    TypeCode == ZfFieldTC::Fixed) {
-	  ZuDecimal d{span};
+	if constexpr (TypeCode == ZfFieldTC::Decimal) {
+	  auto r = eov_Decimal(span);
+	  if (r.p<0>() < 0 || uint64_t(r.p<0>()) != span.length()) return T{};
+	  auto d = r.p<1>();
 	  ZfFieldLimit<Props>(d);
-	  if constexpr (TypeCode == ZfFieldTC::Decimal)
-	    return d;
-	  else {
-	    if (!*d) return ZuFixed{};
-	    if constexpr (ZuFieldProp::HasNDP<Props>{})
-	      return ZuFixed{d, ZuFieldProp::GetNDP<Props>{}};
-	    else
-	      return ZuFixed{d};
-	  }
+	  return d;
 	} else {
 	  auto v = ZuBox<double>{span}.val();
 	  ZfFieldLimit<Props>(v);
@@ -1263,22 +1280,12 @@ inline T loadValue_(AnyNode *node)
       } break;
       case ValueTC::Number: {
 	ZuCSpan span = node->data<AnyNode::Number>();
-	if constexpr (
-	    TypeCode == ZfFieldTC::Decimal ||
-	    TypeCode == ZfFieldTC::Fixed) {
+	if constexpr (TypeCode == ZfFieldTC::Decimal) {
 	  auto d = eov_Decimal(span);
 	  if (d.p<0>() < 0) return T{};
 	  auto v = d.p<1>();
 	  ZfFieldLimit<Props>(v);
-	  if constexpr (TypeCode == ZfFieldTC::Decimal)
-	    return v;
-	  else {
-	    if (!*v) return ZuFixed{};
-	    if constexpr (ZuFieldProp::HasNDP<Props>{})
-	      return ZuFixed{v, ZuFieldProp::GetNDP<Props>{}};
-	    else
-	      return ZuFixed{v};
-	  }
+	  return v;
 	} else {
 	  auto d = eov_Float(span);
 	  if (d.p<0>() < 0) return ZuCmp<T>::null();
@@ -1306,20 +1313,7 @@ inline T loadValue_(AnyNode *node)
 	return ZuCmp<T>::null();
     }
     if constexpr (Fmt::Fmt == ZfJSON::Unix) {
-      auto d = eov_Decimal(span);
-      if (d.p<0>() < 0) return ZuCmp<T>::null();
-      auto &v = d.p<1>();
-      if constexpr (Fmt::Unit == ZfJSON::MSec) {
-	v.value /= 1000;
-      } else if constexpr (Fmt::Unit == ZfJSON::USec) {
-	v.value /= 1000000;
-      } else if constexpr (Fmt::Unit == ZfJSON::NSec) {
-	v.value /= 1000000000;
-      }
-      if constexpr (ZuIs_<T, ZuTime>{})
-	return ZuTime{v};
-      else
-	return ZuDateTime{ZuTime{v}};
+      return loadUnixTime<T, Fmt::Unit>(span);
     } else if constexpr (Fmt::Fmt == ZfJSON::CSV) {
       auto &fmt = ZmTLS<ZuDateTimeScan::CSV, (int Props::*){}>();
       ZuDateTime v;

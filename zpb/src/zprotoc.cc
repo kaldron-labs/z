@@ -853,11 +853,11 @@ static const Decl *findDecl(const Decls &decls, ZuCSpan name)
 }
 
 ZtEnumNS(, Builtin, int8_t,
-  NoBuiltin, BInt128, BUInt128, BFixed, BDecimal, BTime,
+  NoBuiltin, BInt128, BUInt128, BDecimal, BTime,
   BDateTime, BIP, BBitmap, BHwBitmap);
 ZtEnumImplNS(Builtin);
 struct BuiltinNames {
-  using Keys = ZuStringTL<".Zf.Int128", ".Zf.UInt128", ".Zf.Fixed",
+  using Keys = ZuStringTL<".Zf.Int128", ".Zf.UInt128",
     ".Zf.Decimal", ".Zf.Time", ".Zf.DateTime", ".Zi.IP",
     ".Zf.Bitmap", ".Zf.HwBitmap">;
 };
@@ -898,7 +898,6 @@ static ZuCSpan builtinNative(Builtin::T kind)
   switch (kind) {
     case Builtin::BInt128: return "int128_t";
     case Builtin::BUInt128: return "uint128_t";
-    case Builtin::BFixed: return "ZuFixed";
     case Builtin::BDecimal: return "ZuDecimal";
     case Builtin::BTime: return "ZuTime";
     case Builtin::BDateTime: return "ZuDateTime";
@@ -1067,7 +1066,6 @@ static ZuCSpan mappedCode(const Decls &decls, const FieldDesc &field)
   switch (builtin(decls, field)) {
     case Builtin::BInt128: return repeated ? "Int128Vec" : "Int128";
     case Builtin::BUInt128: return repeated ? "UInt128Vec" : "UInt128";
-    case Builtin::BFixed: return repeated ? "FixedVec" : "Fixed";
     case Builtin::BDecimal: return repeated ? "DecimalVec" : "Decimal";
     case Builtin::BTime: return repeated ? "TimeVec" : "Time";
     case Builtin::BDateTime: return repeated ? "DateTimeVec" : "DateTime";
@@ -1990,11 +1988,6 @@ static void supportedBuiltins(const Decls &decls)
       case Builtin::BInt128: case Builtin::BUInt128: case Builtin::BDecimal:
 	valid = valid && message.fields.length() == 2 &&
 	  field(1, "h", Type::UInt64) && field(2, "l", Type::UInt64);
-	break;
-      case Builtin::BFixed:
-	valid = valid && message.fields.length() == 2 &&
-	  field(1, "mantissa", Type::Int64) &&
-	  field(2, "ndp", Type::UInt32);
 	break;
       case Builtin::BTime:
 	valid = valid && message.fields.length() == 2 &&

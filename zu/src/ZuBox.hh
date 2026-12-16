@@ -619,7 +619,7 @@ public:
 
   // the decimal epsilon functions below are intended for use with
   // systems that use floating point for decimal values - unless
-  // this is required, use ZuDecimal and/or ZuFixed in preference
+  // this is required, use ZuDecimal in preference
   // to ZuBox__<double>
 
   // decimal epsilon of floating point type

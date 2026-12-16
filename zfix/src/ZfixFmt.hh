@@ -26,7 +26,6 @@
 #include <zof/ZuCmp.hh>
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuHex.hh>
 #include <zof/ZuIntrin.hh>
 #include <zof/ZuSeq.hh>
@@ -976,6 +975,7 @@ T loadTime(ZuCSpan value) {
   using P = TimePolicy<TimeFmt<Props, Facet>>;
   if constexpr (P::Kind == Time::Unix) {
     ZuDecimal d{value};
+    if (!*d) return ZuCmp<T>::null();
     if constexpr (P::Unit) d.value /= ZuDecimalFn::pow10_64(P::Unit * 3);
     auto time = ZuTime{d};
     if constexpr (ZuIsSame<T, ZuTime>{}) return time;
@@ -1030,13 +1030,34 @@ template <typename Fmt> ZuDecimal loadDecimal(ZuCSpan value) {
     if (!value) return {};
     bool negative = value[0] == '-';
     if (negative) value.offset(1);
-    uint64_t whole = 0, fraction = 0;
-    unsigned n = Zu_nscan<Fmt>::atou(whole, value.data(), value.length());
+    constexpr auto Maximum = uint128_t(ZuDecimal::maximum())/ZuDecimal::scale();
+    constexpr unsigned Base = Fmt::Hex_ ? 16 : 10;
+    auto length = Zu_nscan<Fmt>::Len::len(value.length());
+    unsigned n = 0;
+    if constexpr (Fmt::Hex_)
+      if (length >= 2 && value[0] == '0' && value[1] == 'x') n = 2;
+    uint128_t whole = 0;
+    for (; n < length; ++n) {
+      char c = value[n];
+      int digit;
+      if constexpr (Fmt::Hex_) {
+	digit = Zu_aton::Base16<Fmt>::hex(c);
+	if (digit < 0) break;
+      } else {
+	if constexpr (Fmt::Comma_)
+	  if (c == Fmt::Comma_) continue;
+	digit = c - '0';
+	if (digit < 0 || digit > 9) break;
+      }
+      if (whole > (Maximum - digit)/Base) return {};
+      whole = whole * Base + digit;
+    }
+    uint64_t fraction = 0;
     if (n < value.length() && value[n] == '.')
       Zu_nscan<ZuFmt::Frac<18, 18>>::atou(
 	fraction, value.data() + n + 1, value.length() - n - 1);
     else if (!n) return {};
-    int128_t scaled = uint128_t(whole) * ZuDecimal::scale() + fraction;
+    int128_t scaled = whole * ZuDecimal::scale() + fraction;
     return ZuDecimal::Unscaled{negative ? -scaled : scaled};
   }
 }
@@ -1115,18 +1136,6 @@ T scalar(ZuCSpan value, Error &error) {
     }
   } else if constexpr (Code == ZfFieldTC::Decimal) {
     return loadDecimal<NumberFmt<Props, Facet>>(value);
-  } else if constexpr (Code == ZfFieldTC::Fixed) {
-    using Fmt = NumberFmt<Props, Facet>;
-    if constexpr (!Fmt::Hex_ && !Fmt::Comma_ && Fmt::Justification_ == ZuFmt::Just::None) {
-      if constexpr (ZuFieldProp::HasNDP<Props>{})
-	return ZuFixed{value, ZuFieldProp::GetNDP<Props>{}};
-      else return ZuFixed{value};
-    } else {
-      auto d = loadDecimal<Fmt>(value);
-      if constexpr (ZuFieldProp::HasNDP<Props>{})
-	return ZuFixed{d, ZuFieldProp::GetNDP<Props>{}};
-      else return ZuFixed{d};
-    }
   } else if constexpr (Code == ZfFieldTC::Float) {
     using Fmt = NumberFmt<Props, Facet>;
     double v = ZuFP<double>::nan();
@@ -1184,7 +1193,7 @@ void saveScalar(Out &out, const T &value) {
     else out << ZuBox<T>{value}.template fmt<NumberFmt<Props, Facet>>();
   } else if constexpr (Code == ZfFieldTC::DateTime || Code == ZfFieldTC::Time)
     saveTime<Props, Facet>(out, value);
-  else if constexpr (Code == ZfFieldTC::Decimal || Code == ZfFieldTC::Fixed) {
+  else if constexpr (Code == ZfFieldTC::Decimal) {
     if constexpr (ZuFieldProp::HasNDP<Props>{})
       out << value.template fp<ZuFieldProp::GetNDP<Props>{}, '\0', NumberFmt<Props, Facet>>();
     else out << value.template fmt<NumberFmt<Props, Facet>>();

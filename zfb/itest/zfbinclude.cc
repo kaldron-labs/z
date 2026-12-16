@@ -28,9 +28,9 @@ int main(int argc, char **argv)
   bool passed = true;
   {
     ZuTest(includes);
-    ZuAssert((ZuIsSame<decltype(H0::amount), ZuFixed>{}));
+    ZuAssert((ZuIsSame<decltype(H0::amount), ZuDecimal>{}));
     H0 row;
-    row.amount = ZuFixed{12.25};
+    row.amount = ZuDecimal{"12.25"};
     row.axial.axes.push(3); row.axial.axes.push(6); row.axial.axes.push(9);
     row.child = new O0;
     row.child->value = 73;
@@ -53,7 +53,7 @@ int main(int argc, char **argv)
     if (!valid) return 1;
     ZuPtr<H0> loaded = Zfb::handler<H0, ZuFacet::FB>(bytes).alloc();
     buf.null();
-    ZuCheck(loaded->amount == ZuFixed{12.25}, passed = false);
+    ZuCheck(loaded->amount == ZuDecimal{"12.25"}, passed = false);
     ZuCheck(loaded->axial.axes.length() == 3 && loaded->axial.axes[2] == 9, passed = false);
     Zf::Bytes root;
     root.push(7); root.push(9);

@@ -329,7 +329,7 @@ static void schemaID(ZuCSpan name, Loc loc)
 
 static int builtinID(ZuCSpan name)
 {
-  struct IDs { using Keys = ZuStringTL<"Zf.Int128", "Zf.UInt128", "Zf.Fixed",
+  struct IDs { using Keys = ZuStringTL<"Zf.Int128", "Zf.UInt128",
     "Zf.Decimal", "Zf.Time", "Zf.DateTime", "Zf.Bytes", "Zf.Bitmap",
     "Zi.IPv4", "Zi.IPv6", "Zi.IP">; };
   static constexpr auto ids = ZuMatcher<IDs>();
@@ -825,7 +825,7 @@ static void builtin(const Schema &schema, Object &o)
 {
   int id = builtinID(o.name);
   if (id < 0) return;
-  if (id == 10) {
+  if (id == 9) {
     if (o.kind != Decl::Union || o.values.length() != 2 ||
 	o.values[0].name != "IPv4" || o.values[1].name != "IPv6" ||
 	schema.objects[o.values[0].target].name != "Zi.IPv4" ||
@@ -839,7 +839,7 @@ static void builtin(const Schema &schema, Object &o)
   for (unsigned i = 0; i < o.fields.length(); ++i) {
     const auto &f = o.fields[i];
     if (f.required || f.deprecated || f.align ||
-	(f.type.count && id < 8) || f.deflt)
+	(f.type.count && id < 7) || f.deflt)
       fail(f.loc, "incompatible built-in value schema");
     shape << f.name << ':';
     if (f.type.vector) shape << '[';
@@ -852,23 +852,22 @@ static void builtin(const Schema &schema, Object &o)
   switch (id) {
     case 0: o.builtin = ZfFieldTC::Int128; expected = "h:ulong;l:ulong;"; break;
     case 1: o.builtin = ZfFieldTC::UInt128; expected = "h:ulong;l:ulong;"; break;
-    case 2: o.builtin = ZfFieldTC::Fixed; expected = "mantissa:long;ndp:ubyte;"; break;
-    case 3: o.builtin = ZfFieldTC::Decimal; expected = "h:ulong;l:ulong;"; break;
-    case 4: o.builtin = ZfFieldTC::Time; expected = "sec:long;nsec:long;"; break;
-    case 5: o.builtin = ZfFieldTC::DateTime; expected = "julian:int;sec:int;nsec:int;"; break;
-    case 6: o.builtin = ZfFieldTC::Bytes; expected = "data:[ubyte];"; break;
-    case 7: o.builtin = ZfFieldTC::UDT; expected = "data:[ulong];"; break;
-    case 8:
+    case 2: o.builtin = ZfFieldTC::Decimal; expected = "h:ulong;l:ulong;"; break;
+    case 3: o.builtin = ZfFieldTC::Time; expected = "sec:long;nsec:long;"; break;
+    case 4: o.builtin = ZfFieldTC::DateTime; expected = "julian:int;sec:int;nsec:int;"; break;
+    case 5: o.builtin = ZfFieldTC::Bytes; expected = "data:[ubyte];"; break;
+    case 6: o.builtin = ZfFieldTC::UDT; expected = "data:[ulong];"; break;
+    case 7:
       o.builtin = ZfFieldTC::UDT; o.native = "Zfb::IPv4";
       expected = "addr:[ubyte:4];";
       break;
-    case 9:
+    case 8:
       o.builtin = ZfFieldTC::UDT; o.native = "Zfb::IPv6";
       expected = "addr:[ubyte:16];";
       break;
   }
   if (shape != expected || o.align ||
-      o.kind != (id < 6 || id >= 8 ? Decl::Struct : Decl::Table))
+      o.kind != (id < 5 || id >= 7 ? Decl::Struct : Decl::Table))
     fail(o.loc, "incompatible built-in value schema");
 }
 
@@ -1150,7 +1149,6 @@ static ZuCSpan nativeCode(int code)
     case ZfFieldTC::Int128: return "::int128_t";
     case ZfFieldTC::UInt128: return "::uint128_t";
     case ZfFieldTC::Float: return "double";
-    case ZfFieldTC::Fixed: return "ZuFixed";
     case ZfFieldTC::Decimal: return "ZuDecimal";
     case ZfFieldTC::Time: return "ZuTime";
     case ZfFieldTC::DateTime: return "ZuDateTime";
@@ -1220,7 +1218,6 @@ static int memberCode(const Schema &schema, const Field &field)
     case ZfFieldTC::Int128: return ZfFieldTC::Int128Vec;
     case ZfFieldTC::UInt128: return ZfFieldTC::UInt128Vec;
     case ZfFieldTC::Float: return ZfFieldTC::FloatVec;
-    case ZfFieldTC::Fixed: return ZfFieldTC::FixedVec;
     case ZfFieldTC::Decimal: return ZfFieldTC::DecimalVec;
     case ZfFieldTC::Time: return ZfFieldTC::TimeVec;
     case ZfFieldTC::DateTime: return ZfFieldTC::DateTimeVec;
@@ -1668,7 +1665,7 @@ Text Emit::header()
   out << "#ifndef " << guard << "\n#define " << guard << "\n\n"
     << "#include <stdint.h>\n\n"
     << "#include <zof/ZuDateTime.hh>\n#include <zof/ZuDecimal.hh>\n#include <zof/ZuDerive.hh>\n"
-    << "#include <zof/ZuFixed.hh>\n#include <zof/ZuFP.hh>\n#include <zof/ZuPtr.hh>\n"
+    << "#include <zof/ZuFP.hh>\n#include <zof/ZuPtr.hh>\n"
     << "#include <zof/ZuTime.hh>\n#include <zof/ZuUnion.hh>\n\n"
     << "#include <zof/ZmHeap.hh>\n";
   if (m_opts.ref) {

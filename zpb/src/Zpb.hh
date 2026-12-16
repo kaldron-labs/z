@@ -22,6 +22,7 @@
 #include <zof/ZuBitmap.hh>
 #include <zof/ZuByteSwap.hh>
 #include <zof/ZuCmp.hh>
+#include <zof/ZuDecimal.hh>
 #include <zof/ZuIntrin.hh>
 #include <zof/ZuSeq.hh>
 #include <zof/ZuSpan.hh>
@@ -381,12 +382,6 @@ ZfStruct(ZpbAPI, (UInt128, PB),
   (l, (PB::FieldID<2>, PB::WireWord),	UInt64));
 AsMessage<"Zf.UInt128"> Zpb_Fmt(UInt128 *);
 
-struct Fixed { int64_t mantissa; uint8_t ndp; };
-ZfStruct(ZpbAPI, (Fixed, PB),
-  (mantissa, (PB::FieldID<1>),	Int64),
-  (ndp, (PB::FieldID<2>),	UInt8));
-AsMessage<"Zf.Fixed"> Zpb_Fmt(Fixed *);
-
 struct Decimal { uint64_t h, l; };
 ZfStruct(ZpbAPI, (Decimal, PB),
   (h, (PB::FieldID<1>, PB::WireWord),	UInt64),
@@ -457,11 +452,6 @@ struct UInt128Map {
   static T save(uint128_t v) { return {uint64_t(v >> 64), uint64_t(v)}; }
   static uint128_t load(const T &v) { return (uint128_t(v.h) << 64) | v.l; }
 };
-struct FixedMap {
-  using T = Fixed;
-  static T save(const ZuFixed &v) { return {int64_t(v.mantissa), uint8_t(v.ndp)}; }
-  static ZuFixed load(const T &v) { return {v.mantissa, v.ndp}; }
-};
 struct DecimalMap {
   using T = Decimal;
   static T save(const ZuDecimal &v) {
@@ -469,6 +459,10 @@ struct DecimalMap {
   }
   static ZuDecimal load(const T &v) {
     return ZuDecimal{ZuDecimal::Unscaled{int128_t((uint128_t(v.h) << 64) | v.l)}};
+  }
+  static bool valid(const T &v) {
+    int128_t raw = int128_t((uint128_t(v.h) << 64) | v.l);
+    return raw == ZuDecimal::null() || ZuDecimal::valid(raw);
   }
 };
 struct TimeMap {
@@ -570,12 +564,12 @@ struct HwBitmapMap {
 
 template <unsigned Code> struct MappedCode : ZuBool<
   Code == ZfFieldTC::Int128 || Code == ZfFieldTC::UInt128 ||
-  Code == ZfFieldTC::Fixed || Code == ZfFieldTC::Decimal ||
+  Code == ZfFieldTC::Decimal ||
   Code == ZfFieldTC::Time || Code == ZfFieldTC::DateTime> { };
 
 template <unsigned Code> struct MappedVecCode : ZuBool<
   Code == ZfFieldTC::Int128Vec || Code == ZfFieldTC::UInt128Vec ||
-  Code == ZfFieldTC::FixedVec || Code == ZfFieldTC::DecimalVec ||
+  Code == ZfFieldTC::DecimalVec ||
   Code == ZfFieldTC::TimeVec || Code == ZfFieldTC::DateTimeVec> { };
 
 template <unsigned Code> struct Mapping;
@@ -583,7 +577,6 @@ template <unsigned Code> struct Mapping;
   template <> struct Mapping<ZfFieldTC::Code_> : Values::Code_##Map { }
 Zpb_ValueMap(Int128);
 Zpb_ValueMap(UInt128);
-Zpb_ValueMap(Fixed);
 Zpb_ValueMap(Decimal);
 Zpb_ValueMap(Time);
 Zpb_ValueMap(DateTime);
@@ -596,7 +589,6 @@ template <typename Map> struct AsMapped;
 void ZpbTransform(...);
 Zpb::Values::Int128Map ZpbTransform(int128_t *);
 Zpb::Values::UInt128Map ZpbTransform(uint128_t *);
-Zpb::Values::FixedMap ZpbTransform(ZuFixed *);
 Zpb::Values::DecimalMap ZpbTransform(ZuDecimal *);
 Zpb::Values::TimeMap ZpbTransform(ZuTime *);
 Zpb::Values::DateTimeMap ZpbTransform(ZuDateTime *);
@@ -648,6 +640,20 @@ struct Part {
   ZuBSpan bytes;
 };
 ZuDerive(Parts, (ZtArray<Part, ZtArrayHeapID<"Zpb.Parts">>));
+
+template <typename Map, bool Required>
+bool verifyMappedParts(const Part *parts, unsigned n, uint32_t selector, unsigned depth) {
+  using T = Map::T;
+  using H = As<T>::template Handler<T, ZuFacet::PB>;
+  if (!H::template verifyParts<Required>(parts, n, selector, depth)) return false;
+  if constexpr (ZuIsSame<T, Values::Decimal>{}) {
+    T words{};
+    for (unsigned i = 0; i < n; ++i)
+      if (parts[i].field == selector) H{parts[i].bytes}.merge(words);
+    return Values::DecimalMap::valid(words);
+  }
+  return true;
+}
 
 template <ZuString Name, typename ...Alts>
 template <typename O, typename Facet>
@@ -1172,10 +1178,7 @@ public:
       } else if constexpr (MappedCode<F::Code>{}) {
 	if (seen[ZuTypeIndex<F, Fields>{}]) {
 	  if (!depth) return false;
-	  using Map = Mapping<F::Code>;
-	  using T = Map::T;
-	  using H = As<T>::template Handler<T, ZuFacet::PB>;
-	  return H::template verifyParts<Required>(nested.data(),
+	  return verifyMappedParts<Mapping<F::Code>, Required>(nested.data(),
 	    nested.length(), number<F>(), depth - 1);
 	}
       }
@@ -1532,7 +1535,7 @@ private:
     if constexpr (Validate) {
       if (!depth) return false;
       Part part{0, raw};
-      return H::template verifyParts<Required>(&part, 1, 0, depth - 1);
+      return verifyMappedParts<Map, Required>(&part, 1, 0, depth - 1);
     } else return apply(Map::load(H{raw}.ctor()));
   }
 
@@ -1813,12 +1816,13 @@ public:
     H::template save<Filter>(builder, Map::save(o));
   }
   static bool verify(ZuBSpan bytes, VerifyLimits limits = {}) {
-    return H::verify(bytes, limits);
+    Part part{0, bytes};
+    return verifyParts(&part, 1, 0, limits.maxDepth);
   }
   template <bool Required = true>
   static bool verifyParts(const Part *parts, unsigned n, uint32_t selector,
     unsigned depth) {
-    return H::template verifyParts<Required>(parts, n, selector, depth);
+    return verifyMappedParts<Map, Required>(parts, n, selector, depth);
   }
 
   O ctor() const { return Map::load(H{m_bytes}.ctor()); }

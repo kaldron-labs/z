@@ -48,7 +48,10 @@ static bool checkKey(const DataFrame &frame, SeriesIndex index, const ColumnValu
   const auto &column = columns[index];
   return (((column.field->props | column.field->type->props) & ZfVFieldProp::Index()) != 0) &&
     key.type() == unsigned(isFloat(column)) &&
-    key.cdispatch([](auto, auto value) { return !ZuNull(value); });
+    key.cdispatch([](auto i, auto value) {
+      if constexpr (i == 0) return ZuDecimal::valid(value.value);
+      else return !ZuNull(value);
+    });
 }
 
 static SeriesIndex timeIndex(const DataFrame &frame) {
@@ -64,7 +67,7 @@ static bool timeKey(
   auto &series = *column.series.p<DataFrame::Codec::Time>();
   int64_t ns = 0;
   if (time < series.epoch() || series.timeOffset(time, ns)) {
-    key = ZuFixed{ns, 9};
+    key = TimeSeries::decimalOffset(ns);
     return true;
   }
   return false;
@@ -385,11 +388,11 @@ void FollowCtrl::start() {
     const auto &column = columns[m_selection[i].p<0>()];
     auto &buffer = m_buffers[i];
     if (isFloat(column)) {
-      new (&buffer.floating) FloatBuffer;
-      m_selection[i].p<1>() = ZuSpan<double>{buffer.floating.values, Batch};
+      auto storage = new (buffer.new_<FloatBuffer>()) FloatBuffer;
+      m_selection[i].p<1>() = ZuSpan<double>{storage->values, Batch};
     } else {
-      new (&buffer.fixed) FixedBuffer;
-      m_selection[i].p<1>() = ZuSpan<ZuFixed>{buffer.fixed.values, Batch};
+      auto storage = new (buffer.new_<DecimalBuffer>()) DecimalBuffer;
+      m_selection[i].p<1>() = ZuSpan<ZuDecimal>{storage->values, Batch};
     }
   }
 

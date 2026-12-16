@@ -23,7 +23,6 @@
 #include <zof/ZuByteSwap.hh>
 #include <zof/ZuInt.hh>
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuTime.hh>
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuIntrin.hh>
@@ -70,7 +69,6 @@ ZuDerive(SQLString, ZtString<ZtStringHeapID<"ZdbPQ.SQLString">>);
 // Int64     int64_t    int64           int8          int64_t BE
 // UInt64    uint64_t   uint64          uint8    (*)  uint64_t BE
 // Float     double     double          float8        double BE
-// Fixed     ZuFixed    Zf.Fixed       zdecimal (**) int128_t BE
 // Decimal   ZuDecimal  Zf.Decimal     zdecimal (**) int128_t BE
 // Time      ZuTime     Zf.Time        ztime    (**) two int64_t BE
 // DateTime  ZuDateTime Zf.DateTime    ztime    (**) two int64_t BE
@@ -399,7 +397,6 @@ struct UInt32 { ZuBigEndian<uint32_t> v; };
 struct Int64 { ZuBigEndian<int64_t> v; };
 struct UInt64 { ZuBigEndian<uint64_t> v; };
 struct Float { ZuBigEndian<double> v; };
-struct Fixed { SignedWord<int128_t, uint128_t> v; };
 struct Decimal { SignedWord<int128_t, uint128_t> v; };
 struct Time { SignedWord<int64_t, uint64_t> sec, nsec; };
 struct DateTime { SignedWord<int64_t, uint64_t> sec, nsec; };
@@ -457,7 +454,7 @@ struct IP {
 };
 #pragma pack(pop)
 ZuAssert(sizeof(Int8) == 1 && sizeof(Int128) == 16);
-ZuAssert(sizeof(Fixed) == 16 && sizeof(Decimal) == 16);
+ZuAssert(sizeof(Decimal) == 16);
 ZuAssert(sizeof(Time) == 16 && sizeof(DateTime) == 16);
 // these must all be distinct types
 struct StringVec { ZuBSpan v; };
@@ -473,7 +470,6 @@ struct UInt64Vec { ZuBSpan v; };
 struct Int128Vec { ZuBSpan v; };
 struct UInt128Vec { ZuBSpan v; };
 struct FloatVec { ZuBSpan v; };
-struct FixedVec { ZuBSpan v; };
 struct DecimalVec { ZuBSpan v; };
 struct TimeVec { ZuBSpan v; };
 struct DateTimeVec { ZuBSpan v; };
@@ -492,7 +488,6 @@ template <> struct Elem_<UInt64Vec> { using T = UInt64; };
 template <> struct Elem_<Int128Vec> { using T = Int128; };
 template <> struct Elem_<UInt128Vec> { using T = UInt128; };
 template <> struct Elem_<FloatVec> { using T = Float; };
-template <> struct Elem_<FixedVec> { using T = Fixed; };
 template <> struct Elem_<DecimalVec> { using T = Decimal; };
 template <> struct Elem_<TimeVec> { using T = Time; };
 template <> struct Elem_<DateTimeVec> { using T = DateTime; };
@@ -512,7 +507,6 @@ using Value_ = ZuUnion<
   Int64,
   UInt64,
   Float,
-  Fixed,
   Decimal,
   Time,
   DateTime,
@@ -535,7 +529,6 @@ using Value_ = ZuUnion<
   Int128Vec,
   UInt128Vec,
   FloatVec,
-  FixedVec,
   DecimalVec,
   TimeVec,
   DateTimeVec>;
@@ -699,7 +692,7 @@ struct Value : public Value_ {
 	I == Value_::Index<UInt32>{} || I == Value_::Index<Int64>{} ||
 	I == Value_::Index<UInt64>{} || I == Value_::Index<Int128>{} ||
 	I == Value_::Index<UInt128>{} || I == Value_::Index<Float>{}) ||
-      (I == Value_::Index<Fixed>{} || I == Value_::Index<Decimal>{}) ||
+      (I == Value_::Index<Decimal>{}) ||
       (I == Value_::Index<Time>{} || I == Value_::Index<DateTime>{}) ||
       (I == Value_::Index<Bitmap>{}) ||
       (I == Value_::Index<IP>{}) ||
@@ -711,7 +704,7 @@ struct Value : public Value_ {
 	I == Value_::Index<Int64Vec>{} || I == Value_::Index<UInt64Vec>{} ||
 	I == Value_::Index<Int128Vec>{} || I == Value_::Index<UInt128Vec>{} ||
 	I == Value_::Index<FloatVec>{}) ||
-      (I == Value_::Index<FixedVec>{} || I == Value_::Index<DecimalVec>{}) ||
+      (I == Value_::Index<DecimalVec>{}) ||
       (I == Value_::Index<TimeVec>{} || I == Value_::Index<DateTimeVec>{}), int> = 0>
   void
   print_(S &s) const {
@@ -728,7 +721,7 @@ struct Value : public Value_ {
       I == Value_::Index<UInt64>{} || I == Value_::Index<Int128>{} ||
       I == Value_::Index<UInt128>{} || I == Value_::Index<Float>{}) {
       s << ZuBoxed(ZuUnderlying(p<I>().v));
-    } else if constexpr (I == Value_::Index<Fixed>{} || I == Value_::Index<Decimal>{}) {
+    } else if constexpr (I == Value_::Index<Decimal>{}) {
       s << ZuDecimal{ZuDecimal::Unscaled{ZuUnderlying(p<I>().v)}};
     } else if constexpr (I == Value_::Index<Time>{} || I == Value_::Index<DateTime>{}) {
       s << ZuTime{p<I>().sec, p<I>().nsec};
@@ -763,7 +756,7 @@ struct Value : public Value_ {
 	auto elem = reinterpret_cast<const Elem *>(ptr);
 	s << ZuBoxed(ZuUnderlying(elem->v));
       });
-    } else if constexpr (I == Value_::Index<FixedVec>{} || I == Value_::Index<DecimalVec>{}) {
+    } else if constexpr (I == Value_::Index<DecimalVec>{}) {
       using Elem = ZdbPQ::Elem<Value_::Type<I>>;
       printVec(s, p<I>().v, [&s](const uint8_t *ptr, unsigned) {
 	auto elem = reinterpret_cast<const Elem *>(ptr);
@@ -863,9 +856,6 @@ inline unsigned varBufSize(
     return vecSize(v.length(), sizeof(UInt128));
   } else if constexpr (Type == Value::Index<FloatVec>{}) {
     return vecSize(R::vector(fbo, field).length(), sizeof(Float));
-  } else if constexpr (Type == Value::Index<FixedVec>{}) {
-    auto v = vector<ZuFixed, ZfFieldTC::FixedVec>(fbo, field);
-    return vecSize(v.length(), sizeof(Fixed));
   } else if constexpr (Type == Value::Index<DecimalVec>{}) {
     auto v = vector<ZuDecimal, ZfFieldTC::DecimalVec>(fbo, field);
     return vecSize(v.length(), sizeof(Decimal));
@@ -936,9 +926,6 @@ inline void loadValue(
       new (ptr) Float{R::load<float>(fbo, field)};
     else
       new (ptr) Float{R::load<double>(fbo, field)};
-  } else if constexpr (Type == Value::Index<Fixed>{}) {
-    ZuDecimal v = loadInline<ZuFixed, ZfFieldTC::Fixed>(fbo, field, native).decimal();
-    new (ptr) Fixed{v.value};
   } else if constexpr (Type == Value::Index<Decimal>{}) {
     ZuDecimal v = loadInline<ZuDecimal, ZfFieldTC::Decimal>(fbo, field, native);
     new (ptr) Decimal{v.value};
@@ -1077,18 +1064,6 @@ inline void loadValue(
       encode.template operator ()<float>();
     else
       encode.template operator ()<double>();
-  } else if constexpr (Type == Value::Index<FixedVec>{}) {
-    ZuSpan<uint8_t> varBuf(&varBuf_[varBufPart.p<0>()], varBufPart.p<1>());
-    new (ptr) FixedVec{ZuBSpan(varBuf)};
-    auto v = vector<ZuFixed, ZfFieldTC::FixedVec>(fbo, field);
-    unsigned n = v.length();
-    vecInit(varBuf, oids.oid(Value::Index<Fixed>{}), n);
-    for (unsigned i = 0; i < n; i++) {
-      auto e = v[i];
-      vecAppend(varBuf, sizeof(Fixed), [e](uint8_t *ptr, unsigned) {
-	new (ptr) Fixed{ZuDecimal{e.decimal()}.value};
-      });
-    }
   } else if constexpr (Type == Value::Index<DecimalVec>{}) {
     ZuSpan<uint8_t> varBuf(&varBuf_[varBufPart.p<0>()], varBufPart.p<1>());
     new (ptr) DecimalVec{ZuBSpan(varBuf)};
@@ -1207,11 +1182,6 @@ template <> struct Native<Float> {
   enum { Code = ZfFieldTC::Float };
   static T load(const Float &v) { return double(v.v); }
 };
-template <> struct Native<Fixed> {
-  using T = ZuFixed;
-  enum { Code = ZfFieldTC::Fixed };
-  static T load(const Fixed &v) { return ZuFixed{ZuDecimal{ZuDecimal::Unscaled{v.v}}}; }
-};
 template <> struct Native<Decimal> {
   using T = ZuDecimal;
   enum { Code = ZfFieldTC::Decimal };
@@ -1316,8 +1286,6 @@ void saveOffset(Builder &fbb, Offsets &offsets,
     else
       offsets.push(saveArray<Float>(fbb, align, value.p<Type>().v));
   }
-  else if constexpr (Type == Value::Index<FixedVec>{})
-    offsets.push(saveArray<Fixed>(fbb, align, value.p<Type>().v));
   else if constexpr (Type == Value::Index<DecimalVec>{})
     offsets.push(saveArray<Decimal>(fbb, align, value.p<Type>().v));
   else if constexpr (Type == Value::Index<TimeVec>{})

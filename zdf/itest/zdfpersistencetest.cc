@@ -63,9 +63,9 @@ struct FirstField {
 ZfStruct(ZuPP_Empty(), FirstField, (foo, (Series), Float));
 
 struct Scalar {
-  int64_t	value;
+  ZuDecimal	value;
 };
-ZfStruct(ZuPP_Empty(), Scalar, (value, (Series), Int64));
+ZfStruct(ZuPP_Empty(), Scalar, (value, (Series, Index, Delta), Decimal));
 
 struct Original {
   ZuTime	event;
@@ -414,9 +414,10 @@ static void nativeSeed(Fixture &fixture)
   auto scalar = ZfSchema<Scalar>::instance();
   frame = create(fixture, ScalarKey, scalar);
   require(fixture.append(*frame, scalar, [](auto append) {
-    return append(Scalar{7}) && append(Scalar{42});
+    return append(Scalar{ZuDecimal::Unscaled{ZuDecimal::minimum()}}) &&
+      append(Scalar{ZuDecimal::Unscaled{ZuDecimal::maximum()}});
   }), "append standalone numeric column");
-  fixture.recordIDs("scalar", {seriesID<Series<Decoder>>(*frame, 0)});
+  fixture.recordIDs("scalar", {seriesID<Series<DeltaDecoder<>>>(*frame, 0)});
 }
 
 static void runtimeAppend(Fixture &fixture)
@@ -445,10 +446,11 @@ static void runtimeAppend(Fixture &fixture)
   frame = fixture.open(ScalarKey);
   require(frameInfo(frame, V10, 2) && frame->seriesIndex("value") == 0,
     "reopen numeric column by key");
-  fixture.checkIDs("scalar", {seriesID<Series<Decoder>>(*frame, 0)});
+  fixture.checkIDs("scalar", {seriesID<Series<DeltaDecoder<>>>(*frame, 0)});
   factory = frame->factory();
   require(fixture.read(*frame, factory, 0, 2, [factory](Offset index, const ZfVTuple &row) {
-    return factory->fields[0]->get.get<ZfFieldTC::Int64>(&row, 0) == (index ? 42 : 7);
+    return factory->fields[0]->get.get<ZfFieldTC::Decimal>(&row, 0).value ==
+      (index ? ZuDecimal::maximum() : ZuDecimal::minimum());
   }), "read numeric column by key");
 }
 
@@ -535,18 +537,18 @@ static void appendExtension(Fixture &fixture)
       row.quantity == (offset == 100 ? 7 : ZuCmp<int32_t>::null());
   }), "cross-start object read");
 
-  ZuFixed quantity[3];
-  ReadColumn columns[]{{2, ZuSpan<ZuFixed>{quantity}}};
+  ZuDecimal quantity[3];
+  ReadColumn columns[]{{2, ZuSpan<ZuDecimal>{quantity}}};
   auto past = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
     frame->read(97, columns, ZuMv(complete));
   });
   require(!past.type() && past.p<0>().filled == 3 && past.p<0>().next == 100 &&
     !*quantity[0] && !*quantity[1] && !*quantity[2], "null-only batch in added column");
   auto atStart = fixture.on<ReadResult>(frame->shard(), [&frame, &columns](auto complete) {
-    frame->readBy(2, ZuFixed{7}, columns, ZuMv(complete));
+    frame->readBy(2, ZuDecimal{7}, columns, ZuMv(complete));
   });
   require(!atStart.type() && atStart.p<0>().filled == 1 && atStart.p<0>().next == 101 &&
-    quantity[0] == ZuFixed{7}, "added index searches stored values from its logical start");
+    quantity[0] == ZuDecimal{7}, "added index searches stored values from its logical start");
 }
 
 static void staleSchema(Fixture &fixture)
@@ -636,8 +638,8 @@ static void followExtension(Fixture &fixture)
     ) {
       ok &= row.size() == 2 && index == next++ &&
 	row.floating(1) == double(index) + .5;
-      if (index < 100) ok &= !*row.fixed(0) && caughtUp == 0;
-      else ok &= row.fixed(0) == ZuFixed{index == 100 ? 7 : 8} &&
+      if (index < 100) ok &= !*row.decimal(0) && caughtUp == 0;
+      else ok &= row.decimal(0) == ZuDecimal{index == 100 ? 7 : 8} &&
 	caughtUp == unsigned(index == 101);
     }, [&caughtUp, &replayed] {
       ++caughtUp;

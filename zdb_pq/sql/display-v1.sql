@@ -73,12 +73,6 @@ AS $$
   FROM (SELECT zdb.display_v1_uint(value, 16) AS coefficient) AS decoded
 $$;
 
-CREATE OR REPLACE FUNCTION zdb.fixed_text(value bytea)
-RETURNS text
-LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
-SET search_path = pg_catalog
-AS $$ SELECT zdb.decimal_text(value) $$;
-
 CREATE OR REPLACE FUNCTION zdb.time_text(value bytea)
 RETURNS text
 LANGUAGE SQL STABLE STRICT PARALLEL SAFE

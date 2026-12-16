@@ -116,8 +116,8 @@ verification reject malformed wire in that alternative, but accept its missing
 required field when a later alternative replaces it.
 The mapped-value
 fixture checks that native export requires the app to supply a cross-package
-`Zf.Fixed` schema. Once supplied, Zpb emits an import, canonical protobuf builds both
-files, and a native nested fixed value parses canonically. The `zprotoc`
+`Zf.Decimal` schema. Once supplied, Zpb emits an import, canonical protobuf builds both
+files, and a native nested decimal value parses canonically. The `zprotoc`
 fixture exchanges generated map/`oneof` payloads with canonical protobuf in both
 directions, including a `map<uint32, bytes>` with embedded zero bytes. It also
 combines canonical packed `sint32` output with one
@@ -154,13 +154,10 @@ The IP fixture exports the built-in `Zi.IP` mapping, compiles its schema
 canonically, and exchanges IPv4 and IPv6 values between native and dynamic
 protobuf messages. It also checks that canonical and reflected schema
 verification and typed ZiIP verification accept a structurally valid
-three-byte address. The fixed-value fixture exports `Zf.Fixed`, exchanges a negative mantissa
-and scale in both directions with canonical protobuf, and checks that a
-schema-valid scale beyond the native range passes typed verification. The
-wide-value fixture compiles `Zf.Int128`, `Zf.UInt128`, and `Zf.Decimal`
+three-byte address. The wide-value fixture compiles `Zf.Int128`, `Zf.UInt128`, and `Zf.Decimal`
 schemas canonically and exchanges their high/low `uint64` words both ways,
-including all-one word patterns. Both reflected and typed verification check wire structure without native
-decimal range validation.
+including all-one word patterns. Typed decimal verification checks the native mantissa range. Reflected
+verification checks wire structure.
 The temporal fixture exports `Zf.Time` and `Zf.DateTime`, compiles both
 schemas canonically, and exchanges their field values in both directions.
 It also checks that typed and reflected verification accept the native null
@@ -169,15 +166,15 @@ The bitmap fixture exports `Zf.Bitmap` and `Zf.HwBitmap`, then exchanges
 fixed and dynamic word bytes and a hardware bitmap range string with
 canonical protobuf. It checks empty dynamic storage and structural verification independent of
 native bitmap content validation.
-The generated-value fixture compiles `zprotoc` output for the six canonical
+The generated-value fixture compiles `zprotoc` output for the five canonical
 numeric/temporal messages, `Zi.IP`, both bitmap messages, and an importing
 `ValueRow`. Canonical protobuf parses the three source schemas and builds
-their descriptors. It decodes generated Zpb output with wide integer, fixed,
-IP, bitmap, hardware bitmap, all six numeric/temporal value vectors, repeated
+their descriptors. It decodes generated Zpb output with wide integer, decimal,
+IP, bitmap, hardware bitmap, all five numeric/temporal value vectors, repeated
 IP, and map fields. It checks the canonical submessage fields for those
 vectors, plus bitmap and hardware bitmap vectors and maps. Canonical protobuf
-appends independently populated elements and map entries for IP and both bitmap
-forms, and changes fixed, IP, and hardware bitmap fields; its output
+appends independently populated elements and map entries for decimals, IP and both bitmap
+forms, and changes decimal, IP and hardware bitmap fields; its output
 passes generated Zpb verification and loading. Given the two dependency
 schemas at runtime, native
 reflection re-exports the generated row; canonical protobuf builds the emitted

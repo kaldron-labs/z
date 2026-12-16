@@ -47,7 +47,6 @@ const char *OIDs::name(unsigned i)
     case Value::Index<UInt16>{}: return "uint2";
     case Value::Index<UInt32>{}: return "uint4";
     case Value::Index<UInt64>{}: return "uint8";
-    case Value::Index<Fixed>{}: return "zdecimal";
     case Value::Index<Decimal>{}: return "zdecimal";
     case Value::Index<Time>{}: return "ztime";
     case Value::Index<DateTime>{}: return "ztime";
@@ -61,7 +60,6 @@ const char *OIDs::name(unsigned i)
     case Value::Index<UInt64Vec>{}: return "_uint8";
     case Value::Index<Int128Vec>{}: return "_int16";
     case Value::Index<UInt128Vec>{}: return "_uint16";
-    case Value::Index<FixedVec>{}: return "_zdecimal";
     case Value::Index<DecimalVec>{}: return "_zdecimal";
     case Value::Index<TimeVec>{}: return "_ztime";
     case Value::Index<DateTimeVec>{}: return "_ztime";
@@ -71,7 +69,6 @@ const char *OIDs::name(unsigned i)
     case Value::Index<UInt16>{}:
     case Value::Index<UInt32>{}:
     case Value::Index<UInt64>{}:
-    case Value::Index<Fixed>{}:
     case Value::Index<Decimal>{}:
     case Value::Index<Time>{}:
     case Value::Index<DateTime>{}:
@@ -86,7 +83,6 @@ const char *OIDs::name(unsigned i)
     case Value::Index<UInt64Vec>{}:
     case Value::Index<Int128Vec>{}:
     case Value::Index<UInt128Vec>{}:
-    case Value::Index<FixedVec>{}:
     case Value::Index<DecimalVec>{}:
     case Value::Index<TimeVec>{}:
     case Value::Index<DateTimeVec>{}:
@@ -1165,9 +1161,6 @@ static unsigned resolveType(R::FieldView fbField, const ZfVField *field)
 	case ZfFieldTC::UInt128:
 	  type = Value::Index<UInt128>{};
 	  break;
-	case ZfFieldTC::Fixed:
-	  type = Value::Index<Fixed>{};
-	  break;
 	case ZfFieldTC::Decimal:
 	  type = Value::Index<Decimal>{};
 	  break;
@@ -1242,9 +1235,6 @@ static unsigned resolveType(R::FieldView fbField, const ZfVField *field)
 	      break;
 	    case ZfFieldTC::UInt128Vec:
 	      type = Value::Index<UInt128Vec>{};
-	      break;
-	    case ZfFieldTC::FixedVec:
-	      type = Value::Index<FixedVec>{};
 	      break;
 	    case ZfFieldTC::DecimalVec:
 	      type = Value::Index<DecimalVec>{};

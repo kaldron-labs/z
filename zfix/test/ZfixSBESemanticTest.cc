@@ -269,6 +269,10 @@ static void nativeConversions()
   ZuCheck((!Decimal{99, -20}.toDecimal(decimal) && decimal.value == 1));
   ZuCheck((Decimal{0, 127}.toDecimal(decimal) && decimal.value == 0));
   ZuCheck((!Decimal{1, 127}.toDecimal(decimal) && decimal.value == 0));
+  ZuCheck((Decimal{9, 19}.toDecimal(decimal) &&
+    decimal == ZuDecimal{"90000000000000000000"}));
+  ZuCheck((!Decimal{10, 19}.toDecimal(decimal) &&
+    decimal == ZuDecimal{"90000000000000000000"}));
   ZuCheck(Decimal{}.toDecimal(decimal) && decimal.value == ZuDecimal::null());
 
   ZuTime time;

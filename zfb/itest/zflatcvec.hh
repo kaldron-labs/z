@@ -11,7 +11,6 @@
 
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuInt.hh>
 #include <zof/ZuTime.hh>
 
@@ -29,7 +28,7 @@
   X(uint128_t, UInt128, u128s, (uint128_t(1) << 100)) \
   X(float, Float, f32s, 0x1p-149f) \
   X(double, Float, f64s, 0x1p-1074) \
-  X(ZuFixed, Fixed, fixeds, 123.25) \
+  X(ZuDecimal, Decimal, amounts, "-99999999999999999999.999999999999999999") \
   X(ZuDecimal, Decimal, decimals, "456.125") \
   X(ZuTime, Time, times, (ZuTime{123, 456})) \
   X(ZuDateTime, DateTime, dates, (ZuDateTime{ZuDateTime::Julian{2461000}, 123, 456}))

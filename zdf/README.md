@@ -14,7 +14,7 @@ independently or select fields together in a row-aligned projection.
 ## Features
 
 - Runtime dataframe schemas with native C++ and runtime tuple bindings.
-- Standalone fixed-point, integer, floating-point, and time series.
+- Standalone decimal, floating-point, and time series.
 - Append-only writers with one active writer per series.
 - Asynchronous historical reads, forward and reverse repositioning, and live
   tailing without changing reader objects.
@@ -72,7 +72,7 @@ struct Tick {
 
 ZfStruct(, Tick,
   (seqNo, (Ctor<0>, Series, Index, Delta),					UInt64),
-  (time,   (Ctor<1>, Series, Index, Delta, NDP<9>, Deflt<"2020/01/01"_z>),	Time),
+  (time,   (Ctor<1>, Series, Index, Delta, Deflt<"2020/01/01"_z>),	Time),
   (price,  (Ctor<2>, Series),							Float),
   (size,   (Ctor<3>, Series, Delta),						Int64));
 
@@ -86,26 +86,28 @@ zero-based position. The same key and shard mapping apply across versions.
 
 | Reflected field | Stored/read value | Codec properties |
 | --- | --- | --- |
-| `Int8`..`Int64`, `UInt8`..`UInt64` | signed 64-bit mantissa, exposed as `ZuFixed` | none, `Delta`, or `Delta2` |
-| `Fixed` | declared-NDP mantissa, exposed as `ZuFixed` | none, `Delta`, or `Delta2` |
-| `Decimal` | converted to a declared-NDP `ZuFixed` | none, `Delta`, or `Delta2` |
-| `Float` | `double` | Chimp; do not add `Delta` or `Delta2` |
-| `Time` | nanoseconds relative to the series epoch, exposed as `ZuFixed` | delta encoding at `NDP<9>` |
+| `Int8`..`Int64`, `UInt8`..`UInt64` | exact whole numbers as `ZuDecimal` | none, `Delta`, or `Delta2` |
+| `Decimal` | `ZuDecimal` | none, `Delta`, or `Delta2` |
+| `Float` | `double` | Chimp |
+| `Time` | epoch-relative seconds as `ZuDecimal` in shared column reads, `ZuTime` in timestamp bindings | delta |
 
 `Delta` compresses the first derivative and `Delta2` the second derivative.
-Do not specify both. `Index` documents that a field is intended for ordered
-lookup, but ordering is not checked at runtime; `find()` is correct only when
-the appended values are monotonically non-decreasing.
+Specify at most one. `Index` marks a field for ordered lookup. Append values
+in nondecreasing order when using `find()`.
 
-Integer codecs are signed internally. In particular, a `UInt64` series must
-not contain values greater than `INT64_MAX`, and `ZuFixedNull` is reserved for
-the read sentinel. Boolean, string, byte-vector, 128-bit integer, `DateTime`,
-UDT, and vector fields are not dataframe series types in the current
-implementation.
+Decimal series store 38 digits with an implicit scale of 18. `NDP` controls
+presentation. `RowView::decimal()` and `ZuSpan<ZuDecimal>` expose the stored
+value at full precision. A native integer binding reports an error if the
+stored decimal has a fractional part or lies outside the field's usable
+range. A stored null projects to the native field's null value.
 
-Fixed-point blocks have one NDP. Starting a new writer with a different NDP
-forces a new block. Dataframe writers normalize `Fixed` and `Decimal` fields
-to the field's declared `NDP`, avoiding mixed scales within ordinary writes.
+Time series use signed 64-bit epoch-relative nanoseconds. In a decimal
+column read, the mantissa is the nanosecond offset multiplied by 10⁹.
+Use `TimeSeries::time(ZuDecimal)` to convert the value to `ZuTime`.
+
+Boolean, string, byte-vector, 128-bit integer, `DateTime`, UDT, and vector
+fields are outside the current series type set.
+
 
 ## Storage and caching
 
@@ -113,11 +115,11 @@ Call `Zdf::Store::dbCf()` before `Zdb::init()` so that the following tables are
 present in the database configuration:
 
 - `zdf.frame` stores the schema catalog keyed by namespace and name.
-- `zdf.series_fixed`: fixed/integer/time series identity, first value, epoch,
+- `zdf.series_decimal`: decimal/integer/time series identity, first value, epoch,
   and logical head block.
 - `zdf.series_float`: floating-point series identity, first value, and logical
   head block.
-- `zdf.blk_fixed`: fixed-series block offsets, counts, scales, and last values.
+- `zdf.blk_decimal`: decimal-series block offsets, counts, and last values.
 - `zdf.blk_float`: floating-series block offsets, counts, and last values.
 - `zdf.blk_data`: compressed 4 KiB payloads.
 
@@ -168,7 +170,7 @@ store->run(0, [store = store.ptr()] {
 });
 ```
 
-`Store::open()` recovers the next global series ID from the fixed and float
+`Store::open()` recovers the next global series ID from the decimal and float
 series tables. Do not open dataframes or series until its callback reports
 success.
 
@@ -336,13 +338,16 @@ store->openSeries<Zdf::DeltaDecoder<>, true>(
       },
       [](ZeException error) {
         ZiLogEvent(ZuMv(error));
-      },
-      0);                         // NDP for all fixed codecs
+      });
   });
 ```
 
 Use `openTimeSeries<Create>(shard, name, epoch, callback)` for an independently
 named `TimeSeries`. The `Create` behavior is the same as for dataframes.
+
+CMake consumers inherit `-fwrapv` from the Zdf target. The `Zdf.pc` package
+exports the same flag. Supply `-fwrapv` explicitly when compiling code that
+includes `ZdfCompress.hh` outside either build interface.
 
 Useful series inspection methods, all shard-affined, are `head()`,
 `blkCount()`, `count()`, `lastBlk()`, and `length()`. `length()` is a mild
@@ -407,8 +412,7 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
   deletion API.
 - One writer is allowed per series; readers may be historical or live.
 - Value search requires monotonic non-decreasing data and is not validated.
-- Unsigned integer values must fit in signed 64 bits; `ZuFixedNull` is
-  reserved.
+- Rebuild consumers and open fresh stores for the widened decimal block layout.
 - Purge is logical and coarse-grained, not physical database reclamation.
 - Compatible schema changes take effect on open between runs.
 - Stop readers and writers and drain outstanding work before `Store::final()`.

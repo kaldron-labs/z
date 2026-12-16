@@ -29,6 +29,17 @@
 using namespace zdbtest;
 using namespace ZuTestUtil;
 
+struct DecimalRow {
+  using Values = ZtArray<ZuDecimal, ZtArrayHeapID<"Zdb.Test.Decimals">>;
+  ZuDecimal	key;
+  Values	values;
+};
+ZfStruct(, (DecimalRow, FB),
+  (key,		(Ctor<0>, Keys<0>),	Decimal),
+  (values,	(Ctor<1>, Mutable),	DecimalVec));
+Zfb::AsTable<"test.DecimalRow"> ZfbFmt(DecimalRow *);
+ZdbTableDerive(DecimalTable, DecimalRow);
+
 // mock data store
 ZmRef<zdbtest::Store> store;
 
@@ -62,6 +73,39 @@ void gtfo()
   Zm::exit(1);
 }
 
+static void decimalRows(ZdbTable<DecimalRow> *table)
+{
+  ZuTestScopeRT(decimalRows);
+  const ZuDecimal low{"-99999999999999999999.999999999999999999"};
+  const ZuDecimal high{"99999999999999999999.999999999999999999"};
+  for (auto key : {high, low}) {
+    auto committed = ZmBlock<bool>{}([table, key](auto wake) {
+      table->run(0, [table, key, wake = ZuMv(wake)]() mutable {
+	ZdbRowRef<DecimalRow> row = new ZdbRow<DecimalRow>{table, 0};
+	table->insert(ZuMv(row), [key, wake = ZuMv(wake)](ZdbRow<DecimalRow> *row) mutable {
+	  if (!row) { wake(false); return; }
+	  new (row->ptr()) DecimalRow{key, {key, ZuDecimal{}, ZuDecimal{0}}};
+	  wake(row->commit());
+	});
+      });
+    });
+    ZuCheckRT(committed);
+  }
+  unsigned count = 0;
+  bool matches = true;
+  table->nextRows<0>(ZuFwdTuple(low), true, 3,
+    [low, high, &count, &matches](auto result, unsigned) {
+      using Tuple = ZuStructTuple<DecimalRow>;
+      if (!result.template is<Tuple>()) { done.post(); return; }
+      auto &row = result.template p<Tuple>();
+      auto key = count ? high : low;
+      matches &= count++ < 2 && row.template p<0>() == key &&
+	row.template p<1>() == DecimalRow::Values{key, ZuDecimal{}, ZuDecimal{0}};
+    });
+  done.wait();
+  ZuCheckRT(matches && count == 2);
+}
+
 static void run()
 {
   ZiTest::init("zdbsmoketest");
@@ -75,7 +119,7 @@ static void run()
       "  store: {thread: zdb_mem},\n"
       "  hostID: 0,\n"
       "  hosts: {0: {standalone: true}},\n"
-      "  tables: {order: {}},\n"
+      "  tables: {order: {}, decimal: {}},\n"
       "  debug: true\n"
       "},\n"
       "mx: {\n"
@@ -131,10 +175,12 @@ static void run()
     }, store);
 
     orders = db->initTable<Order>("order"); // might throw
+    auto decimals = db->initTable<DecimalRow>("decimal");
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdbsmoketest", "multiplexer start failed");
     db->start();
     done.wait(); // ensure active
+    ZuTestCall(decimalRows, decimals.ptr());
 
     // orders->writeCache(false);
 
@@ -205,6 +251,7 @@ static void run()
     store->preserve();
 
     orders = {};
+    decimals = {};
     mx->stop();
     db->final();
 

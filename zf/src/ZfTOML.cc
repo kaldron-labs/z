@@ -100,7 +100,6 @@ ZmRBTreeDerive(FieldIndex, FieldKey,
 enum {
   KeyScratchMax = 8,  // covers conventional dotted configuration-key depth
   UTF8Max = 4,        // Unicode scalar UTF-8 encoding maximum (RFC 3629)
-  DecimalDigits = 18, // ZuDecimal's fixed fractional precision
   ExponentMax = 1000000 // bounds work while accepting extreme float exponents
 };
 
@@ -126,12 +125,8 @@ static long double scale10(long double v, int64_t exponent)
 static bool decimalNumber(
     ZuCSpan s, NumberValue &out, bool *decimalValid_ = nullptr)
 {
-  unsigned i = 0, n = s.length(), fraction = 0, keptFraction = 0;
+  unsigned i = 0, n = s.length(), fraction = 0;
   bool negative = false, digit = false, underscore = false;
-  uint128_t integral = 0, fractional = 0;
-  constexpr uint128_t IntegralMax =
-    uint128_t(ZuDecimal::maximum()) / ZuDecimal::scale();
-  bool decimalValid = true;
   if (!n) return false;
   char c = s[i];
   if (c == '+' || c == '-') {
@@ -139,6 +134,7 @@ static bool decimalNumber(
     ++i;
     if (i >= n) return false;
   }
+  unsigned start = i;
   for (; i < n; ++i) {
     c = s[i];
     if (c == '_') {
@@ -151,10 +147,6 @@ static bool decimalNumber(
     if (c < '0' || c > '9') break;
     unsigned v = c - '0';
     out.floating = out.floating * 10 + v;
-    if (integral > (IntegralMax - v) / 10)
-      decimalValid = false;
-    else
-      integral = integral * 10 + v;
     digit = true;
     underscore = false;
   }
@@ -175,15 +167,12 @@ static bool decimalNumber(
       unsigned v = c - '0';
       out.floating = out.floating * 10 + v;
       ++fraction;
-      if (keptFraction < DecimalDigits) {
-        fractional = fractional * 10 + v;
-        ++keptFraction;
-      }
       digit = true;
       underscore = false;
     }
     if (!digit || underscore) return false;
   }
+  unsigned end = i;
   int64_t exponent = 0;
   if (i < n && ((c = s[i]) == 'e' || c == 'E')) {
     if (++i >= n) return false;
@@ -217,32 +206,17 @@ static bool decimalNumber(
   out.floating = scale10(out.floating, floatingExponent);
   if (negative) out.floating = -out.floating;
 
-  if (!decimalValid) {
-    if (decimalValid_) *decimalValid_ = false;
-    return true;
+  if (decimalValid_) {
+    uint128_t magnitude;
+    *decimalValid_ = ZfJSON::scaledMagnitude(
+      {s.data() + start, end - start}, floatingExponent + 18,
+      ZuDecimal::maximum(), magnitude);
+    if (*decimalValid_) {
+      int128_t value = magnitude;
+      if (negative) value = -value;
+      out.decimal = ZuDecimal::Unscaled{value};
+    }
   }
-  uint128_t magnitude = integral * ZuDecimal::scale();
-  if (keptFraction)
-    magnitude += fractional *
-      ZuDecimalFn::pow10_64(DecimalDigits - keptFraction);
-  if (magnitude && exponent > 0) {
-    if (exponent > DecimalDigits ||
-        magnitude > uint128_t(ZuDecimal::maximum()) /
-          ZuDecimalFn::pow10_64(exponent))
-      decimalValid = false;
-    else
-      magnitude *= ZuDecimalFn::pow10_64(exponent);
-  } else if (magnitude && exponent < 0) {
-    uint64_t shift = uint64_t(-(exponent + 1)) + 1;
-    magnitude = shift > DecimalDigits ? 0 :
-      magnitude / ZuDecimalFn::pow10_64(shift);
-  }
-  if (decimalValid) {
-    int128_t value = magnitude;
-    if (negative) value = -value;
-    out.decimal = ZuDecimal{ZuDecimal::Unscaled{value}};
-  }
-  if (decimalValid_) *decimalValid_ = decimalValid;
   return true;
 }
 

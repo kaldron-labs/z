@@ -241,8 +241,8 @@ SELECT pg_typeof(CAST(1::zdecimal as ztime) - CAST(1::zdecimal as ztime));
  zdecimal
 (1 row)
 
-SELECT pg_typeof(CAST(1::zdecimal as ztime) - 1::zdecimal);
-ERROR:  value out of range: overflow
+COPY (SELECT pg_typeof(CAST(1::zdecimal as ztime) - 1::zdecimal)) TO STDOUT;
+ztime
 SELECT CAST(1::zdecimal as ztime) - CAST(1::zdecimal as ztime);
  ?column? 
 ----------
@@ -329,3 +329,18 @@ SELECT ztime_hash(CAST(1::zdecimal as ztime));
  1640531526
 (1 row)
 
+COPY (SELECT encode(ztime_send('-0.000000001999999999'::zdecimal::ztime), 'hex'), encode(ztime_send('-0.000000000999999999'::zdecimal::ztime), 'hex')) TO STDOUT;
+ffffffffffffffff000000003b9ac9ff	00000000000000000000000000000000
+COPY (SELECT '9223372036854775807.999999999'::zdecimal::ztime::bigint, '-9223372036854775806.999999999'::zdecimal::ztime::bigint) TO STDOUT;
+9223372036854775807	-9223372036854775806
+COPY (SELECT '9223372036854775808'::zdecimal::ztime::bigint IS NULL, '-9223372036854775807.000000001'::zdecimal::ztime::bigint IS NULL, 'NaN'::zdecimal::ztime::bigint IS NULL) TO STDOUT;
+t	t	t
+COPY (SELECT ('-1'::zdecimal::ztime + 1::zdecimal)::bigint,
+             (1::zdecimal::ztime - 1::zdecimal)::bigint) TO STDOUT;
+0	0
+\set VERBOSITY sqlstate
+SELECT 0::zdecimal::ztime + '9223372036854775808'::zdecimal;
+ERROR:  22003
+SELECT 0::zdecimal::ztime - '9223372036854775808'::zdecimal;
+ERROR:  22003
+\set VERBOSITY default

@@ -128,10 +128,10 @@ static int import(
 
   ZuDateTimeFmt::ISO fmt;
   for (Zdf::Offset first = 0; first < rows;) {
-    ZuFixed events[16], sources[16];
+    ZuDecimal events[16], sources[16];
     const ReadColumn selection[]{
-      {eventIndex, ZuSpan<ZuFixed>{events}},
-      {sourceIndex, ZuSpan<ZuFixed>{sources}}
+      {eventIndex, ZuSpan<ZuDecimal>{events}},
+      {sourceIndex, ZuSpan<ZuDecimal>{sources}}
     };
     auto result = zdfexample::wait<ReadResult>([frame, first, &selection](auto done) {
       frame->run([frame, first, &selection, done] {
@@ -145,8 +145,8 @@ static int import(
     auto range = result.p<Zdf::ReadRange>();
     if (!range.filled) return 1;
     for (unsigned i = 0; i < range.filled; ++i)
-      std::cout << ZuDateTime{eventSeries->time(events[i].mantissa)}.fmt(fmt) << ' ' <<
-	ZuDateTime{sourceSeries->time(sources[i].mantissa)}.fmt(fmt) << '\n';
+      std::cout << ZuDateTime{eventSeries->time(events[i])}.fmt(fmt) << ' ' <<
+	ZuDateTime{sourceSeries->time(sources[i])}.fmt(fmt) << '\n';
     first = range.next;
   }
   return 0;

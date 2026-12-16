@@ -15,7 +15,6 @@
 
 #include <zof/ZuCmp.hh>
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuDecimalFn.hh>
 #include <zof/ZuTime.hh>
 
 #include <zof/ZfixSBE.hh>
@@ -48,31 +47,11 @@ struct ScalarMember<Member> : public Scalar<W> {
   static bool empty(const O &in) { return ZuCmp<W>::null(in.*Member); }
 };
 
-inline bool rescale(
-  int128_t value, int scale, int128_t lo, int128_t hi, int128_t &out)
-{
-  if (value) {
-    if (scale < -36 || scale > 36) return false;
-    auto factor = int128_t(ZuDecimalFn::pow10_128(unsigned(scale < 0 ? -scale : scale)));
-    if (scale < 0) {
-      if (value % factor) return false;
-      value /= factor;
-    } else {
-      if (value < lo/factor || value > hi/factor) return false;
-      value *= factor;
-    }
-  }
-  if (value < lo || value > hi) return false;
-  out = value;
-  return true;
-}
-
 inline bool toDecimal(int64_t mantissa, int exponent, ZuDecimal &out)
 {
-  int128_t raw;
-  if (!rescale(mantissa, exponent + 18, ZuDecimal::minimum(), ZuDecimal::maximum(), raw))
-    return false;
-  out = ZuDecimal{ZuDecimal::Unscaled{raw}};
+  auto value = ZuDecimal::fromScaled(mantissa, -exponent);
+  if (!*value) return false;
+  out = value;
   return true;
 }
 
@@ -131,11 +110,8 @@ struct FixedPrice {
       }
       template <typename W> static bool save(const FixedPrice &in, W &wire) {
 	static_assert(ZuTraits<W>::IsIntegral && ZuTraits<W>::IsSigned && sizeof(W) <= 8);
-	int128_t value = in.value.value;
-	if (value < ZuDecimal::minimum() || value > ZuDecimal::maximum()) return false;
-	int128_t raw;
-	if (!Detail::rescale(value, -Exponent - 18,
-	    ZuCmp<W>::minimum(), ZuCmp<W>::maximum(), raw)) return false;
+	int128_t raw = in.value.toScaled(-Exponent);
+	if (raw < ZuCmp<W>::minimum() || raw > ZuCmp<W>::maximum()) return false;
 	wire = W(raw);
 	return true;
       }

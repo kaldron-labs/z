@@ -4,8 +4,8 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// 128bit decimal fixed point with 36 digits and constant 10^18 scaling
-// - 18 integer digits and 18 fractional digits (i.e. 18 decimal places)
+// 128bit decimal fixed point with 38 digits and constant 10^18 scaling
+// - 20 integer digits and 18 fractional digits (i.e. 18 decimal places)
 
 #ifndef ZuDecimal_HH
 #define ZuDecimal_HH
@@ -21,8 +21,9 @@
 #include <zof/ZuTraits.hh>
 #include <zof/ZuPrint.hh>
 #include <zof/ZuFmt.hh>
-#include <zof/ZuBox.hh>
 #include <zof/ZuTuple.hh>
+#include <zof/Zu_aton.hh>
+#include <zof/Zu_ntoa.hh>
 
 template <typename Fmt> struct ZuDecimalFmt;	// internal
 class ZuDecimalVFmt;				// ''
@@ -34,9 +35,9 @@ struct ZuDecimal {
 
   // null() is the sentinel value equivalent to NaN
 
-  static constexpr const int128_t minimum() { return -Pow10<36U>{} + 1; }
-  static constexpr const int128_t maximum() { return Pow10<36U>{} - 1; }
-  static constexpr const int128_t reset()   { return -Pow10<36U>{}; }
+  static constexpr const int128_t minimum() { return reset() + 1; }
+  static constexpr const int128_t maximum() { return -minimum(); }
+  static constexpr const int128_t reset()   { return -int128_t(Pow10<38U>{}); }
   static constexpr const int128_t null()    { return int128_t(1)<<127; }
   static constexpr const uint64_t scale()   { return Pow10<18U>{}; } // 10^18
   static constexpr const ldouble scale_fp() { // 10^18 as long double
@@ -63,64 +64,117 @@ struct ZuDecimal {
   constexpr ZuDecimal(Unscaled unscaled) noexcept : value{unscaled.v} { }
 
   template <typename V, ZuMatchIntegral<V, int> = 0>
-  constexpr ZuDecimal(V v) noexcept : value(int128_t(v) *scale()) { }
+  constexpr ZuDecimal(V v) noexcept : ZuDecimal{v, 0} { }
 
   template <typename V, ZuMatchFloatingPoint<V, int> = 0>
-  constexpr ZuDecimal(V v) noexcept {
-    if (ZuUnlikely(ZuFP<V>::nan(v) || ZuFP<V>::inf(v) || ZuFP<V>::inf(-v)))
-      value = null();
-    else
-      value = ldouble(v) *scale_fp();
+  constexpr ZuDecimal(V v) noexcept : value{null()} {
+    // The comparisons also reject infinity and NaN before integer conversion.
+    constexpr ldouble limit = 100000000000000000000.0L;
+    if (ZuUnlikely(!(v > -limit && v < limit))) return;
+    auto raw = int128_t(ldouble(v) * scale_fp());
+    if (valid(raw)) value = raw;
   }
 
   template <typename V, ZuMatchIntegral<V, int> = 0>
-  constexpr ZuDecimal(V v, unsigned ndp) noexcept :
-      value(int128_t(v) * ZuDecimalFn::pow10_64(18 - ndp)) { }
-
-  constexpr int128_t adjust(unsigned ndp) const {
-    if (ZuUnlikely(ndp == 18)) return value;
-    return value / ZuDecimalFn::pow10_64(18 - ndp);
+  constexpr ZuDecimal(V v, unsigned ndp) noexcept : value{null()} {
+    if constexpr (ZuTraits<V>::IsSigned)
+      value = fromScaled(int128_t(v), ndp).value;
+    else
+      value = importScaled(uint128_t(v), ndp, false);
   }
 
+  static constexpr bool valid(int128_t raw) {
+    return raw >= minimum() && raw <= maximum();
+  }
+
+  // Scale is the number of fractional digits and may be negative.
+  static constexpr ZuDecimal fromScaled(int128_t mantissa, int128_t sourceScale) {
+    if (ZuUnlikely(mantissa == null())) return {};
+    bool negative = mantissa < 0;
+    return Unscaled{importScaled(
+      uint128_t(negative ? -mantissa : mantissa), sourceScale, negative)};
+  }
+
+  // Return null on overflow or loss of precision.
+  constexpr int128_t toScaled(int128_t targetScale) const {
+    if (ZuUnlikely(!valid(value))) return null();
+    if (!value || targetScale == 18) return value;
+    if (targetScale < 18) {
+      if (targetScale < -20) return null();
+      auto factor = int128_t(ZuDecimalFn::pow10_128(unsigned(18 - targetScale)));
+      if (value % factor) return null();
+      return value/factor;
+    }
+    if (targetScale > 56) return null();
+    auto factor = int128_t(ZuDecimalFn::pow10_128(unsigned(targetScale - 18)));
+    if (value > ZuCmp<int128_t>::maximum()/factor ||
+	value < ZuCmp<int128_t>::minimum()/factor) return null();
+    return value * factor;
+  }
+
+  constexpr int128_t adjust(unsigned ndp) const {
+    if (ZuUnlikely(!valid(value))) return null();
+    if (ndp >= 18) return toScaled(ndp);
+    return value/ZuDecimalFn::pow10_64(18 - ndp);
+  }
+
+private:
+  static constexpr int128_t importScaled(
+      uint128_t magnitude, int128_t sourceScale, bool negative) {
+    if (!magnitude) return 0;
+    if (sourceScale < 18) {
+      if (sourceScale < -20) return null();
+      auto factor = ZuDecimalFn::pow10_128(unsigned(18 - sourceScale));
+      if (magnitude > uint128_t(maximum())/factor) return null();
+      magnitude *= factor;
+    } else if (sourceScale > 18) {
+      if (sourceScale > 56) return null();
+      auto factor = ZuDecimalFn::pow10_128(unsigned(sourceScale - 18));
+      if (magnitude % factor) return null();
+      magnitude /= factor;
+    }
+    if (magnitude > uint128_t(maximum())) return null();
+    return negative ? -int128_t(magnitude) : int128_t(magnitude);
+  }
+
+public:
   constexpr ZuDecimal operator -() const {
-    if (ZuUnlikely(value == null())) return ZuDecimal{Unscaled{null()}};
+    if (ZuUnlikely(!valid(value))) return {};
     return ZuDecimal{Unscaled{-value}};
   }
 
   constexpr ZuDecimal operator +(const ZuDecimal &v) const {
-    if (ZuUnlikely(value == null() || v.value == null()))
+    if (ZuUnlikely(!valid(value) || !valid(v.value)))
       return ZuDecimal{Unscaled{null()}};
     int128_t result;
     if (ZuIntrin::add(value, v.value, &result) ||
-	result > maximum() || result < minimum())
+	!valid(result))
       return ZuDecimal{Unscaled{null()}};
     return ZuDecimal{Unscaled{result}};
   }
   constexpr ZuDecimal &operator +=(const ZuDecimal &v) {
-    if (ZuUnlikely(value == null())) return *this;
-    if (ZuUnlikely(v.value == null()))
+    if (ZuUnlikely(!valid(value) || !valid(v.value)))
       value = null();
     else if (ZuIntrin::add(value, v.value, &value) ||
-	value > maximum() || value < minimum())
+	!valid(value))
       value = null();
     return *this;
   }
 
   constexpr ZuDecimal operator -(const ZuDecimal &v) const {
-    if (ZuUnlikely(value == null() || v.value == null()))
+    if (ZuUnlikely(!valid(value) || !valid(v.value)))
       return ZuDecimal{Unscaled{null()}};
     int128_t result;
     if (ZuIntrin::sub(value, v.value, &result) ||
-	result > maximum() || result < minimum())
+	!valid(result))
       return ZuDecimal{Unscaled{null()}};
     return ZuDecimal{Unscaled{result}};
   }
   constexpr ZuDecimal &operator -=(const ZuDecimal &v) {
-    if (ZuUnlikely(value == null())) return *this;
-    if (ZuUnlikely(v.value == null()))
+    if (ZuUnlikely(!valid(value) || !valid(v.value)))
       value = null();
     else if (ZuIntrin::sub(value, v.value, &value) ||
-	value > maximum() || value < minimum())
+	!valid(value))
       value = null();
     return *this;
   }
@@ -313,7 +367,7 @@ struct ZuDecimal {
 
     u = div256scale(h, l);
 
-    if (u > maximum()) return null(); // overflow
+    if (u > uint128_t(maximum())) return null(); // overflow
 
     if (negative) return -int128_t(u);
     return u;
@@ -334,7 +388,7 @@ struct ZuDecimal {
 
     div256by128(h, l, v, u);
 
-    if (u > maximum()) return null(); // overflow
+    if (u > uint128_t(maximum())) return null(); // overflow
 
     if (negative) return -int128_t(u);
     return u;
@@ -342,14 +396,13 @@ struct ZuDecimal {
 
 public:
   constexpr ZuDecimal operator *(const ZuDecimal &v) const {
-    if (ZuUnlikely(value == null() || v.value == null()))
+    if (ZuUnlikely(!valid(value) || !valid(v.value)))
       return ZuDecimal{Unscaled{null()}};
     return ZuDecimal{Unscaled{mul(value, v.value)}};
   }
 
   ZuDecimal &operator *=(const ZuDecimal &v) {
-    if (ZuUnlikely(value == null())) return *this;
-    if (ZuUnlikely(v.value == null()))
+    if (ZuUnlikely(!valid(value) || !valid(v.value)))
       value = null();
     else
       value = mul(value, v.value);
@@ -357,13 +410,12 @@ public:
   }
 
   constexpr ZuDecimal operator /(const ZuDecimal &v) const {
-    if (ZuUnlikely(value == null() || v.value == null() || !v.value))
+    if (ZuUnlikely(!valid(value) || !valid(v.value) || !v.value))
       return ZuDecimal{Unscaled{null()}};
     return ZuDecimal{Unscaled{div(value, v.value)}};
   }
   ZuDecimal &operator /=(const ZuDecimal &v) {
-    if (ZuUnlikely(value == null())) return *this;
-    if (ZuUnlikely(v.value == null() || !v.value))
+    if (ZuUnlikely(!valid(value) || !valid(v.value) || !v.value))
       value = null();
     else
       value = div(value, v.value);
@@ -398,16 +450,17 @@ public:
 	s.offset(1), ++m;
 	if (!s) goto zero;
       }
-      uint64_t iv = 0, fv = 0;
+      uint128_t iv = 0;
+      uint64_t fv = 0;
       unsigned n = s.length();
       if (ZuUnlikely(s[0] == '.')) {
 	++m;
 	if (ZuUnlikely(n == 1)) goto zero;
 	goto frac;
       }
-      n = Zu_atou(iv, s.data(), n);
+      n = Zu_atou(iv, s.data(), n > 20 ? 21 : n);
       if (ZuUnlikely(!n)) goto null;
-      if (ZuUnlikely(n > 18)) goto null; // overflow
+      if (ZuUnlikely(n > 20)) goto null; // overflow
       s.offset(n), m += n;
       if ((n = s.length()) > 1 && s[0] == '.') {
 	++m;
@@ -418,8 +471,8 @@ public:
 	if (fv && n < 18)
 	  fv *= ZuDecimalFn::pow10_64(18 - n);
       }
-      v.value = uint128_t(iv) *scale() + fv;
-      if (ZuUnlikely(negative)) v.value = -v.value;
+      auto magnitude = iv * scale() + fv;
+      v.value = negative ? -int128_t(magnitude) : int128_t(magnitude);
     }
     return {int(m), v};
   zero:
@@ -431,7 +484,7 @@ public:
 
   // convert to floating point
   ldouble as_fp() const {
-    if (ZuUnlikely(value == null())) return ZuFP<ldouble>::nan();
+    if (ZuUnlikely(!valid(value))) return ZuFP<ldouble>::nan();
     return ldouble(value) / scale_fp();
   }
 
@@ -486,31 +539,20 @@ public:
     return ZuHash<int128_t>::hash(value);
   }
 
-  constexpr int64_t floor() const {
-    if (ZuUnlikely(value == null())) return ZuCmp<int64_t>::null();
-    uint128_t scale_ = uint128_t(scale());
-    if (value < 0) {
-      auto j = (-value) / scale_;
-      return -int64_t(j);
-    } else
-      return int64_t(value / scale_);
+  constexpr int128_t floor() const {
+    if (ZuUnlikely(!valid(value))) return null();
+    return value/scale();
   }
   constexpr uint64_t frac() const {
-    uint128_t scale_ = uint128_t(scale());
-    uint128_t value_ = value < 0 ? -value : value;
-    return value_ % scale_;
+    if (ZuUnlikely(!valid(value))) return 0;
+    auto remainder = value % scale();
+    return uint64_t(remainder < 0 ? -remainder : remainder);
   }
-  constexpr int64_t round() const {
-    if (ZuUnlikely(value == null())) return ZuCmp<int64_t>::null();
-    uint128_t scale_ = uint128_t(scale());
-    if (value < 0) {
-      auto j = (-value) / scale_;
-      auto i = -int64_t(j);
-      return i - ((uint128_t(-value) % scale_) >= 500000000000000000ULL);
-    } else {
-      auto i = int64_t(value / scale_);
-      return i + ((uint128_t(value) % scale_) >= 500000000000000000ULL);
-    }
+  constexpr int128_t round() const {
+    if (ZuUnlikely(!valid(value))) return null();
+    auto integral = value/scale();
+    if (frac() < scale()/2) return integral;
+    return integral + (value < 0 ? -1 : 1);
   }
 
   template <typename R = unsigned>
@@ -542,21 +584,42 @@ public:
   // printing
   friend ZuPrintFn ZuPrintType(ZuDecimal *);
 };
+namespace ZuDecimal_ {
+  template <typename S>
+  void printFraction(S &s, uint64_t fraction, int ndp, char trim) {
+    bool fixed = ndp >= 0;
+    unsigned digits = unsigned(fixed ? ndp : -ndp);
+    if (digits > 18) digits = 18;
+    if (!digits) return;
+    fraction /= ZuDecimalFn::pow10_64(18 - digits);
+    if (!fixed && !fraction) return;
+    char buf[18];
+    if (fixed)
+      Zu_ntoa::Base10_print(fraction, digits, buf);
+    else if (trim)
+      Zu_ntoa::Base10_print_frac(fraction, digits, digits, trim, buf);
+    else
+      digits = Zu_ntoa::Base10_print_frac_truncate(fraction, digits, digits, buf);
+    s << '.' << ZuCSpan{buf, digits};
+  }
+}
+
 template <typename Fmt> struct ZuDecimalFmt {
   const ZuDecimal	&decimal;
 
   template <typename S> void print(S &s) const {
-    if (ZuUnlikely(!*decimal)) { s << "nan"; return; }
-    uint128_t iv, fv;
+    if (ZuUnlikely(!ZuDecimal::valid(decimal.value))) { s << "nan"; return; }
+    uint128_t iv;
     if (ZuUnlikely(decimal.value < 0)) {
       s << '-';
       iv = -decimal.value;
     } else
       iv = decimal.value;
-    fv = iv % ZuDecimal::scale();
+    auto fv = uint64_t(iv % ZuDecimal::scale());
     iv /= ZuDecimal::scale();
-    s << ZuBoxed(uint64_t(iv)).fmt<Fmt>();
-    if (fv) s << '.' << ZuBoxed(uint64_t(fv)).fmt<ZuFmt::Frac<18, 18>>();
+    char buf[Zu_nprint<Fmt>::template ulen<uint128_t>()];
+    s << ZuCSpan{buf, Zu_nprint<Fmt>::utoa(iv, buf)};
+    ZuDecimal_::printFraction(s, fv, Fmt::NDP_, Fmt::Trim_);
   }
 
   friend ZuPrintFn ZuPrintType(ZuDecimalFmt *);
@@ -588,17 +651,18 @@ public:
     ZuVFmtWrapper<ZuDecimalVFmt>{ZuFwd<VFmt>(fmt)}, m_decimal{decimal} { }
 
   template <typename S> void print(S &s) const {
-    if (ZuUnlikely(!*m_decimal)) { s << "nan"; return; }
-    uint128_t iv, fv;
+    if (ZuUnlikely(!ZuDecimal::valid(m_decimal.value))) { s << "nan"; return; }
+    uint128_t iv;
     if (ZuUnlikely(m_decimal.value < 0)) {
       s << '-';
       iv = -m_decimal.value;
     } else
       iv = m_decimal.value;
-    fv = iv % ZuDecimal::scale();
+    auto fv = uint64_t(iv % ZuDecimal::scale());
     iv /= ZuDecimal::scale();
-    s << ZuBoxed(iv).vfmt(fmt);
-    if (fv) s << '.' << ZuBoxed(fv).fmt<ZuFmt::Frac<18, 18>>();
+    char buf[ZuFmt::MaxWidth];
+    s << ZuCSpan{buf, Zu_vprint::utoa(fmt, iv, buf)};
+    ZuDecimal_::printFraction(s, fv, fmt.ndp(), fmt.trim());
   }
 
   friend ZuPrintFn ZuPrintType(ZuDecimalVFmt *);

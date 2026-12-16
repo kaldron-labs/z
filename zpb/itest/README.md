@@ -55,7 +55,7 @@ It also covers an imported message-valued map. Both fixture schemas are proto2,
 so canonical `protoc` accepts their imported enum fields.
 `zprotoctest` invokes the standalone generator and checks repeatable
 text and descriptor-set output for forward, recursive, and imported message references,
-including an imported canonical `Zf.Fixed` used as a singular, repeated, and map
+including an imported canonical `Zf.Decimal` used as a singular, repeated, and map
 value. It checks that renaming a text or descriptor schema input leaves
 generated C++ unchanged when the output stem and schema contents are unchanged.
 Standard unrelated file options likewise leave generated C++ unchanged;
@@ -78,7 +78,7 @@ cmake --build --preset gcc-release --target zpb-integration-tests
 ctest --preset gcc-release -L '^zpb-integration$' --no-tests=error --output-on-failure
 ```
 
-`zprotocvalues` compiles the six numeric/temporal mapped-value schemas, the
+`zprotocvalues` compiles the five numeric/temporal mapped-value schemas, the
 canonical address and bitmap schemas, and an importing `ValueRow`. It checks
 singular, repeated, and map values, plus payload exchange with handwritten
 mappings. Invalid canonical value shapes fail in `zprotoctest` before output

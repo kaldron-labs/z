@@ -39,6 +39,23 @@ void testRoundTripAndDecimal()
   ZuTime rt{d};
   ZuCheck(t == rt);
 
+  constexpr auto hi = ZuCmp<int64_t>::maximum();
+  constexpr auto lo = ZuCmp<int64_t>::minimum();
+  ZuCheck((ZuTime{ZuDecimal{"9223372036854775807.999999999999999999"}} ==
+    ZuTime{hi, 999999999}));
+  ZuCheck((ZuTime{ZuDecimal{"-9223372036854775807.000000000999999999"}} ==
+    ZuTime{lo, 0}));
+  ZuCheck(!*ZuTime{ZuDecimal{"9223372036854775808"}});
+  ZuCheck(!*ZuTime{ZuDecimal{"-9223372036854775807.000000001"}});
+  ZuCheck(!*ZuTime{ZuDecimal{}});
+  ZuTime assigned;
+  assigned = ZuDecimal{"-0.000000001999999999"};
+  ZuCheck((assigned == ZuTime{-1, 999999999}));
+  assigned = ZuDecimal{"-0.000000000999999999"};
+  ZuCheck(assigned == ZuTime{0});
+  assigned = ZuDecimal{"-9223372036854775808"};
+  ZuCheck(!*assigned);
+
   ZuDateTime dt{t};
   ZuCheck(dt.as_time() == t);
 }

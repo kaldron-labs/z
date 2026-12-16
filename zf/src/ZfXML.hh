@@ -271,8 +271,7 @@ constexpr unsigned valueCode() {
     if constexpr (sizeof(T) == 4) return sign ? Int32 : UInt32;
     if constexpr (sizeof(T) == 8) return sign ? Int64 : UInt64;
     return sign ? Int128 : UInt128;
-  } else if constexpr (ZuIsSame<T, ZuFixed>{}) return Fixed;
-  else if constexpr (ZuIsSame<T, ZuDecimal>{}) return Decimal;
+  } else if constexpr (ZuIsSame<T, ZuDecimal>{}) return Decimal;
   else if constexpr (ZuIsSame<T, ZuTime>{}) return Time;
   else if constexpr (ZuIsSame<T, ZuDateTime>{}) return DateTime;
   return UDT;

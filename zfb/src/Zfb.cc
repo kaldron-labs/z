@@ -12,8 +12,6 @@ ZfStructImpl(Int128);
 ZfStructImpl(Int128, FB);
 ZfStructImpl(UInt128);
 ZfStructImpl(UInt128, FB);
-ZfStructImpl(Fixed);
-ZfStructImpl(Fixed, FB);
 ZfStructImpl(Decimal);
 ZfStructImpl(Decimal, FB);
 ZfStructImpl(Time);

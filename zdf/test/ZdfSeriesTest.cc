@@ -124,7 +124,7 @@ struct Test {
   ZmRef<TestSeries>		followSeries;
   ZmRef<TestSeries::Reader>	reader;
   ZuUnion<void, Owned>		ownedRow;
-  ZuFixed			values[320];
+  ZuDecimal			values[320];
   unsigned			errors = 0;
   unsigned			deliveries = 0;
   unsigned			handoffs = 0;
@@ -161,7 +161,7 @@ struct Test {
       ZiLogEvent(ZuMv(error));
       failure = "write1 failed";
       finish();
-    }, 0);
+    });
   }
   static void afterStore(Zdf::StopFn fn) {
     // Store writes post their cache eviction back to the series shard.
@@ -276,7 +276,7 @@ struct Test {
       });
       FaultTbl::release(false);
     });
-    reader = column->seek(0, [](auto &, ZuFixed) {
+    reader = column->seek(0, [](auto &, ZuDecimal) {
       failure = "frameColdCancel value";
       return false;
     }, failTest(), [] { failure = "frameColdCancel caughtUp"; });
@@ -285,85 +285,86 @@ struct Test {
   void seriesBusy(TestSeries::Writer *w) {
     ZdfTestCheck(!series->write(
       [](auto) { failure = "seriesBusy ready callback"; },
-      [](ZeException) { failure = "seriesBusy error callback"; }, 0));
+      [](ZeException) { failure = "seriesBusy error callback"; }));
     ZdfTestCheck(w->write(42));
   }
 
   void run_write(ZmRef<TestSeries::Writer> w) {
     ZdfTestCheck(w->write(42));
     seriesBusy(w);
-    w->stop();
-    series->write([this](auto w) {
-      run_write2(ZuMv(w));
-    }, [](ZeException error) {
-      ZiLogEvent(ZuMv(error));
-      failure = "write2 failed";
-      finish();
-    }, 2);
+    w->stop([this] {
+      series->write([this](auto w) {
+	run_write2(ZuMv(w));
+      }, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
+	failure = "write2 failed";
+	finish();
+      });
+    });
   }
   void run_write2(ZmRef<TestSeries::Writer> w) {
-    ZdfTestCheck(w->write(4301));
-    ZdfTestCheck(w->write(4302));
-    w->stop();
-    series->write([this](auto w) {
-      run_write3(ZuMv(w));
-    }, [](ZeException error) {
-      ZiLogEvent(ZuMv(error));
-      failure = "write3 failed";
-      finish();
-    }, 3);
+    ZdfTestCheck(w->write(ZuDecimal{"43.01"}));
+    ZdfTestCheck(w->write(ZuDecimal{"43.02"}));
+    w->stop([this] {
+      series->write([this](auto w) {
+	run_write3(ZuMv(w));
+      }, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
+	failure = "write3 failed";
+	finish();
+      });
+    });
   }
   void run_write3(ZmRef<TestSeries::Writer> w) {
-    ZdfTestCheck(w->write(43030));
-    ZdfTestCheck(w->write(43040));
-    w->stop();
-    series->write([this](auto w) mutable {
-      run_write4(ZuMv(w));
-    }, [](ZeException error) {
-      ZiLogEvent(ZuMv(error));
-      failure = "write4 failed";
-      finish();
-    }, 4);
+    ZdfTestCheck(w->write(ZuDecimal{"43.030"}));
+    ZdfTestCheck(w->write(ZuDecimal{"43.040"}));
+    w->stop([this] {
+      series->write([this](auto w) mutable {
+	run_write4(ZuMv(w));
+      }, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
+	failure = "write4 failed";
+	finish();
+      });
+    });
   }
   void run_write4(ZmRef<TestSeries::Writer> w) {
-    ZdfTestCheck(w->write(430500));
-    ZdfTestCheck(w->write(430600));
-    for (unsigned i = 0; i < 300; i++) {
-      ZdfTestCheck(w->write(430700));
-    }
-    ZdfTestCheck(w->series()->blkCount() == 4);
-    w->stop();
-    run_read();
+    ZdfTestCheck(w->write(ZuDecimal{"43.0500"}));
+    ZdfTestCheck(w->write(ZuDecimal{"43.0600"}));
+    constexpr auto repeated = ZuDecimal::fromScaled(430700, 4);
+    for (unsigned i = 0; i < 300; i++) ZdfTestCheck(w->write(repeated));
+    ZdfTestCheck(w->series()->blkCount() == 1);
+    w->stop([this] { run_read(); });
   }
   void run_read() {
-    series->seek(0, [this, i = 0](auto &rc, ZuFixed v) mutable {
+    series->seek(0, [this, i = 0](auto &rc, ZuDecimal v) mutable {
       switch (i++) {
 	case 0:
-	  ZdfTestCheck(v.mantissa == 42 && !v.ndp);
+	  ZdfTestCheck(v == ZuDecimal{42});
 	  break;
 	case 1:
-	  ZdfTestCheck(v.mantissa == 42 && !v.ndp);
+	  ZdfTestCheck(v == ZuDecimal{42});
 	  break;
 	case 2:
-	  ZdfTestCheck(v.mantissa == 4301 && v.ndp == 2);
+	  ZdfTestCheck(v == ZuDecimal{"43.01"});
 	  break;
 	case 3:
-	  ZdfTestCheck(v.mantissa == 4302 && v.ndp == 2);
+	  ZdfTestCheck(v == ZuDecimal{"43.02"});
 	  break;
 	case 4:
-	  ZdfTestCheck(v.mantissa == 43030 && v.ndp == 3);
+	  ZdfTestCheck(v == ZuDecimal{"43.030"});
 	  break;
 	case 5:
-	  ZdfTestCheck(v.mantissa == 43040 && v.ndp == 3);
+	  ZdfTestCheck(v == ZuDecimal{"43.040"});
 	  break;
 	case 6:
-	  ZdfTestCheck(v.mantissa == 430500 && v.ndp == 4);
+	  ZdfTestCheck(v == ZuDecimal{"43.0500"});
 	  break;
 	case 7:
-	  ZdfTestCheck(v.mantissa == 430600 && v.ndp == 4);
+	  ZdfTestCheck(v == ZuDecimal{"43.0600"});
 	  break;
 	default:
-	  ZdfTestCheck(v.mantissa == 430700 && v.ndp == 4);
+	  ZdfTestCheck(v == ZuDecimal{"43.0700"});
 	  break;
       }
       if (i >= 308) {
@@ -378,8 +379,8 @@ struct Test {
     });
   }
   void run_read2() {
-    series->find(ZuFixed{425, 1}, [this](auto &rc, ZuFixed v) {
-      ZdfTestCheck(v.mantissa == 4301 && v.ndp == 2);
+    series->find(ZuDecimal{"42.5"}, [this](auto &rc, ZuDecimal v) {
+      ZdfTestCheck(v == ZuDecimal{"43.01"});
       rc.stop([this]() { run_read3(); });
       return false;
     }, [](ZeException error) {
@@ -389,8 +390,8 @@ struct Test {
     });
   }
   void run_read3() {
-    series->find(ZuFixed{43020, 3}, [this](auto &rc, ZuFixed v) {
-      ZdfTestCheck(v.mantissa == 4302 && v.ndp == 2);
+    series->find(ZuDecimal{"43.020"}, [this](auto &rc, ZuDecimal v) {
+      ZdfTestCheck(v == ZuDecimal{"43.02"});
       rc.purge();
       rc.stop([this]() { run_read4(); });
       return false;
@@ -401,7 +402,7 @@ struct Test {
     });
   }
   void run_read4() {
-    reader = series->find(ZuFixed{44, 0}, [](auto &, ZuFixed) {
+    reader = series->find(ZuDecimal{44}, [](auto &, ZuDecimal) {
       failure = "unmatched find delivered a value";
       return false;
     }, failTest(), [this] {
@@ -413,8 +414,8 @@ struct Test {
     });
   }
   void run_read5() {
-    ZdfTestCheck(series->blkCount() == 4);
-    series->lookup(1, ZuFixed{42, 0}, [this](Zdf::LookupResult result) {
+    ZdfTestCheck(series->blkCount() == 1);
+    series->lookup(1, ZuDecimal{42}, [this](Zdf::LookupResult result) {
       ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == 1);
       boundedRead();
     });
@@ -425,13 +426,13 @@ struct Test {
       checkRead(result, 0, 1);
       series->read(1, {values, 4}, [this](Zdf::ReadResult result) {
 	checkRead(result, 4, 5);
-	ZdfTestCheck(values[0].mantissa == 42 && values[0].ndp == 0);
-	ZdfTestCheck(values[1].mantissa == 4301 && values[1].ndp == 2);
-	ZdfTestCheck(values[2].mantissa == 4302 && values[2].ndp == 2);
-	ZdfTestCheck(values[3].mantissa == 43030 && values[3].ndp == 3);
+	ZdfTestCheck(values[0] == ZuDecimal{42});
+	ZdfTestCheck(values[1] == ZuDecimal{"43.01"});
+	ZdfTestCheck(values[2] == ZuDecimal{"43.02"});
+	ZdfTestCheck(values[3] == ZuDecimal{"43.030"});
 	series->read(307, values, [this](Zdf::ReadResult result) {
 	  checkRead(result, 1, 308);
-	  ZdfTestCheck(values[0].mantissa == 430700 && values[0].ndp == 4);
+	  ZdfTestCheck(values[0] == ZuDecimal{"43.0700"});
 	  if (injectFaults)
 	    afterStore([this] { boundedAppend(); });
 	  else
@@ -443,19 +444,88 @@ struct Test {
 
   void boundedAppend() {
     series->write([this](ZmRef<TestSeries::Writer> w) {
+      constexpr auto before = Zdf::MaxBlkCount + 1;
+      const ZuDecimal appended{"43.08"};
+      for (auto i = series->count(); i < before; ++i) ZdfTestCheck(w->write(appended));
+      ZdfTestCheck(series->blkCount() == 2);
       evict(series, 0);
-      FaultTbl::hold([w] {
-	for (unsigned i = 0; i < Zdf::MaxBlkCount; ++i)
-	  ZdfTestCheck(w->write(430800));
+      FaultTbl::hold([w, appended] {
+	for (unsigned i = 1; i < Zdf::MaxBlkCount; ++i)
+	  ZdfTestCheck(w->write(appended));
+	ZdfTestCheck(w->write(ZuDecimal{"43.09"}));
 	FaultTbl::release(false);
       });
-      series->read(0, values, [this, w](Zdf::ReadResult result) {
-	checkRead(result, 308, 308);
-	ZdfTestCheck(series->count() == 308 + Zdf::MaxBlkCount);
-	ZdfTestCheck(series->blkCount() == 5 && values[307].mantissa == 430700);
-	w->stop([this] { coldLoadCancel(); });
+      series->read(before - 308, values, [this, w, appended](Zdf::ReadResult result) {
+	checkRead(result, 308, before);
+	ZdfTestCheck(series->count() == before + Zdf::MaxBlkCount);
+	ZdfTestCheck(series->blkCount() == 3 && values[307] == appended);
+	w->stop([this] { checkLaterBlock(); });
       });
-    }, failTest(), 4);
+    }, failTest());
+  }
+  void checkLaterBlock() {
+    constexpr auto last = Zdf::Offset(2) * Zdf::MaxBlkCount;
+    const ZuDecimal target{"43.09"};
+    series->write([this, target](auto writer) {
+      series->lookup(0, target, [this, writer](Zdf::LookupResult result) {
+	ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == last);
+	writer->stop([this] { readLaterBlock(); });
+      });
+    }, failTest());
+  }
+  void readLaterBlock() {
+    constexpr auto last = Zdf::Offset(2) * Zdf::MaxBlkCount;
+    const ZuDecimal target{"43.09"};
+    series->lookup(0, target, [this, target](Zdf::LookupResult result) {
+      ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == last);
+      series->read(last, values, [this, target](Zdf::ReadResult tail) {
+	checkRead(tail, 1, last + 1);
+	ZdfTestCheck(values[0] == target);
+	resumeRollover();
+      });
+    });
+  }
+  void resumeRollover() {
+    // Every distinct value requires 17 bytes. The reset marker fits in the
+    // remaining space, but the next value must start a new block.
+    constexpr auto count = Zdf::BlkSize / 17;
+    store->openSeries<Zdf::Decoder, true>(0, "resume_rollover", [this](auto opened) {
+      if (!opened) {
+	failure = "open resume rollover series";
+	finish();
+	return;
+      }
+      opened->write([this, opened](auto writer) {
+	for (unsigned i = 1; i <= count; ++i) ZdfTestCheck(writer->write(ZuDecimal{i}));
+	ZdfTestCheck(writer->encoder().end() - writer->encoder().pos() == Zdf::BlkSize % 17);
+	writer->stop([this, opened] {
+	  opened->write([this, opened](auto resumed) {
+	    ZdfTestCheck(resumed->encoder().offset() == count);
+	    ZdfTestCheck(resumed->write(ZuDecimal{count + 1}));
+	    ZdfTestCheck(opened->blkCount() == 2 && opened->count() == count + 1);
+	    resumed->stop([this] { readResumeRollover(); });
+	  }, failTest());
+	});
+      }, failTest());
+    });
+  }
+  void readResumeRollover() {
+    constexpr auto count = Zdf::BlkSize / 17;
+    store->openSeries<Zdf::Decoder, false>(0, "resume_rollover", [this](auto opened) {
+      if (!opened) {
+	failure = "reopen resume rollover series";
+	finish();
+	return;
+      }
+      opened->lookup(0, ZuDecimal{count}, [this, opened](Zdf::LookupResult result) {
+	ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == count - 1);
+	opened->read(count - 1, {values, 2}, [this](Zdf::ReadResult tail) {
+	  checkRead(tail, 2, count + 1);
+	  ZdfTestCheck(values[0] == ZuDecimal{count} && values[1] == ZuDecimal{count + 1});
+	  coldLoadCancel();
+	});
+      });
+    });
   }
 
   struct Receiver {
@@ -463,7 +533,7 @@ struct Test {
     Zdf::StopFn		caughtUpFn;
     Zdf::ErrorFn	errorFn;
 
-    void value(TestSeries::Reader::Ctrl &ctrl, ZuFixed value) { valueFn(ctrl, value); }
+    void value(TestSeries::Reader::Ctrl &ctrl, ZuDecimal value) { valueFn(ctrl, value); }
     void caughtUp() { caughtUpFn(); }
     void error(ZeException e) { errorFn(ZuMv(e)); }
   };
@@ -509,7 +579,7 @@ struct Test {
       FaultTbl::release(missing);
     });
     reader = series->follow(0, Receiver{
-      [life = ZuPtr{new ReceiverLife{receiverDestroyed}}](auto &, ZuFixed) {
+      [life = ZuPtr{new ReceiverLife{receiverDestroyed}}](auto &, ZuDecimal) {
 	ZdfTestCheck(!life->destroyed);
 	failure = "coldLoadCancel value";
 	return false;
@@ -527,7 +597,7 @@ struct Test {
       FaultTbl::release(true);
     });
     reader = series->follow(0, Receiver{
-      [life = ZuPtr{new ReceiverLife{failedRxDestroyed}}](auto &, ZuFixed) {
+      [life = ZuPtr{new ReceiverLife{failedRxDestroyed}}](auto &, ZuDecimal) {
 	ZdfTestCheck(!life->destroyed);
 	failure = "coldLoadFailure value";
 	return false;
@@ -573,14 +643,14 @@ struct Test {
 	});
 	followSeries->write([this](ZmRef<TestSeries::Writer> w) {
 	  followTail(ZuMv(w));
-	}, failTest(), 0);
+	}, failTest());
       });
   }
 
   void followTail(ZmRef<TestSeries::Writer> w) {
     reader = followSeries->follow(Zdf::MaxOffset, Receiver{
-      [this](auto &ctrl, ZuFixed value) {
-	ZdfTestCheck(handoffs == 1 && value.mantissa == 7);
+      [this](auto &ctrl, ZuDecimal value) {
+	ZdfTestCheck(handoffs == 1 && value == ZuDecimal{7});
 	ZdfTestCheck(ctrl.reader.offset() == ++deliveries);
 	return true;
       },
@@ -614,8 +684,8 @@ struct Test {
   void followControl() {
     deliveries = 0;
     reader = followSeries->follow(0, Receiver{
-      [this](auto &ctrl, ZuFixed value) {
-	ZdfTestCheck(value.mantissa == 7);
+      [this](auto &ctrl, ZuDecimal value) {
+	ZdfTestCheck(value == ZuDecimal{7});
 	ZdfTestCheck(ctrl.reader.offset() == ++deliveries);
 	if (deliveries == 1) {
 	  ctrl.pause();
@@ -639,40 +709,41 @@ struct Test {
   void liveFind() {
     auto observed = deliveries;
     auto caughtUp = handoffs;
-    reader = followSeries->find(ZuFixed{9, 0}, [this, observed, caughtUp](auto &ctrl, ZuFixed v) {
-      ZdfTestCheck(v.mantissa == 9 && handoffs == caughtUp + 1);
-      ZdfTestCheck(++deliveries == observed + 1);
-      ctrl.stop();
-      return false;
-    }, failTest(), [this, observed] {
-      ++handoffs;
-      ZdfTestCheck(deliveries == observed);
-      followSeries->write([this, observed](auto w) {
-	ZdfTestCheck(w->write(8) && deliveries == observed);
-	ZdfTestCheck(w->write(9));
-	followSeries->run([this, observed, w] {
-	  ZdfTestCheck(deliveries == observed + 1);
-	  w->stop([this] {
-	    reader = nullptr;
-	    fixedNull();
+    reader = followSeries->find(
+      ZuDecimal{9}, [this, observed, caughtUp](auto &ctrl, ZuDecimal v) {
+	ZdfTestCheck(v == ZuDecimal{9} && handoffs == caughtUp + 1);
+	ZdfTestCheck(++deliveries == observed + 1);
+	ctrl.stop();
+	return false;
+      }, failTest(), [this, observed] {
+	++handoffs;
+	ZdfTestCheck(deliveries == observed);
+	followSeries->write([this, observed](auto w) {
+	  ZdfTestCheck(w->write(8) && deliveries == observed);
+	  ZdfTestCheck(w->write(9));
+	  followSeries->run([this, observed, w] {
+	    ZdfTestCheck(deliveries == observed + 1);
+	    w->stop([this] {
+	      reader = nullptr;
+	      decimalNull();
+	    });
 	  });
-	});
-      }, failTest(), 0);
-    });
+	}, failTest());
+      });
   }
 
-  void fixedNull() {
-    store->openSeries<Zdf::Decoder, true>(0, "missing_fixed", [this](auto fixed) {
-      if (!fixed) {
-	failure = "open series for fixed null";
+  void decimalNull() {
+    store->openSeries<Zdf::Decoder, true>(0, "missing_decimal", [this](auto decimal) {
+      if (!decimal) {
+	failure = "open series for decimal null";
 	finish();
 	return;
       }
-      fixed->write([this, fixed](auto writer) {
-	ZdfTestCheck(writer->write(ZuCmp<int64_t>::null()));
-	writer->stop([this, fixed] {
+      decimal->write([this, decimal](auto writer) {
+	ZdfTestCheck(writer->write(ZuDecimal{}));
+	writer->stop([this, decimal] {
 	  auto n = deliveries;
-	  reader = fixed->seek(0, [this](auto &, ZuFixed v) {
+	  reader = decimal->seek(0, [this](auto &, ZuDecimal v) {
 	    ZdfTestCheck(ZuNull(v));
 	    ++deliveries;
 	    return true;
@@ -684,7 +755,7 @@ struct Test {
 	    });
 	  });
 	});
-      }, failTest(), 0);
+      }, failTest());
     });
   }
 
@@ -768,13 +839,13 @@ int main(int argc, char **argv)
     test.injectFaults = !module;
     if (!interrupted) {
       store->run(0, []() {
-        store->open([](bool ok) {
+	store->open([](bool ok) {
 	  if (!ok) failure = "opening Zdf store";
 	  if (ok)
 	    test.run();
 	  else
 	    finish();
-        });
+	});
       });
       waitFor(finished);
     }

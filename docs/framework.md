@@ -120,8 +120,8 @@ acquisition and the upstream runtime exemption.
 
 ### Fixed and floating point
 - use CPU/GPU device-native types for quantitative analysis
-- use `ZuDecimal` for precise decimal calculations of financial values
-- use `ZuFixed` for consistent decimal printing/scanning
+- use `ZuDecimal` for exact decimal arithmetic, parsing, and formatting
+- use decimal formatting metadata for display precision
 
 ### Compile-time data and matching
 - Use `ZuTypeList` and `ZuSeq` for compile-time tables, associative containers, and sequences.

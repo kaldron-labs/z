@@ -42,23 +42,21 @@ ZfStruct(ZdfAPI, (Frame, FB),
   (epoch,	(Ctor<4>),		DateTime),
   (starts,	(Ctor<5>, Mutable),	UInt64Vec));
 
-struct SeriesFixed {
-friend ZfStructPrint ZuPrintType(SeriesFixed *);
-friend Zfb::AsTable<"Zdf.DB.fbs.SeriesFixed"> ZfbFmt(SeriesFixed *);
+struct SeriesDecimal {
+friend ZfStructPrint ZuPrintType(SeriesDecimal *);
+friend Zfb::AsTable<"Zdf.DB.fbs.SeriesDecimal"> ZfbFmt(SeriesDecimal *);
 
   SeriesID	id;		// 1-based
   IDString	name;
-  Fixed0	first;		// first value in series
+  ZuDecimal	first;		// first value in series
   ZuDateTime	epoch;		// time origin for a time series
   BlkOffset	blkOffset;	// first block
-  NDP		ndp;		// NDP of first value in series
 };
 
-ZfStruct(ZdfAPI, (SeriesFixed, FB),
+ZfStruct(ZdfAPI, (SeriesDecimal, FB),
   (id,		(Ctor<0>, Keys<0>, Descend<0>),	UInt32),
   (name,	(Ctor<1>, Keys<1>),		String),
-  (first,	(Ctor<2>, Mutable),		Int64),
-  (ndp,		(Ctor<5>, Mutable),		UInt8),
+  (first,	(Ctor<2>, Mutable),		Decimal),
   (epoch,	(Ctor<3>),			DateTime),
   (blkOffset,	(Ctor<4>, Mutable),		UInt64));
 
@@ -80,25 +78,23 @@ ZfStruct(ZdfAPI, (SeriesFloat, FB),
   (epoch,	(Ctor<3>),			DateTime),
   (blkOffset,	(Ctor<4>, Mutable),		UInt64));
 
-struct BlkFixed {
-friend ZfStructPrint ZuPrintType(BlkFixed *);
-friend Zfb::AsTable<"Zdf.DB.fbs.BlkFixed"> ZfbFmt(BlkFixed *);
+struct BlkDecimal {
+friend ZfStructPrint ZuPrintType(BlkDecimal *);
+friend Zfb::AsTable<"Zdf.DB.fbs.BlkDecimal"> ZfbFmt(BlkDecimal *);
 
   BlkOffset	blkOffset;
   Offset	offset;
-  Fixed0	last;
+  ZuDecimal	last;
   SeriesID	seriesID;
   BlkCount	count;
-  NDP		ndp;
 };
 
-ZfStruct(ZdfAPI, (BlkFixed, FB),
+ZfStruct(ZdfAPI, (BlkDecimal, FB),
   (seriesID,	(Ctor<3>, Keys<0>, Group<0>),	UInt32),
   (blkOffset,	(Ctor<0>, Keys<0>),		UInt64),
   (offset,	(Ctor<1>, Mutable),		UInt64),
-  (last,	(Ctor<2>, Mutable),		Int64),
-  (count,	(Ctor<4>, Mutable),		UInt16),
-  (ndp,		(Ctor<5>, Mutable),		UInt8));
+  (last,	(Ctor<2>, Mutable),		Decimal),
+  (count,	(Ctor<4>, Mutable),		UInt16));
 
 struct BlkFloat {
 friend ZfStructPrint ZuPrintType(BlkFloat *);
@@ -135,9 +131,9 @@ ZfStruct(ZdfAPI, (BlkData, FB),
   (buf,		(Mutable),					Bytes));
 
 ZdbTableDerive(FrameTable, Frame);
-ZdbTableDerive(SeriesFixedTable, SeriesFixed);
+ZdbTableDerive(SeriesDecimalTable, SeriesDecimal);
 ZdbTableDerive(SeriesFloatTable, SeriesFloat);
-ZdbTableDerive(BlkFixedTable, BlkFixed);
+ZdbTableDerive(BlkDecimalTable, BlkDecimal);
 ZdbTableDerive(BlkFloatTable, BlkFloat);
 ZdbTableDerive(BlkDataTable, BlkData);
 

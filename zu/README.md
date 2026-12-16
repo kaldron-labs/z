@@ -220,12 +220,11 @@ bindings and [runtime reflection](../docs/framework.md#reflection).
 | [`Zu_nan*`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIntrin.hh), [`Zu_isnan`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIntrin.hh#L197); [`ZuIntrin::nan`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIntrin.hh#L250), [`ZuIntrin::isnan`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIntrin.hh#L258) | Generate and test floating-point NaNs |
 | [`Zu_bswap*`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIntrin.hh), [`Zu_clz*`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIntrin.hh), [`Zu_ctz*`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuIntrin.hh) | Swap integer bytes and count leading/trailing zero bits |
 | [`ZuByteSwap`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuByteSwap.hh), [`ZuBigEndian`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuByteSwap.hh), [`ZuLittleEndian`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuByteSwap.hh) | Store values in swapped, big-endian or little-endian representation |
-| [`ZuFixed`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuFixed.hh) | Represent a mantissa with a runtime decimal scale, null/reset sentinels and scanning/formatting conversions |
-| [`ZuDecimal`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDecimal.hh), [`ZuDecimalFn`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDecimalFn.hh) | Use fixed decimal arithmetic with 18 integer and 18 fractional digits and its shared arithmetic helpers |
+| [`ZuDecimal`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDecimal.hh), [`ZuDecimalFn`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDecimalFn.hh) | Use exact base-10 arithmetic with 20 integer and 18 fractional digits |
 
-Fixed and decimal types have bounded precision/range; follow their parsing and
-arithmetic contracts when converting from binary floating point. See
-[decimal tests](test/ZuDecimalTest.cc).
+Use `ZuDecimal::fromScaled` to import a signed mantissa and its source scale.
+It reports a null decimal on overflow or loss of precision. Use decimal
+formatters to set the display precision. [Decimal tests](test/ZuDecimalTest.cc)
 
 ## Packed state
 
@@ -322,6 +321,11 @@ diagnostics.
 
 The headers [zu_bitmap.h](https://github.com/kaldron-labs/z/blob/main/zu/src/zu_bitmap.h), [zu_decimal.h](https://github.com/kaldron-labs/z/blob/main/zu/src/zu_decimal.h)
 and [zu_time.h](https://github.com/kaldron-labs/z/blob/main/zu/src/zu_time.h) expose bitmap, decimal and time facilities to C.
+
+Rebuild C callers of `zu_decimal_from_int`, `zu_decimal_to_int`, and
+`zu_decimal_round` for the signed 128-bit integer signatures. Check the
+returned integer against the destination range before narrowing. Use
+`zu_decimal_out_len` to size output, including the terminator.
 
 ## Examples and tests
 

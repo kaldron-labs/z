@@ -16,8 +16,8 @@ ZuDerive(SignedValues,
   (ZtArray<int128_t, ZtArrayHeapID<"zprotocvalues.Signed">>));
 ZuDerive(UnsignedValues,
   (ZtArray<uint128_t, ZtArrayHeapID<"zprotocvalues.Unsigned">>));
-ZuDerive(FixedValues,
-  (ZtArray<ZuFixed, ZtArrayHeapID<"zprotocvalues.Fixed">>));
+ZuDerive(Amounts,
+  (ZtArray<ZuDecimal, ZtArrayHeapID<"zprotocvalues.Amounts">>));
 ZuDerive(DecimalValues,
   (ZtArray<ZuDecimal, ZtArrayHeapID<"zprotocvalues.Decimal">>));
 ZuDerive(TimeValues,
@@ -32,29 +32,29 @@ ZuDerive(HwBitmapValues,
   (ZtArray<ZmBitmap, ZtArrayHeapID<"zprotocvalues.HwBitmap">>));
 
 struct HandRow {
-  int128_t signedWide;
-  uint128_t unsignedWide;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time;
-  ZuDateTime dateTime;
-  SignedValues signedValues;
-  UnsignedValues unsignedValues;
-  FixedValues fixedValues;
-  DecimalValues decimalValues;
-  TimeValues timeValues;
-  DateValues dateValues;
+  int128_t		signedWide;
+  uint128_t		unsignedWide;
+  ZuDecimal		amount;
+  ZuDecimal		decimal;
+  ZuTime		time;
+  ZuDateTime		dateTime;
+  SignedValues		signedValues;
+  UnsignedValues	unsignedValues;
+  Amounts		amounts;
+  DecimalValues		decimalValues;
+  TimeValues		timeValues;
+  DateValues		dateValues;
 };
 ZfStruct(, (HandRow, PB),
   (signedWide, (PB::FieldID<1>),	Int128),
   (unsignedWide, (PB::FieldID<2>),	UInt128),
-  (fixed, (PB::FieldID<3>),		Fixed),
+  (amount, (PB::FieldID<3>),		Decimal),
   (decimal, (PB::FieldID<4>),		Decimal),
   (time, (PB::FieldID<5>),		Time),
   (dateTime, (PB::FieldID<6>),		DateTime),
   (signedValues, (PB::FieldID<7>),	Int128Vec),
   (unsignedValues, (PB::FieldID<8>),	UInt128Vec),
-  (fixedValues, (PB::FieldID<9>),	FixedVec),
+  (amounts, (PB::FieldID<9>),		DecimalVec),
   (decimalValues, (PB::FieldID<10>),	DecimalVec),
   (timeValues, (PB::FieldID<11>),	TimeVec),
   (dateValues, (PB::FieldID<12>),	DateTimeVec));
@@ -81,16 +81,16 @@ template <typename A, typename B>
 static bool same(const A &a, const B &b)
 {
   return a.signedWide == b.signedWide &&
-    a.unsignedWide == b.unsignedWide && a.fixed == b.fixed &&
+    a.unsignedWide == b.unsignedWide && a.amount == b.amount &&
     a.decimal == b.decimal && a.time == b.time &&
     a.dateTime == b.dateTime &&
     a.signedValues.length() == 1 && b.signedValues.length() == 1 &&
     a.signedValues[0] == b.signedValues[0] &&
     a.unsignedValues.length() == 1 && b.unsignedValues.length() == 1 &&
     a.unsignedValues[0] == b.unsignedValues[0] &&
-    a.fixedValues.length() == 2 && b.fixedValues.length() == 2 &&
-    a.fixedValues[0] == b.fixedValues[0] &&
-    a.fixedValues[1] == b.fixedValues[1] &&
+    a.amounts.length() == 2 && b.amounts.length() == 2 &&
+    a.amounts[0] == b.amounts[0] &&
+    a.amounts[1] == b.amounts[1] &&
     a.decimalValues.length() == 1 && b.decimalValues.length() == 1 &&
     a.decimalValues[0] == b.decimalValues[0] &&
     a.timeValues.length() == 1 && b.timeValues.length() == 1 &&
@@ -116,18 +116,18 @@ static void values()
   demo::ValueRow input;
   input.signedWide = -42;
   input.unsignedWide = (uint128_t(uint64_t(-1)) << 64) | 2;
-  input.fixed = ZuFixed{-12345, 2};
+  input.amount = ZuDecimal{"-99999999999999999999.999999999999999999"};
   input.decimal = ZuDecimal{"123.456"};
   input.time = ZuTime{123, 456};
   input.dateTime = ZuDateTime{2024, 2, 29, 12, 34, 56, 789};
   input.signedValues.push(-123);
   input.unsignedValues.push((uint128_t(1) << 80) | 7);
-  input.fixedValues.push(ZuFixed{17, 1});
-  input.fixedValues.push(ZuFixed{-52, 2});
+  input.amounts.push(ZuDecimal{"1.7"});
+  input.amounts.push(ZuDecimal{"-0.52"});
   input.decimalValues.push(ZuDecimal{"-12.25"});
   input.timeValues.push(ZuTime{456, 789});
   input.dateValues.push(ZuDateTime{2025, 1, 2, 3, 4, 5, 6});
-  input.indexed.add("one", ZuFixed{123, 2});
+  input.indexed.add("one", ZuDecimal{"1.23"});
   input.ip = ZiIP{"127.0.0.1"};
   input.ips.push(ZiIP{"::1"});
   input.bitmap = ZtBitmap{128};
@@ -146,7 +146,7 @@ static void values()
   ZuCheck(!builder.failed() && Zpb::verify<demo::ValueRow>(wire));
   auto loaded = Zpb::load<demo::ValueRow>(wire);
   ZuCheck(same(loaded, input));
-  ZuFixed expected{123, 2};
+  ZuDecimal expected{"1.23"};
   ZuCheck(loaded.indexed.count_() == 1 &&
     loaded.indexed.findVal("one") == expected);
   ZuCheck(sameExtra(loaded, input));

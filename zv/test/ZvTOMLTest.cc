@@ -549,8 +549,8 @@ struct TOMLNumbers {
   int enum_ = TOMLValues::Normal;
   uint128_t flags = 0;
   double float_ = 0;
-  ZuFixed fixed;
-  ZuDecimal decimal;
+  ZuDecimal	fixed;
+  ZuDecimal	decimal;
   ZuTime time;
   ZtArray<int> ints;
 };
@@ -561,7 +561,7 @@ ZfStruct(, (TOMLNumbers, TOML),
   (flags, (Ctor<3>, Flags<TOMLFlags::Map>),		UInt128),
   (float_, (Ctor<4>, (Range<-1000.0, 1000.0>)),		Float),
   (fixed, (Ctor<5>,
-    (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Fixed),
+    (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Decimal),
   (decimal, (Ctor<6>,
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Decimal),
   (time, (Ctor<7>, TOMLUnix9),				Time),
@@ -615,9 +615,9 @@ ZfStruct(, (TOMLFloats, TOML),
   (finite, (Ctor<0>),		Float),
   (inf, (Ctor<1>),		Float),
   (nan, (Ctor<2>),		Float));
-struct TOMLWideNumbers { ZuFixed fixed; ZuDecimal decimal; };
+struct TOMLWideNumbers { ZuDecimal fixed; ZuDecimal decimal; };
 ZfStruct(, (TOMLWideNumbers, TOML),
-  (fixed, (Ctor<0>),		Fixed),
+  (fixed, (Ctor<0>),		Decimal),
   (decimal, (Ctor<1>),		Decimal));
 
 struct TOMLKeys {
@@ -1133,7 +1133,7 @@ static void conversionMatrix()
   ZuCheck(value.enum_ == TOMLValues::Low);
   ZuCheck(value.flags == (TOMLFlags::Bit0() | TOMLFlags::Bit2()));
   ZuCheck(value.float_ == 125.0);
-  ZuCheck(value.fixed == ZuFixed{ZuDecimal{"12.5"}});
+  ZuCheck(value.fixed == ZuDecimal{"12.5"});
   ZuCheck(value.decimal == ZuDecimal{"-0.125"});
   ZuCheck(value.time.sec() == 1700000000 && value.time.nsec() == 250000000);
   ZuCheck(value.ints.length() == 3 && value.ints[0] == 1 &&
@@ -1141,13 +1141,13 @@ static void conversionMatrix()
 
   auto basedNumbers = ZfTOML::handler<TOMLNumbers>(ZfTOML::scan(
     "float_ = 0x2a\nfixed = 0o52\ndecimal = 0b101010\n").p<1>()).ctor();
-  ZuCheck(basedNumbers.float_ == 42 && basedNumbers.fixed == ZuFixed{42} &&
+  ZuCheck(basedNumbers.float_ == 42 && basedNumbers.fixed == ZuDecimal{42} &&
     basedNumbers.decimal == ZuDecimal{42});
   auto separatedNumbers = ZfTOML::handler<TOMLNumbers>(ZfTOML::scan(
     "float_ = 1_2.5_0e+1\nfixed = 1_2.5_0\n"
     "decimal = -1_2.5_0e-1\n").p<1>()).ctor();
   ZuCheck(separatedNumbers.float_ == 125 &&
-    separatedNumbers.fixed == ZuFixed{ZuDecimal{"12.5"}} &&
+    separatedNumbers.fixed == ZuDecimal{"12.5"} &&
     separatedNumbers.decimal == ZuDecimal{"-1.25"});
 
   TOMLNumbers loaded;
@@ -1444,6 +1444,16 @@ static void numbersDates()
     ZfTOML::handler<TOMLWideNumbers>(ZfTOML::scan(
       "fixed = 1e1000000\n").p<1>()).ctor();
   }));
+  auto wide = ZfTOML::handler<TOMLWideNumbers>(ZfTOML::scan(
+    "fixed = 99999999999999999999999999999999999999e-18\n"
+    "decimal = -0.00000000000000000001e2\n").p<1>()).ctor();
+  ZuCheck(wide.fixed.value == ZuDecimal::maximum());
+  ZuCheck(wide.decimal.value == -1);
+  wide.fixed = ZuDecimal{"90000000000000000000"};
+  ZtString<> wideOut;
+  ZfTOML::save(wideOut, wide);
+  auto wideRound = ZfTOML::handler<TOMLWideNumbers>(ZfTOML::scan(wideOut).p<1>()).ctor();
+  ZuCheck(wideRound.fixed == wide.fixed && wideRound.decimal == wide.decimal);
   {
     ZuTestRepeat(invalidDates, 5);
     for (auto bad: {

@@ -160,7 +160,7 @@ int presence(const T &v) {
       if (null) return Optional ? Presence::Omit : Presence::Null;
     }
   } else if constexpr (
-      Code == ZfFieldTC::Float || Code == ZfFieldTC::Fixed ||
+      Code == ZfFieldTC::Float ||
       Code == ZfFieldTC::Decimal || Code == ZfFieldTC::Time ||
       Code == ZfFieldTC::DateTime) {
     if (ZuNull(v)) return Optional ? Presence::Omit : Presence::Null;
@@ -271,8 +271,6 @@ void lexical(const T &v, Put &&put) {
 	s << ZuBoxed(f).template fmt<Fmt>();
 	if (e) { s << 'e'; if (e > 0) s << '+'; s << e; }
       }
-    } else if constexpr (Code == ZfFieldTC::Fixed) {
-      s << ZuFixed(v).template fmt<typename NumberFmt<Props>::Fmt>();
     } else if constexpr (Code == ZfFieldTC::Decimal) {
       s << ZuDecimal(v).template fmt<typename NumberFmt<Props>::Fmt>();
     } else if constexpr (Code == ZfFieldTC::Time || Code == ZfFieldTC::DateTime) {

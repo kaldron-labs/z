@@ -14,6 +14,7 @@
 #endif
 
 #include <zof/ZuAssert.hh>
+#include <zof/ZuInt.hh>
 
 namespace Zu_ { template <typename T> struct IsTuple; }
 
@@ -60,13 +61,10 @@ namespace ZuDecimalFn {
     return pow10[i];
   }
 
+  // 10^38 is the largest decimal power representable in uint128_t.
   inline constexpr uint128_t pow10_128(unsigned i) {
-    uint128_t v;
-    if (ZuLikely(i < 20U))
-      v = pow10_64(i);
-    else
-      v = uint128_t(pow10_64(i - 19U)) *uint128_t(10000000000000000000ULL);
-    return v;
+    if (ZuLikely(i < 20U)) return pow10_64(i);
+    return uint128_t(pow10_64(i - 19U)) * pow10_64(19);
   }
 
   template <unsigned Size,
@@ -136,14 +134,13 @@ namespace ZuDecimalFn {
   template <> struct Pow10<36U> : public Pow10_128<36U> { };
   template <> struct Pow10<37U> : public Pow10_128<37U> { };
   template <> struct Pow10<38U> : public Pow10_128<38U> { };
-  template <> struct Pow10<39U> : public Pow10_128<39U> { };
 
   // ndp() uses a binary search to determine the number of decimal
   // places needed for a fractional decimal scaled by 10^N
   template <typename R, unsigned N = 18>
   static constexpr R ndp(uint64_t f) {
     ZuAssert(N == 18 || N == 9 || N == 6);
-    if (ZuLikely(!f)) return 0;
+    if (ZuLikely(!f)) return {};
     unsigned ndp = N;
     if constexpr (N >= 18)
       if (!(f % 1000000000)) { f /= 1000000000; ndp -= 9; }

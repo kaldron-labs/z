@@ -21,3 +21,4 @@
 - [018 · verifier findings](018_verifier_findings/index.md) · 2026-12-06
 - [019 · Memcheck diagnosis](019_memcheck_diagnosis/index.md) · 2026-12-06
 - [020 · 64-bit semantic versions](020_semver_64/index.md) · 2026-12-14
+- [021 · 128-bit decimal arithmetic and Zdf series](021_i128/index.md) · 2026-12-15

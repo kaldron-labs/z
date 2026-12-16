@@ -2580,14 +2580,7 @@ Relevant counterparts: [standard containers](https://eel.is/c++draft/containers)
 </thead>
 <tbody>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuFixed.hh"><code>ZuFixed</code></a><br>➕ mantissa plus runtime decimal scale, null/reset sentinels and scan/format conversions<br>➖ constrained precision/range</td>
-  <td>N/A</td>
-  <td>Partial: <a href="https://github.com/boostorg/multiprecision/blob/master/include/boost/multiprecision/cpp_int.hpp">Boost.Multiprecision</a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdldfp/bdldfp_decimal.h"><code>bdldfp::Decimal64</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdldfp/bdldfp_decimal.h"><code>Decimal128</code></a></td>
-  <td>Partial: <a href="https://docs.rs/rust_decimal/latest/rust_decimal/struct.Decimal.html"><code>rust_decimal::Decimal</code></a> (different precision)</td>
-</tr>
-<tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDecimal.hh"><code>ZuDecimal</code></a><br>➕ decimal arithmetic with 18 integer and 18 fractional digits<br>➖ fixed precision/range</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDecimal.hh"><code>ZuDecimal</code></a><br>➕ decimal arithmetic with 20 integer and 18 fractional digits<br>➖ fixed precision/range</td>
   <td>N/A</td>
   <td>Partial: <a href="https://github.com/boostorg/multiprecision/blob/master/include/boost/multiprecision/cpp_dec_float.hpp"><code>boost::multiprecision::cpp_dec_float</code></a></td>
   <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdldfp/bdldfp_decimal.h"><code>bdldfp::Decimal128</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuDecimal.hh">ZuDecimal</a></td>

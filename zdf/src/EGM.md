@@ -9,11 +9,11 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 - `Store` opens named series and catalogued dataframes by namespace and name.
   `DataFrame` exposes ordered series and binds a native schema or runtime
   tuple factory. [ZdfStore.hh:Store] [Zdf.hh:DataFrame] [Zdf.hh:Binding]
-- `Series<Decoder>` exposes seek/find readers, writer acquisition, counts, and reader/writer shutdown. Reader `Ctrl` supports seek/find, callback replacement, pause, stop, and purge. `TimeSeries` converts epoch-relative nanoseconds. [ZdfSeries.hh:Series] [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:TimeSeries]
+- `Series<Decoder>` exposes seek/find readers, writer acquisition, counts, and reader/writer shutdown. Reader `Ctrl` supports seek/find, callback replacement, pause, stop, and purge. `TimeSeries` converts epoch-relative nanoseconds to scale-18 decimal seconds. [ZdfSeries.hh:Series] [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:TimeSeries]
 - `Decoder`, `DeltaDecoder`, `FloatDecoder`, and specialized `Encoder` types implement integer/run, delta, and XOR floating compression. `Blk` wraps packed metadata and cached payload rows. [ZdfCompress.hh:Decoder] [ZdfCompress.hh:DeltaDecoder] [ZdfCompress.hh:FloatDecoder] [ZdfBlk.hh:Blk]
 - `Stats` supplies count/total/mean/population variance/deviation; `StatsTree` adds duplicate-aware order, rank, median, and extrema. [ZdfStats.hh:Stats] [ZdfStats.hh:StatsTree]
-- Persistence records include the `Frame` catalog, `SeriesFixed`,
-  `SeriesFloat`, `BlkFixed`, `BlkFloat`, and `BlkData`.
+- Persistence records include the `Frame` catalog, `SeriesDecimal`,
+  `SeriesFloat`, `BlkDecimal`, `BlkFloat`, and `BlkData`.
   [ZdfSchema.hh:Frame] [CMakeLists.txt]
 
 ## Invariants
@@ -22,7 +22,7 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   its restored factory. Bindings, typed series handles, readers and writers
   retain the frame during use. [Zdf.hh:DataFrame] [ZdfSeries.hh:SeriesOwner]
 - Shard-sensitive series operations assert invocation on their owner. Store dispatch forwards through Zdb: `run` posts; `invoke` can execute inline on the owning shard. Dispatch itself is not a completion barrier. [ZdfSeries.hh:Series::invoked] [ZdfStore.hh:Series<Decoder>::run] [ZdfStore.hh:Series<Decoder>::invoke]
-- Block size/count limits are 4096; packed offsets use 47 bits and NDP uses five. Codec search callbacks must not skip beyond the offered run. [ZdfTypes.hh:BlkSize] [ZdfTypes.hh:MaxBlkCount] [ZdfBlk.hh:Blk::init] [ZdfCompress.hh:Decoder::search]
+- Block size/count limits are 4096; packed offsets use 47 bits and counts use 12 bits with count-minus-one encoding. Codec search callbacks must not skip beyond the offered run. [ZdfTypes.hh:BlkSize] [ZdfTypes.hh:MaxBlkCount] [ZdfBlk.hh:Blk::init] [ZdfCompress.hh:Decoder::search]
 - Value-based find requires monotonically increasing values. `readVec` requires positive length and sufficient caller storage. Historical callbacks can pause delivery by returning false; live notification ignores that return and uses explicit pause/stop controls. [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:Series::readVec] [ZdfSeries.hh:Reader::nextValue] [ZdfSeries.hh:Reader::notifyValue]
 - Only one writer is admitted per series. `stopWriting` does not invoke its callback when no writer exists. Writer acquisition can call its continuation inline when resuming a partially filled block. [ZdfSeries.hh:Series::write] [ZdfSeries.hh:Series::stopWriting] [ZdfSeries.hh:Series::write_loadedBlk]
 - A database has one schema major. Compatible higher minors persist schema

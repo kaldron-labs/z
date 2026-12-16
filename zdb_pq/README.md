@@ -63,14 +63,14 @@ bit width. SQL null and malformed byte widths produce SQL null.
 | --- | --- |
 | `zdb.uint8_text`, `zdb.uint16_text`, `zdb.uint32_text`, `zdb.uint64_text`, `zdb.uint128_text` | Unsigned base-ten integer |
 | `zdb.int8_text`, `zdb.int128_text` | Signed base-ten integer |
-| `zdb.fixed_text`, `zdb.decimal_text` | Exact decimal at scale 10¹⁸, with insignificant fractional zeros removed and `NaN` for the sentinel |
+| `zdb.decimal_text` | Exact decimal at scale 10¹⁸, with insignificant fractional zeros removed and `NaN` for the sentinel |
 | `zdb.time_text`, `zdb.datetime_text` | UTC with nine fractional digits for canonical values in years 0001–9999, or the exact signed pair `(seconds,nanoseconds)` |
 | `zdb.bitmap_text` | Ascending bit numbers and inclusive ranges, or empty text for the empty set |
 
 ```sql
 SELECT zdb.uint128_text('\xffffffffffffffffffffffffffffffff');
 SELECT zdb.int8_text('\x00');
-SELECT zdb.fixed_text('\x80000000000000001121d33597384000');
+SELECT zdb.decimal_text('\x80000000000000001121d33597384000');
 SELECT zdb.decimal_text('\x80000000000000000000000000000001');
 SELECT zdb.time_text('\x7fffffffffffffff800000003b9ac9ff');
 SELECT zdb.datetime_text('\x80000000000000008000000000000000');
@@ -89,7 +89,7 @@ and hash indexes.
 
 | SQL type | Representation and operations |
 | --- | --- |
-| [`zdecimal`](ext/zof/zdecimal.sql) | Fixed-point decimal with 18 integer and 18 fractional digits. Supports arithmetic, numeric casts, and `min`, `max`, `sum`, and `avg`. |
+| [`zdecimal`](ext/zof/zdecimal.sql) | Fixed-point decimal with 20 integer and 18 fractional digits. Supports arithmetic, numeric casts, and `min`, `max`, `sum`, and `avg`. |
 | [`ztime`](ext/zof/ztime.sql) | Time with nanosecond precision. Subtract two times to get elapsed seconds as `zdecimal`, or add decimal seconds to a time. |
 | [`zbitmap`](ext/zof/zbitmap.sql) | Variable-length bitmap. Accepts comma-separated bit numbers and ranges such as `1,3-5`. Supports membership tests, range updates, and bitwise operations. |
 

@@ -199,7 +199,7 @@ struct YAMLNumbers {
   int			enum_ = YAMLValues::Normal;
   uint128_t		flags = 0;
   double		float_ = 0;
-  ZuFixed		fixed;
+  ZuDecimal		fixed;
   ZuDecimal		decimal;
   ZuTime		time;
   TestArray<int>	ints;
@@ -211,7 +211,7 @@ ZfStruct(, (YAMLNumbers, YAML),
   (flags, (Ctor<3>, Flags<YAMLFlags::Map>),		UInt128),
   (float_, (Ctor<4>, (Range<-1000.0, 1000.0>)),		Float),
   (fixed, (Ctor<5>,
-    (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Fixed),
+    (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Decimal),
   (decimal, (Ctor<6>,
     (Range<ZuDecimal{-1000}, ZuDecimal{1000}>)),	Decimal),
   (time, (Ctor<7>, YAMLUnix9),				Time),
@@ -715,7 +715,7 @@ static void handlers()
   ZuCheck(numbers.enum_ == YAMLValues::Low);
   ZuCheck(numbers.flags == (YAMLFlags::Bit0() | YAMLFlags::Bit2()));
   ZuCheck(numbers.float_ == 125.0);
-  ZuCheck(numbers.fixed == ZuFixed{ZuDecimal{"12.5"}});
+  ZuCheck(numbers.fixed == ZuDecimal{"12.5"});
   ZuCheck(numbers.decimal == ZuDecimal{"-0.125"});
   ZuCheck(numbers.time.sec() == 1700000000 &&
     numbers.time.nsec() == 250000000);

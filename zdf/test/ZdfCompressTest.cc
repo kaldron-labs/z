@@ -15,12 +15,12 @@ static bool roundTrip() {
   using Encoder = Zdf::Encoder<Decoder>;
 
   uint8_t p[4096], n[4096];
-  for (int64_t i = 0; i < 63; i++) {
-    int64_t j = 1; j <<= i;
+  for (int128_t i = 0; i < 127; i++) {
+    int128_t j = 1; j <<= i;
     {
       Encoder pw{p, p + 4096};
       Encoder nw{n, n + 4096};
-      for (int64_t k = 0; k < 10; k++) {
+      for (int128_t k = 0; k < 10; k++) {
 	for (unsigned l = 0; l < 10; l++) if (!pw.write(j + k)) return false;
 	if (!pw.write(j + k + 1)) return false;
 	if (!pw.write(j + k + 2)) return false;
@@ -38,8 +38,8 @@ static bool roundTrip() {
     {
       Decoder pr{p, p + 4096};
       Decoder nr{n, n + 4096};
-      int64_t v;
-      for (int64_t k = 0; k < 10; k++) {
+      int128_t v;
+      for (int128_t k = 0; k < 10; k++) {
 	for (unsigned l = 0; l < 10; l++) {
 	  if (!pr.read(v) || v != (j + k)) return false;
 	}
@@ -60,11 +60,145 @@ static bool roundTrip() {
   return true;
 }
 
+static bool fullWidth() {
+  using namespace Zdf;
+  constexpr uint8_t payload[] = {
+    0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x01,
+    0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0x0e
+  };
+  constexpr int128_t magnitude =
+    (int128_t(0x0edcba9876543210ULL)<<64) | 0x0123456789abcdefULL;
+  uint8_t buffer[18];
+  auto start = buffer + 1;
+  for (unsigned sign : {0u, 0x40u}) {
+    int128_t value = sign ? ~magnitude : magnitude;
+    memset(buffer, 0xa5, sizeof(buffer));
+    Encoder<Decoder> shortWrite{start, start + 16};
+    if (shortWrite.write(value) || shortWrite.pos() != start ||
+	shortWrite.offset() || shortWrite.last()) return false;
+    for (auto byte : buffer) if (byte != 0xa5) return false;
+
+    Encoder<Decoder> write{start, start + 17};
+    if (!write.write(value) || write.pos() != start + 17 ||
+	*start != (0x3f | sign) ||
+	memcmp(start + 1, payload, sizeof(payload))) return false;
+
+    Decoder read{start, start + 16};
+    int128_t out;
+    if (read.read(out) || read.pos() != start || read.offset()) return false;
+    read.extend(start + 17);
+    if (!read.read(out) || out != value) return false;
+
+    Encoder<Decoder> fullResume{read, start + 17};
+    if (fullResume || fullResume.write(value)) return false;
+  }
+  return buffer[0] == 0xa5;
+}
+
+static bool shortForms() {
+  using namespace Zdf;
+  uint8_t buffer[6];
+  constexpr unsigned bits[] = { 5, 12, 19, 26, 33, 40 };
+  constexpr uint8_t prefixes[] = { 0x00, 0x20, 0x30, 0x38, 0x3c, 0x3e };
+  for (unsigned i = 0; i < sizeof(bits)/sizeof(bits[0]); ++i) {
+    int128_t magnitude = (int128_t(1)<<bits[i]) - 1;
+    for (unsigned sign : {0u, 0x40u}) {
+      int128_t value = sign ? ~magnitude : magnitude;
+      Encoder<Decoder> write{buffer, buffer + i + 1};
+      if (!write.write(value) || write.pos() != buffer + i + 1)
+	return false;
+      unsigned lowBits = bits[i] - (i<<3);
+      uint8_t first = prefixes[i] | sign | ((1u<<lowBits) - 1);
+      if (buffer[0] != first) return false;
+      for (unsigned j = 1; j <= i; ++j) if (buffer[j] != 0xff) return false;
+      Decoder read{buffer, write.pos()};
+      int128_t out;
+      if (!read.read(out) || out != value) return false;
+    }
+  }
+  return true;
+}
+
+template <typename Decoder>
+static bool retryWrite() {
+  uint8_t buffer[17];
+  Zdf::Encoder<Decoder> write{buffer, buffer + sizeof(buffer)};
+  if (!write.write(0) || !write.write(0)) return false;
+  if (write.write(int128_t(1)<<100) || write.pos() != buffer + 1 ||
+      write.offset() != 2 || write.last() != 0) return false;
+  return write.write(0) && buffer[0] == 0x83 && write.pos() == buffer + 1;
+}
+
+static bool skipWrappedRun() {
+  using Decoder = Zdf::DeltaDecoder<>;
+  constexpr auto step = int128_t(1)<<126;
+  constexpr int128_t values[] = {
+    step, int128_t(uint128_t(1)<<127), -step, 0, step, int128_t(uint128_t(1)<<127), -step, 0, step
+  };
+  uint8_t buffer[32];
+  Zdf::Encoder<Decoder> write{buffer, buffer + sizeof(buffer)};
+  for (auto value : values) if (!write.write(value)) return false;
+  Decoder read{buffer, write.pos()};
+  int128_t out;
+  return read.seek(6) && read.read(out) && out == -step &&
+    read.seek(1) && read.read(out) && out == step;
+}
+
+template <typename Decoder>
+static bool resume() {
+  using Encoder = Zdf::Encoder<Decoder>;
+  constexpr auto half = int128_t(1)<<126;
+  constexpr auto bound = int128_t(10000000000000000000ULL) *
+    10000000000000000000ULL - 1;
+  constexpr int128_t values[] = {
+    -bound, bound, -half, half, -half, half, -bound,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, bound
+  };
+  uint8_t buffer[512];
+  constexpr unsigned split = 7;
+  constexpr auto count = sizeof(values)/sizeof(values[0]);
+  Encoder write{buffer, buffer + sizeof(buffer)};
+  for (unsigned i = 0; i < split; ++i)
+    if (!write.write(values[i])) return false;
+  auto marker = write.pos();
+  Decoder old{buffer, marker};
+  if (!old.seek(split)) return false;
+  Encoder append{old, buffer + sizeof(buffer)};
+  if (!append || *marker != 0x80 || append.offset() != split)
+    return false;
+  for (unsigned i = split; i < count; ++i)
+    if (!append.write(values[i])) return false;
+
+  Decoder read{buffer, append.pos()};
+  int128_t out;
+  for (auto value : values)
+    if (!read.read(out) || out != value) return false;
+  if (read.read(out)) return false;
+
+  read = Decoder{buffer, append.pos()};
+  if (!read.seek(split + 7) || !read.skip()) return false;
+  if (!read.search([](int128_t value, unsigned run) {
+    return value == 0 ? run : 0u;
+  })) return false;
+  return read.offset() == count - 1 && read.read(out) && out == bound;
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
   using namespace Zdf;
+  using Delta = DeltaDecoder<>;
+  using Delta2 = DeltaDecoder<Delta>;
+  ZuCHECK(shortForms(), "short integer prefixes and payloads");
+  ZuCHECK(fullWidth(), "17-byte integer prefix, byte order and bounds");
+  ZuCHECK(retryWrite<Decoder>(), "integer retry preserves active run");
+  ZuCHECK(retryWrite<Delta>(), "delta retry preserves active run");
+  ZuCHECK(retryWrite<Delta2>(), "delta-of-delta retry preserves active run");
+  ZuCHECK(skipWrappedRun(), "delta seek wraps repeated-run multiplication");
+  ZuCHECK(resume<Decoder>(), "integer resume, seek and search");
+  ZuCHECK(resume<Delta>(), "delta resume, seek and search");
+  ZuCHECK(resume<Delta2>(), "delta-of-delta resume, seek and search");
   ZuCHECK(roundTrip<Decoder>(), "integer codec round trip");
   ZuCHECK(roundTrip<DeltaDecoder<>>(), "delta codec round trip");
   ZuCHECK(roundTrip<DeltaDecoder<DeltaDecoder<>>>(), "delta-of-delta codec round trip");

@@ -54,8 +54,8 @@ public:
     bool row, bool next, bool inclusive, Zdb_::KeyID key,
     ZmRef<Zdb_::IOBuf> request, unsigned limit, Zdb_::TupleFn fn) override
   {
-    int fault = id() == "zdf.series_fixed" ? Fault::Startup :
-      id() == "zdf.blk_fixed" ? Fault::Index : Fault::None;
+    int fault = id() == "zdf.series_decimal" ? Fault::Startup :
+      id() == "zdf.blk_decimal" ? Fault::Index : Fault::None;
     if (fault != Fault::None && m_fault.cmpXch(Fault::None, fault) == fault) {
       StoreTbl::select(row, next, inclusive, key, ZuMv(request), limit,
 	[fn = ZuMv(fn)](Zdb_::TupleResult result) mutable {
@@ -205,7 +205,7 @@ static void startup()
   ZuCheck(started);
   if (!started) return;
   auto &store = session.store();
-  ZuCheck(session.insert(0, store.seriesFixedTbl(), Zdf::DB::SeriesFixed{
+  ZuCheck(session.insert(0, store.seriesDecimalTbl(), Zdf::DB::SeriesDecimal{
     .id = 41, .name = "standalone", .epoch = ZuTime{0}
   }));
   FaultTable::arm(Fault::Startup);
@@ -231,7 +231,7 @@ static void catalog()
   FaultTable::arm(Fault::Catalog);
   auto result = session.openDF(key, true);
   ZuCheck(!result.ok && result.failures == 1);
-  ZuCheck(!store.frameTbl()->count() && !store.seriesFixedTbl()->count());
+  ZuCheck(!store.frameTbl()->count() && !store.seriesDecimalTbl()->count());
   result = session.openDF(key, true);
   ZuCheck(!result.ok && result.failures == 1);
   ZuCheck(session.stop());
@@ -252,17 +252,17 @@ static void index()
   ZuCheck(created.ok && created.seriesID);
   if (!created.ok || !created.seriesID) return;
   auto shard = store.shard(key);
-  ZuCheck(session.insert(shard, store.blkFixedTbl(), Zdf::DB::BlkFixed{
+  ZuCheck(session.insert(shard, store.blkDecimalTbl(), Zdf::DB::BlkDecimal{
     .blkOffset = 0, .offset = 0, .last = 3,
-    .seriesID = created.seriesID, .count = 1, .ndp = 0
+    .seriesID = created.seriesID, .count = 1
   }));
 
   FaultTable::arm(Fault::Index);
   auto result = session.openDF(key, false);
   ZuCheck(!result.ok && result.failures == 1);
   ZuCheck(FaultTable::rows() == 1);
-  ZuCheck(store.frameTbl()->count() == 1 && store.seriesFixedTbl()->count() == 1);
-  ZuCheck(store.blkFixedTbl()->count() == 1);
+  ZuCheck(store.frameTbl()->count() == 1 && store.seriesDecimalTbl()->count() == 1);
+  ZuCheck(store.blkDecimalTbl()->count() == 1);
   ZuCheck(session.stop());
 }
 

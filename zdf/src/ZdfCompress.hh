@@ -4,7 +4,10 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// series compression for int64_t
+// Compile this header with -fwrapv for signed predictor arithmetic.
+// Zdf exports the flag through CMake and pkg-config.
+
+// series compression for int128_t
 // - byte-aligned
 // - signed data
 // - Huffman-coded length prefix
@@ -37,7 +40,7 @@ namespace Zdf {
 
 class Decoder {
 public:
-  using Value = int64_t;
+  using Value = int128_t;
 
   Decoder() = default;
   Decoder(const Decoder &) = default;
@@ -77,23 +80,24 @@ public:
   }
 
   // seek forward, informing upper layer of skipped values
-  // l(int64_t value, unsigned offset)
+  // l(int128_t value, unsigned offset)
   template <typename L>
   bool seek(unsigned offset, L &&l) {
     while (offset) {
-      int64_t value;
-      if (m_rle)
+      int128_t value;
+      if (m_rle) {
 	value = m_prev;
-      else if (!read_(&value))
-	return false;
-      ++m_rle;
+      } else {
+	if (!read_(&value)) return false;
+	++m_rle;
+      }
       if (m_rle >= offset) {
 	l(value, offset);
 	m_offset += offset;
 	m_rle -= offset;
 	return true;
       }
-      ZuFwd<L>(l)(value, m_rle);
+      l(value, m_rle);
       m_offset += m_rle;
       offset -= m_rle;
       m_rle = 0;
@@ -102,7 +106,7 @@ public:
   }
 
   // search forward for a value
-  // l(int64_t value, unsigned runlength) -> unsigned skip
+  // l(int128_t value, unsigned runlength) -> unsigned skip
   // search ends when skip < runlength
   template <typename L>
   bool search(L &&l) {
@@ -112,11 +116,11 @@ public:
       m_offset += skip;
       if (m_rle -= skip) return true;
     }
-    int64_t value;
+    int128_t value;
     for (;;) {
       auto prev = *this;
       if (!read_(&value)) return false;
-      skip = ZuFwd<L>(l)(value, m_rle + 1);
+      skip = l(value, m_rle + 1);
       if (!skip) {
 	*this = prev;
 	return true;
@@ -131,7 +135,7 @@ public:
     }
   }
 
-  bool read(int64_t &value) {
+  bool read(int128_t &value) {
     if (m_rle) {
       ++m_offset;
       --m_rle;
@@ -169,14 +173,15 @@ public:
   }
 
 private:
-  bool read_(int64_t *out) {
+  bool read_(int128_t *out) {
   again:
-    if (ZuUnlikely(m_pos >= m_end)) return false;
+    if (ZuUnlikely(!m_pos || m_pos >= m_end)) return false;
     unsigned byte = *m_pos;
     if (byte & 0x80) {
       ++m_pos;
       if (byte == 0x80) {				// reset
 	m_prev = 0;
+	m_run = nullptr;
 	goto again;
       } else {
 	m_run = m_pos - 1;
@@ -186,60 +191,54 @@ private:
 	return true;
       }
     }
-    int64_t value;
+    uint128_t value;
     if (!(byte & 0x20)) {				// 5 bits
       ++m_pos;
       value = byte & 0x1f;
     } else if ((byte & 0x30) == 0x20) {			// 12 bits
-      if (m_pos + 2 > m_end) return false;
+      if (m_end - m_pos < 2) return false;
       ++m_pos;
       value = byte & 0xf;
-      value |= int64_t(*m_pos++)<<4;
+      value |= uint64_t(*m_pos++)<<4;
     } else if ((byte & 0x38) == 0x30) {			// 19 bits
-      if (m_pos + 3 > m_end) return false;
+      if (m_end - m_pos < 3) return false;
       ++m_pos;
       value = byte & 0x7;
-      value |= int64_t(*m_pos++)<<3;
-      value |= int64_t(*m_pos++)<<11;
+      value |= uint64_t(*m_pos++)<<3;
+      value |= uint64_t(*m_pos++)<<11;
     } else if ((byte & 0x3c) == 0x38) {			// 26 bits
-      if (m_pos + 4 > m_end) return false;
+      if (m_end - m_pos < 4) return false;
       ++m_pos;
       value = byte & 0x3;
-      value |= int64_t(*m_pos++)<<2;
-      value |= int64_t(*m_pos++)<<10;
-      value |= int64_t(*m_pos++)<<18;
+      value |= uint64_t(*m_pos++)<<2;
+      value |= uint64_t(*m_pos++)<<10;
+      value |= uint64_t(*m_pos++)<<18;
     } else if ((byte & 0x3e) == 0x3c) {			// 33 bits
-      if (m_pos + 5 > m_end) return false;
+      if (m_end - m_pos < 5) return false;
       ++m_pos;
       value = byte & 0x1;
-      value |= int64_t(*m_pos++)<<1;
-      value |= int64_t(*m_pos++)<<9;
-      value |= int64_t(*m_pos++)<<17;
-      value |= int64_t(*m_pos++)<<25;
+      value |= uint64_t(*m_pos++)<<1;
+      value |= uint64_t(*m_pos++)<<9;
+      value |= uint64_t(*m_pos++)<<17;
+      value |= uint64_t(*m_pos++)<<25;
     } else if ((byte & 0x3f) == 0x3e) {			// 40 bits
-      if (m_pos + 6 > m_end) return false;
+      if (m_end - m_pos < 6) return false;
       ++m_pos;
       value = *m_pos++;
-      value |= int64_t(*m_pos++)<<8;
-      value |= int64_t(*m_pos++)<<16;
-      value |= int64_t(*m_pos++)<<24;
-      value |= int64_t(*m_pos++)<<32;
-    } else {						// 64 bits
-      if (m_pos + 9 > m_end) return false;
-      ++m_pos;
-#ifdef __x86_64__
-      // potentially misaligned
-      value = *reinterpret_cast<const ZuLittleEndian<uint64_t> *>(m_pos);
-#else
-      {
-	ZuLittleEndian<uint64_t> value_;
-	memcpy(&value_, m_pos, 8);
-	value = value_;
-      }
-#endif
-      m_pos += 8;
+      value |= uint64_t(*m_pos++)<<8;
+      value |= uint64_t(*m_pos++)<<16;
+      value |= uint64_t(*m_pos++)<<24;
+      value |= uint64_t(*m_pos++)<<32;
+    } else {						// 128 bits
+      if (m_end - m_pos < 17) return false;
+      ZuLittleEndian<uint64_t> lo, hi;
+      memcpy(&lo, m_pos + 1, sizeof(lo));
+      memcpy(&hi, m_pos + 9, sizeof(hi));
+      value = (uint128_t(uint64_t(hi))<<64) | uint64_t(lo);
+      m_pos += 17;
     }
     if (byte & 0x40) value = ~value;
+    m_run = nullptr;
     m_prev = value;
     if (out) *out = value;
     return true;
@@ -248,7 +247,7 @@ private:
 private:
   const uint8_t	*m_pos = nullptr;
   const uint8_t	*m_end = nullptr;
-  int64_t	m_prev = 0;
+  int128_t	m_prev = 0;
   const uint8_t	*m_run = nullptr;
   unsigned	m_runCount = 0;
   unsigned	m_rle = 0;
@@ -267,7 +266,7 @@ public:
   Encoder() { }
   Encoder(Encoder &&w) :
     m_pos{w.m_pos}, m_end{w.m_end},
-    m_rle{w.m_rle}, m_prev{w.m_prev}, m_offset{w.m_offset}
+    m_prev{w.m_prev}, m_rle{w.m_rle}, m_offset{w.m_offset}
   {
     w.m_pos = nullptr;
     w.m_end = nullptr;
@@ -292,8 +291,10 @@ public:
     m_pos{const_cast<uint8_t *>(decoder.pos())}, m_end{end},
     m_offset{decoder.offset()}
   {
-    ZmAssert(m_pos < m_end);
-    *m_pos++ = 0x80; // reset
+    if (m_pos && m_pos < m_end)
+      *m_pos++ = 0x80; // reset
+    else
+      m_pos = nullptr;
   }
 
   uint8_t *pos() const { return m_pos; }
@@ -303,7 +304,8 @@ public:
   bool operator !() const { return !m_pos; }
   ZuOpBool
 
-  bool write(int64_t value_) {
+  bool write(int128_t value_) {
+    if (ZuUnlikely(!m_pos)) return false;
     if (ZuLikely(value_ == m_prev)) {
       if (m_rle) {
 	if (++*m_rle == 0xff) m_rle = nullptr; // prevent run-length overrun
@@ -314,86 +316,80 @@ public:
       *(m_rle = m_pos++) = 0x81;
       ++m_offset;
       return true;
-    } else
-      m_rle = nullptr;
-    unsigned negative = value_ < 0;
-    int64_t value = value_;
-    if (negative) value = ~value;
-    unsigned n = !value ? 0 : 64 - ZuIntrin::clz(value);
-    n = (n + 1) / 7;
-    if (n >= 6) n = 8;
-    if (m_pos + n >= m_end) return false;
-    if (n == 8) n = 6;
-    negative <<= 6;
-    switch (n) {
-      case 0:							// 5 bits
-	*m_pos++ = negative | value;
-	break;
-      case 1:							// 12 bits
-	*m_pos++ = negative | 0x20 | (value & 0xf);
-	value >>= 4; *m_pos++ = value;
-	break;
-      case 2:							// 19 bits
-	*m_pos++ = negative | 0x30 | (value & 0x7);
-	value >>= 3; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value;
-	break;
-      case 3:							// 26 bits
-	*m_pos++ = negative | 0x38 | (value & 0x3);
-	value >>= 2; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value;
-	break;
-      case 4:							// 33 bits
-	*m_pos++ = negative | 0x3c | (value & 0x1);
-	value >>= 1; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value;
-	break;
-      case 5:							// 40 bits
-	*m_pos++ = negative | 0x3e;
-	*m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value & 0xff;
-	value >>= 8; *m_pos++ = value;
-	break;
-      case 6:							// 64 bits
-	*m_pos++ = negative | 0x3f;
-#ifdef __x86_64__
-	// potentially misaligned (intentional)
-	*reinterpret_cast<ZuLittleEndian<uint64_t> *>(m_pos) = value;
-#else
-	{
-	  ZuLittleEndian<uint64_t> value_ = value;
-	  memcpy(m_pos, static_cast<void *>(&value_), 8);
-	}
-#endif
-	m_pos += 8;
-	break;
     }
+    unsigned negative = value_ < 0 ? 0x40 : 0;
+    uint128_t magnitude = negative ? ~value_ : value_;
+    if (magnitude >> 40) {
+      if (m_end - m_pos < 17) return false;
+      ZuLittleEndian<uint64_t> lo = uint64_t(magnitude);
+      ZuLittleEndian<uint64_t> hi = uint64_t(magnitude>>64);
+      *m_pos++ = negative | 0x3f;
+      memcpy(m_pos, &lo, sizeof(lo));
+      memcpy(m_pos + 8, &hi, sizeof(hi));
+      m_pos += 16;
+    } else {
+      uint64_t value = magnitude;
+      unsigned bits = value ? 64 - ZuIntrin::clz(value) : 0;
+      unsigned n = (bits + 1)/7;
+      if (m_end - m_pos <= n) return false;
+      switch (n) {
+        case 0:							// 5 bits
+	  *m_pos++ = negative | value;
+	  break;
+        case 1:							// 12 bits
+	  *m_pos++ = negative | 0x20 | (value & 0xf);
+	  value >>= 4; *m_pos++ = value;
+	  break;
+        case 2:							// 19 bits
+	  *m_pos++ = negative | 0x30 | (value & 0x7);
+	  value >>= 3; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value;
+	  break;
+        case 3:							// 26 bits
+	  *m_pos++ = negative | 0x38 | (value & 0x3);
+	  value >>= 2; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value;
+	  break;
+        case 4:							// 33 bits
+	  *m_pos++ = negative | 0x3c | (value & 0x1);
+	  value >>= 1; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value;
+	  break;
+        case 5:							// 40 bits
+	  *m_pos++ = negative | 0x3e;
+	  *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value & 0xff;
+	  value >>= 8; *m_pos++ = value;
+	  break;
+      }
+    }
+    m_rle = nullptr;
     m_prev = value_;
     ++m_offset;
     return true;
   }
 
-  int64_t last() const { return m_prev; }
+  int128_t last() const { return m_prev; }
 
   void finish() { }
 
 private:
   uint8_t	*m_pos =nullptr;
   uint8_t	*m_end =nullptr;
+  int128_t	m_prev = 0;
   uint8_t	*m_rle = nullptr;
-  int64_t	m_prev = 0;
   unsigned	m_offset = 0;
 };
 
 // Base::seek and Base::search must consume each visitor before returning.
 template <typename Base = Decoder>
 class DeltaDecoder : public Base {
-  ZuAssert((ZuIsSame<typename Base::Value, int64_t>{}));
+  ZuAssert((ZuIsSame<typename Base::Value, int128_t>{}));
 
 public:
   DeltaDecoder() : Base{} { }
@@ -408,7 +404,7 @@ public:
   // seek forward
   bool seek(unsigned offset) {
     return Base::seek(offset,
-      [this](int64_t skip, unsigned rle) {
+      [this](int128_t skip, unsigned rle) {
 	m_base += skip * rle;
       });
   }
@@ -417,9 +413,9 @@ public:
   template <typename L>
   bool seek(unsigned offset, L &&l) {
     return Base::seek(offset,
-      [this, &l](int64_t skip, unsigned rle) {
+      [this, &l](int128_t skip, unsigned rle) {
 	for (unsigned i = 0; i < rle; i++)
-	  ZuFwd<L>(l)(m_base += skip, 1);
+	  l(m_base += skip, 1);
       });
   }
 
@@ -427,28 +423,31 @@ public:
   template <typename L>
   bool search(L &&l) {
     return Base::search(
-      [this, &l](int64_t skip, unsigned rle) {
-	int64_t value;
+      [this, &l](int128_t skip, unsigned rle) {
+	int128_t value;
 	for (unsigned i = 0; i < rle; i++) {
 	  value = m_base + skip;
-	  if (!ZuFwd<L>(l)(value, 1)) return i;
+	  if (!l(value, 1)) return i;
 	  m_base = value;
 	}
 	return rle;
       });
   }
 
-  bool read(int64_t &value_) {
-    int64_t value;
+  bool read(int128_t &value_) {
+    int128_t value;
     if (ZuUnlikely(!Base::read(value))) return false;
     value_ = (m_base += value);
     return true;
   }
 
-  int64_t base() const { return m_base; }
+  // Discard one value while advancing every predictor.
+  bool skip() { return seek(1); }
+
+  int128_t base() const { return m_base; }
 
 private:
-  int64_t		m_base = 0;
+  int128_t		m_base = 0;
 };
 
 template <typename Base_>
@@ -477,17 +476,17 @@ public:
   Encoder(const Decoder &decoder, uint8_t *end) :
     Base{decoder, end}, m_base{decoder.base()} { }
 
-  bool write(int64_t value) {
-    int64_t delta = value - m_base;
+  bool write(int128_t value) {
+    int128_t delta = value - m_base;
     if (ZuUnlikely(!Base::write(delta))) return false;
     m_base = value;
     return true;
   }
 
-  int64_t last() const { return m_base; }
+  int128_t last() const { return m_base; }
 
 private:
-  int64_t	m_base = 0;
+  int128_t	m_base = 0;
 };
 
 using BitReader = ZuBitStream::LE::Reader;

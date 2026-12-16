@@ -119,20 +119,20 @@ ZuDerive(ExportArray,
 struct ExportArrayRow { ExportArray items; };
 ZfStruct(, (ExportArrayRow, PB), (items,, UDTVec));
 Zpb::AsMessage<"demo.ExportArrayRow"> Zpb_Fmt(ExportArrayRow *);
-ZuDerive(ExportFixedVec,
-  (ZtArray<ZuFixed, ZtArrayHeapID<"ZpbReflectTest.ExportFixedVec">>));
-struct ExportMappedRow { ZuFixed amount; ExportFixedVec amounts; };
+ZuDerive(ExportDecimalVec,
+  (ZtArray<ZuDecimal, ZtArrayHeapID<"ZpbReflectTest.ExportDecimalVec">>));
+struct ExportMappedRow { ZuDecimal amount; ExportDecimalVec amounts; };
 ZfStruct(, (ExportMappedRow, PB),
-  (amount,, Fixed), (amounts,, FixedVec));
+  (amount,, Decimal), (amounts,, DecimalVec));
 Zpb::AsMessage<"demo.ExportMappedRow"> Zpb_Fmt(ExportMappedRow *);
-ZuDerive(ExportFixedMap, (ZmRBTreeKV<int32_t, ZuFixed,
-  ZmRBTreeHeapID<"ZpbReflectTest.ExportFixedMap">>));
-Zpb::AsMap<"demo.ExportFixedMap", ZfFieldTC::Int32, ZfFieldTC::Fixed>
-  Zpb_Fmt(ExportFixedMap *);
-struct ExportFixedMapRow { ExportFixedMap amounts; };
-ZfStruct(, (ExportFixedMapRow, PB), (amounts,, UDT));
-Zpb::AsMessage<"demo.ExportFixedMapRow">
-  Zpb_Fmt(ExportFixedMapRow *);
+ZuDerive(ExportDecimalMap, (ZmRBTreeKV<int32_t, ZuDecimal,
+  ZmRBTreeHeapID<"ZpbReflectTest.ExportDecimalMap">>));
+Zpb::AsMap<"demo.ExportDecimalMap", ZfFieldTC::Int32, ZfFieldTC::Decimal>
+  Zpb_Fmt(ExportDecimalMap *);
+struct ExportDecimalMapRow { ExportDecimalMap amounts; };
+ZfStruct(, (ExportDecimalMapRow, PB), (amounts,, UDT));
+Zpb::AsMessage<"demo.ExportDecimalMapRow">
+  Zpb_Fmt(ExportDecimalMapRow *);
 struct ExportAppValue { uint32_t value = 0; };
 struct ExportAppMap {
   using T = ExportA;
@@ -553,7 +553,7 @@ static void testNativeMapped()
     Syntax::Proto2));
   ZuCheck(!descriptor.files.length());
   DescSet mapDesc;
-  ZuCheck(!exportSchema<ExportFixedMapRow>(mapDesc,
+  ZuCheck(!exportSchema<ExportDecimalMapRow>(mapDesc,
     "mapped_map.proto", "demo", Syntax::Proto2) &&
     !mapDesc.files.length());
   DescSet appDesc;
@@ -566,12 +566,12 @@ static void testNativeMapped()
   Zpb::Builder appBuilder{appStorage};
   ZuCheck(verifySchema(Zpb::save(appBuilder, appDesc)));
   DescSet rootMapped;
-  ZuCheck(exportSchema<ZuFixed>(rootMapped, "fixed.proto", "Zf",
+  ZuCheck(exportSchema<ZuDecimal>(rootMapped, "decimal.proto", "Zf",
     Syntax::Proto2) &&
     rootMapped.files.length() == 1 &&
     rootMapped.files[0].messages.length() == 1 &&
-    rootMapped.files[0].messages[0].name == "Fixed");
-  ZuCheck(!exportSchema<ZuFixed>(rootMapped, "wrong.proto", "demo",
+    rootMapped.files[0].messages[0].name == "Decimal");
+  ZuCheck(!exportSchema<ZuDecimal>(rootMapped, "wrong.proto", "demo",
     Syntax::Proto2) &&
     rootMapped.files.length() == 1);
 }

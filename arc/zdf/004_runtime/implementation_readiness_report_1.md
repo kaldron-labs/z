@@ -66,7 +66,7 @@ Specify how to verify the integrity of the saved factory independently of the co
 
 [Step 10](plan.md#detailed-implementation-plan) · lines 721–731 · “under existing series rules”
 
-[Factory loading](../../../zf/src/ZfFactoryData.cc#L375) copies precision to a [signed eight-bit field](../../../zf/src/ZfStruct.hh#L1257). The [block header](../../../zdf/src/ZdfBlk.hh#L39-L50) reserves five bits for precision. [Decimal conversion and rescaling](../../../zu/src/ZuFixed.hh#L86-L119) use `18 - ndp` and narrow the result. The [delta encoder](../../../zdf/src/ZdfCompress.hh#L455-L483) subtracts signed 64-bit values, including at the second delta level.
+[Factory loading](../../../zf/src/ZfFactoryData.cc#L375) copies precision to a [signed eight-bit field](../../../zf/src/ZfStruct.hh#L1257). The [block header](../../../zdf/src/ZdfBlk.hh#L39-L50) reserves five bits for precision. [Decimal conversion and rescaling](https://github.com/kaldron-labs/z/blob/f2f418fefa506c1309209f1faadd295d908ac3ab/zu/src/ZuFixed.hh#L86-L119) use `18 - ndp` and narrow the result. The [delta encoder](../../../zdf/src/ZdfCompress.hh#L455-L483) subtracts signed 64-bit values, including at the second delta level.
 
 Define allowed scales, the unspecified-scale sentinel, rounding, signed and unsigned limits and overflow behavior for rescaling and both delta levels. Preserve existing null semantics. Exercise boundary values and an overflow in the last column. Require one error, unchanged tails and no live row.
 

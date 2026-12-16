@@ -14,9 +14,9 @@ struct Receiver {
   ZmRef<Series::Writer>	writer;
   Done			done;
 
-  bool value(Series::Reader::Ctrl &ctrl, ZuFixed value) {
+  bool value(Series::Reader::Ctrl &ctrl, ZuDecimal value) {
     std::cout << value << '\n';
-    if (value.mantissa == 30) {
+    if (value == 30) {
       ctrl.stop([series = series, writer = writer, done = done] {
 	std::cout << "stopped\n";
 	writer->stop([done] { done(0); });
@@ -47,7 +47,7 @@ int main()
 	}, [done](ZeException error) {
 	  zdfexample::report(ZuMv(error));
 	  done(1);
-	}, 0)) done(1);
+	})) done(1);
       });
     });
   });

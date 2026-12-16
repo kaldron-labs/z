@@ -1453,12 +1453,6 @@ inline void saveValue_(S &s, const T &v_, L &&l)
     }
     s << ZuBoxed(v).fmt<typename Fmt::Fmt>();
     if (e) { s << 'e'; if (e > 0) s << '+'; s << e; }
-  } else if constexpr (TypeCode == ZfFieldTC::Fixed) {
-    using Fmt = ZuFieldProp::CLI::GetNumberFmt<Props>;
-    ZuFixed v = v_;
-    if (ZuUnlikely(!*v)) return;
-    l(s);
-    s << v.fmt<typename Fmt::Fmt>();
   } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     using Fmt = ZuFieldProp::CLI::GetNumberFmt<Props>;
     ZuDecimal v = v_;
@@ -1622,7 +1616,6 @@ inline void saveField(S &s, const O &o, ZuCSpan prefix)
       save(v);
     } else if constexpr (
 	TypeCode == ZfFieldTC::Float ||
-	TypeCode == ZfFieldTC::Fixed ||
 	TypeCode == ZfFieldTC::Decimal ||
 	TypeCode == ZfFieldTC::Time ||
 	TypeCode == ZfFieldTC::DateTime ||
@@ -1790,14 +1783,11 @@ inline T loadValue_(const AnyNode *node)
       return T(v.val());
   } else if constexpr (
       TypeCode == ZfFieldTC::Float ||
-      TypeCode == ZfFieldTC::Fixed ||
       TypeCode == ZfFieldTC::Decimal) {
     if (ZuUnlikely(type != AnyNode::Index<AnyNode::String>{}))
       throw ZfCLI_EXCEPT(ZfCLIError::badType(node->source, "number"));
     ZuCSpan span = node->data<AnyNode::String>();
-    if constexpr (
-	TypeCode == ZfFieldTC::Decimal ||
-	TypeCode == ZfFieldTC::Fixed) {
+    if constexpr (TypeCode == ZfFieldTC::Decimal) {
       auto r = ZfJSON::eov_Decimal(span);
       if (ZuUnlikely(r.template p<0>() < 0 ||
           unsigned(r.template p<0>()) != span.length()))
@@ -1815,14 +1805,7 @@ inline T loadValue_(const AnyNode *node)
 	      node->source, Range::minimum(), Range::maximum(), d_));
 	}
       }
-      if constexpr (TypeCode == ZfFieldTC::Decimal)
-	return d;
-      else {
-	if constexpr (ZuFieldProp::HasNDP<Props>{})
-	  return ZuFixed{d, ZuFieldProp::GetNDP<Props>{}};
-	else
-	  return ZuFixed{d};
-      }
+      return d;
     } else {
       auto d = ZfJSON::eov_Float(span);
       if (ZuUnlikely(d.p<0>() < 0 || unsigned(d.p<0>()) != span.length()))
@@ -1847,24 +1830,10 @@ inline T loadValue_(const AnyNode *node)
       throw ZfCLI_EXCEPT(ZfCLIError::badType(node->source, "date/time"));
     ZuCSpan span = node->data<AnyNode::String>();
     if constexpr (Fmt::Fmt == ZfCLI::Unix) {
-      auto d = ZfJSON::eov_Decimal(span);
-      if (ZuUnlikely(d.p<0>() < 0 || unsigned(d.p<0>()) != span.length()))
+      auto value = ZfJSON::loadUnixTime<T, Fmt::Unit>(span);
+      if (ZuUnlikely(!*value))
 	throw ZfCLI_EXCEPT(ZfCLIError::badValue(node->source, "date/time", span));
-      auto &v = d.p<1>();
-      if (ZuUnlikely(!*v))
-	throw ZfCLI_EXCEPT(ZfCLIError::badValue(
-	    node->source, "date/time", span));
-      if constexpr (Fmt::Unit == ZfCLI::MSec) {
-	v.value /= 1000;
-      } else if constexpr (Fmt::Unit == ZfCLI::USec) {
-	v.value /= 1000000;
-      } else if constexpr (Fmt::Unit == ZfCLI::NSec) {
-	v.value /= 1000000000;
-      }
-      if constexpr (ZuIs_<T, ZuTime>{})
-	return ZuTime{v};
-      else
-	return ZuDateTime{ZuTime{v}};
+      return value;
     } else if constexpr (Fmt::Fmt == ZfCLI::CSV) {
       auto &fmt = ZmTLS<ZuDateTimeScan::CSV, (int Props::*){}>();
       ZuDateTime v;

@@ -158,6 +158,11 @@ ZfStruct(, TickSize,
   (signedSize,	(Series),		Int64),
   (unsignedSize,	(Series),	UInt64));
 
+struct ProjectionQuantity {
+  uint64_t	quantity;
+};
+ZfStruct(, ProjectionQuantity, (quantity, (Series), UInt64));
+
 template <typename T, typename L>
 static auto onShard(Zdf::Shard shard, L start)
 {
@@ -227,7 +232,7 @@ static bool timeOffsets(
   if (!frame) return false;
   auto series = frame->series<TimeSeries>(i);
   if (!series || series->epoch() != epoch) return false;
-  ZuFixed values[4];
+  ZuDecimal values[4];
   auto result = onShard<ReadResult>(frame->shard(), [
     series, &values, expected
   ](auto done) {
@@ -238,8 +243,8 @@ static bool timeOffsets(
   if (!result.is<ReadRange>() || result.p<ReadRange>().filled != expected.length())
     return false;
   for (unsigned n = 0; n < expected.length(); ++n)
-    if (values[n].mantissa != expected[n] ||
-	series->time(values[n].mantissa) != epoch + ns(expected[n]))
+    if (values[n] != TimeSeries::decimalOffset(expected[n]) ||
+	series->time(values[n]) != epoch + ns(expected[n]))
       return false;
   return true;
 }
@@ -482,13 +487,16 @@ static void prefixNulls()
   ZuCheck(frame && frame->start(1) == 100 && frame->start(2) == 100);
   if (!frame) return;
   ZuCheck(append<TickSize>(frame, [](auto &writer) {
-    return writer.write({1., 0, 0}) && writer.write({1., 42, 42});
+    return writer.write({1., 0, 0}) &&
+      writer.write({1., ZuCmp<int64_t>::minimum(), ZuCmp<uint64_t>::maximum()});
   }));
   unsigned seen = 0;
   bool values = true;
   auto check = [&seen, &values](Offset offset, int64_t signedSize, uint64_t unsignedSize) {
-    constexpr int64_t signedValues[]{ZuCmp<int64_t>::null(), 0, 42};
-    constexpr uint64_t unsignedValues[]{ZuCmp<uint64_t>::null(), 0, 42};
+    constexpr int64_t signedValues[]{
+      ZuCmp<int64_t>::null(), 0, ZuCmp<int64_t>::minimum()};
+    constexpr uint64_t unsignedValues[]{
+      ZuCmp<uint64_t>::null(), 0, ZuCmp<uint64_t>::maximum()};
     values = values && seen < 3 && offset == 99 + seen &&
       signedSize == signedValues[seen] && unsignedSize == unsignedValues[seen];
     ++seen;
@@ -599,12 +607,12 @@ static void mismatchedEpoch()
     };
     table->insert(ZuMv(row), [shard, actual, done](ZdbRow<DB::Frame> *record) {
       if (!record || !record->commit()) { done(false); return; }
-      auto table = store->seriesFixedTbl();
-      ZmRef<ZdbRow<DB::SeriesFixed>> row = new ZdbRow<DB::SeriesFixed>{table, shard};
-      new (row->ptr()) DB::SeriesFixed{
+      auto table = store->seriesDecimalTbl();
+      ZmRef<ZdbRow<DB::SeriesDecimal>> row = new ZdbRow<DB::SeriesDecimal>{table, shard};
+      new (row->ptr()) DB::SeriesDecimal{
 	.id = 0xffffU, .name = "@df/4:test10:wrongEpoch/0", .epoch = actual
       };
-      table->insert(ZuMv(row), [done](ZdbRow<DB::SeriesFixed> *record) {
+      table->insert(ZuMv(row), [done](ZdbRow<DB::SeriesDecimal> *record) {
 	done(record && record->commit());
       });
     });
@@ -622,7 +630,7 @@ static void compatibility()
   namespace Prop = ZfVFieldProp;
   enum {
     Base, Missing, Added, Renamed, Reordered, Inserted, Width,
-    Sign, Scale, Codec, Index, Primary, EnumValue, FlagBit, Ignored
+    Sign, Codec, Index, Primary, EnumValue, FlagBit, Ignored, Precision
   };
   auto schema = [](unsigned change) {
     ZfFactory factory;
@@ -635,17 +643,17 @@ static void compatibility()
 	(change == Codec ? Prop::Delta() : 0) |
 	(change == Index ? 0 : Prop::Index()));
     };
-    auto addFixed = [&add, change] {
-      add(TC::Fixed, "price")->ndp = change == Scale ? 4 : 3;
+    auto addDecimal = [&add, change] {
+      add(TC::Decimal, "price")->ndp = change == Precision ? 4 : 3;
     };
     if (change == Reordered) {
-      addFixed();
+      addDecimal();
       addInt();
     } else {
       addInt();
       if (change == Inserted) add(TC::Float, "inserted");
       if (change == Ignored) factory.addField(factory.addType(TC::Float), "ignored");
-      if (change != Missing) addFixed();
+      if (change != Missing) addDecimal();
     }
     ZfVSchemaEnum sides{"Side"};
     (void)sides.map.add("Sell", change == EnumValue ? 2 : 1);
@@ -685,13 +693,53 @@ static void compatibility()
   }
   auto ignored = schema(Ignored);
   ZuCheck(supplied(ignored).ptr() == frame.ptr());
+  auto precision = schema(Precision);
+  ZuCheck(supplied(precision).ptr() == frame.ptr());
   frame = {};
   for (unsigned variant = Missing; variant <= FlagBit; ++variant) {
     auto candidate = schema(variant);
     ZuCheck(!supplied(candidate), log_(variant));
   }
   ZuCheck(supplied(ignored));
+  ZuCheck(supplied(precision));
   ZuCheck(catalogJSON() == original);
+}
+
+static void projectionRange()
+{
+  ZuTestScope(projectionRange);
+  using namespace Zdf;
+  auto frame = open<ProjectionQuantity>({"test", "projectionRange"}, {1, 0, 0});
+  ZuCheck(frame);
+  if (!frame) return;
+  auto column = frame->series<Series<Decoder>>(0);
+  ZuCheck(bool(column));
+  if (!column) return;
+  ZuCheck(onShard<bool>(frame->shard(), [column](auto done) {
+    if (!column->write([done](auto writer) {
+      if (!writer->write(ZuDecimal{"0.1"}) || !writer->write(ZuDecimal{-1}) ||
+          !writer->write(ZuDecimal{ZuCmp<uint64_t>::null()})) return;
+      writer->stop([done] { done(true); });
+    }, [done](Event) { done(false); })) done(false);
+  }));
+  for (Offset i = 0; i < 3; ++i) {
+    bool delivered = false;
+    ZuCheck(onShard<bool>(frame->shard(), [frame, i, &delivered](auto done) {
+      frame->project(ZfSchema<ProjectionQuantity>::instance()).read(i, 1,
+        [&delivered](Offset, const ProjectionQuantity &) { delivered = true; },
+        [done](ReadResult result) { done(result.is<Event>()); });
+    }));
+    ZuCheck(!delivered);
+  }
+  bool delivered = false;
+  ZmRef<FollowCtrl> reader;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &reader, &delivered](auto done) {
+    reader = frame->project(ZfSchema<ProjectionQuantity>::instance()).follow(0,
+      [&delivered](Offset, const ProjectionQuantity &) { delivered = true; },
+      [&reader, done] { reader->stop([done] { done(false); }); },
+      [&reader, done](Event) { done(reader->stopped()); });
+  }));
+  ZuCheck(!delivered);
 }
 
 static void catalog()
@@ -705,6 +753,7 @@ static void catalog()
   ZuTestCall(getterOnly);
   ZuTestCall(versionAndRetry);
   ZuTestCall(prefixNulls);
+  ZuTestCall(projectionRange);
   ZuTestCall(concurrentEpoch);
   ZuTestCall(componentNames);
   ZuTestCall(mismatchedEpoch);

@@ -49,10 +49,10 @@ struct Type {
     Void,
     String, Bytes, Bool,
     Int8, UInt8, Int16, UInt16, Int32, UInt32, Int64, UInt64,
-    Float, Fixed, Decimal, Time, DateTime, Int128, UInt128, Bitmap, IP,
+    Float, Decimal, Time, DateTime, Int128, UInt128, Bitmap, IP,
     StringVec, BytesVec,
     Int8Vec, UInt8Vec, Int16Vec, UInt16Vec, Int32Vec, UInt32Vec,
-    Int64Vec, UInt64Vec, Int128Vec, UInt128Vec, FloatVec, FixedVec,
+    Int64Vec, UInt64Vec, Int128Vec, UInt128Vec, FloatVec,
     DecimalVec, TimeVec, DateTimeVec,
     N
   };
@@ -231,7 +231,6 @@ static unsigned resolveType(const ZfVField *field, R::FieldView fbField)
       switch (code) {
         case ZfFieldTC::Int128: return Type::Int128;
         case ZfFieldTC::UInt128: return Type::UInt128;
-        case ZfFieldTC::Fixed: return Type::Fixed;
         case ZfFieldTC::Decimal: return Type::Decimal;
         case ZfFieldTC::Time: return Type::Time;
         case ZfFieldTC::DateTime: return Type::DateTime;
@@ -284,7 +283,6 @@ static unsigned resolveType(const ZfVField *field, R::FieldView fbField)
             case ZfFieldTC::BytesVec: return Type::BytesVec;
             case ZfFieldTC::Int128Vec: return Type::Int128Vec;
             case ZfFieldTC::UInt128Vec: return Type::UInt128Vec;
-            case ZfFieldTC::FixedVec: return Type::FixedVec;
             case ZfFieldTC::DecimalVec: return Type::DecimalVec;
             case ZfFieldTC::TimeVec: return Type::TimeVec;
             case ZfFieldTC::DateTimeVec: return Type::DateTimeVec;
@@ -447,11 +445,9 @@ static unsigned fixedSize(unsigned type)
     case Type::TimeVec: return sizeof(TimeData);
     case Type::DateTime:
     case Type::DateTimeVec: return sizeof(DateTimeData);
-    case Type::Fixed:
     case Type::Decimal:
     case Type::Int128:
     case Type::UInt128:
-    case Type::FixedVec:
     case Type::DecimalVec:
     case Type::Int128Vec:
     case Type::UInt128Vec: return 16;
@@ -553,7 +549,6 @@ static uint64_t encodedSize(
     case Type::Int128Vec:
     case Type::UInt128Vec:
     case Type::FloatVec:
-    case Type::FixedVec:
     case Type::DecimalVec:
     case Type::TimeVec:
     case Type::DateTimeVec:
@@ -629,9 +624,6 @@ static void encodeField(
 	saveFloat(ptr, R::load<float>(fbo, field));
       else
 	saveFloat(ptr, R::load<double>(fbo, field));
-      break;
-    case Type::Fixed:
-      saveFixed(ptr, loadInline<ZuFixed, ZfFieldTC::Fixed>(fbo, field));
       break;
     case Type::Decimal:
       saveDecimal(ptr, loadInline<ZuDecimal, ZfFieldTC::Decimal>(fbo, field));
@@ -727,7 +719,6 @@ static void encodeField(
     } break
     ZdbSL_SaveObjVec(Int128Vec, int128_t, int128_t, saveS128);
     ZdbSL_SaveObjVec(UInt128Vec, uint128_t, uint128_t, saveU128);
-    ZdbSL_SaveObjVec(FixedVec, ZuFixed, int128_t, saveFixed);
     ZdbSL_SaveObjVec(DecimalVec, ZuDecimal, int128_t, saveDecimal);
     ZdbSL_SaveObjVec(TimeVec, ZuTime, TimeData, saveTime);
     ZdbSL_SaveObjVec(DateTimeVec, ZuDateTime, DateTimeData, saveDateTime);
@@ -1880,9 +1871,6 @@ static SavedOffset saveOffset(
       if (field.float32)
 	return savePVec<float, sizeof(double)>(fbb, data, align, loadFloat_);
       return savePVec<double>(fbb, data, align, loadFloat_);
-    case Type::FixedVec:
-      return saveStructVec<ZuFixed, ZfFieldTC::Fixed>(
-	fbb, data, sizeof(int128_t), align, loadFixed_);
     case Type::DecimalVec:
       return saveStructVec<ZuDecimal, ZfFieldTC::Decimal>(
 	fbb, data, sizeof(int128_t), align, loadDecimal_);
@@ -1972,11 +1960,6 @@ static bool saveValue(
       uint128_t value;
       if (!loadU128(data, value)) return false;
       saveInline<ZfFieldTC::UInt128>(fbb, table, field, value);
-    } return true;
-    case Type::Fixed: {
-      ZuFixed value;
-      if (!loadFixed(data, value)) return false;
-      saveInline<ZfFieldTC::Fixed>(fbb, table, field, value);
     } return true;
     case Type::Decimal: {
       ZuDecimal value;

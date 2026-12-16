@@ -289,19 +289,19 @@ static void bitmaps()
 }
 
 struct Values {
-  int128_t signedValue;
-  uint128_t unsignedValue;
-  ZuFixed fixed;
-  ZuDecimal decimal;
-  ZuTime time;
-  ZuDateTime date;
-  ZuSpan<const int128_t> numbers;
-  ZuSpan<const ZuBSpan> bytes;
+  int128_t			signedValue;
+  uint128_t			unsignedValue;
+  ZuDecimal			amount;
+  ZuDecimal			decimal;
+  ZuTime			time;
+  ZuDateTime			date;
+  ZuSpan<const int128_t>	numbers;
+  ZuSpan<const ZuBSpan>		bytes;
 };
 ZfStruct(, (Values, FB),
   (signedValue,,	Int128),
   (unsignedValue,,	UInt128),
-  (fixed,,		Fixed),
+  (amount,,		Decimal),
   (decimal,,		Decimal),
   (time,,		Time),
   (date,,		DateTime),
@@ -318,13 +318,12 @@ static void values()
     "namespace Zf;"
     "struct Int128 { h:ulong; l:ulong; }"
     "struct UInt128 { h:ulong; l:ulong; }"
-    "struct Fixed { mantissa:long; ndp:ubyte; }"
     "struct Decimal { h:ulong; l:ulong; }"
     "struct Time { sec:long; nsec:long; }"
     "struct DateTime { julian:int; sec:int; nsec:int; }"
     "table Bytes { data:[ubyte]; }"
     "namespace test; table Values { signed_value:Zf.Int128;"
-    " unsigned_value:Zf.UInt128; fixed:Zf.Fixed; decimal:Zf.Decimal;"
+    " unsigned_value:Zf.UInt128; amount:Zf.Decimal; decimal:Zf.Decimal;"
     " time:Zf.Time; date:Zf.DateTime; numbers:[Zf.Int128]; bytes:[Zf.Bytes]; }"
     "root_type Values;");
   ZuCheck(parsed);
@@ -353,7 +352,7 @@ static void values()
   const uint8_t bytes[] = {0, 255};
   const ZuBSpan blobs[] = {bytes, {}};
   Values row{-1, (uint128_t(1) << 64) | 2,
-    ZuFixed{1234, 2}, ZuDecimal{ZuDecimal::Unscaled{42}},
+    ZuDecimal{"-99999999999999999999.999999999999999999"}, ZuDecimal{ZuDecimal::Unscaled{42}},
     ZuTime{1700000000, 999999999}, ZuDateTime{ZuDateTime::Julian{2460000}, 43210, 987},
     numbers, blobs};
   auto payload = ZtScratch(Text, 0);
@@ -361,6 +360,14 @@ static void values()
   ZuBSpan out{payload};
   ZuCheck(flatbuffers::Verify(*expected, *expected->root_table(), out.data(), out.length()));
   auto table = flatbuffers::GetRoot<flatbuffers::Table>(out.data());
+  auto amountField = expected->root_table()->fields()->LookupByKey("amount");
+  auto amountType = expected->objects()->Get(amountField->type()->index());
+  auto amount = flatbuffers::GetFieldStruct(*table, *amountField);
+  uint128_t bits = uint128_t(row.amount.value);
+  ZuCheck(uint64_t(flatbuffers::GetAnyFieldI(
+      *amount, *amountType->fields()->LookupByKey("h"))) == uint64_t(bits >> 64));
+  ZuCheck(uint64_t(flatbuffers::GetAnyFieldI(
+      *amount, *amountType->fields()->LookupByKey("l"))) == uint64_t(bits));
   auto timeField = expected->root_table()->fields()->LookupByKey("time");
   auto timeObject = expected->objects()->Get(timeField->type()->index());
   auto time = flatbuffers::GetFieldStruct(*table, *timeField);
@@ -373,7 +380,8 @@ static void values()
   // subsecond units, inline vectors, and empty versus nonempty byte wrappers.
   parsed = canonical.ParseJson(
     "{\"signed_value\":{\"h\":18446744073709551615,\"l\":18446744073709551615},"
-    "\"unsigned_value\":{\"h\":1,\"l\":2},\"fixed\":{\"mantissa\":1234,\"ndp\":2},"
+    "\"unsigned_value\":{\"h\":1,\"l\":2},"
+    "\"amount\":{\"h\":13025733211282029445,\"l\":17759344522308878337},"
     "\"decimal\":{\"h\":0,\"l\":42},\"time\":{\"sec\":1700000000,\"nsec\":999999999},"
     "\"date\":{\"julian\":2460000,\"sec\":43210,\"nsec\":987},"
     "\"numbers\":[{\"h\":0,\"l\":7},{\"h\":1,\"l\":0}],"
@@ -385,7 +393,7 @@ static void values()
   auto view = Zfb::view<Values>(incoming);
   ZuCheck(view.get<ZfField(Values, signedValue)>() == row.signedValue);
   ZuCheck(view.get<ZfField(Values, unsignedValue)>() == row.unsignedValue);
-  ZuCheck(view.get<ZfField(Values, fixed)>() == row.fixed);
+  ZuCheck(view.get<ZfField(Values, amount)>() == row.amount);
   ZuCheck(view.get<ZfField(Values, decimal)>() == row.decimal);
   ZuCheck(view.get<ZfField(Values, time)>() == row.time);
   ZuCheck(view.get<ZfField(Values, date)>() == row.date);

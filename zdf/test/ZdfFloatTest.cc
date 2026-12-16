@@ -108,7 +108,7 @@ struct Test {
   FrameRef		frame;
   TradeWriter		writer;
   ZmRef<FollowCtrl>	selection, native, runtime;
-  ZuFixed		qty[2];
+  ZuDecimal		qty[2];
   double		prices[1];
   SeriesIndex		seqID, priceID, qtyID;
   unsigned		projected = 0, nativeRows = 0, tupleRows = 0;
@@ -149,23 +149,23 @@ struct Test {
   void matchedProjection() {
     // Runtime indexes resolve against the saved layout. Request reversed order.
     const ReadColumn columns[]{
-      {qtyID, ZuSpan<ZuFixed>{qty}},
+      {qtyID, ZuSpan<ZuDecimal>{qty}},
       {priceID, ZuSpan<double>{prices}}
     };
-    frame->readBy(seqID, ZuFixed{20, 0}, columns, [this](ReadResult result) {
+    frame->readBy(seqID, ZuDecimal{20}, columns, [this](ReadResult result) {
       ZdfTestCheck(result.is<ReadRange>());
       if (result.is<ReadRange>()) {
 	auto [filled, next] = result.p<ReadRange>();
 	ZdfTestCheck(filled == 1 && next == 41);
-	ZdfTestCheck(qty[0].mantissa == 50 && prices[0] == price(40));
+	ZdfTestCheck(qty[0] == 50 && prices[0] == price(40));
       }
       const ReadColumn known[]{
-	{2, ZuSpan<ZuFixed>{qty}},
+	{2, ZuSpan<ZuDecimal>{qty}},
 	{1, ZuSpan<double>{prices}}
       };
       frame->read(41, known, [this](ReadResult next) {
 	ZdfTestCheck(next.is<ReadRange>() && next.p<ReadRange>().next == 42);
-	ZdfTestCheck(qty[0].mantissa == 51 && prices[0] == price(41));
+	ZdfTestCheck(qty[0] == 51 && prices[0] == price(41));
 	const ReadColumn bad[]{{qtyID, ZuSpan<double>{prices}}};
 	frame->read(0, bad, [this](ReadResult invalid) {
 	  ZdfTestCheck(invalid.is<ZeException>());
@@ -181,7 +181,7 @@ struct Test {
     selection = frame->follow(first, ids,
       [this, first](FollowCtrl &, Offset offset, RowView row) {
 	ZdfTestCheck(offset == first + projected++);
-	ZdfTestCheck(row.fixed(0).mantissa == int64_t(offset + 10));
+	ZdfTestCheck(row.decimal(0) == int64_t(offset + 10));
 	ZdfTestCheck(row.floating(1) == price(offset));
       }, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
     auto factory = frame->factory();
@@ -250,12 +250,12 @@ struct Test {
 
   void unmatched() {
     const ReadColumn columns[]{{priceID, ZuSpan<double>{prices}}};
-    frame->readBy(seqID, ZuFixed{100, 0}, columns, [this](ReadResult result) {
+    frame->readBy(seqID, ZuDecimal{100}, columns, [this](ReadResult result) {
       ZdfTestCheck(result.is<ReadRange>() && !result.p<ReadRange>().filled &&
 	result.p<ReadRange>().next == 100);
       projected = handoffs = 0;
       const SeriesIndex ids[]{priceID};
-      selection = frame->followBy(seqID, ZuFixed{100, 0}, ids,
+      selection = frame->followBy(seqID, ZuDecimal{100}, ids,
 	[this](FollowCtrl &, Offset offset, RowView row) {
 	  ZdfTestCheck(++projected == 1 && offset == 101 && row.floating(0) == price(101));
 	}, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
@@ -269,7 +269,7 @@ struct Test {
 	  ZdfTestCheck(writer->write(100));
 	  selection->notify();
 	  writer->stop([this] { finishShortIndex(); });
-	}, ZmFnPtr<&Test::error>{}, 0));
+	}, ZmFnPtr<&Test::error>{}));
       });
     });
   }
@@ -278,7 +278,7 @@ struct Test {
     // Resume can require an asynchronous index lookup. Enqueue a finite query
     // for the new match before stopping the follower.
     const ReadColumn columns[]{{priceID, ZuSpan<double>{prices}}};
-    frame->readBy(seqID, ZuFixed{100, 0}, columns, [this](ReadResult result) {
+    frame->readBy(seqID, ZuDecimal{100}, columns, [this](ReadResult result) {
       ZdfTestCheck(result.is<ReadRange>() && result.p<ReadRange>().next == 102);
       ZdfTestCheck(projected == 1 && handoffs == 1);
       selection->stop([this] {

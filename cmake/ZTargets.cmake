@@ -158,6 +158,8 @@ function(z_install_pkg_config target requires requires_private libs libs_private
     if(Z_ASAN)
       list(APPEND libs -fsanitize=address)
     endif()
+  elseif(Z_COMPONENT STREQUAL "df")
+    list(APPEND pc_cflags -fwrapv)
   endif()
   list(JOIN requires ", " pc_requires)
   list(JOIN requires_private ", " pc_requires_private)

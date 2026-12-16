@@ -18,7 +18,6 @@ z_add_library(Zu
     ZuSeq.hh
     ZuString.hh
     ZuDeduce.hh
-    ZuFixed.hh
     ZuArrayFn.hh
     ZuSpan.hh
     ZuArray.hh

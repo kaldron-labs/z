@@ -19,71 +19,46 @@
 
 namespace Zdf {
 
-template <typename> class Series;
-
 using BlkData = ZdbRow<DB::BlkData>;
 
 // all of US equities trades since 2003 is ~350B rows
 // 47bits handles 140T rows for a single series, more than enough
 
 union Last {
-  int64_t	fixed;
+  int128_t	decimal;
   double	float_;
 };
 
 struct Blk {
-  uint64_t		ocn = 0;		// offset/count/ndp
-  Last			last{.fixed = 0};	// last value in block
+  Last			last{.decimal = 0};	// last value in block
+  uint64_t		oc = 0;			// offset/count, high five bits unused
   ZmRef<BlkData>	blkData;		// active writer's data
 
   static constexpr uint64_t OffsetMask = (uint64_t(1)<<47) - 1;
   enum { CountShift = 47 };
   static constexpr uint64_t CountMask = 0xfff;
-  enum { NDPShift = 59 };
-  static constexpr uint64_t NDPMask = 0x1f;
 
   ZuAssert(CountMask + 1 >= MaxBlkCount);
 
-  void init(uint64_t offset_, uint64_t count_, uint64_t ndp_, int64_t last_) {
+  template <typename Value>
+  void init(uint64_t offset_, uint64_t count_, Value last_) {
     ZmAssert(offset_ <= OffsetMask);
     ZmAssert(count_ > 0 && count_ <= MaxBlkCount);
-    ZmAssert(ndp_ <= NDPMask);
-    --count_;
-    ocn = offset_ | (count_<<CountShift) | (ndp_<<NDPShift);
-    last.fixed = last_;
-  }
-  void init(uint64_t offset_, uint64_t count_, double last_) {
-    ZmAssert(offset_ <= OffsetMask);
-    ZmAssert(count_ > 0 && count_ <= MaxBlkCount);
-    --count_;
-    ocn = offset_ | (count_<<CountShift);
-    last.float_ = last_;
+    oc = offset_ | ((count_ - 1)<<CountShift);
+    if constexpr (ZuIsSame<Value, ZuDecimal>{})
+      last.decimal = last_.value;
+    else
+      last.float_ = last_;
   }
 
-  ZuInline uint64_t offset() const { return ocn & OffsetMask; }
+  ZuInline uint64_t offset() const { return oc & OffsetMask; }
   ZuInline BlkCount count() const {
-    return ((ocn>>CountShift) & CountMask) + 1;
+    return ((oc>>CountShift) & CountMask) + 1;
   }
-  ZuInline NDP ndp() const { return (ocn>>NDPShift) & NDPMask; }
 
   ZuInline void offset(uint64_t offset_) {
     ZmAssert(offset_ <= OffsetMask);
-    ocn = (ocn & ~OffsetMask) | offset_;
-  }
-  ZuInline void count(uint64_t count_) {
-    ZmAssert(count_ > 0 && count_ <= MaxBlkCount);
-    --count_;
-    ocn = (ocn & ~(CountMask<<CountShift)) | (count_<<CountShift);
-  }
-  ZuInline void ndp(uint64_t ndp_) {
-    ZmAssert(ndp_ <= NDPMask);
-    ocn = (ocn & ~(NDPMask<<NDPShift)) | (ndp_<<NDPShift);
-  }
-  ZuInline void count_ndp(uint64_t count_, uint64_t ndp_) {
-    ZmAssert(count_ > 0 && count_ <= MaxBlkCount);
-    ZmAssert(ndp_ <= NDPMask);
-    --count_;
-    ocn = (ocn & OffsetMask) | (count_<<CountShift) | (ndp_<<NDPShift);
+    oc = (oc & ~OffsetMask) | offset_;
   }
 
   template <typename Decoder>
@@ -95,7 +70,7 @@ struct Blk {
   }
 
   template <typename Decoder>
-  Encoder<Decoder> encoder(Series<Decoder> *series) {
+  Encoder<Decoder> encoder() {
     ZiAssert(blkData, "Zdf", (), "blkData not instantiated", return {});
     auto &buf = blkData->data().buf;
     auto start = buf.data();
@@ -103,17 +78,12 @@ struct Blk {
   }
 
   template <typename Encoder>
-  void sync(const Encoder &encoder, int64_t last_, NDP ndp) { // fixed
-    count_ndp(encoder.offset(), ndp);
-    last.fixed = last_;
-    ZiAssert(blkData, "Zdf", (), "blkData not loaded", return);
-    auto &buf = blkData->data().buf;
-    buf.length(encoder.pos() - buf.data());
-  }
-  template <typename Encoder>
-  void sync(const Encoder &encoder, double last_) { // floating
-    count(encoder.offset());
-    last.float_ = last_;
+  void sync(const Encoder &encoder) {
+    auto last_ = encoder.last();
+    if constexpr (ZuIsSame<decltype(last_), int128_t>{})
+      init(offset(), encoder.offset(), ZuDecimal{ZuDecimal::Unscaled{last_}});
+    else
+      init(offset(), encoder.offset(), last_);
     ZiAssert(blkData, "Zdf", (), "blkData not loaded", return);
     auto &buf = blkData->data().buf;
     buf.length(encoder.pos() - buf.data());

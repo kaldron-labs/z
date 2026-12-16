@@ -271,7 +271,7 @@ static void setTypes(AllTypes &v)
   v.mappedTime = {23};
   v.realVec = {-INFINITY, -0.0f, 1.5f, INFINITY, NAN};
   v.names = {"", "short", "a CStringVec element longer than builtin string storage"};
-  v.fixedValue = ZuFixed{"-12.3400", 4};
+  v.decimalKey = ZuDecimal{"-99999999999999999999.999999999999999999"};
   v.decimalValue = ZuDecimal{"123.000000000000000001"};
   v.timeValue = ZuTime{-1, 999999999};
   v.dateTimeValue = ZuDateTime{
@@ -291,7 +291,7 @@ static void setTypes(AllTypes &v)
   v.int128Vec = {-(int128_t(1)<<100), -1, (int128_t(1)<<100)};
   v.uint128Vec = {0, 1, (uint128_t(1)<<100)};
   v.floatVec = {-INFINITY, -0.0, 1.5, INFINITY, NAN};
-  v.fixedVec = {ZuFixed{}, ZuFixed{"0", 2}, ZuFixed{"-1.25", 2}};
+  v.signedDecimalVec = {ZuDecimal{}, ZuDecimal{"0"}, v.decimalKey};
   v.decimalVec = {ZuDecimal{}, ZuDecimal{"0"}, ZuDecimal{"1.000000000000000001"}};
   v.timeVec = {ZuTime{}, ZuTime{-1, 999999999}, ZuTime{0, 0}};
   v.dateTimeVec = {
@@ -317,7 +317,8 @@ static bool checkTypes(const AllTypes &v)
     v.names.length() == 3 && ZuCSpan{v.names[0]} == "" &&
     ZuCSpan{v.names[1]} == "short" &&
     ZuCSpan{v.names[2]} == "a CStringVec element longer than builtin string storage" &&
-    v.floatValue == -1.25 && v.fixedValue == ZuFixed{"-12.34", 2} &&
+    v.floatValue == -1.25 &&
+    v.decimalKey == ZuDecimal{"-99999999999999999999.999999999999999999"} &&
     v.decimalValue == ZuDecimal{"123.000000000000000001"} &&
     v.timeValue == ZuTime{-1, 999999999} &&
     v.dateTimeValue == ZuDateTime{
@@ -343,8 +344,8 @@ static bool checkTypes(const AllTypes &v)
     v.floatVec[0] < 0 && v.floatVec[1] == 0 &&
     v.floatVec[2] == 1.5 && isinf(v.floatVec[3]) &&
     v.floatVec[3] > 0 && isnan(v.floatVec[4]) &&
-    v.fixedVec.length() == 3 && !*v.fixedVec[0] && *v.fixedVec[1] &&
-    !v.fixedVec[1] && v.fixedVec[2] == ZuFixed{"-1.25", 2} &&
+    v.signedDecimalVec.length() == 3 && !*v.signedDecimalVec[0] && *v.signedDecimalVec[1] &&
+    !v.signedDecimalVec[1] && v.signedDecimalVec[2] == v.decimalKey &&
     v.decimalVec == ZtArray<ZuDecimal>{
       ZuDecimal{}, ZuDecimal{"0"}, ZuDecimal{"1.000000000000000001"}} &&
     v.timeVec == ZtArray<ZuTime>{
@@ -361,13 +362,13 @@ static bool emptyTypes(const AllTypes &v)
     !v.int16Value && !v.uint16Value && !v.int32Value && !v.uint32Value &&
     !v.int64Value && !v.uint64Value && !v.int128Value && !v.uint128Value &&
     v.mappedTime.sec == 23 && v.realValue == 0 && !v.realVec && !v.names &&
-    v.floatValue == 0 && v.fixedValue == ZuFixed{} && v.decimalValue == ZuDecimal{} &&
+    v.floatValue == 0 && v.decimalKey == ZuDecimal{} && v.decimalValue == ZuDecimal{} &&
     v.timeValue == ZuTime{} && v.dateTimeValue == ZuDateTime{} &&
     !v.stringValue && !v.bytesValue && !v.bitmapValue && !v.ipValue &&
     !v.stringVec && !v.bytesVec && !v.int8Vec && !v.uint8Vec &&
     !v.int16Vec && !v.uint16Vec && !v.int32Vec && !v.uint32Vec &&
     !v.int64Vec && !v.uint64Vec && !v.int128Vec && !v.uint128Vec &&
-    !v.floatVec && !v.fixedVec && !v.decimalVec && !v.timeVec && !v.dateTimeVec;
+    !v.floatVec && !v.signedDecimalVec && !v.decimalVec && !v.timeVec && !v.dateTimeVec;
 }
 
 static void types()
@@ -440,11 +441,25 @@ static void types()
   done.wait();
   ZuCheckRT(emptyMatched, log_("empty type families round trip"));
 
+  unsigned count = 0;
+  bool ordered = true;
+  allTypes->nextKeys<2>(ZuFwdTuple(ZuDecimal{}), true, 3,
+    [&count, &ordered](auto result, unsigned) {
+      using Key = ZuStructKeyT<AllTypes, 2>;
+      if (!result.template is<Key>()) { done.post(); return; }
+      auto &key = result.template p<Key>();
+      auto expected = count ? ZuDecimal{"-99999999999999999999.999999999999999999"} :
+	ZuDecimal{};
+      ordered &= count++ < 2 && key.template p<0>() == expected;
+    });
+  done.wait();
+  ZuCheckRT(ordered && count == 2, log_("decimal null sorts before the negative endpoint"));
+
   for (bool clear : {true, false}) {
     bool updated = ZmBlock<bool>{}([clear](auto complete) {
       allTypes->run(0, [clear, complete = ZuMv(complete)]() mutable {
 	allTypes->evict<0>(0, ZuFwdTuple(uint64_t{1}));
-	allTypes->findUpd<0, ZuSeq<1>>(0, ZuFwdTuple(uint64_t{1}),
+	allTypes->findUpd<0, ZuSeq<1, 2>>(0, ZuFwdTuple(uint64_t{1}),
 	  [clear, complete = ZuMv(complete)](ZmRef<ZdbRow<AllTypes>> row) mutable {
 	    if (!row) { complete(false); return; }
 	    if (clear) row->data() = AllTypes{.id = 1};

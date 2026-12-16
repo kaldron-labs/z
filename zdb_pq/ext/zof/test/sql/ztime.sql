@@ -53,7 +53,7 @@ SELECT CAST(5::zdecimal as ztime) + 2::zdecimal;
 SELECT CAST(3::zdecimal as ztime) + '-4'::zdecimal;
 SELECT CAST(5::zdecimal as ztime) + '-2'::zdecimal;
 SELECT pg_typeof(CAST(1::zdecimal as ztime) - CAST(1::zdecimal as ztime));
-SELECT pg_typeof(CAST(1::zdecimal as ztime) - 1::zdecimal);
+COPY (SELECT pg_typeof(CAST(1::zdecimal as ztime) - 1::zdecimal)) TO STDOUT;
 SELECT CAST(1::zdecimal as ztime) - CAST(1::zdecimal as ztime);
 SELECT CAST(3::zdecimal as ztime) - 4::zdecimal;
 SELECT CAST(5::zdecimal as ztime) - 2::zdecimal;
@@ -74,3 +74,14 @@ SELECT ztime_in_fix(ztime_out_fix(CAST('42.42'::zdecimal AS ztime)));
 COPY (SELECT encode(ztime_send('1969/12/31 23:59:59.999999999'::ztime), 'hex')) TO STDOUT;
 
 SELECT ztime_hash(CAST(1::zdecimal as ztime));
+
+COPY (SELECT encode(ztime_send('-0.000000001999999999'::zdecimal::ztime), 'hex'), encode(ztime_send('-0.000000000999999999'::zdecimal::ztime), 'hex')) TO STDOUT;
+COPY (SELECT '9223372036854775807.999999999'::zdecimal::ztime::bigint, '-9223372036854775806.999999999'::zdecimal::ztime::bigint) TO STDOUT;
+COPY (SELECT '9223372036854775808'::zdecimal::ztime::bigint IS NULL, '-9223372036854775807.000000001'::zdecimal::ztime::bigint IS NULL, 'NaN'::zdecimal::ztime::bigint IS NULL) TO STDOUT;
+COPY (SELECT ('-1'::zdecimal::ztime + 1::zdecimal)::bigint,
+             (1::zdecimal::ztime - 1::zdecimal)::bigint) TO STDOUT;
+
+\set VERBOSITY sqlstate
+SELECT 0::zdecimal::ztime + '9223372036854775808'::zdecimal;
+SELECT 0::zdecimal::ztime - '9223372036854775808'::zdecimal;
+\set VERBOSITY default

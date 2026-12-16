@@ -107,18 +107,19 @@ static void decimal()
   ZuDecimal value;
   ZuCHECK(ZdbSL::loadDecimal({next, 16}, value) &&
       value == ZuDecimal{"1.000000000000000001"}, "Decimal round trip");
-  uint8_t fixedZero[16], decimalZero[16], fixedNull[16], decimalNull[16];
-  ZdbSL::saveFixed(fixedZero, ZuFixed{"0", 2});
-  ZdbSL::saveDecimal(decimalZero, ZuDecimal{"0"});
-  ZdbSL::saveFixed(fixedNull, ZuFixed{});
-  ZdbSL::saveDecimal(decimalNull, ZuDecimal{});
-  ZuCHECK(!memcmp(fixedZero, decimalZero, 16), "Fixed zero normalization");
-  ZuCHECK(!memcmp(fixedNull, decimalNull, 16), "Fixed null preservation");
-  ZuFixed fixed;
-  ZuCHECK(ZdbSL::loadFixed({fixedZero, 16}, fixed) && *fixed && !fixed,
-    "Fixed zero round trip");
-  ZuCHECK(ZdbSL::loadFixed({fixedNull, 16}, fixed) && !*fixed,
-    "Fixed null round trip");
+  ZuDecimal low{"-99999999999999999999.999999999999999999"};
+  ZuDecimal high{"99999999999999999999.999999999999999999"};
+  uint8_t minimum[16], maximum[16], null[16];
+  ZdbSL::saveDecimal(minimum, low);
+  ZdbSL::saveDecimal(maximum, high);
+  ZdbSL::saveDecimal(null, ZuDecimal{});
+  ZuCHECK(memcmp(null, minimum, 16) < 0 && memcmp(minimum, neg, 16) < 0 &&
+      memcmp(next, maximum, 16) < 0, "Wide decimal lexical numerical order");
+  ZuCHECK(ZdbSL::loadDecimal({minimum, 16}, value) && value == low,
+    "Negative decimal endpoint round trip");
+  ZuCHECK(ZdbSL::loadDecimal({maximum, 16}, value) && value == high,
+    "Positive decimal endpoint round trip");
+  ZuCHECK(ZdbSL::loadDecimal({null, 16}, value) && !*value, "Decimal null round trip");
 }
 
 static void temporal()
@@ -156,7 +157,6 @@ static void malformed()
   ZuTime time;
   ZuDateTime datetime;
   ZuDecimal decimal;
-  ZuFixed fixed;
   ZuCHECK(!ZdbSL::loadU64({data, 7}, u64), "reject short U64");
   ZuCHECK(!ZdbSL::loadU128({data, 15}, u128), "reject short U128");
   ZuCHECK(!ZdbSL::loadS128({data, 15}, s128), "reject short S128");
@@ -166,7 +166,6 @@ static void malformed()
     "reject short datetime");
   ZuCHECK(!ZdbSL::loadDecimal({data, 15}, decimal),
     "reject short decimal");
-  ZuCHECK(!ZdbSL::loadFixed({data, 15}, fixed), "reject short fixed");
 }
 
 int main(int argc, char **argv)

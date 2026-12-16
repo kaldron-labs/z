@@ -970,7 +970,6 @@ struct Scalar : public ZuStructShim<Scalar<Desc>, ScalarShape> {
     else if constexpr (Desc::Code == ZfFieldTC::Bool)
       return "boolean";
     else if constexpr (Desc::Code == ZfFieldTC::Float ||
-	Desc::Code == ZfFieldTC::Fixed ||
 	Desc::Code == ZfFieldTC::Decimal)
       return "number";
     else

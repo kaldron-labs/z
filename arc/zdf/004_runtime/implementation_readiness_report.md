@@ -207,7 +207,7 @@ missing-value check with external time.
 
 | Major | Evidence and acceptance check |
 | --- | --- |
-| Numeric limits · steps 10 and 15 | [Rescaling](../../../zu/src/ZuFixed.hh#L86-L119), the [five-bit scale](../../../zdf/src/ZdfBlk.hh#L39-L50) and [signed deltas](../../../zdf/src/ZdfCompress.hh#L455-L483) need explicit bounds and rounding. Overflow the last column and verify unchanged tails and no notification. |
+| Numeric limits · steps 10 and 15 | [Rescaling](https://github.com/kaldron-labs/z/blob/f2f418fefa506c1309209f1faadd295d908ac3ab/zu/src/ZuFixed.hh#L86-L119), the [five-bit scale](../../../zdf/src/ZdfBlk.hh#L39-L50) and [signed deltas](../../../zdf/src/ZdfCompress.hh#L455-L483) need explicit bounds and rounding. Overflow the last column and verify unchanged tails and no notification. |
 | Short search index · steps 11 and 16 | An unmatched index ending at 100 can start [replay](../../../zdf/src/Zdf.hh#L671-L689) of selected prices ending at 102. Match [batch behavior](../../../zdf/src/Zdf.hh#L783-L805) and specify catch-up and delivery after repair. |
 | Purge evidence · step 12 | The 102-row fixture cannot cross the [512-block boundary](../../../zdf/src/ZdfSeries.hh#L366-L369). Force at least 513 blocks as in the [retention test](../../../zdf/test/ZdfTest.cc#L455-L479) and assert an advancing retained head. |
 

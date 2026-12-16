@@ -121,6 +121,8 @@ void testInvalidAndHelpers()
 
   ZuAssert(ZuDecimalFn::pow10_32(3) == 1000U);
   ZuAssert(ZuDecimalFn::pow10_64(4) == 10000ULL);
+  ZuAssert(ZuDecimalFn::pow10_128(38) ==
+      uint128_t(10000000000000000000ULL) * 10000000000000000000ULL);
 
   ZuCheck(ZuICmp<ZuCSpan>::equals("Alpha", "aLpHa"));
   ZuCheck(ZuICmp<ZuCSpan>::cmp("abc", "ABD") < 0);

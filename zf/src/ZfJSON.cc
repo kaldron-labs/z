@@ -4,6 +4,11 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <limits.h>
+
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuDecimalFn.hh>
+
 #include <zof/ZfJSON.hh>
 
 namespace ZfJSON {
@@ -387,6 +392,7 @@ bad:
 
 int64_t eov_Number(ZuCSpan span) {
   uint64_t n = span.length();
+  if (!n) return -1;
 
   uint64_t o = 0;
   char c;
@@ -432,63 +438,75 @@ end:
   return o;
 }
 
-// ZuDecimal is used for all JSON numbers due to JavaScript's bizarre
-// lack of primitive integer types
+// Apply the exponent before retaining digits or doing arithmetic on the value.
+bool scaledMagnitude(
+  ZuCSpan digits, int64_t trailing, uint128_t maximum, uint128_t &out)
+{
+  auto begin = digits.begin();
+  auto end = digits.end();
+  while (trailing < 0 && end != begin) {
+    char c = *--end;
+    if (c != '.' && c != '_') ++trailing;
+  }
+  uint128_t value = 0;
+  for (auto p = begin; p != end; ++p) {
+    char c = *p;
+    if (c == '.' || c == '_') continue;
+    unsigned digit = c - '0';
+    if (value > maximum/10 || (value == maximum/10 && digit > maximum%10))
+      return false;
+    value = value * 10 + digit;
+  }
+  if (value && trailing > 0) {
+    if (trailing > 38) return false;
+    auto power = ZuDecimalFn::pow10_128(unsigned(trailing));
+    if (value > maximum/power) return false;
+    value *= power;
+  }
+  out = value;
+  return true;
+}
+
+ZuTuple<int, uint128_t, bool> eov_Scaled(
+  ZuCSpan span, unsigned scale, uint128_t positive, uint128_t negative)
+{
+  auto end = eov_Number(span);
+  if (end < 0 || end > INT_MAX) return {-1, 0, false};
+  bool minus = span[0] == '-';
+  unsigned i = minus, fraction = 0;
+  bool dot = false;
+  for (; i < unsigned(end); ++i) {
+    char c = span[i];
+    if (c == 'e' || c == 'E') break;
+    if (c == '.') dot = true;
+    else if (dot) ++fraction;
+  }
+  auto digits = ZuCSpan{span.data() + minus, i - minus};
+  int64_t exp = 0;
+  if (i < unsigned(end)) {
+    bool expNegative = span[++i] == '-';
+    if (expNegative || span[i] == '+') ++i;
+    for (; i < unsigned(end); ++i)
+      if (exp < INT64_MAX/20) exp = exp * 10 + span[i] - '0';
+    if (expNegative) exp = -exp;
+  }
+  uint128_t value;
+  if (!scaledMagnitude(digits, exp - fraction + scale,
+      minus ? negative : positive, value)) return {-1, 0, false};
+  return {int(end), value, minus};
+}
+
 ZuTuple<int, ZuDecimal> eov_Decimal(ZuCSpan span) {
-  unsigned n = span.length();
+  if (span.length() >= 3 &&
+      (span[0] == 'n' || span[0] == 'N') &&
+      (span[1] == 'a' || span[1] == 'A') &&
+      (span[2] == 'n' || span[2] == 'N')) return {3, ZuDecimal{}};
 
-  ZuDecimal d;
-
-  if (!n) goto bad;
-
-  // handle nan, NaN
-  {
-    char c = span[0];
-    if (c == 'n' || c == 'N') {
-      if (n < 3) goto bad;
-      c = span[1];
-      if (c != 'a' && c != 'A') goto bad;
-      c = span[2];
-      if (c != 'n' && c != 'N') goto bad;
-      return {3, ZuDecimal{}};
-    }
-  }
-
-  {
-    // scan value
-    int o = d.scan(span);
-    if (o < 0) goto bad;
-    if (o >= n) return {o, d};
-
-    // check for optional exponent
-    char c = span[o];
-    if (ZuLikely(c != 'e' && c != 'E')) return {o, d};
-
-    // scan exponent
-    if (++o + 1 > n) goto bad;
-    if (span[o] == '+') { if (++o + 1 > n) goto bad; }
-    span.offset(o);
-    ZuBox<int> e;
-    {
-      int o_ = e.scan(span);
-      if (o_ < 0) goto bad;
-      o += o_;
-    }
-    if (ZuLikely(e)) {
-      if (ZuUnlikely(e < -18))
-	d.value = 0;
-      else if (ZuUnlikely(e > 18))
-	d.value = ZuDecimal::null();		// no +/- inf
-      else if (e < 0)
-	d.value /= ZuDecimalFn::pow10_64(-e);
-      else
-	d.value *= ZuDecimalFn::pow10_64(e);
-    }
-    return {o, d};
-  }
-
-bad:
-  return {-1, ZuDecimal{}};
+  auto r = eov_Scaled(span, 18, ZuDecimal::maximum(), ZuDecimal::maximum());
+  if (r.p<0>() < 0) return {-1, ZuDecimal{}};
+  int128_t value = r.p<1>();
+  if (r.p<2>()) value = -value;
+  return {r.p<0>(), ZuDecimal::Unscaled{value}};
 }
 
 ZuTuple<int, double> eov_Float(ZuCSpan span) {

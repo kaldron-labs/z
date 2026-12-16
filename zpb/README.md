@@ -281,7 +281,7 @@ Mutable loading appends owned elements, and native owners release them with
 `Zpb::CStringArg::free()`.
 
 `Zpb::Values` defines canonical messages for
-`Int128`, `UInt128`, `Fixed`, `Decimal`, `Time`, and `DateTime`. Their scalar
+`Int128`, `UInt128`, `Decimal`, `Time`, and `DateTime`. Their scalar
 and vector typecodes use the same nested message writer and reader. Duplicate
 scalar message occurrences merge fields before native conversion, including
 constructor fields. The 128-bit words preserve all 64-bit patterns, including
@@ -291,17 +291,16 @@ patterns that are native null sentinels when interpreted alone.
 | --- | --- | --- |
 | `Zf.Int128` | `h=1` `uint64`, `l=2` `uint64` | Signed two's-complement bits, high then low |
 | `Zf.UInt128` | `h=1` `uint64`, `l=2` `uint64` | Unsigned high then low |
-| `Zf.Fixed` | `mantissa=1` `int64`, `ndp=2` `uint32` | `ZuFixed` mantissa and decimal places |
-| `Zf.Decimal` | `h=1` `uint64`, `l=2` `uint64` | Signed unscaled 128-bit value at scale 10^18 |
+| `Zf.Decimal` | `h=1` `uint64`, `l=2` `uint64` | Signed unscaled 128-bit value at implicit scale of 18 digits |
 | `Zf.Time` | `sec=1` `int64`, `nsec=2` `int64` | Seconds and nanoseconds |
 | `Zf.DateTime` | `julian=1` `int32`, `sec=2` `int32`, `nsec=3` `int32` | Julian day, seconds within day, nanoseconds |
 
 Typed fixtures cover round trips and duplicate merges. Verification checks the
-canonical wire messages without imposing native fixed-point, decimal, or time
-value-domain constraints. Applications enforce any domain restrictions they
-need before materialization. Canonical interop exchanges fixed-point values,
-128-bit words, decimals, and temporal fields in both directions. High/low words
-preserve all bit patterns through `PB::WireWord`.
+canonical wire message structure. Typed decimal verification also checks the
+combined mantissa against the 38-digit bound and accepts the native null word.
+Canonical interop exchanges 128-bit words, decimals and temporal fields in
+both directions. High/low words preserve all bit patterns through
+`PB::WireWord`.
 
 The built-in values also work as root objects. An application may return a
 mapping with `T`, `save(native)`, and `load(wire)` from the
@@ -374,7 +373,6 @@ in `implementation.md`.
 | `Int128` | `Int128Vec` | framework-owned message mapping; repeated | `testMapped`, `testWordMappings`, `testGeneratedValues`. |
 | `UInt128` | `UInt128Vec` | framework-owned message mapping; repeated | `testMapped`, `testWordMappings`, `testGeneratedValues`. |
 | `Float` | `FloatVec` | `float` or `double` from native width; repeated | `testFloat`, `testFloat32`, `testVectors`, `testScalarVocabulary`, `testGeneratedNumeric`. |
-| `Fixed` | `FixedVec` | framework-owned message mapping; repeated | `testMapped`, `testFixedMapping`, `testGeneratedValues`. |
 | `Decimal` | `DecimalVec` | framework-owned message mapping; repeated | `testMapped`, `testWordMappings`, `testGeneratedValues`. |
 | `Time` | `TimeVec` | framework-owned message mapping; repeated | `testMapped`, `testTemporalMappings`, `testGeneratedValues`. |
 | `DateTime` | `DateTimeVec` | framework-owned message mapping; repeated | `testMapped`, `testTemporalMappings`, `testGeneratedValues`. |
@@ -386,7 +384,7 @@ shapes above are fixed for the typed mapping.
 The table records representation families and exercised paths, not every
 cross-product of native storage, facets, and schema syntax.
 The generated `ValueRow` interop fixture also has canonical protobuf parse
-each of the six numeric/temporal vector forms, append an independently populated
+each of the five numeric/temporal vector forms, append an independently populated
 element, and serialize both; generated Zpb verifies and loads the result.
 It likewise exchanges generated bitmap and hardware bitmap vectors and maps
 with canonical protobuf in both directions.
@@ -517,13 +515,13 @@ before replacing generated files. `Reflect::verifySchema` rejects the same
 cross-syntax enum reference in a descriptor set.
 Duplicate fully qualified declarations in text input fail during resolution,
 before output replacement. Descriptor-set duplicates fail schema verification.
-The generator recognizes `Zf.Int128`, `Zf.UInt128`, `Zf.Fixed`, `Zf.Decimal`,
+The generator recognizes `Zf.Int128`, `Zf.UInt128`, `Zf.Decimal`,
 `Zf.Time`, and `Zf.DateTime` after validating their field names, numbers,
 scalar types, and simple message shapes against the table above. Generated
 singular and repeated fields use native types and the existing mapped codecs;
-`Zf.Fixed` also works as a map value. The generated canonical declarations do
+`Zf.Decimal` also works as a map value. The generated canonical declarations do
 not duplicate native wire messages. The separately compiled `zprotocvalues`
-consumer exchanges all six values with a handwritten PB mapping. The generator
+consumer exchanges all five values with a handwritten PB mapping. The generator
 also recognizes `Zi.IP`, `Zf.Bitmap`, and `Zf.HwBitmap` after validating their
 single-field shapes. It uses `ZiIP`, dynamic `ZtBitmap`, and `ZmBitmap` for
 singular, repeated, and map values, with `UDTVec` for repeated records.

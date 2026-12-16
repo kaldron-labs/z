@@ -61,7 +61,6 @@
 #endif
 
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuMArray.hh>
 #include <zof/ZmScratch.hh>
 
@@ -370,7 +369,6 @@ constexpr uint8_t DefltASNType() {
     return Integer;
   else if constexpr (
       TypeCode == ZfFieldTC::Float ||
-      TypeCode == ZfFieldTC::Fixed ||
       TypeCode == ZfFieldTC::Decimal)
     return Real;
   else if constexpr (
@@ -1272,9 +1270,7 @@ inline void saveValue1_(SaveValue &sv, const T &v_)
     } else {
       sv.length = 0;
     }
-  } else if constexpr (
-      TypeCode == ZfFieldTC::Fixed ||
-      TypeCode == ZfFieldTC::Decimal) {
+  } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     ZuDecimal v = v_;
     if constexpr (ASNType{} == Real) {
       if (ZuUnlikely(!*v)) { // nan
@@ -1299,30 +1295,26 @@ inline void saveValue1_(SaveValue &sv, const T &v_)
 	ASNType{} == PrintableString ||
 	ASNType{} == T61String ||
 	ASNType{} == IA5String) {
-      if (ZuUnlikely(!*v)) { // nan
+      if (ZuUnlikely(!*v)) {
 	if constexpr (Optional) { sv.length = 0; return; }
-	sv.fstring = {
-	  .i = 0, .fr = 0, .e = INT16_MIN, .en = 0, .in = 0, .ndp = 0
-	};
-	sv.length = lenTL<Tag>(3);
-	return;
+	sv.string.n = 3;
+      } else {
+	bool negative = v.value < 0;
+	uint128_t magnitude = negative ? -v.value : v.value;
+	uint64_t fraction = magnitude % ZuDecimal::scale();
+	if constexpr (ZuFieldProp::HasNDP<Props>{}) {
+	  constexpr int NDP = ZuFieldProp::GetNDP<Props>{};
+	  constexpr unsigned Digits = NDP < 0 ? -NDP : NDP;
+	  if constexpr (Digits < 18) {
+	    constexpr auto Divisor = ZuDecimalFn::pow10_64(18 - Digits);
+	    fraction = (fraction/Divisor) * Divisor;
+	  }
+	}
+	unsigned ndp = ZuDecimalFn::ndp<unsigned>(fraction);
+	sv.string.n = negative + Zu_ntoa::Log10<16>::log(magnitude/ZuDecimal::scale());
+	if (ndp) sv.string.n += 1 + ndp;
       }
-      int64_t i = v.value / ZuDecimal::scale();
-      bool negative = i < 0;
-      if (negative) i = -i;
-      uint64_t f = v.value % ZuDecimal::scale(); // d is positive
-      uint8_t in = Zu_ntoa::Log10<8>::log(i);
-      unsigned n = negative + in;
-      auto [ndp, fr] = ZuDecimalFn::ndp<ZuTuple<uint8_t, uint64_t>>(f);
-      if constexpr (ZuFieldProp::HasNDP<Props>{}) {
-	enum { NDP = ZuFieldProp::GetNDP<Props>{} };
-	if (ndp > NDP) ndp = NDP;
-      }
-      if (ndp) n += 1 + ndp;
-      sv.fstring = {
-	.i = i, .fr = fr, .e = 0, .en = 0, .in = in, .ndp = ndp
-      };
-      sv.length = lenTL<Tag>(n);
+      sv.length = lenTL<Tag>(sv.string.n);
     } else {
       sv.length = 0;
     }
@@ -1602,9 +1594,7 @@ inline void saveValue2_(S &s, const T &v_, const SaveValue &sv)
 	s << ZuCSpan(&buf[0], en);
       }
     }
-  } else if constexpr (
-      TypeCode == ZfFieldTC::Fixed ||
-      TypeCode == ZfFieldTC::Decimal) {
+  } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     ZuDecimal v = v_;
     if constexpr (ASNType{} == Real) {
       auto e = sv.real.e;
@@ -1632,36 +1622,12 @@ inline void saveValue2_(S &s, const T &v_, const SaveValue &sv)
 	ASNType{} == PrintableString ||
 	ASNType{} == T61String ||
 	ASNType{} == IA5String) {
-      auto i = sv.fstring.i;
-      auto e = sv.fstring.e;
-      if (ZuUnlikely(e == INT16_MIN && !i)) { // nan
-	saveTL<Tag, ASNType{}>(s, 3);
-	s << "nan";
-	return;
-      }
-      if (!e && !i) { // 0
-	saveTL<Tag, ASNType{}>(s, 1);
-	s << "0";
-	return;
-      }
-      bool negative = i < 0;
-      if (negative) i = -i;
-      auto in = sv.fstring.in;
-      auto ndp = sv.fstring.ndp;
-      {
-	unsigned n = negative + in;
-	if (ndp) n += ndp + 1;
-	saveTL<Tag, ASNType{}>(s, n);
-      }
-      if (negative) s << '-';
-      char buf[Zu_ntoa::Log10_MaxLog<8>::N];
-      Zu_ntoa::Base10_print(i, in, buf);
-      s << ZuCSpan(&buf[0], in);
-      if (ndp) {
-	s << '.';
-	Zu_ntoa::Base10_print(sv.fstring.fr, ndp, buf);
-	s << ZuCSpan(&buf[0], ndp);
-      }
+      saveTL<Tag, ASNType{}>(s, sv.string.n);
+      if constexpr (ZuFieldProp::HasNDP<Props>{}) {
+	constexpr int NDP = ZuFieldProp::GetNDP<Props>{};
+	s << v.template fp<(NDP <= 0 ? NDP : -NDP)>();
+      } else
+	s << v;
     }
   } else if constexpr (
       TypeCode == ZfFieldTC::Time ||
@@ -1877,26 +1843,25 @@ inline T loadValue_(ZuSpan<char> span)
     } else {
       return ZuCmp<T>::null();
     }
-  } else if constexpr (
-      TypeCode == ZfFieldTC::Fixed ||
-      TypeCode == ZfFieldTC::Decimal) {
+  } else if constexpr (TypeCode == ZfFieldTC::Decimal) {
     if constexpr (ASNType{} == Real) {
       if (!n) return 0;
       uint8_t b = span[0];
       if (b == 0x40 || b == 0x41 || b == 0x42) return T{};
-      if ((b & 0xfc) != 0x80) return T{};
-      auto en = (b & 0x3) + 1;
-      if (n < en + 2) return T{};
-      auto mn = n - (en + 1);
+      if ((b & 0xbc) != 0x80) return T{};
+      unsigned en = (b & 0x3) + 1;
+      if (en > 2 || n < en + 2) return T{};
+      unsigned mn = n - (en + 1);
+      if (mn > 8) return T{};
       span.offset(1);
-      int16_t e = 0;
-      if (span[0] & 0x80) e = ~e;
-      for (unsigned i = 0; i < en; i++) e = (e<<8) | span[i];
+      unsigned exponent = 0;
+      for (unsigned i = 0; i < en; ++i) exponent = (exponent << 8) | span[i];
+      int e = en == 1 ? int8_t(exponent) : int16_t(exponent);
       span.offset(en);
-      int64_t m = 0;
-      if (span[0] & 0x80) m = ~m;
-      for (unsigned i = 0; i < mn; i++) m = (m<<8) | span[i];
-      return ZuFP<double>::encode(e, m);
+      uint64_t m = 0;
+      for (unsigned i = 0; i < mn; ++i) m = (m << 8) | span[i];
+      if (m > INT64_MAX) return T{};
+      return ZuFP<double>::encode(e, (b & 0x40) ? -int64_t(m) : int64_t(m));
     } else if constexpr (
 	ASNType{} == OctetString ||
 	ASNType{} == UTF8String ||
@@ -1904,16 +1869,8 @@ inline T loadValue_(ZuSpan<char> span)
 	ASNType{} == T61String ||
 	ASNType{} == IA5String) {
       auto d = ZfJSON::eov_Decimal(span);
-      if (d.p<0>() < 0) return T{};
-      if constexpr (TypeCode == ZfFieldTC::Decimal)
-	return d.p<1>();
-      else {
-	if (!*d.p<1>()) return ZuFixed{};
-	if constexpr (ZuFieldProp::HasNDP<Props>{})
-	  return ZuFixed{d.p<1>(), ZuFieldProp::GetNDP<Props>{}};
-	else
-	  return ZuFixed{d.p<1>()};
-      }
+      if (d.p<0>() < 0 || uint64_t(d.p<0>()) != span.length()) return T{};
+      return d.p<1>();
     } else {
       return T{};
     }

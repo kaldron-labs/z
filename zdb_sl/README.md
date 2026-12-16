@@ -52,7 +52,7 @@ statements, and closes the connection before its completion callback.
 Tables are `STRICT` and use one SQLite column per reflected field. Signed
 integers through 64 bits use `INTEGER`, strings use `TEXT COLLATE BINARY`, and
 the remaining types use canonical `BLOB` encodings. UInt64 is 8-byte big
-endian. Int128, UInt128, Fixed, and Decimal use 16-byte sortable big-endian
+endian. Int128, UInt128, and Decimal use 16-byte sortable big-endian
 encodings; signed encodings flip the high bit. Float uses an 8-byte sortable
 IEEE encoding with signed zero and NaN canonicalization. Time stores signed
 64-bit seconds and nanoseconds in 16 bytes. DateTime stores three signed 32-bit

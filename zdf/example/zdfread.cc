@@ -9,7 +9,7 @@
 int main()
 {
   return zdfexample::main("zdfread", [](Zdf::Store &store) {
-    ZuFixed values[2];
+    ZuDecimal values[2];
     return zdfexample::wait<int>([&store, &values](auto done) {
       store.openSeries<Zdf::Decoder, true>(0, "samples", [&values, done](auto series) {
 	if (!series) { done(1); return; }
@@ -31,9 +31,9 @@ int main()
 	      std::cout << values[0] << ' ' << values[1] << " next=" << range.next << '\n';
 	      done(0);
 	    };
-	    series->read(0, ZuSpan<ZuFixed>{values}, ZuMv(read));
+	    series->read(0, ZuSpan<ZuDecimal>{values}, ZuMv(read));
 	  });
-	}, failed, 0)) done(1);
+	}, failed)) done(1);
       });
     });
   });

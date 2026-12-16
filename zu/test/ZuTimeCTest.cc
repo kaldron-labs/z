@@ -19,6 +19,9 @@ void testParseAndPrint()
 
   zu_time t;
   zu_time_init(&t);
+  ZuCheck(zu_time_null(&t));
+
+  ZuCheck(zu_time_in_csv(&t, "1970/01/01 00:00:00") > 0);
   ZuCheck(!zu_time_null(&t));
 
   ZuCheck(zu_time_in_csv(&t, "1970/01/01 00:00:01.25") > 0);
@@ -81,11 +84,35 @@ void testDecimalAndMath()
   ZuCheck(zu_time_hash(&base) == zu_time_hash(&fromDecimal));
 }
 
+void testDecimalBounds()
+{
+  ZuTestScope(testDecimalBounds);
+
+  zu_decimal value;
+  zu_time result;
+  ZuCheck(zu_decimal_in(&value, "-0.000000001999999999") > 0);
+  zu_time_from_decimal(&result, &value);
+  ZuCheck(result.m_sec == -1 && result.m_nsec == 999999999);
+
+  ZuCheck(zu_decimal_in(&value, "9223372036854775807.999999999999999999") > 0);
+  zu_time_from_decimal(&result, &value);
+  ZuCheck(result.m_sec == INT64_MAX && result.m_nsec == 999999999);
+
+  ZuCheck(zu_decimal_in(&value, "-9223372036854775807.000000001") > 0);
+  zu_time_from_decimal(&result, &value);
+  ZuCheck(zu_time_null(&result));
+
+  ZuCheck(zu_decimal_in(&value, "9223372036854775808") > 0);
+  zu_time_from_decimal(&result, &value);
+  ZuCheck(zu_time_null(&result));
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testParseAndPrint);
   ZuTestCall(testDecimalAndMath);
+  ZuTestCall(testDecimalBounds);
   return 0;
 }

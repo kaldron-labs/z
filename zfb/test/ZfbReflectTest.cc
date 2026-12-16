@@ -18,8 +18,8 @@
 
 using namespace ZuTestUtil;
 
-// Every mapped representation participates in the same reachable graph.
-ZuAssert(Zfb::SchemaOut::Schema<ValueTest::Row>::Objects::N == 8);
+// Both decimal members share one wire declaration in the reachable graph.
+ZuAssert(Zfb::SchemaOut::Schema<ValueTest::Row>::Objects::N == 7);
 ZuAssert(Zfb::SchemaOut::Schema<ValueTest::Bitmaps>::Objects::N == 3);
 
 static void reflection()

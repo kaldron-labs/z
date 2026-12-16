@@ -58,7 +58,6 @@ ZuDerive(UInt64Vec, (ZtArray<uint64_t, ArrayVecHeapID>));
 ZuDerive(Int128Vec, (ZtArray<int128_t, ArrayVecHeapID>));
 ZuDerive(UInt128Vec, (ZtArray<uint128_t, ArrayVecHeapID>));
 ZuDerive(FloatVec, (ZtArray<double, ArrayVecHeapID>));
-ZuDerive(FixedVec, (ZtArray<ZuFixed, ArrayVecHeapID>));
 ZuDerive(DecimalVec, (ZtArray<ZuDecimal, ArrayVecHeapID>));
 ZuDerive(TimeVec, (ZtArray<ZuTime, ArrayVecHeapID>));
 ZuDerive(DateTimeVec, (ZtArray<ZuDateTime, ArrayVecHeapID>));
@@ -77,7 +76,6 @@ using Value_ = ZuUnion<
   int64_t,
   uint64_t,
   double,
-  ZuFixed,	// Zfb.Fixed
   ZuDecimal,	// Zfb.Decimal
   ZuTime,	// Zfb.Time
   ZuDateTime,	// Zfb.DateTime
@@ -100,7 +98,6 @@ using Value_ = ZuUnion<
   Int128Vec,
   UInt128Vec,
   FloatVec,
-  FixedVec,
   DecimalVec,
   TimeVec,
   DateTimeVec>;
@@ -126,8 +123,7 @@ struct Value : public Value_ {
       I == Value_::Index<uint64_t>{} || I == Value_::Index<int128_t>{} ||
       I == Value_::Index<uint128_t>{} || I == Value_::Index<double>{}) {
       s << ZuBoxed(p<I>());
-    } else if constexpr (I == Value_::Index<ZuFixed>{} ||
-      I == Value_::Index<ZuDecimal>{} || I == Value_::Index<ZuTime>{} ||
+    } else if constexpr (I == Value_::Index<ZuDecimal>{} || I == Value_::Index<ZuTime>{} ||
       I == Value_::Index<ZtBitmap>{} || I == Value_::Index<ZiIP>{}) {
       s << p<I>();
     } else if constexpr (I == Value_::Index<ZuDateTime>{}) {
@@ -163,8 +159,7 @@ struct Value : public Value_ {
 	s << ZuBoxed(v);
       });
       s << ']';
-    } else if constexpr (I == Value_::Index<FixedVec>{} ||
-      I == Value_::Index<DecimalVec>{} || I == Value_::Index<TimeVec>{}) {
+    } else if constexpr (I == Value_::Index<DecimalVec>{} || I == Value_::Index<TimeVec>{}) {
       using Elem = ZuTraits<Type<I>>::Elem;
       s << '[';
       bool first = true;
@@ -273,9 +268,6 @@ inline XField xField(
 	case ZfFieldTC::UInt128:
 	  type = Value::Index<uint128_t>{};
 	  break;
-	case ZfFieldTC::Fixed:
-	  type = Value::Index<ZuFixed>{};
-	  break;
 	case ZfFieldTC::Decimal:
 	  type = Value::Index<ZuDecimal>{};
 	  break;
@@ -353,9 +345,6 @@ inline XField xField(
 	    case ZfFieldTC::UInt128Vec:
 	      type = Value::Index<UInt128Vec>{};
 	      break;
-	    case ZfFieldTC::FixedVec:
-	      type = Value::Index<FixedVec>{};
-	      break;
 	    case ZfFieldTC::DecimalVec:
 	      type = Value::Index<DecimalVec>{};
 	      break;
@@ -392,7 +381,6 @@ consteval unsigned valueCode() {
   if constexpr (I == Value::Index<int128_t>{}) return ZfFieldTC::Int128;
   if constexpr (I == Value::Index<uint128_t>{}) return ZfFieldTC::UInt128;
   if constexpr (I == Value::Index<double>{}) return ZfFieldTC::Float;
-  if constexpr (I == Value::Index<ZuFixed>{}) return ZfFieldTC::Fixed;
   if constexpr (I == Value::Index<ZuDecimal>{}) return ZfFieldTC::Decimal;
   if constexpr (I == Value::Index<ZuTime>{}) return ZfFieldTC::Time;
   if constexpr (I == Value::Index<ZuDateTime>{}) return ZfFieldTC::DateTime;
@@ -411,7 +399,6 @@ consteval unsigned valueCode() {
   if constexpr (I == Value::Index<Int128Vec>{}) return ZfFieldTC::Int128Vec;
   if constexpr (I == Value::Index<UInt128Vec>{}) return ZfFieldTC::UInt128Vec;
   if constexpr (I == Value::Index<FloatVec>{}) return ZfFieldTC::FloatVec;
-  if constexpr (I == Value::Index<FixedVec>{}) return ZfFieldTC::FixedVec;
   if constexpr (I == Value::Index<DecimalVec>{}) return ZfFieldTC::DecimalVec;
   if constexpr (I == Value::Index<TimeVec>{}) return ZfFieldTC::TimeVec;
   if constexpr (I == Value::Index<DateTimeVec>{}) return ZfFieldTC::DateTimeVec;

@@ -15,7 +15,6 @@
 #include <zof/ZuByteSwap.hh>
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
-#include <zof/ZuFixed.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuTime.hh>
 
@@ -142,9 +141,6 @@ bool loadDateTime(ZuBSpan, ZuDateTime &);
 void saveDecimal(uint8_t *, ZuDecimal);
 ZuDecimal loadDecimal_(const uint8_t *);
 bool loadDecimal(ZuBSpan, ZuDecimal &);
-void saveFixed(uint8_t *, ZuFixed);
-ZuFixed loadFixed_(const uint8_t *);
-bool loadFixed(ZuBSpan, ZuFixed &);
 
 } // ZdbSL
 

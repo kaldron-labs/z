@@ -494,11 +494,10 @@ static void decimal()
   ZuTestScope(decimal);
   uint8_t fixed_[] = {0xc4, 0x82, 0x21, 0x19, 0x04, 0x12};
   using Props = ZuTypeList<>;
-  auto fixed = ZfCBOR::loadValue<ZuFacet::CBOR, ZfFieldTC::Fixed, Props, ZuFixed>(fixed_);
-  ZuCheck(fixed.mantissa == 1042);
-  ZuCheck(fixed.ndp == 2);
+  auto fixed = ZfCBOR::loadValue<ZuFacet::CBOR, ZfFieldTC::Decimal, Props, ZuDecimal>(fixed_);
+  ZuCheck(fixed == ZuDecimal{"10.42"});
   TestBuf out;
-  ZfCBOR::saveValue<ZuFacet::CBOR, decltype(out), ZfFieldTC::Fixed, Props>(out, fixed);
+  ZfCBOR::saveValue<ZuFacet::CBOR, decltype(out), ZfFieldTC::Decimal, Props>(out, fixed);
   ZuCheck((ZuBSpan{out} == ZuBSpan{fixed_}));
 
   uint8_t decimal_[] = {0xc4, 0x82, 0x00, 0x19, 0x30, 0x39};
@@ -511,6 +510,17 @@ static void decimal()
   ZuCheck(value.value == 12345);
   auto invalid = ZfCBOR::loadValue<ZuFacet::CBOR, ZfFieldTC::Decimal, Props, ZuDecimal>(inexact);
   ZuCheck(invalid.value == ZuDecimal::null());
+
+  uint8_t invalidMantissa[] = {0xc4, 0x82, 0x00, 0xf6};
+  invalid = ZfCBOR::loadValue<ZuFacet::CBOR, ZfFieldTC::Decimal, Props, ZuDecimal>(
+    invalidMantissa);
+  ZuCheck(!*invalid);
+
+  value = ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::maximum()}};
+  out.length(0);
+  ZfCBOR::saveValue<ZuFacet::CBOR, decltype(out), ZfFieldTC::Decimal, Props>(out, value);
+  auto roundTrip = ZfCBOR::loadValue<ZuFacet::CBOR, ZfFieldTC::Decimal, Props, ZuDecimal>(out);
+  ZuCheck(roundTrip == value);
 }
 
 static void time()

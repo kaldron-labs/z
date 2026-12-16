@@ -207,32 +207,32 @@ static bool importDescriptor(const Zi::Path &path)
     wire);
 }
 
-static bool fixedDescriptor(const Zi::Path &path, bool bad = false)
+static bool decimalDescriptor(const Zi::Path &path, bool bad = false)
 {
   using namespace Zpb::Reflect;
   DescSet set;
-  FileDesc fixed;
-  fixed.name = "fixed.proto";
-  fixed.syntax = "proto3";
-  fixed.package = "Zf";
+  FileDesc decimal;
+  decimal.name = "decimal.proto";
+  decimal.syntax = "proto3";
+  decimal.package = "Zf";
   MsgDesc value;
-  value.name = "Fixed";
-  value.fields.push(FieldDesc{"mantissa", {}, {}, 1, 1, Type::Int64});
-  value.fields.push(FieldDesc{"ndp", {}, {}, 2, 1,
-    bad ? Type::String : Type::UInt32});
-  fixed.messages.push(ZuMv(value));
-  set.files.push(ZuMv(fixed));
+  value.name = "Decimal";
+  value.fields.push(FieldDesc{"h", {}, {}, 1, 1, Type::UInt64});
+  value.fields.push(FieldDesc{"l", {}, {}, 2, 1,
+    bad ? Type::String : Type::UInt64});
+  decimal.messages.push(ZuMv(value));
+  set.files.push(ZuMv(decimal));
   FileDesc user;
-  user.name = "fixed-user.proto";
+  user.name = "decimal-user.proto";
   user.syntax = "proto3";
   user.package = "demo";
-  user.dependencies.push("fixed.proto");
+  user.dependencies.push("decimal.proto");
   MsgDesc row;
-  row.name = "FixedRow";
-  row.fields.push(FieldDesc{"value", ".Zf.Fixed", {}, 1, 1, Type::Message});
-  row.fields.push(FieldDesc{"values", ".Zf.Fixed", {}, 2, 3, Type::Message});
-  addMap(row, "indexed", "IndexedEntry", ".demo.FixedRow.IndexedEntry",
-    3, Type::String, Type::Message, ".Zf.Fixed");
+  row.name = "DecimalRow";
+  row.fields.push(FieldDesc{"value", ".Zf.Decimal", {}, 1, 1, Type::Message});
+  row.fields.push(FieldDesc{"values", ".Zf.Decimal", {}, 2, 3, Type::Message});
+  addMap(row, "indexed", "IndexedEntry", ".demo.DecimalRow.IndexedEntry",
+    3, Type::String, Type::Message, ".Zf.Decimal");
   user.messages.push(ZuMv(row));
   set.files.push(ZuMv(user));
   Bytes output;
@@ -518,17 +518,17 @@ static void cases(const Zi::Path &dir)
       "row") != 0 &&
     read(optionValueLog).find("invalid file option value") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  ZuCheckRT(write(path("bad-fixed.proto"),
+  ZuCheckRT(write(path("bad-decimal.proto"),
     "syntax = \"proto3\"; package Zf; "
-    "message Fixed { int64 mantissa = 1; string ndp = 2; }") &&
-    write(path("bad-fixed-user.proto"),
+    "message Decimal { uint64 h = 1; string l = 2; }") &&
+    write(path("bad-decimal-user.proto"),
       "syntax = \"proto3\"; package demo; "
-      "import \"bad-fixed.proto\"; "
-      "message Row { Zf.Fixed value = 1; }"));
-  auto badFixedLog = capture();
-  ZuCheckRT(run(tool, cwd, badFixedLog, "-I", ".",
-    "bad-fixed-user.proto", "-o", "row") != 0 &&
-    read(badFixedLog).find("invalid Zf.Fixed mapping") >= 0 &&
+      "import \"bad-decimal.proto\"; "
+      "message Row { Zf.Decimal value = 1; }"));
+  auto badDecimalLog = capture();
+  ZuCheckRT(run(tool, cwd, badDecimalLog, "-I", ".",
+    "bad-decimal-user.proto", "-o", "row") != 0 &&
+    read(badDecimalLog).find("invalid Zf.Decimal mapping") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   auto badDateLog = capture();
   ZuCheckRT(write(path("bad-datetime.proto"),
@@ -559,42 +559,42 @@ static void cases(const Zi::Path &dir)
     run(tool, cwd, badHwBitmapLog, "bad-hwbitmap.proto", "-o", "row") != 0 &&
     read(badHwBitmapLog).find("invalid Zf.HwBitmap mapping") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  ZuCheckRT(write(path("same-fixed.proto"),
+  ZuCheckRT(write(path("same-decimal.proto"),
     "syntax = \"proto3\"; package Zf; "
-    "message Fixed { int64 mantissa = 1; uint32 ndp = 2; } "
-    "message Holder { map<string, Fixed> indexed = 1; }") &&
-    run(tool, cwd, {}, "same-fixed.proto", "-o", "same-fixed") == 0 &&
-    read(path("same-fixed.hh")).find("ZuFixed") >= 0 &&
-    read(path("same-fixed.hh")).find("struct Holder") >= 0);
-  ZuCheckRT(ZiFile::mkdir(path("fixed-imports")) == Zi::OK &&
-    write(path("fixed-imports/fixed.proto"),
+    "message Decimal { uint64 h = 1; uint64 l = 2; } "
+    "message Holder { map<string, Decimal> indexed = 1; }") &&
+    run(tool, cwd, {}, "same-decimal.proto", "-o", "same-decimal") == 0 &&
+    read(path("same-decimal.hh")).find("ZuDecimal") >= 0 &&
+    read(path("same-decimal.hh")).find("struct Holder") >= 0);
+  ZuCheckRT(ZiFile::mkdir(path("decimal-imports")) == Zi::OK &&
+    write(path("decimal-imports/decimal.proto"),
       "syntax = \"proto3\"; package Zf; "
-      "message Fixed { int64 mantissa = 1; uint32 ndp = 2; }") &&
-    write(path("fixed-user.proto"),
-      "syntax = \"proto3\"; package demo; import \"fixed.proto\"; "
-      "message FixedRow { Zf.Fixed value = 1; "
-      "repeated Zf.Fixed values = 2; "
-      "map<string, Zf.Fixed> indexed = 3; }") &&
-    run(tool, cwd, {}, "-I", "fixed-imports", "fixed-user.proto",
-      "-o", "fixed-row") == 0);
-  Text fixedHeader = read(path("fixed-row.hh"));
-  Text fixedSource = read(path("fixed-row.cc"));
-  ZuCheckRT(fixedHeader.find("ZuFixed") >= 0 &&
-    fixedHeader.find("#include \"fixed.hh\"") < 0 &&
-    fixedHeader.find("struct FixedRow") >= 0 &&
-    fixedHeader.find("struct Fixed {") < 0);
-  ZuCheckRT(fixedDescriptor(path("fixed.desc")) &&
-    run(tool, cwd, {}, "--descriptor", "--file", "fixed-user.proto",
-      "fixed.desc", "-o", "fixed-row") == 0 &&
-    fixedHeader == read(path("fixed-row.hh")) &&
-    fixedSource == read(path("fixed-row.cc")));
-  auto badFixedDescLog = capture();
-  ZuCheckRT(fixedDescriptor(path("bad-fixed.desc"), true) &&
-    run(tool, cwd, badFixedDescLog, "--descriptor", "--file",
-      "fixed-user.proto", "bad-fixed.desc", "-o", "fixed-row") != 0 &&
-    read(badFixedDescLog).find("invalid Zf.Fixed mapping") >= 0 &&
-    fixedHeader == read(path("fixed-row.hh")) &&
-    fixedSource == read(path("fixed-row.cc")));
+      "message Decimal { uint64 h = 1; uint64 l = 2; }") &&
+    write(path("decimal-user.proto"),
+      "syntax = \"proto3\"; package demo; import \"decimal.proto\"; "
+      "message DecimalRow { Zf.Decimal value = 1; "
+      "repeated Zf.Decimal values = 2; "
+      "map<string, Zf.Decimal> indexed = 3; }") &&
+    run(tool, cwd, {}, "-I", "decimal-imports", "decimal-user.proto",
+      "-o", "decimal-row") == 0);
+  Text decimalHeader = read(path("decimal-row.hh"));
+  Text decimalSource = read(path("decimal-row.cc"));
+  ZuCheckRT(decimalHeader.find("ZuDecimal") >= 0 &&
+    decimalHeader.find("#include \"decimal.hh\"") < 0 &&
+    decimalHeader.find("struct DecimalRow") >= 0 &&
+    decimalHeader.find("struct Decimal {") < 0);
+  ZuCheckRT(decimalDescriptor(path("decimal.desc")) &&
+    run(tool, cwd, {}, "--descriptor", "--file", "decimal-user.proto",
+      "decimal.desc", "-o", "decimal-row") == 0 &&
+    decimalHeader == read(path("decimal-row.hh")) &&
+    decimalSource == read(path("decimal-row.cc")));
+  auto badDecimalDescLog = capture();
+  ZuCheckRT(decimalDescriptor(path("bad-decimal.desc"), true) &&
+    run(tool, cwd, badDecimalDescLog, "--descriptor", "--file",
+      "decimal-user.proto", "bad-decimal.desc", "-o", "decimal-row") != 0 &&
+    read(badDecimalDescLog).find("invalid Zf.Decimal mapping") >= 0 &&
+    decimalHeader == read(path("decimal-row.hh")) &&
+    decimalSource == read(path("decimal-row.cc")));
   ZuCheckRT(optionalDescriptor(path("optional.desc")));
   auto optionalLog = capture();
   ZuCheckRT(run(tool, cwd, optionalLog, "--descriptor", "optional.desc",

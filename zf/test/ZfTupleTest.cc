@@ -522,7 +522,6 @@ static void scalars()
   check.operator ()<Int128>(-(int128_t(1)<<100) + 7);
   check.operator ()<UInt128>((uint128_t(1)<<127) + 9);
   check.operator ()<Float>(-3.125);
-  check.operator ()<Fixed>(ZuFixed{"13.25"});
   check.operator ()<Decimal>(ZuDecimal{"-27.125"});
   ZuTime time{1710000000, 123456789};
   check.operator ()<Time>(time);
@@ -707,7 +706,7 @@ struct Book {
 ZfStruct(, Book, (quote,, UDT));
 
 struct Formatted {
-  ZuFixed		price;
+  ZuDecimal		price;
   ZuTime		time;
   VArray<uint8_t>	bytes;
   uint64_t		access;
@@ -717,7 +716,7 @@ struct Formatted {
 static constexpr ZuCSpan flagsPlus() { return "+"; }
 
 ZfStruct(, (Formatted, JSON),
-  (price, (Series, NDP<2>, JSON::String<ZuFmt::FP<4>>),			Fixed),
+  (price, (Series, NDP<2>, JSON::String<ZuFmt::FP<4>>),			Decimal),
   (time, (Series, Index, (JSON::Unix<ZfJSON::MSec, 2>)),		Time),
   (bytes, (Opt, BytesFmt<ZfFieldFmt::Base64URL>),			Bytes),
   (access, (Flags<Access::Map>, JSON::Number<ZtFmt::Flags<flagsPlus>>),	UInt64),
@@ -900,7 +899,7 @@ static void formats()
 {
   ZuTestScopeRT(formats);
   auto source = ZfSchema<Formatted, ZuFacet::JSON>::instance();
-  Formatted row{ZuFixed{"12.3456"}, ZuTime{-1, 998750000}, {},
+  Formatted row{ZuDecimal{"12.3456"}, ZuTime{-1, 998750000}, {},
     Access::Read() | Access::Write(), 9};
   row.bytes.push(0xff);
   TestText expected;
