@@ -339,6 +339,7 @@ and test dependencies already installed. [Contributor images](packaging/images/R
 | [zdb_pq](zdb_pq/README.md) | PostgreSQL backing store and native types |
 | [zdb_sl](zdb_sl/README.md) | SQLite backing store |
 | [zdf](zdf/README.md) | Embedded real-time time-series database with compressed dataframes, live subscriptions and rolling statistics |
+| [zdf_pq](zdf_pq/README.md) | Parquet import and export for Z dataframes |
 | [zum](zum/README.md) | Authentication, authorization, OAuth 2.0/OIDC server and management tools |
 | [ztc](ztc/README.md) | Telemetry publishers, collector agent and hub |
 | [zrl](zrl/README.md), [zgtk](zgtk/README.md) | Terminal line editing/CLI and GTK application/model integration |

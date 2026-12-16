@@ -174,6 +174,7 @@ CPP
     zprove) have_node && "$source_root/scripts/install-zprove" --find ;;
     ck) "$pkg_config" --exists 'ck >= 0.6' ;;
     hwloc) "$pkg_config" --exists 'hwloc >= 2' ;;
+    zstd) "$pkg_config" --exists libzstd ;;
     pcre) "$pkg_config" --exists libpcre ;;
     c-ares) "$pkg_config" --exists libcares ;;
     openssl) "$pkg_config" --exists 'libcrypto >= 3.5' ;;
@@ -186,6 +187,7 @@ CPP
       flatc_version=${flatc_version#flatc version }
       [ "${flatc_version%%.*}" -ge 24 ] ;;
     protobuf) "$pkg_config" --exists 'protobuf >= 25' ;;
+    parquet) "$pkg_config" --exists parquet ;;
     grpc-go-generators) have protoc-gen-go && have protoc-gen-go-grpc ;;
     sqlite) "$pkg_config" --exists 'sqlite3 >= 3.37.0' ;;
     quickfix)
@@ -274,6 +276,7 @@ packages_for() {
     binutils) packages='binutils-dev libiberty-dev|binutils-devel libiberty-devel|binutils|binutils-devel' ;;
     ck) packages='libck-dev|ck-devel|libck|libck-devel' ;;
     hwloc) packages='libhwloc-dev|hwloc-devel|hwloc|hwloc-devel' ;;
+    zstd) packages='libzstd-dev|libzstd-devel|zstd|libzstd-devel' ;;
     helgrind-headers) packages='valgrind|valgrind-devel|valgrind|valgrind-client-headers' ;;
     pcre) packages='libpcre3-dev|pcre-devel|pcre|pcre-devel' ;;
     c-ares) packages='libc-ares-dev|c-ares-devel|c-ares|c-ares-devel' ;;
@@ -289,6 +292,7 @@ packages_for() {
     rdma-core) packages='libibverbs-dev|rdma-core-devel|rdma-core|rdma-core-devel' ;;
     flatbuffers) packages='libflatbuffers-dev flatbuffers-compiler|flatbuffers-devel flatbuffers-compiler|flatbuffers|flatbuffers-devel flatbuffers' ;;
     protobuf) packages='libprotobuf-dev|protobuf-devel|protobuf|protobuf-devel' ;;
+    parquet) packages='libparquet-dev|parquet-devel|arrow|parquet-devel' ;;
     protoc) packages='protobuf-compiler|protobuf-compiler|protobuf|protobuf-devel' ;;
     sqlite) packages='libsqlite3-dev|sqlite-devel|sqlite|sqlite3-devel' ;;
     sqlite3) packages='sqlite3|sqlite|sqlite|sqlite3' ;;
@@ -484,6 +488,7 @@ install_prefix_packages() {
       pgxs) packages='postgresql>=16' ;;
       timeout) packages=coreutils ;;
       hwloc) packages='libhwloc=*=nocuda_*' ;;
+      zstd) packages=zstd ;;
       gdbus) packages=glib-tools ;;
       iconv) packages=libiconv ;;
       pcre) packages=pcre ;;
@@ -493,6 +498,7 @@ install_prefix_packages() {
       go1.*) packages="go>=${capability#go}" ;;
       flatbuffers) packages='flatbuffers>=24' ;;
       protobuf|protoc) packages='libprotobuf>=25' ;;
+      parquet) packages=libparquet ;;
       sqlite|sqlite3) packages='sqlite>=3.37' ;;
       libpq) packages='libpq>=16' ;;
       gtk) packages='gtk3>=3.24' ;;

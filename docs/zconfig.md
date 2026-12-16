@@ -18,6 +18,16 @@ Windows Clang uses LLD for instrumented builds. If the pinned x64 WinLibs
 Clang distribution omits its coverage runtime, `zconfig.ps1` provisions
 the matching compiler-rt profile library under `deps`.
 
+Both `zconfig` frontends resolve the production `libzstd` development
+dependency for foundation and dataframe builds. Linux uses the selected
+package scope. Windows reuses an installed UCRT SDK or provisions the
+Zstandard package pinned in the foundation SDK manifest.
+
+Select `--interop-modules zdf_pq` to provision the Apache Parquet C++ test
+peer. Windows setup reuses an installed UCRT64 Arrow SDK or installs it
+through MSYS2's `pacman`. For an SDK in a custom location, add the UCRT64
+prefix to `CMAKE_PREFIX_PATH` before configuration.
+
 The contributor profile installs Tree-sitter and the C++ grammar with
 `zverify` on Linux and Windows. The consumer profile omits the verifier.
 [Repository verification](dependencies.md#repository-verification)

@@ -385,6 +385,7 @@ function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
         $modules = @(switch ($Name) {
             'foundation' {
                 if (!$Requirements -or $Requirements -contains 'hwloc') { 'hwloc >= 2' }
+                if (!$Requirements -or $Requirements -contains 'zstd') { 'libzstd' }
                 if (!$Requirements -or $Requirements -contains 'pcre') { 'libpcre' }
                 if (!$Requirements -or $Requirements -contains 'c-ares') { 'libcares' }
             }
@@ -393,6 +394,7 @@ function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
             'sqlite' { 'sqlite3 >= 3.37.0' }
             'postgresql' { 'libpq >= 16' }
             'gtk' { 'gtk+-3.0 >= 3.24.0' }
+            'parquet' { 'parquet' }
         })
         foreach ($module in $modules) {
             & $pkgConfig --exists $module 2>$null
@@ -451,6 +453,32 @@ function Test-ZInstalledRuntime([string[]] $Paths) {
     return $true
 }
 
+function Install-ZParquetPeer {
+    if (Use-ZInstalledSdk parquet @()) { return }
+    $pacman = (Get-Command pacman.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1).Source
+    $msysRoot = if ($pacman) {
+        (Get-Item -LiteralPath $pacman).Directory.Parent.Parent.FullName
+    } else {
+        Join-Path (Split-Path -Qualifier $env:SystemRoot) 'msys64'
+    }
+    $prefix = Join-Path $msysRoot 'ucrt64'
+    if (Test-Path -LiteralPath $prefix -PathType Container) {
+        Add-ZSdkPrefix $prefix
+        if (Use-ZInstalledSdk parquet @()) { return }
+    }
+    if (!$pacman) { $pacman = Join-Path $msysRoot 'usr/bin/pacman.exe' }
+    if ($Offline -or !(Test-Path -LiteralPath $pacman -PathType Leaf)) {
+        throw 'Zdf Parquet interoperability needs an MSYS2 UCRT64 Arrow SDK. Install mingw-w64-ucrt-x86_64-arrow and add its ucrt64 directory to CMAKE_PREFIX_PATH.'
+    }
+    & $pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-arrow | Out-Host
+    if ($LASTEXITCODE) { throw 'Cannot install the MSYS2 UCRT64 Arrow SDK' }
+    Add-ZSdkPrefix $prefix
+    if (!(Use-ZInstalledSdk parquet @())) {
+        throw 'Cannot find parquet.pc in the MSYS2 UCRT64 Arrow SDK'
+    }
+}
+
 function Find-ZInstalledGtkPackage([string] $Archive, [string[]] $Prefixes) {
     # The verified archive's manifest identifies the exact UCRT build, including
     # its headers and import libraries. GTK's own schemas, loaders and data
@@ -501,7 +529,10 @@ function Install-ZSdk($Name) {
     $sdkId = (Get-FileHash -Algorithm SHA256 -LiteralPath $sdkLockPath).Hash.Substring(0, 16)
     $packages = @($sdkLock.PSObject.Properties)
     if ($PreferInstalled -and $Name -eq 'foundation') {
-        $capabilities = @{ hwloc = 'hwloc'; pcre = 'pcre'; 'c-ares' = 'c-ares'; libiconv = 'iconv'; binutils = 'binutils' }
+        $capabilities = @{
+            hwloc = 'hwloc'; pcre = 'pcre'; 'c-ares' = 'c-ares'; libiconv = 'iconv'
+            binutils = 'binutils'; zstd = 'zstd'
+        }
         $packages = @(foreach ($package in $packages) {
             $installed = $false
             if ($package.Name -eq 'pkgconf') {
@@ -695,6 +726,7 @@ if ($Brotli -or $requirements -contains 'gtk') { Install-ZSdk brotli }
 if ($requirements -contains 'sqlite') { Install-ZSdk sqlite }
 if ($requirements -contains 'libpq') { Install-ZSdk postgresql }
 if ($requirements -contains 'gtk') { Install-ZSdk gtk }
+if ($requirements -contains 'parquet') { Install-ZParquetPeer }
 
 # WinLibs' x64 Clang 23 bundle omits the compiler-rt profile archive.
 if ($ClangProfileLibrary) {

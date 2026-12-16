@@ -3,6 +3,7 @@
 #include <gtk/gtk.h>
 #include <libpq-fe.h>
 #include <sqlite3.h>
+#include <zstd.h>
 
 static int check_gtk(void)
 {
@@ -36,8 +37,9 @@ int main(void)
   int sqlite = sqlite3_libversion_number();
   int postgres = PQlibVersion();
   unsigned gtk = gtk_get_major_version();
-  printf("SQLite %d, PostgreSQL libpq %d, GTK %u.%u.%u\n",
-         sqlite, postgres, gtk, gtk_get_minor_version(), gtk_get_micro_version());
+  printf("SQLite %d, PostgreSQL libpq %d, GTK %u.%u.%u, Zstandard %s\n",
+         sqlite, postgres, gtk, gtk_get_minor_version(), gtk_get_micro_version(),
+         ZSTD_versionString());
   if (sqlite < 3037000 || postgres < 160000 || gtk != 3)
     return 1;
   return check_gtk();

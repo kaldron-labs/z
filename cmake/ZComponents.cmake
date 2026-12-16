@@ -1,5 +1,5 @@
 # The names are the module suffixes, used in both selectors and installed targets.
-set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sl db_sl_inspect db_pq df
+set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sl db_sl_inspect db_pq df df_pq
   tc tc_app tc_tools um um_cli um_daemon
   tcp tls quic http ws rest jrpc mcp fix_fmt fix rl gtk dash
   pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp)
@@ -46,6 +46,11 @@ set(Z_PUBLIC_df db)
 set(Z_ROLE_DEPENDENCIES_unit_df db_mem)
 set(Z_ROLE_DEPENDENCIES_integration_df db_sl)
 set(Z_ROLE_DEPENDENCIES_examples_df db_mem)
+set(Z_PUBLIC_df_pq df)
+set(Z_ROLE_DEPENDENCIES_unit_df_pq db_mem)
+set(Z_ROLE_DEPENDENCIES_integration_df_pq db_sl)
+set(Z_ROLE_DEPENDENCIES_interop_df_pq db_sl)
+set(Z_EXPLICIT_ROLE_interop df_pq)
 set(Z_PUBLIC_tc db)
 set(Z_PUBLIC_tc_app tc)
 set(Z_SOURCE_tc_app ztc/src)

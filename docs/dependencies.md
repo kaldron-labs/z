@@ -106,6 +106,7 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
 | --- | --- | --- |
 | [Concurrency Kit](https://concurrencykit.org/) | `ck >= 0.6` | Atomic/concurrency primitives |
 | [hwloc](https://www.open-mpi.org/projects/hwloc/) | `hwloc >= 2` | Hardware topology, affinity and NUMA placement |
+| [Zstandard](https://facebook.github.io/zstd/) | `libzstd` via pkg-config | Production compression library in the foundation SDK, including Parquet page decompression for the planned `zdf_pq` reader |
 | [PCRE](https://www.pcre.org/) | Original `libpcre`, the `libpcre` pkg-config module and `pcre_compile2` | `ZtRegex`; PCRE2 is not a drop-in replacement for this build |
 | [c-ares](https://c-ares.org/) | `libcares` | Asynchronous DNS resolution |
 | [OpenSSL](https://openssl-library.org/) | `libcrypto >= 3.5`, with working ML-KEM-768 provider/API | Embedded Ztls TLS 1.3 engine and direct Z cryptographic operations |
@@ -288,6 +289,7 @@ suites you intend to run; [testing.md](testing.md) covers environment and ports.
 | [Go](https://go.dev/) | REST, Protobuf, gRPC, and MCP reference peers. Each `go.mod` declares its required Go version. |
 | [FlatBuffers](https://github.com/google/flatbuffers) and `flatc` | `flatbuffers >= 24`; explicit Zfb/Zdb/Ztc interoperability and comparison targets only |
 | [Protocol Buffers](https://github.com/protocolbuffers/protobuf) and `protoc` | Zpb interoperability requires `protobuf >= 25`. The Zgrpc Go interop peer uses `protoc` with the Go plugins listed in its [README](../zgrpc/interop/README.md). |
+| [Apache Parquet C++](https://arrow.apache.org/install/) | The independent peer selected with `--interop-modules zdf_pq`. On Windows use the UCRT64 Arrow SDK from [MSYS2](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-arrow). |
 | [curl](https://curl.se/), [Caddy](https://caddyserver.com/), [nghttp2](https://nghttp2.org/) (`nghttp`, `nghttpd`), [h2spec](https://github.com/summerwind/h2spec), [darkhttpd](https://github.com/emikulic/darkhttpd) | HTTP reference clients, servers and conformance/compatibility fixtures; curl needs the protocol support being exercised |
 | [Docker](https://www.docker.com/), [QUIC Interop Runner](https://github.com/quic-interop/quic-interop-runner) | Containerized QUIC/HTTP interoperability |
 | [ngtcp2](https://github.com/ngtcp2/ngtcp2), [quiche](https://github.com/cloudflare/quiche), [quic-go](https://github.com/quic-go/quic-go), [MsQuic](https://github.com/microsoft/msquic) | External QIR peers, selected by runner configuration |
