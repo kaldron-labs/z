@@ -175,6 +175,7 @@ CPP
     ck) "$pkg_config" --exists 'ck >= 0.6' ;;
     hwloc) "$pkg_config" --exists 'hwloc >= 2' ;;
     zstd) "$pkg_config" --exists libzstd ;;
+    snappy) "$pkg_config" --exists snappy ;;
     pcre) "$pkg_config" --exists libpcre ;;
     c-ares) "$pkg_config" --exists libcares ;;
     openssl) "$pkg_config" --exists 'libcrypto >= 3.5' ;;
@@ -277,6 +278,7 @@ packages_for() {
     ck) packages='libck-dev|ck-devel|libck|libck-devel' ;;
     hwloc) packages='libhwloc-dev|hwloc-devel|hwloc|hwloc-devel' ;;
     zstd) packages='libzstd-dev|libzstd-devel|zstd|libzstd-devel' ;;
+    snappy) packages='libsnappy-dev|snappy-devel|snappy|snappy-devel' ;;
     helgrind-headers) packages='valgrind|valgrind-devel|valgrind|valgrind-client-headers' ;;
     pcre) packages='libpcre3-dev|pcre-devel|pcre|pcre-devel' ;;
     c-ares) packages='libc-ares-dev|c-ares-devel|c-ares|c-ares-devel' ;;
@@ -489,6 +491,7 @@ install_prefix_packages() {
       timeout) packages=coreutils ;;
       hwloc) packages='libhwloc=*=nocuda_*' ;;
       zstd) packages=zstd ;;
+      snappy) packages=snappy ;;
       gdbus) packages=glib-tools ;;
       iconv) packages=libiconv ;;
       pcre) packages=pcre ;;

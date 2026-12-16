@@ -6,9 +6,11 @@
 
 #include <string.h>
 
+#include <snappy-c.h>
 #include <zstd.h>
 
 #include <zof/ZuByteSwap.hh>
+#include <zof/ZuSpan.hh>
 #include <zof/ZuUTF.hh>
 
 #include <zof/ZmHeap.hh>
@@ -21,17 +23,10 @@
 
 namespace ZdfPq {
 
-enum {
-  MaxFooter = 64<<20, MaxPage = 64<<20, MaxHeader = 64<<10,
-  MaxFields = 4096
-};
+enum { MaxFooter = 64<<20, MaxHeader = 64<<10, MaxFields = 4096 };
 
 namespace Encoding {
   enum { Plain, PlainDict = 2, RLE = 3, Dict = 8 };
-}
-
-namespace Codec {
-  enum { Plain, Zstd = 6 };
 }
 
 namespace PageType {
@@ -720,7 +715,8 @@ private:
 	const auto &chunk = group.chunks[i];
 	const auto &field = m_fields[i];
 	if (!chunk.valid) return error("external or encrypted column chunk", field.name);
-	if (chunk.codec != Codec::Plain && chunk.codec != Codec::Zstd)
+	if (chunk.codec != Codec::Raw && chunk.codec != Codec::Snappy &&
+	    chunk.codec != Codec::Zstd)
 	  return error("unsupported column compression codec", field.name);
 	if (chunk.badEncoding ||
 	    ((chunk.dictEncoding || chunk.dict >= 0) && field.logical != Logical::String))
@@ -747,6 +743,7 @@ private:
       auto bytes = (count - array.size()) * sizeof(T);
       if (bytes > m_maxResident - m_resident) return false;
       m_resident += bytes;
+      array.clear(); // No previous page data needs copying on growth.
     }
     array.length(count);
     return true;
@@ -775,10 +772,10 @@ private:
       if (page.body != 7) return rowError("invalid dictionary page header", field.name);
     } else return rowError("only V1 data and dictionary pages are supported", field.name);
     auto consumed = n - in.remaining();
-    if (page.compressed < 0 || page.compressed > MaxPage ||
-	page.uncompressed < 0 || page.uncompressed > MaxPage ||
+    if (page.compressed < 0 || !validPageSize(page.compressed) ||
+	page.uncompressed < 0 || !validPageSize(page.uncompressed) ||
 	page.compressed > left - int64_t(consumed) ||
-	(codec == Codec::Plain && page.compressed != page.uncompressed))
+	(codec == Codec::Raw && page.compressed != page.uncompressed))
       return rowError("invalid page size", field.name);
     if (!reserve(column.page, page.uncompressed))
       return rowError("combined page and dictionary buffer limit exceeded", field.name);
@@ -786,7 +783,7 @@ private:
     column.next = offset + page.compressed;
     auto direct = uint64_t(page.compressed) <= in.remaining();
     auto src = m_header.data() + consumed;
-    if (codec == Codec::Plain) {
+    if (codec == Codec::Raw) {
       if (page.uncompressed) {
 	if (direct) memcpy(column.page.data(), src, page.uncompressed);
 	else if (auto err = read(offset, {column.page.data(), unsigned(page.uncompressed)}))
@@ -794,13 +791,24 @@ private:
       }
       return {};
     }
-    if (!m_zstd) m_zstd = ZSTD_createDCtx();
-    if (!m_zstd) return rowError("could not initialize Zstandard decoder", field.name);
     if (!direct) {
+      m_compressed.clear();
       m_compressed.length(page.compressed);
       src = m_compressed.data();
       if (auto err = read(offset, {src, unsigned(page.compressed)})) return err;
     }
+    if (codec == Codec::Snappy) {
+      size_t got = page.uncompressed;
+      char empty; // An empty dictionary still needs a valid destination.
+      ZuCSpan input{src, unsigned(page.compressed)};
+      auto dest = got ? ZuSpan<char>{column.page}.data() : &empty;
+      if (snappy_uncompress(input.data(), input.length(), dest, &got) != SNAPPY_OK ||
+	  got != unsigned(page.uncompressed))
+	return rowError("invalid Snappy page", field.name);
+      return {};
+    }
+    if (!m_zstd) m_zstd = ZSTD_createDCtx();
+    if (!m_zstd) return rowError("could not initialize Zstandard decoder", field.name);
     auto got = ZSTD_decompressDCtx(
       m_zstd, column.page.data(), page.uncompressed, src, page.compressed);
     if (ZSTD_isError(got) || got != unsigned(page.uncompressed))

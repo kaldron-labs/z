@@ -32,9 +32,10 @@ struct Row {
   bool		nullCount = false;
 };
 
-static auto table(const char *path)
+static auto table(const char *path, int64_t *size = nullptr)
 {
   PARQUET_ASSIGN_OR_THROW(auto input, arrow::io::ReadableFile::Open(path));
+  if (size) { PARQUET_ASSIGN_OR_THROW(*size, input->GetSize()); }
   PARQUET_ASSIGN_OR_THROW(auto reader, parquet::arrow::OpenFile(input,
     arrow::default_memory_pool()));
   std::shared_ptr<arrow::Table> data;
@@ -67,9 +68,10 @@ static void write(const char *kind, const char *path)
     {"MSFT", "USD", 4, 12, 3.},
   };
   std::string_view name{kind};
+  bool isLate = name == "late";
   auto rows = base;
   auto length = std::size(base);
-  if (name == "late") {
+  if (isLate) {
     rows = late;
     length = std::size(late);
   } else if (name == "bad") {
@@ -99,7 +101,7 @@ static void write(const char *kind, const char *path)
   PARQUET_ASSIGN_OR_THROW(auto t, timestamp.Finish());
   PARQUET_ASSIGN_OR_THROW(auto n, tradeCount.Finish());
   PARQUET_ASSIGN_OR_THROW(auto p, price.Finish());
-  auto output = name == "late" ?
+  auto output = isLate ?
     arrow::Table::Make(arrow::schema({
       arrow::field("price", arrow::float64()), arrow::field("timestamp", arrow::int64()),
       arrow::field("symbol", arrow::utf8()), arrow::field("trade_count", arrow::int64()),
@@ -111,13 +113,29 @@ static void write(const char *kind, const char *path)
       arrow::field("price", arrow::float64())
     }), {s, c, t, n, p});
   PARQUET_ASSIGN_OR_THROW(auto sink, arrow::io::FileOutputStream::Open(path));
+  auto codec = isLate ? parquet::Compression::SNAPPY : parquet::Compression::ZSTD;
   auto props = parquet::WriterProperties::Builder()
-    .compression(parquet::Compression::ZSTD)
+    .compression(codec)
     ->data_page_version(parquet::ParquetDataPageVersion::V1)
     ->disable_dictionary()->enable_dictionary("symbol")->build();
   PARQUET_THROW_NOT_OK(parquet::arrow::WriteTable(*output, arrow::default_memory_pool(),
     sink, 2, props));
   PARQUET_THROW_NOT_OK(sink->Close());
+
+  PARQUET_ASSIGN_OR_THROW(auto input, arrow::io::ReadableFile::Open(path));
+  auto meta = parquet::ReadMetaData(input);
+  int groups = meta->num_row_groups(), cols = meta->num_columns();
+  int symbolCol = meta->schema()->ColumnIndex("symbol");
+  if (groups != ((output->num_rows() + 1)>>1) || symbolCol < 0)
+    throw parquet::ParquetException("unexpected fixture row groups or missing symbol");
+  for (int i = 0; i < groups; ++i) {
+    auto group = meta->RowGroup(i);
+    for (int j = 0; j < cols; ++j) {
+      auto chunk = group->ColumnChunk(j);
+      if (chunk->compression() != codec || chunk->has_dictionary_page() != (j == symbolCol))
+	throw parquet::ParquetException("unexpected fixture codec or dictionary");
+    }
+  }
 }
 
 static auto column(const arrow::Table &data, const char *name, arrow::Type::type type)
@@ -286,6 +304,81 @@ static bool verifyNative(const char *withConstants, const char *noConstants)
     checkNativePrice(withConstants) && checkNativePrice(noConstants);
 }
 
+static bool checkChunks(
+  const parquet::FileMetaData &meta, int64_t size, parquet::Compression::type codec)
+{
+  if (meta.num_row_groups() != 3 || meta.num_rows() != 2049 || meta.num_columns() != 6)
+    return false;
+  int64_t offset = 4; // PAR1
+  bool raw = codec == parquet::Compression::UNCOMPRESSED, grew = false;
+  for (int i = 0; i < 3; ++i) {
+    auto group = meta.RowGroup(i);
+    int rows = i == 2 ? 1 : 1024;
+    if (group->num_rows() != rows || group->num_columns() != 6) return false;
+    int64_t total = 0;
+    for (int j = 0; j < 6; ++j) {
+      auto chunk = group->ColumnChunk(j);
+      auto stored = chunk->total_compressed_size();
+      auto expanded = chunk->total_uncompressed_size();
+      if (chunk->compression() != codec || chunk->num_values() != rows ||
+	  chunk->has_dictionary_page() || chunk->data_page_offset() != offset ||
+	  stored <= 0 || expanded <= 0 || (raw && stored != expanded)) return false;
+      if (rows == 1 && stored > expanded) grew = true;
+      offset += stored;
+      total += expanded;
+    }
+    if (total != group->total_byte_size()) return false;
+  }
+  return (raw || grew) && offset == size - meta.size() - 8; // footer length and PAR1
+}
+
+static bool verifyCodec(const char *path, std::string_view name)
+{
+  using Codec = parquet::Compression;
+  Codec::type codec;
+  if (name == "Raw") codec = Codec::UNCOMPRESSED;
+  else if (name == "Snappy") codec = Codec::SNAPPY;
+  else if (name == "Zstd") codec = Codec::ZSTD;
+  else return false;
+  int64_t size;
+  auto [data, meta] = table(path, &size);
+  if (!checkChunks(*meta, size, codec)) return false;
+  auto expected = arrow::schema({
+    arrow::field("symbol", arrow::utf8(), false),
+    arrow::field("currency", arrow::utf8()),
+    arrow::field("timestamp", arrow::timestamp(arrow::TimeUnit::NANO, "UTC"), false),
+    arrow::field("trade_count", arrow::int64()),
+    arrow::field("price", arrow::float64()),
+    arrow::field("close", arrow::decimal128(38, 18))
+  });
+  if (!data->schema()->Equals(*expected)) return false;
+  arrow::TableBatchReader reader{*data};
+  int64_t row = 0;
+  for (;;) {
+    PARQUET_ASSIGN_OR_THROW(auto batch, reader.Next());
+    if (!batch) break;
+    auto symbol = std::static_pointer_cast<arrow::StringArray>(batch->column(0));
+    auto currency = std::static_pointer_cast<arrow::StringArray>(batch->column(1));
+    auto time = std::static_pointer_cast<arrow::TimestampArray>(batch->column(2));
+    auto count = std::static_pointer_cast<arrow::Int64Array>(batch->column(3));
+    auto price = std::static_pointer_cast<arrow::DoubleArray>(batch->column(4));
+    auto rows = batch->num_rows();
+    if (symbol->null_count() || currency->null_count() || time->null_count() ||
+	count->null_count() || batch->column(5)->null_count() != rows) return false;
+    for (int64_t i = 0; i < rows; ++i, ++row) {
+      auto trades = int64_t(uint64_t(row + 1) * 0x9e3779b97f4a7c15ULL);
+      if (symbol->GetView(i) != "CODEC" || currency->GetView(i) != "USD" ||
+	  time->Value(i) != Epoch + row || count->Value(i) != trades ||
+	  price->IsNull(i) != bool(row & 1)) return false;
+      if (row & 1) continue;
+      double value = (row & 3) ? double(row) : -0.;
+      if (std::bit_cast<uint64_t>(price->Value(i)) != std::bit_cast<uint64_t>(value))
+	return false;
+    }
+  }
+  return row == 2049;
+}
+
 int main(int argc, char **argv)
 {
   if (argc != 4) return 1;
@@ -298,6 +391,7 @@ int main(int argc, char **argv)
     if (op == "verify-aapl") return verifyAAPL(argv[2], argv[3]) ? 0 : 1;
     if (op == "verify-mixed") return verifyMixed(argv[2], argv[3]) ? 0 : 1;
     if (op == "verify-native") return verifyNative(argv[2], argv[3]) ? 0 : 1;
+    if (op == "verify-codec") return verifyCodec(argv[2], argv[3]) ? 0 : 1;
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
   }

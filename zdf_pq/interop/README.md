@@ -1,10 +1,12 @@
 # Zdf Parquet interoperability
 
 Select `--interop-modules zdf_pq` to build the Apache Parquet C++ peer alongside
-the cross-process test driver. The peer writes Zstandard V1 fixtures with
-per-row-group symbol dictionaries and reads the files that Zdf exports. The
-driver opens SQLite in separate processes and never links the canonical
-library.
+the cross-process test driver. The peer writes V1 pages using Snappy for
+`late` and Zstandard for `base`, `bad` and `conflict`. It checks the codec
+of each column chunk in the footer and verifies that only `symbol` has a
+dictionary in each row group. Groups hold at most two rows, so the symbol
+dictionary changes within `late`. The driver opens SQLite in separate
+processes and leaves all Apache Parquet calls to the peer.
 
 The suite verifies native frames with and without a currency constant, plus
 mixed symbols, late rows, duplicate times and exact duplicate rows. It also
@@ -12,6 +14,16 @@ checks that a null timestamp or conflicting currency stops a file before
 the following valid row is submitted. The independent reader compares typed
 values, nulls and signed zero. The mixed fixture includes the entire signed
 64-bit trade-count range.
+
+The peer reads the same 2,049-row frame saved with the default (Snappy)
+and explicit Raw, Zstd and Snappy selections. It checks the schema and
+every row in order, including alternating nulls, negative zero and an
+all-null decimal column. The footer must describe groups of 1,024, 1,024
+and one row. Each chunk must carry the selected codec and count nulls in
+its value count. Stored sizes must place the chunks back to back from
+byte 4 to the footer. Expanded sizes must sum to each group's byte total.
+Raw sizes must match, and each compressed file must have a chunk that
+grew in the last group.
 
 Set `ZDF_PQ_AAPL` to the absolute path of the pinned file after checking its
 SHA-256 against the [fixture mapping](../../arc/zdf/006_parquet/mapping.md).

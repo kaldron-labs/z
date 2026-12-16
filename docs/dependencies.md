@@ -106,7 +106,8 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
 | --- | --- | --- |
 | [Concurrency Kit](https://concurrencykit.org/) | `ck >= 0.6` | Atomic/concurrency primitives |
 | [hwloc](https://www.open-mpi.org/projects/hwloc/) | `hwloc >= 2` | Hardware topology, affinity and NUMA placement |
-| [Zstandard](https://facebook.github.io/zstd/) | `libzstd` via pkg-config | Production compression library in the foundation SDK, including Parquet page decompression for the planned `zdf_pq` reader |
+| [Zstandard](https://facebook.github.io/zstd/) | `libzstd` via pkg-config | Foundation SDK and Zdf Parquet pages |
+| [Snappy](https://github.com/google/snappy) | `snappy` via pkg-config, including `snappy-c.h` | Required for `df_pq`, including selection through `zdf_pq` tests |
 | [PCRE](https://www.pcre.org/) | Original `libpcre`, the `libpcre` pkg-config module and `pcre_compile2` | `ZtRegex`; PCRE2 is not a drop-in replacement for this build |
 | [c-ares](https://c-ares.org/) | `libcares` | Asynchronous DNS resolution |
 | [OpenSSL](https://openssl-library.org/) | `libcrypto >= 3.5`, with working ML-KEM-768 provider/API | Embedded Ztls TLS 1.3 engine and direct Z cryptographic operations |

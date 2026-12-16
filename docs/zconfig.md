@@ -23,6 +23,32 @@ dependency for foundation and dataframe builds. Linux uses the selected
 package scope. Windows reuses an installed UCRT SDK or provisions the
 Zstandard package pinned in the foundation SDK manifest.
 
+Selecting `df_pq` directly or through a `zdf_pq` suite also requires the
+`snappy` pkg-config module. A plain `df` build needs only Zstandard for
+compression. To build the Parquet adapter and run its unit tests on Linux,
+use the following commands.
+
+```sh
+./zconfig.sh --non-interactive --components df_pq --test-modules zdf_pq --build-dir build/snappy
+cmake --build build/snappy --target zdf_pq-unit-tests
+ctest --test-dir build/snappy -L '^zdf_pq-unit$' --output-on-failure
+```
+
+Linux setup uses `snappy` for prefix installs. System packages are
+`libsnappy-dev` on Debian and Ubuntu, `snappy-devel` on Fedora, RHEL
+and openSUSE, and `snappy` on Arch.
+
+On native Windows, `zconfig.ps1` reuses a UCRT64 SDK with `snappy.pc` or
+installs the [pinned Snappy package](../packaging/dependencies/windows-snappy.json).
+Setup adds the SDK paths for pkg-config, the `libsnappy.dll.a` import
+library and the `libsnappy.dll` runtime. Run from the repository root.
+
+```powershell
+.\zconfig.ps1 --non-interactive --components df_pq --test-modules zdf_pq --build-dir build/snappy-win
+cmake --build build/snappy-win --target zdf_pq-unit-tests
+ctest --test-dir build/snappy-win -L '^zdf_pq-unit$' --output-on-failure
+```
+
 Select `--interop-modules zdf_pq` to provision the Apache Parquet C++ test
 peer. Windows setup reuses an installed UCRT64 Arrow SDK or installs it
 through MSYS2's `pacman`. For an SDK in a custom location, add the UCRT64

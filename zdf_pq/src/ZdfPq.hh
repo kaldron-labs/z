@@ -16,6 +16,7 @@
 #include <zof/ZuUnion.hh>
 #include <zof/ZmFn.hh>
 #include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
 #include <zof/ZePlatform.hh>
 #include <zof/ZiFile.hh>
 #include <zof/ZdfTypes.hh>
@@ -54,13 +55,22 @@ struct LoadReport {
 };
 
 using LoadFn = ZmFn<void(LoadReport)>;
+
+ZtEnumNS(ZdfPqAPI, Compression, int8_t, Raw, Zstd, Snappy);
+
 using SaveResult = ZuUnion<Zdf::Offset, ZeException>;
 using SaveFn = ZmFn<void(SaveResult)>;
 
 // Row diagnostics and completion may run on a frame shard. Completion
 // reports local save acceptance after outstanding writers have drained.
 ZdfPqAPI void load(Zi::Path path, Zdf::Store &store, LoadOptions options, LoadFn done);
-ZdfPqAPI void save(Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, SaveFn done);
+
+// One codec applies to every column and row group, defaulting to Snappy.
+// Completion runs once with the published row count or an error. An invalid
+// codec posts a SaveResult error to the frame shard without opening the file.
+ZdfPqAPI void save(
+  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key,
+  SaveFn done, Compression::T compression = Compression::Snappy);
 
 } // namespace ZdfPq
 

@@ -1,7 +1,8 @@
 # Zdf Parquet
 
 `ZdfPq` loads Parquet observations into a [Zdf store](../zdf/README.md)
-and exports a dataframe by key. It links Zdf and foundation libzstd.
+and exports a dataframe by key. The adapter requires Zdf, libsnappy
+and libzstd. Only the interoperability tests need Apache Parquet C++.
 
 ## Load and save
 
@@ -38,24 +39,48 @@ or reopened in a process separate from the load. A successful completion
 returns the number of rows in the finalized output file.
 Frames without a declared ID field export the remaining native fields.
 
+Rebuild callers for the new `save` signature. A four-argument call now
+writes Snappy. Pass `Compression::Raw` for uncompressed output. Choose
+one of these calls for each export.
+
+```cpp
+ZdfPq::save(path, store, key, done); // Snappy
+ZdfPq::save(path, store, key, done, ZdfPq::Compression::Raw);
+ZdfPq::save(path, store, key, done, ZdfPq::Compression::Zstd);
+ZdfPq::save(path, store, key, done, ZdfPq::Compression::Snappy);
+```
+
+The chosen codec applies to every column chunk, even when compression
+increases the size of a page. An invalid selection posts one error to the
+frame shard before opening the frame or creating a file. On failure,
+`SaveResult` carries a `ZeException` and any previous destination stays
+intact. The writer replaces it only after syncing and closing the new file.
+
 ## Supported Parquet profile
 
 Load supports flat required and optional columns, multiple row groups,
-uncompressed and Zstandard V1 pages, PLAIN values, RLE definition levels,
-and RLE_DICTIONARY IDs. It accepts INT32 and INT64 integers, decimals
+PLAIN values, RLE definition levels and RLE_DICTIONARY IDs. Each column
+chunk can use Raw (uncompressed), Snappy or Zstandard for its V1 data
+pages and string dictionary. The codec and dictionary can change between
+row groups. The reader accepts INT32 and INT64 integers, decimals
 on integer or fixed-array carriers, FLOAT and DOUBLE, and UTF-8 ID and
 constant fields. The event-time binding accepts raw signed INT64 Unix
 nanoseconds and the UTC nanosecond timestamp annotation. Nested and repeated
 fields, varying strings, and other page profiles are outside this profile.
-The reader permits up to 4096 fields, a 64 MiB footer, 64 MiB per page,
-and 256 MiB of retained expanded pages and dictionaries.
+The reader permits up to 4096 fields and a 64 MiB footer. Both the stored
+and expanded page body must fit within 64 MiB. The reader retains at most
+256 MiB of expanded pages, dictionary bytes and entry spans per row group.
 
 Present decimals convert to Zdf's scale 18. A decimal that exceeds the
 Zdf range or loses fractional precision becomes null and is counted in
 `conversionErrors`. A source null produces a Zdf null. FLOAT promotes
 to DOUBLE and follows Zdf's NaN null convention.
 
-Save emits uncompressed PLAIN V1 pages.
+Save emits one PLAIN V1 data page per column per row group. A group holds
+up to 1,024 rows. The writer reduces the row count for wide rows using a
+4 MiB estimate. Every stored and expanded page body must fit within 64 MiB,
+including the definition levels and their length for optional columns.
+The compact page header is outside the compressed body.
 
 | Zdf field | Parquet output |
 | --- | --- |
@@ -82,6 +107,8 @@ Use the same selectors with `./zconfig.ps1` on Windows. Add
 
 Build `zdf_pq-unit-tests`, `zdf_pq-integration-tests` and, when selected,
 `zdf_pq-interop-tests`. Use the matching CTest labels `zdf_pq-unit`,
-`zdf_pq-integration` and `zdf_pq-interop`. Set `ZDF_PQ_AAPL` to the
-verified local AAPL fixture path to include it in interoperability runs.
+`zdf_pq-integration` and `zdf_pq-interop`. The peer writes the late rows
+with Snappy and the other input fixtures with Zstandard. Set `ZDF_PQ_AAPL`
+to the verified local AAPL fixture path to include its 846 rows in the
+integration and interoperability runs.
 [Fixture source and SHA-256](../arc/zdf/006_parquet/mapping.md).

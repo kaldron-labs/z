@@ -38,6 +38,14 @@ namespace Logical {
   enum { None, String, Decimal, Integer, Timestamp };
 }
 
+namespace Codec {
+  enum { Raw = 0, Snappy = 1, Zstd = 6 };
+}
+
+// Bound both stored and expanded page bodies, excluding the compact header.
+enum { MaxPage = 64<<20 };
+constexpr bool validPageSize(uint64_t size) { return size <= MaxPage; }
+
 using FieldName = ZtString<ZtStringHeapID<"ZdfPq.FieldName">>;
 
 struct Field {

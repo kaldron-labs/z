@@ -5,6 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
 #include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZiMxConfig.hh>
@@ -190,6 +191,25 @@ static void timeFailure(
   ZuCheckRT(!later);
 }
 
+static void corruptSnappy(
+  Zdf::Store &store, const Zi::Path &path, ZmAtomic<unsigned> &completions)
+{
+  ZuTestScopeRT(corruptSnappy);
+  bool written = writeFixture(path, BadSnappy);
+  ZuCheckRT(written);
+  if (!written) return;
+  auto report = ZmBlock<ZdfPq::LoadReport>{}([&store, &path, &completions](auto done) {
+    ZdfPq::load(path, store, {
+      .nameSpace = "bad_snappy", .version = {1, 0, 0}, .id = "symbol", .time = "timestamp"
+    }, [&completions, done](ZdfPq::LoadReport result) mutable {
+      if (++completions == 1) done(ZuMv(result));
+    });
+  });
+  ZuCheckRT(!!report.issue.event && report.issue.field == "signal");
+  ZuCheckRT(report.issue.group == 0 && report.issue.row == 2);
+  ZuCheckRT(report.rowsSubmitted == 2 && report.rowsCompleted == 2);
+}
+
 static void rejectVaryingText(Zdf::Store &store, const Zi::Path &path)
 {
   using namespace Zdf;
@@ -239,12 +259,14 @@ static void exercise()
   if (!written) return;
 
   ZiLog::start();
+  ZmAtomic<unsigned> snappyCompletions{0};
   Fixture fixture;
   try {
     auto started = fixture.start();
     ZuCheckRT(started);
     if (started) {
       ZuTestCallRT(convert, fixture.store(), path);
+      ZuTestCallRT(corruptSnappy, fixture.store(), path, snappyCompletions);
       ZuTestCallRT(timeFailure, fixture.store(), path, BeforeEpoch, Zdf::FrameString{"before"});
       ZuTestCallRT(timeFailure, fixture.store(), path, NullTime, Zdf::FrameString{"no_time"});
       ZuTestCallRT(explicitEpoch, fixture.store(), path);
@@ -254,6 +276,7 @@ static void exercise()
     ZuCheckRT(false, log_(e));
   }
   ZuCheckRT(fixture.stop());
+  ZuCheckRT(snappyCompletions == 1);
   ZiLog::stop();
   ZuCheckRT(dir.close() == Zi::OK);
 }

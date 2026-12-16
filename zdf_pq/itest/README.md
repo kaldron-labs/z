@@ -1,14 +1,24 @@
 # Zdf Parquet persistence tests
 
-The integration suite creates native frames through Zdf, saves both
+The integration suite creates native frames through Zdf, saves them
 after reopening SQLite in another process, imports the saved files in a
 third process, and reopens the imported frames in a fourth. It needs the
 SQLite store and ZdfPq. AAPL has a USD constant, and MSFT has only its ID
 and series.
 
-The native scenario attempts to export an integer wider than INT64 to an
-existing output path. The operation must fail, and the following import
-must still read the prior file.
+The `CODEC` frame has 2,049 rows. The driver saves it four times, once
+with the codec omitted and once each with Raw, Zstd and Snappy. Each file
+loads into its own namespace. After reopening SQLite the test checks the
+schema, ID, USD constant, timestamps, high-entropy trade counts, alternating
+price nulls, negative zero and an entirely null decimal series. The log
+reports submission-to-completion time in nanoseconds and output bytes for
+the three explicit choices. These measurements have no pass threshold.
+
+The native scenario also attempts to export an integer wider than INT64 to
+an existing output path. It passes `Compression::N` over the default export,
+checks that exactly one error arrives on the frame shard and compares the
+file bytes before and after the call. The next process must still read
+both original outputs.
 
 Set `ZDF_PQ_AAPL` to the absolute path of the pinned AAPL file to also test
 its 846-row import and export across processes. A typed scan checks the

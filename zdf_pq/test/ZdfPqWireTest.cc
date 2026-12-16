@@ -31,12 +31,12 @@ static bool matches(const ZdfPq::Row &row, unsigned group, unsigned index)
       ZuPun<double, uint64_t>(cells[Signal].p<double>()).out == SignalBits[index];
 }
 
-static void decode(const Zi::Path &path)
+static void decode(const Zi::Path &path, int fixture)
 {
   using namespace ZdfPq;
   ZuTestScopeRT(decode);
 
-  bool written = writeFixture(path, Good);
+  bool written = writeFixture(path, fixture);
   ZuCheckRT(written);
   if (!written) return;
   Reader reader;
@@ -128,12 +128,15 @@ static void rejectPage(const Zi::Path &path, int fault, ZuCSpan field)
 static void exercise()
 {
   ZuTestScopeRT(exercise);
+  ZuCheckRT(ZdfPq::validPageSize(64U<<20));
+  ZuCheckRT(!ZdfPq::validPageSize((64U<<20) + 1));
   ZiTestDir dir;
   bool ready = dir.init("ZdfPqWire") == Zi::OK;
   ZuCheckRT(ready);
   if (!ready) return;
   auto path = ZiFile::append(dir.path(), "observations.parquet");
-  ZuTestCallRT(decode, path);
+  ZuTestCallRT(decode, path, Good);
+  ZuTestCallRT(decode, path, Mixed);
   ZuTestCallRT(dictionaryBudget, path);
   ZuTestCallRT(rejectFooter, path, Repeated);
   ZuTestCallRT(rejectFooter, path, BadCodec);

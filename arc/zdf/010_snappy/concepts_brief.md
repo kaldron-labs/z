@@ -6,10 +6,8 @@
 ## Overview
 
 Under this proposal, existing four-argument calls to [`ZdfPq::save`](../../../zdf_pq/src/ZdfPq.hh#L63)
-will produce Snappy files after recompilation. The [current reader](../../../zdf_pq/src/ZdfPqRead.cc#L723)
-rejects them. Upgrade readers first or select `Compression::Raw` for consumers
-that need uncompressed files. Switching future writes to Raw leaves existing
-Snappy files unchanged.
+will produce Snappy files after recompilation. Select `Compression::Raw`
+explicitly for uncompressed output.
 
 [Phase 010](index.md) lets dataframe exporters choose Raw, Zstandard or
 Snappy. Load reads each column chunk's codec from the file. Callers need
@@ -44,6 +42,7 @@ Snappy should use the same 256 MiB budget, check both page sizes against
 * **Phase 010 requires** external libsnappy for V1 data and supported dictionary
   reads and for Snappy writes. Retain Raw and Zstd reads. Expose all three
   save choices through `ZtEnumNS`. Default explicitly to `Compression::Snappy`.
+* **Non-goals** include data migration and backward compatibility.
 * **We propose keeping** the [current PLAIN V1 output profile](../../../zdf_pq/README.md#supported-parquet-profile).
   Leave dictionary writing, per-column settings and compression levels for
   separate work. Follow [Z policy](../../../docs/guidelines.md) on breaking
@@ -51,8 +50,8 @@ Snappy should use the same 256 MiB budget, check both page sizes against
 
 ## Alternatives Weighed
 
-* Keeping Raw as the default protects older readers but misses the requested
-  behavior. Explicit Raw lets callers control the transition.
+* Keeping Raw as the default would leave compression opt-in. The required
+  default is Snappy.
 * Using Apache Parquet in production would add a dependency on a full file
   format library to change one page operation. Keep it in the
   [independent test peer](../../../zdf_pq/interop/README.md).
@@ -75,14 +74,16 @@ ZdfPq::save(path, store, key, done, ZdfPq::Compression::Raw);
 1. Require libsnappy privately for [`df_pq`](../../../zdf_pq/src/CMakeLists.txt)
    in [dependency discovery](../../../cmake/ZDependencies.cmake), Linux and
    Windows setup and package metadata. Load Apache Snappy data and dictionary
-   pages alongside Zstd fixtures. Test memory limits and corrupt pages with
-   field and row-group context in `LoadReport`.
+   pages alongside Zstd fixtures. Keep the dictionary budget regression,
+   check the page limit using counts and verify the field, group and row
+   in `LoadReport` for one corrupt Snappy block.
 2. Exercise omitted and all three explicit choices through the
    [persistence driver](../../../zdf_pq/itest/README.md). Have Apache check
-   every chunk's codec, sizes, offsets, values and nulls across multiple
-   groups, including pages that grow. Invalid choices and codec failures
-   should return one `SaveResult` error and preserve the previous file.
+   chunk metadata and decode values and nulls across multiple groups.
+   Invalid choices and codec failures must return one `SaveResult` error
+   and preserve the previous file. Exercise that contract through an
+   invalid selection and the existing overflow case.
 
 At each handoff, run the affected suites and resolve guideline findings.
-At the final handoff, rebuild dependents and check peak memory and frame
-shard latency on repetitive and incompressible data.
+At the final handoff, rebuild dependents and record elapsed time and
+output bytes for each explicit codec on the same multi-group fixture.

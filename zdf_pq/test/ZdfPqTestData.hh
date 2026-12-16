@@ -7,12 +7,14 @@
 #ifndef ZdfPqTestData_HH
 #define ZdfPqTestData_HH
 
+#include <snappy-c.h>
+#include <zstd.h>
+
 #include <zof/ZuBox.hh>
 #include <zof/ZuDecimal.hh>
+#include <zof/ZuSpan.hh>
 #include <zof/ZtArray.hh>
 #include <zof/ZiFile.hh>
-
-#include <zstd.h>
 
 #include "../src/ZdfPqWire.hh"
 
@@ -20,7 +22,7 @@ namespace ZdfPqTest {
 
 enum {
   Good, Repeated, BadCodec, BadDictionary, BadLevels, BadCompression, BadEncoding,
-  BadFooter, BeforeEpoch, NullTime, VaryingText
+  BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy
 };
 
 enum { Symbol, Time, Price, Fraction, Count, Signal, Fields };
@@ -140,6 +142,7 @@ inline Bytes values(unsigned field, unsigned group, unsigned first, unsigned cou
 struct Chunk {
   unsigned	start;
   unsigned	data;
+  unsigned	codec;
   unsigned	compressed = 0;
   unsigned	uncompressed = 0;
 };
@@ -224,11 +227,19 @@ private:
 
 inline bool appendPage(
   Bytes &file, Chunk &chunk, const Bytes &payload,
-  bool dictionary, unsigned count, unsigned encoding, unsigned codec, bool corrupt)
+  bool dictionary, unsigned count, unsigned encoding, bool corrupt)
 {
   Bytes compressed;
   const Bytes *data = &payload;
-  if (codec == 6) {
+  if (chunk.codec == 1) {
+    auto size = snappy_max_compressed_length(payload.length());
+    compressed.length(size);
+    if (snappy_compress(
+	  ZuCSpan{payload}.data(), payload.length(),
+	  ZuSpan<char>{compressed}.data(), &size) != SNAPPY_OK) return false;
+    compressed.length(corrupt ? size - 1 : size);
+    data = &compressed;
+  } else if (chunk.codec == 6) {
     compressed.length(ZSTD_compressBound(payload.length()));
     auto size = ZSTD_compress(
       compressed.data(), compressed.length(), payload.data(), payload.length(), 1);
@@ -259,10 +270,13 @@ inline bool appendPage(
   return true;
 }
 
-inline unsigned codec(unsigned column, int fault)
+inline unsigned codec(unsigned column, unsigned group, int fault)
 {
-  if (column == Signal && fault == BadCodec) return 2; // GZIP
-  return column == Symbol || column == Signal ? 6 : 0;
+  if (column == Symbol) return fault == Mixed && !group ? 1 : 6;
+  if (column != Signal) return 0;
+  if (fault == BadCodec) return 2; // GZIP
+  if ((fault == Mixed && group) || (fault == BadSnappy && !group)) return 1;
+  return 6;
 }
 
 inline bool writeFixture(const Zi::Path &path, int fault)
@@ -275,13 +289,13 @@ inline bool writeFixture(const Zi::Path &path, int fault)
     for (unsigned column = 0; column < Fields; ++column) {
       auto &chunk = chunks[group][column];
       chunk.start = file.length();
+      chunk.codec = codec(column, group, fault);
       if (column == Symbol) {
 	Bytes dictionary;
 	auto text = symbol(group);
 	word(dictionary, text.length(), 4);
 	dictionary.append(reinterpret_cast<const uint8_t *>(text.data()), text.length());
-	if (!appendPage(file, chunk, dictionary, true, 1, 0, codec(column, fault), false))
-	  return false;
+	if (!appendPage(file, chunk, dictionary, true, 1, 0, false)) return false;
       }
       chunk.data = file.length();
       // One column spans both pages of another; logical row positions
@@ -291,9 +305,9 @@ inline bool writeFixture(const Zi::Path &path, int fault)
 	auto payload = values(column, group, first, pageRows, fault);
 	unsigned encoding = column == Symbol ? 8 : 0;
 	if (column == Signal && fault == BadEncoding) encoding = 9;
-	if (!appendPage(file, chunk, payload, false, pageRows, encoding, codec(column, fault),
-	      column == Signal && fault == BadCompression))
-	  return false;
+	bool corrupt = column == Signal &&
+	  (fault == BadCompression || (fault == BadSnappy && !group && first == pageRows));
+	if (!appendPage(file, chunk, payload, false, pageRows, encoding, corrupt)) return false;
       }
     }
   }
@@ -334,7 +348,7 @@ inline bool writeFixture(const Zi::Path &path, int fault)
 	meta.integers(2, c == Symbol ? ZuSpan<const unsigned>{dictionary, 3} :
 	  ZuSpan<const unsigned>{plain, 2});
 	meta.textList(3, Meta[c].name);
-	meta.integer(4, codec(c, fault));
+	meta.integer(4, chunk.codec);
 	meta.integer(5, Rows, Compact::I64);
 	meta.integer(6, chunk.uncompressed, Compact::I64);
 	meta.integer(7, chunk.compressed, Compact::I64);
