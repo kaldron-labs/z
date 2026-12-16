@@ -1,0 +1,225 @@
+//  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
+//  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
+
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details)
+
+// Dictionary-compressed string series
+
+#ifndef ZdfString_HH
+#define ZdfString_HH
+
+#ifndef ZdfLib_HH
+#include <zof/ZdfLib.hh>
+#endif
+
+#include <zof/ZuSpan.hh>
+
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+
+#include <zof/ZtArray.hh>
+
+#include <zof/ZdfTypes.hh>
+#include <zof/ZdfSchema.hh>
+#include <zof/ZdfSeries.hh>
+
+namespace Zdf {
+
+// Codes are meaningful only within this series. Keep the integer series and
+// every handle that can write or search its codes private.
+class ZdfAPI StringSeries : public ZmHeap<StringSeries>, public ZmObject {
+friend Store;
+friend DataFrame;
+friend DFWriter;
+friend inline ZuStringT<"Zdf.StringSeries"> ZmHeapID(StringSeries *);
+
+  using Codes = Series<IntDecoder>;
+  class Read;
+  struct Dictionary;
+  struct Physical;
+
+public:
+  using Value = ZuCSpan;
+  using ReadDoneFn = Codes::ReadDoneFn;
+  using LookupFn = Codes::LookupFn;
+  static constexpr SeriesType::T Type = SeriesType::String;
+
+  ~StringSeries();
+
+private:
+  struct Pending {
+    int128_t			  code;
+    ZuCSpan			  text;
+    DictString			  owned;
+  };
+
+public:
+  class ZdfAPI Writer : public ZmHeap<Writer>, public ZmObject {
+  friend StringSeries;
+  friend DFWriter;
+  friend inline ZuStringT<"Zdf.String.Writer"> ZmHeapID(Writer *);
+
+    Writer(StringSeries *series, ZmRef<Codes::Writer> writer) :
+      m_series{series}, m_writer{ZuMv(writer)} { }
+
+  public:
+    using Value = ZuCSpan;
+    StringSeries *series() const { return m_writer->series() ? m_series.ptr() : nullptr; }
+    Offset offset() const { return m_writer->offset(); }
+    bool failed() const { return m_writer->failed(); }
+    bool write(ZuCSpan);
+    bool insertAt(Offset, ZuCSpan, LookupFn);
+    void stop(StopFn fn = {}) { m_writer->stop(m_series->retain(ZuMv(fn))); }
+
+  private:
+    Codes::Writer *physical() const { return m_writer; }
+    Event prepare(ZuCSpan, Pending &, Offset);
+    bool commit(Pending &);
+    bool writeCode(int128_t code) {
+      ZmRef<Writer> hold{this};
+      return m_writer->write(code);
+    }
+    bool insertCode(Offset rank, int128_t code, LookupFn fn, Offset gap, bool notify) {
+      return m_writer->insertAt(rank, code, ZuMv(fn), gap, notify);
+    }
+
+    ZmRef<StringSeries>		  m_series;
+    ZmRef<Codes::Writer>	  m_writer;
+  };
+  using WriteFn = ZmFn<void(ZmRef<Writer>), ZmFnHeapID<"Zdf.String.WriteFn">>;
+
+  class ZdfAPI Reader : public ZmHeap<Reader>, public ZmObject {
+  friend StringSeries;
+  friend Read;
+  friend inline ZuStringT<"Zdf.String.Reader"> ZmHeapID(Reader *);
+
+    Reader(const StringSeries *, Offset);
+
+  public:
+    using Value = ZuCSpan;
+    struct Ctrl {
+      Reader			    &reader;
+      using Fn = ZmFn<bool(Ctrl &, ZuCSpan), ZmFnHeapID<"Zdf.String.ReadFn">>;
+
+      auto ref() const { return ZmRef<Reader>{&reader}; }
+      void fn(Fn);
+      void errorFn(ErrorFn);
+      void seekFwd(Offset);
+      void seekRev(Offset);
+      void pause() { reader.pause(); }
+      Offset stop(StopFn fn = {}) { return reader.stop(ZuMv(fn)); }
+      void purge();
+    };
+    using Fn = Ctrl::Fn;
+
+    const StringSeries *series() const { return m_series; }
+    bool paused() const { return m_reader->paused(); }
+    bool stopped() const { return m_reader->stopped(); }
+    bool reading() const { return m_reader->reading(); }
+    bool live() const { return m_reader->live(); }
+    bool failed() const { return m_reader->failed(); }
+    Offset offset() const { return m_reader->offset(); }
+    void pause() { m_reader->pause(); }
+    void resume() { m_reader->resume(); }
+    Offset stop(StopFn fn = {}) { return m_reader->stop(m_series->retain(ZuMv(fn))); }
+
+  private:
+    Codes::ReadFn translate(Fn);
+    Codes::Reader *physical() const { return m_reader; }
+
+    ZmRef<const StringSeries>	  m_series;
+    ZmRef<Codes::Reader>	  m_reader;
+  };
+  using ReadFn = Reader::Fn;
+
+  Store *store() const { return m_codes->store(); }
+  bool opened() const { return m_codes->opened(); }
+  unsigned shard() const { return m_codes->shard(); }
+  SeriesID id() const { return m_codes->id(); }
+  const IDString &name() const { return m_codes->name(); }
+  BlkOffset head() const { return m_codes->head(); }
+  unsigned blkCount() const { return m_codes->blkCount(); }
+  Offset firstOffset() const { return m_codes->firstOffset(); }
+  Offset count() const { return m_codes->count(); }
+  uint64_t length() const { return m_codes->length(); }
+  unsigned dictEntries() const { ZmAssert(invoked()); return m_views.length(); }
+  uint64_t dictBytes() const { ZmAssert(invoked()); return m_bytes; }
+
+  template <typename ...Args> void run(Args &&...args) const {
+    m_codes->run(ZuFwd<Args>(args)...);
+  }
+  template <typename ...Args> void invoke(Args &&...args) const {
+    m_codes->invoke(ZuFwd<Args>(args)...);
+  }
+  bool invoked() const;
+
+  bool write(WriteFn, ErrorFn);
+  void stopWriting(StopFn fn = {}) { m_codes->stopWriting(retain(ZuMv(fn))); }
+
+  // The caller retains the series for the lifetime of the resulting spans.
+  void read(
+    Offset, ZuSpan<ZuCSpan>, ReadDoneFn, ZmRef<Reader> *cursor = nullptr) const;
+  template <bool Paused = false>
+  ZmRef<Reader> seek(
+    Offset offset, ReadFn fn, ErrorFn error = {}, CaughtUpFn caughtUp = {}) const
+  {
+    return subscribe(offset, ZuMv(fn), ZuMv(error), ZuMv(caughtUp), Paused);
+  }
+  template <typename Receiver>
+  ZmRef<Reader> follow(Offset first, Receiver receiver) const {
+    using State = ReceiverState<Receiver>;
+    ZmRef<State> state = new State{ZuMv(receiver)};
+    CaughtUpFn caughtUp;
+    if constexpr (Codes::HasCaughtUp<Receiver>{})
+      caughtUp = CaughtUpFn{state, [](State *state) { state->receiver.caughtUp(); }};
+    return subscribe(first, ReadFn{state, [](State *state, Reader::Ctrl &ctrl, ZuCSpan text) {
+      state->receiver.value(ctrl, text);
+      return true;
+    }}, ErrorFn{state, [](State *state, Event e) { state->receiver.error(ZuMv(e)); }},
+      ZuMv(caughtUp), false);
+  }
+  void stopReading() { m_codes->stopReading(); }
+
+private:
+  template <typename Receiver>
+  struct ReceiverState : public ZmHeap<ReceiverState<Receiver>>, public ZmPolymorph {
+  friend inline ZuStringT<"Zdf.String.Receiver"> ZmHeapID(ReceiverState *);
+
+    Receiver			  receiver;
+
+    explicit ReceiverState(Receiver r) : receiver{ZuMv(r)} { }
+  };
+
+  using OpenFn = ZmFn<void(ZmRef<StringSeries>), ZmFnHeapID<"Zdf.Store.OpenSeriesFn">>;
+
+  StringSeries(Store *, ZdbRowRef<DB::Series>);
+  void open(OpenFn, bool create = false);
+  void load(OpenFn);
+  StopFn retain(StopFn) const;
+  Event check(uint64_t length, Offset) const;
+  bool loadEntry(uint32_t, ZuCSpan);
+  ZuCSpan publish(DictString);
+  bool decode(int128_t, ZuCSpan &) const;
+  ZmRef<Reader> subscribe(Offset, ReadFn, ErrorFn, CaughtUpFn, bool) const;
+  ZmRef<Writer> claimWriter(ErrorFn);
+  void prepareWriter(ZmRef<Writer>, WriteFn, ErrorFn);
+  void frameOwner(DataFrame *owner) { m_codes->frameOwner(owner); }
+  void invalidate() { m_codes->invalidate(); }
+  void failUsers(const Event &event) { m_codes->failUsers(event); }
+  void editNotify() { m_codes->editNotify(); }
+
+  using Views = ZtArray<ZuCSpan, ZtArrayHeapID<"Zdf.Dict.Views">>;
+
+  ZmRef<Codes>			m_codes;
+  ZmRef<Dictionary>		m_entries;
+  Views				m_views; // borrows stable node text, destroyed before m_entries
+  uint64_t			m_bytes = 0;
+};
+
+} // namespace Zdf
+
+#endif /* ZdfString_HH */

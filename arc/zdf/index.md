@@ -11,3 +11,4 @@
 - [008 · Performance audit against December 10](008_dec10_performance/index.md) · 2026-12-16
 - [009 · cuDF and Zdf](009_cudf/index.md) · 2026-12-16
 - [010 · Snappy support and Parquet writer compression](010_snappy/index.md) · 2026-12-16
+- [011 · Dictionary-compressed string series](011_strings/index.md) · 2026-12-16

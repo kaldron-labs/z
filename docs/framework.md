@@ -415,10 +415,21 @@ one-dimensional sequence. A dataframe groups named series of potentially
 different types along a common row axis. For example, the timestamp, price
 and size at logical offset `i` describe the same tick.
 
-Standalone series and dataframe columns support `int128_t`, `ZuDecimal` and
-`double`. Integer fields retain their width and signedness in the schema
+Standalone series and dataframe columns support `int128_t`, `ZuDecimal`,
+`double` and `ZuCSpan`. Integer fields retain their width and signedness in the schema
 and use `int128_t` for column reads and searches. Time series store decimal
 seconds relative to an epoch and expose `ZuTime` in timestamp bindings.
+
+For repeated labels, open a [`StringSeries`](../zdf/src/ZdfString.hh) with
+`Store::openStringSeries` or mark a reflected `String` field as `Series`.
+The application supplies UTF-8 without a BOM. Zdf compares bytes exactly
+and treats empty text as null. Use `ZuCSpan` for a view and a heap-identified
+`ZtString` to keep a copy beyond the callback or the bulk read's owner.
+Select rows by time or a numeric index. Each open series keeps all its
+distinct labels, including those from purged rows. Set `dictEntries` and
+`dictBytes` on the node passed to `Store::dbCf` and pass its return value
+to `Store::init` with the database. Size these limits for the lifetime
+of the series.
 
 - Open a standalone series for one measurement. For a dataframe, mark each
   persisted field with `Series`. Bind `ZfSchema<Tick>::instance()` for native

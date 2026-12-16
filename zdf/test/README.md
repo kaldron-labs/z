@@ -88,3 +88,48 @@ offset 4,097. A final process verifies that all 4,098 rows persist and
 checks the last three through the restored runtime schema.
 
 See [ZdbSL](../../zdb_sl/README.md) for backend configuration.
+
+## String series
+
+`ZdfSeriesTest` checks exact byte identity, empty text, first-use codes,
+writer exclusion, partial tails and rollover. Its edit and retention
+cases force both block limits, evict payloads, cancel a pending read
+and reuse an early code after purging its original block. Run the
+memory-backed string cases alone with `ZDF_TEST_STRINGS=1`.
+
+`ZdfStoreTest` checks independent application limits and per-series
+budgets. It compares native owning and borrowed fields with runtime
+tuples, including a frame ID and constant. `ZdfTest` checks time and
+offset projections, label addresses through dictionary growth, historical
+and live subscriptions, reentrancy, late insertion and cancellation.
+
+`ZdfPersistenceTest` reopens each disposable SQLite store in fresh
+processes. The string scenarios check a resumed partial tail, a dictionary
+larger than a query page, a new column's null prefix, late insertion,
+purge and append. A low byte or entry limit must fail the open. A later
+worker restores the budget and checks the original codes and labels.
+
+### Measuring compression
+
+Run the in-memory fault fixture directly to see its diagnostics, or
+inspect `logs/ZdfOpenFailureTest.log` after CTest.
+
+```sh
+cmake --build build/clang-debug --target ZdfOpenFailureTest
+build/clang-debug/bin/ZdfOpenFailureTest -q
+```
+
+Each sample starts with an empty store and appends 8,192 four-byte
+labels. The samples repeat one label across a block boundary, alternate
+two labels or use a distinct label per row. The fixture decodes submitted
+integer payloads and checks them against dictionary rows submitted earlier.
+It sums serialized series, dictionary, integer header and payload rows
+once per sample. Subtract the distinct text bytes and compressed code bytes
+from that total to obtain metadata and padding. This excludes the Zdb
+replication envelope and backing-store page overhead. The separate split
+test rewrites blocks and is excluded from the size comparison.
+
+Compare node bytes, hash slots and occupied span bytes separately from
+serialized storage. Heap telemetry reports high-water marks for tracked
+size classes. Large arrays can bypass those classes. See the
+[phase report](../../arc/zdf/011_strings/index.md) for measurements.

@@ -65,13 +65,13 @@ public:
     auto fields = ZfCf::handler<Config>(cf).ctor();
     m_mx = new ZiMultiplex{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
     ZdbCf dbCf{fields.zdb.p<const ZfCf::AnyNode *>()};
-    Zdf::Store::dbCf(cf, dbCf);
+    auto limits = Zdf::Store::dbCf(cf, dbCf);
     m_db = new DB{&m_store};
     m_db->init(ZuMv(dbCf), m_mx, ZdbHandler{
       .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->active(); },
       .downFn = [](Zdb *db, bool) { static_cast<DB *>(db)->inactive(); }
     }, new ZdbMem::Store{});
-    m_store.init(m_db);
+    m_store.init(m_db, limits);
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start()))
       throw ZeEXCEPT(Error, "Zdf", "unable to start the example store");
     m_db->waitActive();

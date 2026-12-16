@@ -7,8 +7,10 @@
 #include <string.h>
 #include <atomic>
 
+#include <zof/ZuArray.hh>
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
+#include <zof/Zu_ntoa.hh>
 
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmSemaphore.hh>
@@ -25,6 +27,7 @@
 #include <zof/ZdfCompress.hh>
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfStore.hh>
+#include <zof/ZdfString.hh>
 
 #include "ZdfTestCf.hh"
 #include "ZiTest.hh"
@@ -556,6 +559,346 @@ struct Test {
   }
 };
 
+struct GuardedTrade {
+  ZuTime		time;
+  Zdf::StopFn		stop;
+  mutable unsigned	calls = 0;
+
+  ZuCSpan venue() const {
+    ++calls;
+    if (stop) stop();
+    return "rejected";
+  }
+};
+ZfStruct(, GuardedTrade,
+  ((venue, RdFn), (Series),		String),
+  (time,	  (Series, Index),	Time));
+
+struct TradeSeed {
+  ZuTime	time;
+  uint64_t	seq;
+};
+ZfStruct(, TradeSeed,
+  (time,	(Series, Index),	Time),
+  (seq,		(Series, Index, Delta),	UInt64));
+
+struct Trade {
+  ZuTime	time;
+  uint64_t	seq;
+  ZuCSpan	venue;
+};
+ZfStruct(, Trade,
+  (time,	(Series, Index),	Time),
+  (seq,		(Series, Index, Delta),	UInt64),
+  (venue,	(Series),		String));
+
+struct VenueTest {
+  using Offset = Zdf::Offset;
+  using Writer = Zdf::FrameWriter<Trade>;
+  using Error = ZmFnPtr<&Test::projectionError>;
+  using Label = ZuCArray<sizeof("V") + Zu_ulen<Offset>()>;
+  enum {
+    Prefix = 6, History = Prefix + Zdf::MaxBlkCount + 1,
+    Batch = (Zdf::ReadBatch::Size<<1) + 3,
+    Sequence = 1, Venue = 2
+  };
+
+  ZmRef<DF>			frame;
+  ZmRef<Zdf::FollowCtrl>	follower, native, runtime;
+  Writer			writer;
+  ZuCSpan			labels[Batch + 1], first;
+  int128_t			seq[Batch];
+  Offset			next = 0, bound = History - 2, tuple = History - 2;
+  unsigned			handoffs = 0, errors = 0, stops = 0;
+  bool				guarding = false, edited = false;
+
+  static ZuTime stamp(Offset key) { return ZuTime{0, int64_t(key)}; }
+
+  static Label label(Offset rank) {
+    Label text;
+    if (rank < Prefix || rank == Prefix + 1) return text;
+    if (rank == Prefix || rank == History) text << "X";
+    else text << "V" << ZuBoxed(rank);
+    return text;
+  }
+
+  void run() {
+    store->openDF({"unit", "guarded_trade"}, Version, ZfSchema<GuardedTrade>::instance(),
+      Zdf::OpenMode::CreateIfMissing, ZuTime{0}, {this, [](VenueTest *self, ZmRef<DF> df) {
+	if (!df) { failure = "guarded trade open"; finish(); return; }
+	self->frame = ZuMv(df);
+	self->guard(true);
+      }});
+  }
+
+  void guard(bool stop) {
+    auto binding = frame->bind(ZfSchema<GuardedTrade>::instance());
+    auto accepted = binding.write([this, stop](auto w) {
+      GuardedTrade row{stop ? stamp(10) : ZuTime{}, {}};
+      if (stop) row.stop = {&w, [](auto w) { w->stop(); }};
+      guarding = true;
+      ZdfTestCheck(!w.write(row) && row.calls == 1);
+      guarding = false;
+      ZdfTestCheck(w.stopped() && w.failed() == !stop && errors == unsigned(!stop));
+      for (const auto &column : frame->columns()) ZdfTestCheck(!column.end());
+      ZdfTestCheck(!frame->series<Zdf::StringSeries>(0)->dictEntries());
+      frame->run([this, stop] {
+	if (stop) guard(false);
+	else seed();
+      });
+    }, {this, [](VenueTest *self, ZeException e) {
+      if (!self->guarding) { Test::projectionError(ZuMv(e)); return; }
+      ZdfTestCheck(!!e);
+      ++self->errors;
+    }});
+    if (!accepted) { failure = "guarded writer busy"; finish(); }
+  }
+
+  void seed() {
+    using namespace Zdf;
+    frame = {};
+    FrameKey key{"unit", "trades"};
+    store->openDF(key, Version, ZfSchema<TradeSeed>::instance(),
+      OpenMode::CreateIfMissing, ZuTime{0}, [this, key](ZmRef<DF> df) {
+	if (!df) { failure = "trade seed open"; finish(); return; }
+	auto binding = df->bind(ZfSchema<TradeSeed>::instance());
+	if (!binding.write([this, key](auto w) {
+	  for (unsigned i = 0; i < Prefix; ++i)
+	    if (!w.write({stamp(i<<1), i<<1})) return;
+	  w.stop([this, key] {
+	    store->run(store->shard(key), [this, key] {
+	      store->openDF(key, {1, 1, 0}, ZfSchema<Trade>::instance(), OpenMode::FindOnly,
+		{this, ZmFnPtr<&VenueTest::opened>{}});
+	    });
+	  });
+	}, Error{})) { failure = "trade seed writer busy"; finish(); }
+      });
+  }
+
+  bool append(Offset rank) {
+    auto text = label(rank);
+    return writer.write({stamp(rank<<1), rank<<1, text});
+  }
+
+  void opened(ZmRef<DF> df) {
+    if (!df) { failure = "trade frame open"; finish(); return; }
+    frame = ZuMv(df);
+    ZdfTestCheck(frame->start(Venue) == Prefix);
+    auto binding = frame->bind(ZfSchema<Trade>::instance());
+    if (!binding.write({this, [](VenueTest *self, Writer w) {
+      self->writer = ZuMv(w);
+      if (!self->append(Prefix)) return;
+      const Zdf::ReadColumn selection[]{{Venue, ZuSpan<ZuCSpan>{&self->first, 1}}};
+      self->frame->read(Prefix, selection, {self, ZmFnPtr<&VenueTest::grow>{}});
+    }}, Error{})) { failure = "trade writer busy"; finish(); }
+  }
+
+  void grow(Zdf::ReadResult result) {
+    ZdfTestCheck(!result.type() && result.p<0>().filled == 1 && first == "X");
+    for (unsigned i = Prefix + 1; i < History; ++i)
+      if (!append(i)) return;
+    ZdfTestCheck(first == "X");
+    ZdfTestCheck(frame->series<Zdf::StringSeries>(Venue)->dictEntries() == History - Prefix - 1);
+    auto id = frame->series<Zdf::StringSeries>(Venue)->id();
+    store->dictTbl()->find<0>(frame->shard(), ZuFwdTuple(id, uint32_t(0)),
+      [this](ZdbRowRef<Zdf::DB::Dict> row) {
+	ZdfTestCheck(row && row->data().code == 0 && row->data().text == first);
+	project(0);
+      });
+  }
+
+  void project(unsigned query) {
+    using namespace Zdf;
+    const ReadColumn columns[]{
+      {Venue, ZuSpan<ZuCSpan>{labels}}, {Sequence, ZuSpan<int128_t>{seq}}
+    };
+    if (!query) {
+      const ReadColumn wrong[]{{Venue, ZuSpan<int128_t>{seq}}};
+      ReadDoneFn rejected{this, [](VenueTest *self, ReadResult result) {
+	ZdfTestCheck(result.type());
+	++self->errors;
+      }};
+      frame->read(0, wrong, rejected);
+      frame->readBy(Venue, ZuCSpan{"X"}, columns, rejected);
+      ZdfTestCheck(errors == 3);
+    }
+    labels[Batch] = labels[Batch - 1] = "guard";
+    Offset firstRank = query == 2 ? History - Batch + 1 : 0;
+    auto done = [this, query, firstRank](ReadResult result) {
+      unsigned n = Batch - (query == 2);
+      if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
+      ZdfTestCheck(result.p<0>().filled == n && result.p<0>().next == firstRank + n);
+      ZdfTestCheck(labels[n] == "guard" && labels[Batch] == "guard");
+      for (unsigned i = 0; i < n; ++i) {
+	auto rank = firstRank + i;
+	ZdfTestCheck(labels[i] == label(rank) && seq[i] == int128_t(rank<<1));
+	if (rank == Prefix) ZdfTestCheck(labels[i].data() == first.data());
+      }
+      if (query == 2) replay();
+      else project(query + 1);
+    };
+    switch (query) {
+      case 0: frame->read(firstRank, columns, ZuMv(done)); break;
+      case 1: frame->readBy(Sequence, int128_t(0), columns, ZuMv(done)); break;
+      case 2: frame->readTime(stamp((firstRank<<1) - 1), columns, ZuMv(done)); break;
+    }
+  }
+
+  void replay() {
+    const Zdf::SeriesIndex columns[]{Venue, Sequence};
+    follower = frame->followTime(stamp(0), columns,
+      {this, ZmFnPtr<&VenueTest::value>{}},
+      {this, [](VenueTest *self) {
+	ZdfTestCheck(!self->handoffs++ && self->next == History);
+	self->followBindings();
+      }}, Error{});
+  }
+
+  void value(Zdf::FollowCtrl &ctrl, Offset rank, Zdf::RowView row) {
+    if (edited) { replayEdit(ctrl, rank, row); return; }
+    auto view = row.string(0);
+    ZdfTestCheck(rank == next++ && view == label(rank) && row.integer(1) == int128_t(rank<<1));
+    if (rank == Prefix) {
+      ctrl.pause();
+      frame->run({this, [](VenueTest *self) {
+	ZdfTestCheck(self->follower->paused() && self->next == Prefix + 1 && !self->handoffs);
+	self->follower->resume();
+      }});
+    } else if (rank == History) {
+      ZdfTestCheck(view.data() == first.data());
+      ZdfTestCheck(append(rank + 1));
+      ZdfTestCheck(row.string(0) == "X" && view == "X");
+    }
+  }
+
+  void followBindings() {
+    Zdf::CaughtUpFn caughtUp{this, [](VenueTest *self) {
+      if (++self->handoffs == 3)
+	self->frame->run({self, ZmFnPtr<&VenueTest::live>{}});
+    }};
+    native = frame->bind(ZfSchema<Trade>::instance()).follow(bound,
+      {this, [](VenueTest *self, Offset rank, const Trade &row) {
+	ZdfTestCheck(rank == self->bound++ && row.venue == label(rank));
+	ZdfTestCheck(row.seq == rank<<1 && row.time == stamp(rank<<1));
+      }}, caughtUp, Error{});
+    auto factory = frame->factory();
+    runtime = frame->bind(factory).follow(tuple,
+      [this, factory](Offset rank, const ZfVTuple &row) {
+	auto venue = factory->fields[Venue]->get.get<ZfFieldTC::String>(&row, Venue);
+	ZdfTestCheck(rank == tuple++ && venue == label(rank));
+	ZdfTestCheck(factory->fields[Sequence]->get.get<ZfFieldTC::UInt64>(
+	  &row, Sequence) == rank<<1);
+      }, caughtUp, Error{});
+  }
+
+  void live() {
+    ZdfTestCheck(bound == History && tuple == History);
+    if (!append(History)) return;
+    ZdfTestCheck(next == History + 2);
+    follower->pause();
+    if (!append(History + 2)) return;
+    ZdfTestCheck(next == History + 2);
+    follower->resume();
+    ZdfTestCheck(next == History + 3 && handoffs == 3 && bound == next && tuple == next);
+    native->stop();
+    runtime->stop();
+    native = {};
+    runtime = {};
+    follower->pause();
+    writer.insertAt(2, {stamp(20), 20, "discard"}, {this, ZmFnPtr<&VenueTest::rejected>{}});
+  }
+
+  void rejected(Zdf::LookupResult result) {
+    ZdfTestCheck(result.type() && frame->count() == History + 3);
+    auto series = frame->series<Zdf::StringSeries>(Venue);
+    ZdfTestCheck(series->dictEntries() == History - Prefix + 1);
+    writer.insertAt(2, {stamp(3), 3, {}}, {this, ZmFnPtr<&VenueTest::implicit>{}});
+  }
+
+  void implicit(Zdf::LookupResult result) {
+    if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
+    ZdfTestCheck(result.p<0>() == 3 && frame->start(Venue) == Prefix + 1);
+    ZdfTestCheck(follower->paused() && follower->offset() == 2);
+    Label text{"XNYS"};
+    writer.insertAt(1, {stamp(1), 1, text}, {this, ZmFnPtr<&VenueTest::materialized>{}});
+    text[0] = '?';
+  }
+
+  void materialized(Zdf::LookupResult result) {
+    if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
+    ZdfTestCheck(result.p<0>() == 2 && frame->start(Venue) == 1);
+    ZdfTestCheck(follower->paused() && follower->offset() == 1);
+    // The time and sequence blocks rolled over at the count limit.
+    constexpr Offset key = ((Zdf::MaxBlkCount - 2)<<1) - 1;
+    writer.insertAt(Zdf::MaxBlkCount, {stamp(key), key, "BATS"},
+      {this, ZmFnPtr<&VenueTest::seam>{}});
+  }
+
+  void seam(Zdf::LookupResult result) {
+    if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
+    ZdfTestCheck(result.p<0>() == Zdf::MaxBlkCount + 1);
+    ZdfTestCheck(frame->count() == History + 6 && next == History + 3);
+    if (!append(History + 3)) return;
+    next = 1;
+    edited = true;
+    follower->resume();
+  }
+
+  void replayEdit(Zdf::FollowCtrl &ctrl, Offset rank, Zdf::RowView row) {
+    auto view = row.string(0);
+    auto key = row.integer(1);
+    ZdfTestCheck(rank == next++);
+    if (rank == 1) ZdfTestCheck(key == 1 && view == "XNYS");
+    else if (rank == 3) ZdfTestCheck(key == 3 && !view.length());
+    else if (rank == Zdf::MaxBlkCount) {
+      ZdfTestCheck(key == ((Zdf::MaxBlkCount - 2)<<1) - 1 && view == "BATS");
+    } else {
+      auto original = rank - 1 - (rank > 3) - (rank > Zdf::MaxBlkCount);
+      ZdfTestCheck(key == int128_t(original<<1) && view == label(original));
+      if (original == Prefix) ZdfTestCheck(view.data() == first.data());
+    }
+    if (rank != History + 6) return;
+    ZdfTestCheck(next == frame->count() && handoffs == 3);
+    ctrl.stop({this, ZmFnPtr<&VenueTest::close>{}});
+  }
+
+  void close() {
+    follower = {};
+    writer.stop({this, [](VenueTest *self) {
+      // Drain store writes and the evictions they post back to this shard.
+      mx->run([self] {
+	store->run(0, [self] { self->cancel(); });
+      }, mx->sid("zdb_store"));
+    }});
+  }
+
+  void cancel() {
+    auto id = frame->series<Zdf::StringSeries>(Venue)->id();
+    store->blkDataTbl()->evict<0>(frame->shard(), ZuFwdTuple(id, Zdf::BlkOffset(0)));
+    const Zdf::SeriesIndex columns[]{Venue};
+    follower = frame->follow(Prefix, columns, [](Zdf::FollowCtrl &, Offset, Zdf::RowView) {
+      failure = "cancelled row delivered";
+    }, [] { failure = "cancelled reader caught up"; }, Error{});
+    follower->pause();
+    frame->run({this, [](VenueTest *test) {
+      test->follower->resume();
+      test->follower->stop({test, [](VenueTest *self) {
+	++self->stops;
+	self->frame->run({self, ZmFnPtr<&VenueTest::stopped>{}});
+      }});
+      ZdfTestCheck(!test->stops);
+    }});
+  }
+
+  void stopped() {
+    ZdfTestCheck(stops == 1);
+    follower = {};
+    frame = {};
+    completed = 1;
+    finish();
+  }
+};
+
 Test test;
 
 int main(int argc, char **argv)
@@ -574,6 +917,7 @@ int main(int argc, char **argv)
   ZmTrap::sigintFn(sigint);
   ZmTrap::trap();
 
+  VenueTest venues;
   bool lifecycleOK = false;
   try {
     auto cf = zdftest::testCf(module, getenv("ZDB_CONNECT"), true);
@@ -584,7 +928,7 @@ int main(int argc, char **argv)
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
-    Zdf::Store::dbCf(cf, dbCf);
+    auto limits = Zdf::Store::dbCf(cf, dbCf);
 
     db->init(ZuMv(dbCf), mx, ZdbHandler{
       .upFn = [](Zdb *, ZdbHost *host) {
@@ -601,7 +945,7 @@ int main(int argc, char **argv)
     }, zdftest::testStore(module));
 
     store = new Zdf::Store{};
-    store->init(db);
+    store->init(db, limits);
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfTest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfTest", "database start failed");
@@ -618,6 +962,12 @@ int main(int argc, char **argv)
         });
       });
       waitFor(finished);
+      if (completed && !failure && !interrupted) {
+	finished = 0;
+	completed = 0;
+	venues.run();
+	waitFor(finished);
+      }
     }
 
     db->stop(); // closes all tables

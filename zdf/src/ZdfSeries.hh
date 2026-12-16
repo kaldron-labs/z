@@ -42,6 +42,7 @@ namespace Zdf {
 template <typename> class Series;
 class DataFrame;
 class DFWriter;
+class StringSeries;
 
 // DataFrame supplies its own reference retirement. Keep the exact type
 // while deferring construction and destruction until DataFrame is defined.
@@ -119,6 +120,7 @@ public:
 
 private:
 friend Series;
+friend StringSeries;
 
   ZuAssert((!ZuIsSame<Offset, Value>{})); // ensure distinct
   using Target = ZuUnion<void, Offset, Value>;
@@ -145,6 +147,7 @@ public:
 friend Ctrl;
   class Ctrl {
   friend Reader;
+  friend StringSeries;
 
     Ctrl(Reader &reader_) : reader{reader_} { }
 
@@ -315,6 +318,7 @@ inline auto node(Reader<Decoder> *ptr) {
 template <typename Decoder, typename PValue_ = Decoder::Value>
 class Writer__ : public ZmObject {
 friend class DFWriter;
+friend StringSeries;
 public:
   using Encoder = typename BlockDecoder<Decoder>::Encoder;
   using Series = Zdf::Series<Decoder>;
@@ -354,6 +358,7 @@ protected:
   }
 
 private:
+  bool ready() const { return m_ready && !m_failed && !m_stopping && !m_inserting; }
   void stopped();
 
   void fail(ZeException error) {
@@ -469,11 +474,14 @@ protected:
 
 private:
 friend Store;
+friend StringSeries;
 friend DataFrame;
 friend DFWriter;
 template <typename> friend class Zdf::Reader;
 template <typename, typename> friend class Writer__;
 
+  void invalidate() { m_generation = 0; }
+  bool editing() const { return m_editEnd != MaxOffset; }
   DataFrame *frameOwner() const { return m_frameOwner; }
   void frameOwner(DataFrame *owner) { m_frameOwner = owner; }
 
@@ -565,12 +573,12 @@ public:
     if (ZuUnlikely(!opened())) return MaxOffset;
     unsigned n = blkCount();
     if (ZuUnlikely(!n)) return 0;
-    auto blk = lastBlk();
+    auto blk = m_lastBlk;
     if (ZuUnlikely(!blk)) return 0;
     unsigned size = m_lastBlkBytes;
     if (auto data = m_lastBlkData.ptr(); data && data->state() != ZdbRowState::Aborted)
       size = blockEnd(blk, data) - data->data().buf.data();
-    return (n - 1) * BlkSize + size;
+    return uint64_t(n - 1) * BlkSize + size;
   }
 
   // The writable destination remains borrowed until completion.
@@ -1502,6 +1510,7 @@ private:
 
   Event reopenError() const { return error("series requires reopening", m_lastBlkOffset); }
   void saveFailed(BlkOffset blkOffset);
+  void saveFailed(Event);
 
   void failUsers(const Event &event) {
     if (auto writer = m_writer) {
@@ -2168,7 +2177,7 @@ inline void Reader<Decoder>::Ctrl::purge()
 template <typename Decoder, typename PValue>
 inline bool Writer__<Decoder, PValue>::write(Value value)
 {
-  if (ZuUnlikely(m_failed || m_stopping || !m_ready || m_inserting)) return false;
+  if (ZuUnlikely(!ready())) return false;
 
   ZmRef<Writer__> hold{this};
 
@@ -2181,7 +2190,7 @@ inline bool Writer__<Decoder, PValue>::write(Value value)
 template <typename Decoder, typename PValue>
 inline bool Writer__<Decoder, PValue>::writeTime(int64_t offset)
 {
-  if (ZuUnlikely(m_failed || m_stopping || !m_ready || m_inserting)) return false;
+  if (ZuUnlikely(!ready())) return false;
   ZmRef<Writer__> hold{this};
   return m_series->writeTime(static_cast<Writer<Decoder> *>(this), offset);
 }
@@ -2190,7 +2199,7 @@ template <typename Decoder, typename PValue>
 inline bool Writer__<Decoder, PValue>::insertAt(
   Offset rank, Value value, typename Series::LookupFn fn, Offset nullGap, bool notify)
 {
-  if (ZuUnlikely(m_failed || m_stopping || !m_ready || m_inserting)) return false;
+  if (ZuUnlikely(!ready())) return false;
   return m_series->insertAt(
     static_cast<Writer<Decoder> *>(this), rank, value, ZuMv(fn), nullGap, notify);
 }

@@ -26,6 +26,7 @@
 #include <zof/ZdfStore.hh>
 
 #include "../../zi/test/ZiTest.hh"
+#include "../../zi/test/ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 using namespace Zdf;
@@ -107,17 +108,29 @@ ZfStruct(ZuPP_Empty(), ExtendedAgain,
   (quantity,	(Series, Index),	Int32),
   (mid,		(Series),		Float));
 
+struct Quote {
+  ZuTime	event;
+  double	price;
+  TestString	venue;
+};
+ZfStruct(ZuPP_Empty(), Quote,
+  (event,	(Series, Index),	Time),
+  (price,	(Series),		Float),
+  (venue,	(Series),		String));
+
 struct Mixed {
   int128_t	key;
   ZuDecimal	price;
   ZuTime	event;
   double	measurement;
+  TestString	venue;
 };
 ZfStruct(ZuPP_Empty(), Mixed,
   (key,		(Series, Index),	Int128),
   (price,	(Series),		Decimal),
   (event,	(Series),		Time),
-  (measurement,	(Series),		Float));
+  (measurement,	(Series),		Float),
+  (venue,	(Series),		String));
 
 static const FrameKey NativeKey{"app/n:s", "native"};
 static const FrameKey ConstantKey{"market", "AAPL"};
@@ -159,29 +172,29 @@ public:
   Fixture() = default;
   ~Fixture() { stop(); }
 
-  void start(ZuCSpan connect) {
+  void start(ZuCSpan connect, ZuCSpan settings) {
     ZuCSpan module = getenv("ZDB_MODULE");
     require(module && connect, "missing SQLite module or connect path");
     m_connect = connect;
     ZmRef<ZfCf::Defines> defines = new ZfCf::Defines{};
     defines->add(ZfCf::DefKey{"MODULE"}, ZfCf::DefVal{module});
     defines->add(ZfCf::DefKey{"CONNECT"}, ZfCf::DefVal{connect});
-    auto parsed = ZfCf::scan(
-      "threads: [df0, df1],"
+    TestString source;
+    source << settings << "threads: [df0, df1],"
       "zdb: {thread: zdb, shards: 2, hostID: self,"
       "  hosts: {self: {standalone: true}}, tables: {},"
       "  store: {thread: store, replicated: true, module: ${MODULE}, connect: ${CONNECT}}},"
       "mx: {nThreads: 6, rxThread: rx, txThread: tx, threads: {"
       "  1: {name: rx, isolated: true}, 2: {name: tx, isolated: true},"
       "  3: {name: zdb, isolated: true}, 4: {name: store, isolated: true},"
-      "  5: {name: df0, isolated: true}, 6: {name: df1, isolated: true}}}",
-      {}, ZuMv(defines));
+      "  5: {name: df0, isolated: true}, 6: {name: df1, isolated: true}}}";
+    auto parsed = ZfCf::scan(source, {}, ZuMv(defines));
     const auto *cf = parsed.p<1>().ptr();
     require(bool(cf), "invalid fixture configuration");
     auto config = ZfCf::handler<Config>(cf).ctor();
     m_mx = new ZiMultiplex{ZiMxParams_load("mx", config.mx.p<const ZfCf::AnyNode *>())};
     ZdbCf dbCf{config.zdb.p<const ZfCf::AnyNode *>()};
-    Store::dbCf(cf, dbCf);
+    auto limits = Store::dbCf(cf, dbCf);
     m_db = new FixtureDB{this};
     m_db->init(ZuMv(dbCf), m_mx, ZdbHandler{
       .upFn = [](Zdb *db, ZdbHost *) { static_cast<FixtureDB *>(db)->fixture->m_active.post(); },
@@ -192,7 +205,7 @@ public:
 	fixture.m_active.post();
       }
     }, {});
-    m_store.init(m_db);
+    m_store.init(m_db, limits);
     m_initialized = true;
     require((m_mxStarted = m_mx->start()), "multiplexer start failed");
     require((m_dbStarted = m_db->start()), "database start failed");
@@ -338,6 +351,25 @@ public:
 
   uint64_t seriesCount() const { return m_store.seriesTbl()->count(); }
 
+  template <bool Create = false>
+  ZmRef<StringSeries> openStrings(Shard shard, IDString name) {
+    return wait<ZmRef<StringSeries>>([this, shard, name = ZuMv(name)](auto complete) {
+      m_store.openStringSeries<Create>(shard, name, ZuMv(complete));
+    });
+  }
+
+  uint64_t dictCount() const { return m_store.dictTbl()->count(); }
+
+  bool entry(StringSeries &series, uint32_t code, ZuCSpan text) {
+    return on<bool>(series.shard(), [
+      this, shard = series.shard(), id = series.id(), code, text
+    ](auto complete) {
+      m_store.dictTbl()->find<0>(shard, ZuFwdTuple(id, code), [text, complete](auto row) {
+	complete(row && row->ptr()->text == text);
+      });
+    });
+  }
+
   DB::BlkInt integerBlock(Shard shard, SeriesID id, BlkOffset block) {
     return on<DB::BlkInt>(shard, [this, shard, id, block](auto complete) {
       m_store.blkIntTbl()->find<0>(shard, ZuFwdTuple(id, block), [complete](auto row) {
@@ -357,8 +389,8 @@ public:
     });
   }
 
-  template <typename Decoder, typename Fn>
-  bool appendSeries(Series<Decoder> &series, Fn append) {
+  template <typename S, typename Fn>
+  bool appendSeries(S &series, Fn append) {
     bool acquired = false;
     return on<bool>(series.shard(), [&series, &acquired, append = ZuMv(append)](
       auto complete
@@ -1100,8 +1132,76 @@ static void integerInspect(Fixture &fixture)
   });
 }
 
+static void stringSeed(Fixture &fixture)
+{
+  auto series = fixture.openStrings<true>(1, "venue");
+  require(series && fixture.appendSeries(*series, [](auto &writer) {
+    return writer.write("XNAS") && writer.write("XNAS") &&
+      writer.write("") && writer.write("ARCX");
+  }), "seed standalone labels on the second shard");
+}
+
+static void checkStrings(Fixture &fixture, StringSeries &series, unsigned count, unsigned last)
+{
+  constexpr const char *expected[]{"XNAS", "XNAS", "", "ARCX", "XNAS", "XNYS"};
+  enum { N = sizeof(expected)/sizeof(expected[0]) };
+  ZuCSpan values[N];
+  auto read = fixture.on<ReadResult>(series.shard(), [&series, &values](auto complete) {
+    series.read(0, values, ZuMv(complete));
+  });
+  require(read.is<ReadRange>() && read.p<ReadRange>().filled == count &&
+    read.p<ReadRange>().next == count, "reopen standalone label offsets");
+  for (unsigned i = 0; i < count; ++i)
+    require(values[i] == expected[i], "recover exact label or null");
+  bool added = count == N;
+  require(fixture.dictCount() == (added ? 3 : 2) &&
+    fixture.entry(series, 0, "XNAS") && fixture.entry(series, 1, "ARCX") &&
+    (!added || fixture.entry(series, 2, "XNYS")), "recover stable first-use codes");
+  auto block = fixture.integerBlock(series.shard(), series.id(), 0);
+  require(block.count == count && block.last == last,
+    "resume the same partial block with the expected last code");
+}
+
+static void stringTooLarge(Fixture &fixture)
+{
+  require(!fixture.openStrings<true>(1, "venue") && fixture.seriesCount() == 1 &&
+    fixture.dictCount() == 2, "reject existing series over the lowered byte limit");
+}
+
+static void stringResume(Fixture &fixture)
+{
+  auto series = fixture.openStrings(1, "venue");
+  require(bool(series), "reopen standalone venues");
+  checkStrings(fixture, *series, 4, 1);
+  require(fixture.appendSeries(*series, [](auto &writer) {
+    return writer.write("XNAS");
+  }), "reuse an old label after restart");
+  checkStrings(fixture, *series, 5, 0);
+  require(fixture.appendSeries(*series, [](auto &writer) {
+    return writer.write("XNYS");
+  }), "append a new label after restart");
+}
+
+static void stringInspect(Fixture &fixture)
+{
+  auto series = fixture.openStrings(1, "venue");
+  require(bool(series), "reopen resumed venues");
+  checkStrings(fixture, *series, 6, 2);
+}
+
 static constexpr int128_t DuplicateKey = int128_t(1000000000000ULL) * 1000000000;
 enum { FirstDuplicate = MaxBlkCount - 1, MixedSeedCount = MaxBlkCount + 1 };
+
+// One full dictionary page plus one entry, then reuse both ends and include a null.
+static TestString venue(Offset offset)
+{
+  if (offset == MaxBlkCount) return {};
+  if (offset == MixedSeedCount) offset = IndexBlkSize;
+  if (!offset || offset > IndexBlkSize) return ZuCSpan{"N\0Y", 3};
+  TestString text;
+  text << "V" << ZuBoxed(offset);
+  return text;
+}
 
 static Mixed mixedRow(Offset offset)
 {
@@ -1109,7 +1209,7 @@ static Mixed mixedRow(Offset offset)
   if (offset >= FirstDuplicate) key = DuplicateKey + (offset >= MixedSeedCount);
   return {
     key, ZuDecimal{ZuDecimal::Unscaled{int128_t(offset + 1)}},
-    Epoch + ZuTime{0, int64_t(offset + 1)}, double(offset) + .5
+    Epoch + ZuTime{0, int64_t(offset + 1)}, double(offset) + .5, venue(offset)
   };
 }
 
@@ -1131,6 +1231,16 @@ static void mixedSeed(Fixture &fixture)
     "duplicate integer key lies in two persisted blocks");
 }
 
+static void mixedTooLarge(Fixture &fixture)
+{
+  auto before = fixture.catalog(MixedKey);
+  require(!fixture.open(MixedKey), "reject a second page beyond the new entry limit");
+  auto after = fixture.catalog(MixedKey);
+  require(fixture.dictCount() == IndexBlkSize + 1 && fixture.seriesCount() == 5 &&
+    after.json == before.json && after.version == before.version && after.starts == before.starts,
+    "failed dictionary load changed storage");
+}
+
 static void mixedResume(Fixture &fixture)
 {
   auto frame = fixture.open(MixedKey);
@@ -1148,7 +1258,7 @@ static void mixedResume(Fixture &fixture)
   bool ok = true;
   ZmRef<FollowCtrl> follower;
   ZmFn<void(bool)> replayed;
-  const SeriesIndex selection[]{0, 1, 2, 3};
+  const SeriesIndex selection[]{0, 1, 2, 3, 4};
   bool replay = fixture.on<bool>(frame->shard(), [
     &frame, &selection, &follower, &caughtUp, &next, &ok, &replayed
   ](auto complete) {
@@ -1158,9 +1268,9 @@ static void mixedResume(Fixture &fixture)
     ) {
       const auto expected = mixedRow(offset);
       ok &= offset == next++ && caughtUp == unsigned(offset >= MixedSeedCount) &&
-	row.size() == 4 && row.integer(0) == expected.key && row.decimal(1) == expected.price &&
+	row.size() == 5 && row.integer(0) == expected.key && row.decimal(1) == expected.price &&
 	row.decimal(2).value == int128_t(offset + 1) * 1000000000 &&
-	row.floating(3) == expected.measurement;
+	row.floating(3) == expected.measurement && row.string(4) == expected.venue;
     }, [&caughtUp, &next, &ok, &replayed] {
       ++caughtUp;
       auto done = ZuMv(replayed);
@@ -1191,15 +1301,20 @@ static void mixedInspect(Fixture &fixture)
   auto frame = fixture.open(MixedKey);
   require(frameInfo(frame, V10, MixedSeedCount + 1), "reopen mixed frame with live row saved");
   auto factory = frame->factory();
-  require(fixture.read(*frame, factory, FirstDuplicate, 3, [factory](
+  auto labels = frame->series<StringSeries>(4);
+  require(labels && fixture.dictCount() == IndexBlkSize + 1 &&
+    fixture.entry(*labels, 0, venue(0)) &&
+    fixture.entry(*labels, IndexBlkSize, venue(IndexBlkSize)), "codes on both dictionary pages");
+  require(fixture.read(*frame, factory, 0, MixedSeedCount + 1, [factory](
     Offset offset, const ZfVTuple &row
   ) {
     const auto expected = mixedRow(offset);
     return factory->fields[0]->get.get<ZfFieldTC::Int128>(&row, 0) == expected.key &&
       factory->fields[1]->get.get<ZfFieldTC::Decimal>(&row, 1) == expected.price &&
       factory->fields[2]->get.get<ZfFieldTC::Time>(&row, 2) == expected.event &&
-      factory->fields[3]->get.get<ZfFieldTC::Float>(&row, 3) == expected.measurement;
-  }), "project mixed duplicates and live row through restored runtime schema");
+      factory->fields[3]->get.get<ZfFieldTC::Float>(&row, 3) == expected.measurement &&
+      factory->fields[4]->get.get<ZfFieldTC::String>(&row, 4) == expected.venue;
+  }), "project all mixed rows through the restored runtime schema");
 }
 
 enum { InsertRank = FirstDuplicate, InsertedMeasurement = -123 };
@@ -1216,6 +1331,7 @@ static void mixedInsert(Fixture &fixture)
       acquired = true;
       auto row = mixedRow(InsertRank);
       row.measurement = InsertedMeasurement;
+      row.venue = "late";
       writer->insertAt(InsertRank, schema, &row, [writer, complete](LookupResult result) {
 	auto ok = result.is<Offset>() && result.p<Offset>() == InsertRank + 1;
 	writer->stop([complete, ok] { complete(ok); });
@@ -1247,14 +1363,85 @@ static void mixedInsertInspect(Fixture &fixture)
 {
   auto frame = fixture.open(MixedKey);
   require(frameInfo(frame, V10, MixedSeedCount + 2), "reopen the edited and appended frame");
-  require(fixture.read(*frame, ZfSchema<Mixed>::instance(), InsertRank - 1, 5, [](
+  auto labels = frame->series<StringSeries>(4);
+  require(labels && fixture.dictCount() == IndexBlkSize + 2 &&
+    fixture.entry(*labels, IndexBlkSize + 1, "late"), "late label gets the next unused code");
+  require(fixture.read(*frame, ZfSchema<Mixed>::instance(), 0, MixedSeedCount + 2, [](
     Offset rank, const Mixed &row
   ) {
     auto expected = mixedRow(rank - (rank > InsertRank));
-    if (rank == InsertRank) expected.measurement = InsertedMeasurement;
+    if (rank == InsertRank) {
+      expected.measurement = InsertedMeasurement;
+      expected.venue = "late";
+    }
     return row.key == expected.key && row.price == expected.price &&
-      row.event == expected.event && row.measurement == expected.measurement;
+      row.event == expected.event && row.measurement == expected.measurement &&
+      row.venue == expected.venue;
   }), "read aligned historical, inserted, shifted and appended rows across the split");
+}
+
+static void addVenue(Fixture &fixture)
+{
+  auto schema = ZfSchema<Quote>::instance();
+  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
+  require(frameInfo(frame, V11, 100) && frame->start(2) == 100,
+    "upgrade numeric history with a late string column");
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(Quote{timestamp(100), 100.5, "XNAS"});
+  }), "append the first labelled quote");
+}
+
+static void purgeVenues(Fixture &fixture)
+{
+  auto frame = fixture.open(QuotesKey);
+  require(frameInfo(frame, V11, 101) && frame->start(2) == 100 &&
+    frame->seriesIndex("venue") == 2, "recover the logical start of the venue column");
+  auto schema = ZfSchema<Quote>::instance();
+  require(fixture.read(*frame, schema, 0, 101, [](Offset i, const Quote &row) {
+    return row.event == timestamp(i) && row.price == double(i) + .5 &&
+      row.venue == (i == 100 ? "XNAS" : "");
+  }), "recover the null prefix and first label before appending");
+  require(fixture.append(*frame, schema, [](auto append) {
+    Quote quote{timestamp(101), 101.5, "ARCX"};
+    for (Offset i = 1; i < RetainedOffset; ++i)
+      if (!append(quote)) return false;
+    return append(Quote{timestamp(102), 102.5, "XNAS"});
+  }), "extend venue history beyond a complete index group");
+  auto labels = frame->series<StringSeries>(2);
+  require(labels && fixture.on<bool>(frame->shard(), [&labels](auto complete) {
+    labels->seek(RetainedOffset, [&labels, complete](auto &ctrl, ZuCSpan value) {
+      ctrl.purge();
+      bool ok = value == "XNAS" && labels->firstOffset() == RetainedOffset;
+      ctrl.stop([complete, ok] { complete(ok); });
+      return false;
+    }, [complete](Event) { complete(false); });
+  }), "persist a purged venue head with a reference to the first code");
+}
+
+static void resumeVenues(Fixture &fixture)
+{
+  auto frame = fixture.open(QuotesKey);
+  constexpr auto first = 100 + RetainedOffset;
+  require(frameInfo(frame, V11, first + 1) && frame->start(2) == 100,
+    "recover purged frame length and original column start");
+  ZuCSpan labels[2];
+  double prices[2];
+  ReadColumn cols[]{{2, ZuSpan<ZuCSpan>{labels}}, {1, ZuSpan<double>{prices}}};
+  auto read = fixture.on<ReadResult>(frame->shard(), [&frame, &cols](auto complete) {
+    frame->read(0, cols, ZuMv(complete));
+  });
+  require(read.is<ReadRange>() && read.p<ReadRange>().filled == 1 &&
+    read.p<ReadRange>().next == first + 1 && prices[0] == 102.5 && labels[0] == "XNAS",
+    "join starts at the purged label's logical offset");
+  auto schema = ZfSchema<Quote>::instance();
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(Quote{timestamp(103), 103.5, "ARCX"});
+  }) && fixture.dictCount() == 2, "reuse a label found only in purged history");
+  require(fixture.read(*frame, schema, first, 2, [](Offset i, const Quote &row) {
+    auto n = i - first + 102;
+    return row.event == timestamp(n) && row.price == double(n) + .5 &&
+      row.venue == (n == 102 ? "XNAS" : "ARCX");
+  }), "read retained and newly appended quotes together");
 }
 
 static void constantSeed(Fixture &fixture)
@@ -1291,6 +1478,7 @@ static void constantInspect(Fixture &fixture)
 static constexpr struct {
   const char	*name;
   void		(*fn)(Fixture &);
+  const char	*settings = "";
 } Phases[]{
   {"native-seed", nativeSeed},
   {"runtime-append", runtimeAppend},
@@ -1332,12 +1520,20 @@ static constexpr struct {
   {"integer-seed", integerSeed},
   {"integer-resume", integerResume},
   {"integer-inspect", integerInspect},
+  {"string-seed", stringSeed},
+  {"string-too-large", stringTooLarge, "dictBytes: 7, "},
+  {"string-resume", stringResume},
+  {"string-inspect", stringInspect},
   {"mixed-seed", mixedSeed},
+  {"mixed-too-large", mixedTooLarge, "dictEntries: 512, "},
   {"mixed-resume", mixedResume},
   {"mixed-inspect", mixedInspect},
   {"mixed-insert", mixedInsert},
   {"mixed-insert-resume", mixedInsertResume},
   {"mixed-insert-inspect", mixedInsertInspect},
+  {"add-venue", addVenue},
+  {"purge-venues", purgeVenues},
+  {"resume-venues", resumeVenues},
   {"constant-seed", constantSeed},
   {"constant-inspect", constantInspect}
 };
@@ -1351,7 +1547,7 @@ static int dispatch(ZuCSpan phase, ZuCSpan connect)
     for (auto &entry : Phases)
       if (phase == entry.name) {
 	Fixture fixture;
-	fixture.start(connect);
+	fixture.start(connect, entry.settings);
 	entry.fn(fixture);
 	require(fixture.stop(), "fixture shutdown");
 	return 0;
@@ -1387,14 +1583,11 @@ static void scenario(
   const char *exec, const char *name, const char *const (&phases)[N])
 {
   ZuTestScopeRT(scenario);
-  TestString root;
-  root << "fixture-" << ZuBoxed(Zm::getPID()) << '-' << name;
-  Zi::Path directory{root};
-  const auto created = ZiFile::mkdir(directory) == Zi::OK;
-  ZuCheckRT(created, log_(root));
+  ZiTestDir directory;
+  const auto created = directory.init(name) == Zi::OK;
+  ZuCheckRT(created, log_(name));
   if (!created) return;
-  ZuGuard remove{[&directory] { ZiFile::removeTree(directory); }};
-  auto connect = root << "/data.sqlite";
+  TestString connect{ZiFile::append(directory.path(), "data.sqlite")};
   for (auto phase : phases) {
     bool ok = runPhase(exec, phase, connect.data());
     ZuCheckRT(ok, log_(phase));
@@ -1429,7 +1622,11 @@ int main(int argc, char **argv)
     "series-limit-seed", "series-limit-allocate", "series-limit-inspect"
   };
   const char *const integers[]{"integer-seed", "integer-resume", "integer-inspect"};
-  const char *const mixed[]{"mixed-seed", "mixed-resume", "mixed-inspect"};
+  const char *const strings[]{
+    "string-seed", "string-too-large", "string-resume", "string-inspect"
+  };
+  const char *const mixed[]{"mixed-seed", "mixed-too-large", "mixed-resume", "mixed-inspect"};
+  const char *const venues[]{"quote-seed", "add-venue", "purge-venues", "resume-venues"};
   const char *const inserted[]{
     "mixed-seed", "mixed-insert", "mixed-insert-resume", "mixed-insert-inspect"
   };
@@ -1450,7 +1647,9 @@ int main(int argc, char **argv)
   ZuTestCall(scenario, argv[0], "highest-decimal", highestDecimal);
   ZuTestCall(scenario, argv[0], "series-limit", seriesLimit);
   ZuTestCall(scenario, argv[0], "integers", integers);
+  ZuTestCall(scenario, argv[0], "strings", strings);
   ZuTestCall(scenario, argv[0], "mixed", mixed);
+  ZuTestCall(scenario, argv[0], "venues", venues);
   ZuTestCall(scenario, argv[0], "inserted", inserted);
   ZuTestCall(scenario, argv[0], "constants", constants);
 }

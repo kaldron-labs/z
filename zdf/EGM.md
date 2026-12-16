@@ -18,6 +18,16 @@ Runtime dataframes with compressed columns, time series, historical/live readers
   name identifies one series on its owning shard across all types and
   predictors. Wait for creation before reopening the name.
   [src/ZdfStore.cc:Store::Open] [src/ZdfStore.hh:Store::openSeries]
+- `Store::dbCf` registers seven tables and returns the `DictLimits` passed
+  to `Store::init`. Open standalone labels with `openStringSeries` or bind
+  a `String` field marked `Series`. Applications supply UTF-8 without a BOM.
+  Empty means null. Other labels compare byte for byte. String series
+  reject `Index`, `Delta` and `Delta2`. [src/ZdfString.hh:StringSeries]
+- Each series retains one dictionary through prefix purge. Exceeding its
+  entry or text budget rejects a new label before any column advances.
+  Reopening under a smaller budget than stored usage fails. Callback spans
+  are borrowed for the invocation. For bulk spans, retain the frame or
+  series. [src/ZdfString.cc:StringSeries::load] [src/ZdfRead.hh:RowView]
 - Readers and writers bind the schema of their objects. Keep the frame or
   a retaining handle alive through callbacks and respect shard affinity.
   [src/Zdf.hh:RowBinding] [src/ZdfSeries.hh:Series]

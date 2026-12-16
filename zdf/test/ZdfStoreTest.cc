@@ -85,6 +85,7 @@ struct ConstantRow {
   int128_t		maximum;
   double		multiplier;
   double		close;
+  ZuCSpan		venue;
 };
 ZfStruct(, ConstantRow,
   (symbol,	(Keys<0>),	String),
@@ -92,7 +93,8 @@ ZfStruct(, ConstantRow,
   (tick,,			Decimal),
   (maximum,,			Int128),
   (multiplier,,			Float),
-  (close,	(Series),	Float));
+  (close,	(Series),	Float),
+  (venue,	(Series),	String));
 
 struct IDRow {
   Zdf::FrameString	symbol;
@@ -173,6 +175,47 @@ struct Tick {
   double	price;
 };
 ZfStruct(, Tick, (price, (Series), Float));
+
+struct VenueTick {
+  Zdf::FrameString	venue;
+  Zdf::FrameString	market;
+  uint128_t		quantity;
+  double		price;
+};
+ZfStruct(, VenueTick,
+  (price,	(Series),	Float),
+  (venue,	(Series),	String),
+  (market,	(Series),	String),
+  (quantity,	(Series),	UInt128));
+
+struct VenueView {
+  ZuCSpan	venue;
+  ZuCSpan	market;
+};
+ZfStruct(, VenueView,
+  (venue,	(Series),	String),
+  (market,	(Series),	String));
+
+struct VenueGetters {
+  unsigned	venueCalls = 0;
+  unsigned	marketCalls = 0;
+};
+
+struct VenueInput {
+  uint128_t	quantity;
+  ZuCSpan	value;
+  ZuCSpan	code;
+  VenueGetters	*calls;
+  double	price;
+
+  ZuCSpan venue() const { ++calls->venueCalls; return value; }
+  ZuCSpan market() const { ++calls->marketCalls; return code; }
+};
+ZfStruct(, VenueInput,
+  (price,		(Series),	Float),
+  ((venue, RdFn),	(Series),	String),
+  ((market, RdFn),	(Series),	String),
+  (quantity,		(Series),	UInt128));
 
 struct TickSize {
   double	price;
@@ -291,13 +334,15 @@ static FrameRef open(
 }
 
 template <typename Schema, typename L>
-static bool append(const FrameRef &frame, Schema *schema, L write, unsigned expectedErrors = 0)
+static bool append(
+  const FrameRef &frame, Schema *schema, L write,
+  unsigned expectedErrors = 0, Zdf::Event *failure = nullptr)
 {
   if (!frame) return false;
   unsigned errors = 0;
   bool acquired = false;
   return onShard<bool>(frame->shard(), [
-    frame, schema, write = ZuMv(write), expectedErrors, &acquired, &errors
+    frame, schema, write = ZuMv(write), expectedErrors, failure, &acquired, &errors
   ](auto done) mutable {
     auto binding = frame->bind(schema);
     if (!binding.write([
@@ -308,11 +353,12 @@ static bool append(const FrameRef &frame, Schema *schema, L write, unsigned expe
       writer.stop([done, ok, expectedErrors, &errors] {
 	done(ok == !expectedErrors && errors == expectedErrors);
       });
-    }, [done, &acquired, &errors](ZeException error) {
+    }, [done, failure, &acquired, &errors](ZeException error) {
       if (!acquired) {
 	ZiLogEvent(ZuMv(error));
 	done(false);
       } else {
+	if (failure) *failure = ZuMv(error);
 	++errors;
       }
     })) done(false);
@@ -389,7 +435,7 @@ static void frameConstants()
   auto schema = ZfSchema<ConstantRow>::instance();
   const auto tick = ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::maximum()}};
   const auto maximum = ZuCmp<int128_t>::maximum();
-  ConstantRow values{"AAPL", "USD", tick, maximum, -0.0, 12.5};
+  ConstantRow values{"AAPL", "USD", tick, maximum, -0.0, 12.5, "XNAS"};
   auto openValues = [&key, schema](const ConstantRow &row) {
     return ZmBlock<FrameRef>{}([&key, schema, &row](auto done) {
       store->openDF(key, {1, 0, 0}, schema, OpenMode::CreateIfMissing, {}, &row, ZuMv(done));
@@ -399,7 +445,9 @@ static void frameConstants()
   ZuCheck(frame && frame->idField() && frame->idField()->id == "symbol");
   if (!frame) return;
   ZuCheck(append(frame, schema, [&values](auto &writer) {
-    return writer.write(values) && writer.write(values);
+    if (!writer.write(values)) return false;
+    values.venue = "ARCX";
+    return writer.write(values);
   }));
   ZuCheck(openValues(values) == frame);
   auto changed = values;
@@ -428,8 +476,10 @@ static void frameConstants()
   ZuCheck((ZuPun<double, uint64_t>(layout.fields[floating]->get.get<TC::Float>(
     tuple, floating)).out == (uint64_t(1) << 63)));
   ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
-    done(frame->count() == 2 && frame->columns().length() == 1 &&
-      frame->columns()[0].field->id == "close");
+    done(frame->count() == 2 && frame->columns().length() == 2 &&
+      frame->columns()[0].field->id == "close" &&
+      frame->columns()[1].field->id == "venue" &&
+      frame->series<StringSeries>(1) && frame->series<StringSeries>(1)->dictEntries() == 2);
   }));
 
   auto idOnly = open<IDRow>({"const", "MSFT"}, {1, 0, 0});
@@ -505,6 +555,152 @@ static void nativeAndRuntime()
       if (!acquired) done(false);
     })) done(false);
   }));
+}
+
+static void stringProperties()
+{
+  ZuTestScope(stringProperties);
+  using namespace Zdf;
+  namespace Prop = ZfVFieldProp;
+  namespace TC = ZfFieldTC;
+  auto unsupported = [](unsigned code, Prop::T props = {}) {
+    ZfFactory factory;
+    factory.addField(factory.addType(code), "venue", Prop::Series() | props);
+    factory.finish();
+    DataFrame::Columns columns;
+    return !!DataFrame::describe(&factory, columns);
+  };
+  ZuCheck(!unsupported(TC::String));
+  ZuCheck(unsupported(TC::String, Prop::Index()));
+  ZuCheck(unsupported(TC::String, Prop::Delta()));
+  ZuCheck(unsupported(TC::String, Prop::Delta2()));
+  ZuCheck(unsupported(TC::CString));
+  ZuCheck(unsupported(TC::StringVec));
+  ZuCheck(unsupported(TC::Bytes));
+}
+
+static void stringBindings()
+{
+  ZuTestScope(stringBindings);
+  using namespace Zdf;
+  namespace TC = ZfFieldTC;
+  const FrameKey key{"test", "venues"};
+  {
+    auto initial = open<Tick>(key, {1, 0, 0});
+    ZuCheck(append<Tick>(initial, [](auto &writer) { return writer.write({1.}); }));
+  }
+  auto frame = open<VenueTick>(key, {1, 1, 0}, OpenMode::FindOnly);
+  ZuCheck(frame && frame->start(1) == 1 && frame->start(2) == 1);
+  if (!frame) return;
+  ZuCheck(frame->series<StringSeries>(1) && !frame->series<Series<IntDecoder>>(1));
+  ZuCheck(append<VenueTick>(frame, [](auto &writer) {
+    return writer.write({"XNAS", "US", 10, 2.}) && writer.write({"", "CA", 20, 3.});
+  }));
+
+  // The first dictionary has room for one more entry. Leave that slot free
+  // when the second dictionary or the trailing integer rejects the row.
+  auto reject = [&frame](ZuCSpan market, uint128_t quantity, ZuCSpan field, ZuCSpan reason) {
+    VenueGetters calls;
+    Event event;
+    auto put = [market, quantity, &calls](auto &writer) {
+      return writer.write({quantity, "LATE", market, &calls, 4.});
+    };
+    if (!append(frame, ZfSchema<VenueInput>::instance(), put, 1, &event)) return false;
+    auto message = ZeString{} << event;
+    ZuCSpan text{message};
+    return calls.venueCalls == 1 && calls.marketCalls == 1 &&
+      text.find(field) >= 0 && text.find(reason) >= 0 && text.find("offset 3") >= 0;
+  };
+  ZuCheck(reject("MX", 30, "market", "dictEntries"));
+  ZuCheck(reject("CA", uint128_t(ZuCmp<int128_t>::maximum()) + 1, "quantity", "UInt128"));
+  ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
+    auto venue = frame->series<StringSeries>(1);
+    auto market = frame->series<StringSeries>(2);
+    bool aligned = frame->count() == 3;
+    for (const auto &column : frame->columns()) aligned &= column.end() == 3;
+    done(aligned && venue && market &&
+      venue->dictEntries() == 1 && venue->dictBytes() == 4 &&
+      market->dictEntries() == 2 && market->dictBytes() == 4);
+  }));
+
+  frame = {};
+  frame = open(key);
+  ZuCheck(frame && frame->version() == ZuSemVer(1, 1, 0) && frame->start(1) == 1);
+  if (!frame) return;
+  auto factory = frame->factory();
+  ZuCheck(append(frame, factory, [factory](auto &writer) {
+    auto row = ZfLocal(factory);
+    auto put = [factory, &row, &writer](double price, ZuCSpan venue, uint128_t quantity) {
+      factory->fields[0]->set.set<TC::Float>(row.ptr(), 0, price);
+      factory->fields[1]->set.set<TC::String>(row.ptr(), 1, venue);
+      factory->fields[2]->set.set<TC::String>(row.ptr(), 2, "");
+      factory->fields[3]->set.set<TC::UInt128>(row.ptr(), 3, quantity);
+      return writer.write(*row);
+    };
+    return put(4., {"A\0BC", 4}, 30) && put(5., "", 40);
+  }));
+  VenueGetters calls;
+  ZuCheck(append<VenueInput>(frame, [&calls](auto &writer) {
+    return writer.write({50, "XNAS", "CA", &calls, 6.});
+  }));
+  ZuCheck(calls.venueCalls == 1 && calls.marketCalls == 1);
+
+  unsigned seen = 0;
+  bool matches = true;
+  auto check = [&seen, &matches](
+    Offset offset, double price, ZuCSpan venue, ZuCSpan market, uint128_t quantity)
+  {
+    const ZuCSpan venues[]{"", "XNAS", "", {"A\0BC", 4}, "", "XNAS"};
+    const ZuCSpan markets[]{"", "US", "CA", "", "", "CA"};
+    matches &= offset == seen && seen < 6 && price == 1. + seen &&
+      venue == venues[seen] && market == markets[seen] &&
+      quantity == (seen ? seen * 10 : ZuCmp<uint128_t>::null());
+    ++seen;
+  };
+  auto complete = [&seen, &matches](ReadResult result) {
+    return matches && seen == 6 && result.is<ReadRange>() && result.p<ReadRange>().next == 6;
+  };
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &check, &complete](auto done) {
+    frame->bind(ZfSchema<VenueTick>::instance()).read(0, 6,
+      [&check](Offset offset, const VenueTick &row) {
+	check(offset, row.price, row.venue, row.market, row.quantity);
+      }, [done, &complete](ReadResult result) { done(complete(ZuMv(result))); });
+  }));
+  seen = 0;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, factory, &check, &complete](auto done) {
+    frame->bind(factory).read(0, 6, [factory, &check](Offset offset, const ZfVTuple &row) {
+      auto &fields = factory->fields;
+      check(offset, fields[0]->get.get<TC::Float>(&row, 0),
+	fields[1]->get.get<TC::String>(&row, 1), fields[2]->get.get<TC::String>(&row, 2),
+	fields[3]->get.get<TC::UInt128>(&row, 3));
+    }, [done, &complete](ReadResult result) { done(complete(ZuMv(result))); });
+  }));
+
+  OwnedRow<VenueView> retained;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &retained](auto done) {
+    frame->project(ZfSchema<VenueView>::instance()).readOwned(1, 1,
+      [&retained](Offset, OwnedRow<VenueView> row) { retained = ZuMv(row); },
+      [done](ReadResult result) { done(result.is<ReadRange>()); });
+  }));
+  const auto shard = frame->shard();
+  frame = {};
+  // Quiesce the read callback before using the borrowed fields.
+  auto owner = open(key);
+  ZuCheck(retained && retained->venue == "XNAS" && retained->market == "US");
+  if (!owner || !retained) return;
+  auto component = owner->series<StringSeries>(1);
+  ZuCheck(component);
+  if (!component) return;
+  auto first = retained->venue;
+  owner = {};
+  retained = {};
+  ZuCSpan contents[3];
+  auto result = onShard<ReadResult>(shard, [component, &contents](auto done) {
+    component->read(0, contents, [done](ReadResult result) { done(ZuMv(result)); });
+  });
+  ZuCheck(result.is<ReadRange>() && result.p<ReadRange>().filled == 3 &&
+    contents[0].data() == first.data() && contents[0] == "XNAS" &&
+    !contents[1].length() && contents[2] == ZuCSpan("A\0BC", 4));
 }
 
 static void externalTime()
@@ -924,7 +1120,86 @@ static void standaloneNames()
   ZuCheck(!ZmBlock<ZmRef<TimeSeries>>{}([&name](auto done) {
     store->openTimeSeries<true>(shard, name, ZuTime{0}, ZuMv(done));
   }));
+  ZuCheck(!ZmBlock<ZmRef<StringSeries>>{}([&name](auto done) {
+    store->openStringSeries<true>(shard, name, ZuMv(done));
+  }));
   ZuCheck(store->seriesTbl()->count() == rows);
+}
+
+static void dictionaryConfig()
+{
+  ZuTestScope(dictionaryConfig);
+  using namespace Zdf;
+  auto cf = zdftest::testCf({}, {}, true, true);
+  auto fields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
+  ZdbCf config{fields.zdb.p<const ZfCf::AnyNode *>()};
+  auto limits = Store::dbCf(cf, config);
+  ZmRef<Zdb> otherDB = new Zdb{};
+  otherDB->init(ZuMv(config), mx, {}, zdftest::testStore({}));
+  Store other;
+  other.init(otherDB, limits);
+  ZuCheck(other.dictLimits().dictEntries == 65536 && other.dictLimits().dictBytes == 4194304);
+  ZuCheck(store->dictLimits().dictEntries == 2 && store->dictLimits().dictBytes == 8);
+  other.final();
+  otherDB->final();
+
+  auto large = zdftest::testCf({}, {}, true, true, "dictBytes: 4294967296,");
+  ZdbCf largeConfig;
+  auto wide = Store::dbCf(large, largeConfig);
+  ZuCheck(wide.dictBytes == (uint64_t(1)<<32) && wide.dictEntries == 65536);
+  auto rejected = [](ZuCSpan settings) {
+    auto invalid = zdftest::testCf({}, {}, true, true, settings);
+    try {
+      ZdbCf config;
+      (void)Store::dbCf(invalid, config);
+    } catch (const ZeException &) {
+      return true;
+    }
+    return false;
+  };
+  ZuCheck(rejected("dictEntries: 0,"));
+  ZuCheck(rejected("dictBytes: 0,"));
+  ZuCheck(rejected("dictEntries: 4294967296,"));
+  ZuCheck(rejected("dictEntries: 4294967297,"));
+  ZuCheck(rejected("dictBytes: 18446744073709551617,"));
+}
+
+static void dictionaries()
+{
+  ZuTestScope(dictionaries);
+  using namespace Zdf;
+  auto labels = [](IDString name) {
+    return ZmBlock<ZmRef<StringSeries>>{}([&name](auto done) {
+      store->openStringSeries<true>(0, name, ZuMv(done));
+    });
+  };
+  ZuCheck(!labels("@df/1:n1:k/0"));
+  auto venue = labels("venue"), market = labels("market");
+  ZuCheck(venue && market && venue->id() != market->id());
+  if (!venue || !market) return;
+  auto fill = [](const ZmRef<StringSeries> &series) {
+    bool acquired = false, failed = false;
+    return onShard<bool>(0, [series, &acquired, &failed](auto done) {
+      if (!series->write([series, done, &acquired, &failed](auto writer) {
+	acquired = true;
+	bool ok = writer->write("XNAS") && writer->write("ARCX") &&
+	  writer->write("") && writer->write("XNAS");
+	writer->stop([series, done, ok, &failed] {
+	  done(ok && !failed && series->count() == 4 &&
+	    series->dictEntries() == 2 && series->dictBytes() == 8);
+	});
+      }, [done, &acquired, &failed](Event) {
+	failed = true;
+	if (!acquired) done(false);
+      })) done(false);
+    });
+  };
+  ZuCheck(fill(venue));
+  ZuCheck(fill(market));
+  venue = {};
+  ZuCheck(!ZmBlock<ZmRef<Series<IntDecoder>>>{}([](auto done) {
+    store->openSeries<IntDecoder, true>(0, "venue", ZuMv(done));
+  }));
 }
 
 static void closedStore()
@@ -951,7 +1226,7 @@ static void compatibility()
   namespace Prop = ZfVFieldProp;
   enum {
     Base, Missing, Added, Renamed, Reordered, Inserted, Width,
-    Sign, Codec, Index, Primary, EnumValue, FlagBit, Ignored, Precision
+    Sign, Codec, Index, Primary, EnumValue, LabelType, FlagBit, Ignored, Precision
   };
   auto schema = [](unsigned change) {
     ZfFactory factory;
@@ -987,6 +1262,7 @@ static void compatibility()
     factory.addField(
       factory.addType(TC::UInt8, Prop::Flags(), {.flags = bits}), "flags", Prop::Series());
     add(TC::Time, "event", change == Primary ? 0 : Prop::Index());
+    add(change == LabelType ? TC::UInt32 : TC::String, "venue");
     if (change == Added) add(TC::Float, "added");
     factory.finish();
     return factory;
@@ -1005,7 +1281,7 @@ static void compatibility()
     });
   };
   auto frame = supplied(base);
-  ZuCheck(frame && frame->columns().length() == 5);
+  ZuCheck(frame && frame->columns().length() == 6);
   auto original = catalogJSON();
   ZuCheck(original);
   for (unsigned variant = Missing; variant <= FlagBit; ++variant) {
@@ -1313,6 +1589,8 @@ static void catalog()
   ZuTestCall(timeFloor);
   ZuTestCall(nativeAndRuntime);
   ZuTestCall(compatibility);
+  ZuTestCall(stringProperties);
+  ZuTestCall(stringBindings);
   ZuTestCall(externalTime);
   ZuTestCall(getterOnly);
   ZuTestCall(versionAndRetry);
@@ -1330,6 +1608,7 @@ static void catalog()
   ZuTestCall(damagedComponent, (Zdf::FrameKey{"test", "decimalDelta"}),
     Zdf::SeriesType::DecimalDelta, ZuTime{"1980/01/01"});
   ZuTestCall(standaloneNames);
+  ZuTestCall(dictionaries);
   ZuTestCall(closedStore);
 }
 
@@ -1346,7 +1625,8 @@ int main(int argc, char **argv)
 
   bool lifecycleOK = false;
   try {
-    auto cf = zdftest::testCf(module, getenv("ZDB_CONNECT"), true, true);
+    auto cf = zdftest::testCf(module, getenv("ZDB_CONNECT"), true, true,
+      "dictEntries: 2, dictBytes: 8,");
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
@@ -1354,7 +1634,7 @@ int main(int argc, char **argv)
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
-    Zdf::Store::dbCf(cf, dbCf);
+    auto limits = Zdf::Store::dbCf(cf, dbCf);
 
     db->init(ZuMv(dbCf), mx, ZdbHandler{
       .upFn = [](Zdb *, ZdbHost *host) {
@@ -1371,7 +1651,8 @@ int main(int argc, char **argv)
     }, zdftest::testStore(module));
 
     store = new Zdf::Store{};
-    store->init(db);
+    store->init(db, limits);
+    ZuTestCall(dictionaryConfig);
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfStoreTest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfStoreTest", "database start failed");

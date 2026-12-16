@@ -23,15 +23,9 @@ struct DB : ZmHeap<DB>, Zdb {
   ZmSemaphore	active;
 };
 
-template <typename BaseDecoder>
-static bool roundTrip(
-  Zdf::Store &store, Zdf::IDString name, auto low, auto high)
+template <typename Series>
+static bool roundTrip(ZmRef<Series> series, auto low, auto high)
 {
-  using Decoder = Zdf::DeltaDecoder<Zdf::DeltaDecoder<BaseDecoder>>;
-  using Series = Zdf::Series<Decoder>;
-  auto series = ZmBlock<ZmRef<Series>>{}([&store, &name](auto done) {
-    store.openSeries<Decoder, true>(0, ZuMv(name), done);
-  });
   if (!series) return false;
 
   bool ready = false;
@@ -59,6 +53,17 @@ static bool roundTrip(
     values[0] == low && values[1] == high && values[2] == high;
 }
 
+template <typename BaseDecoder>
+static bool numbers(
+  Zdf::Store &store, Zdf::IDString name, auto low, auto high)
+{
+  using Decoder = Zdf::DeltaDecoder<Zdf::DeltaDecoder<BaseDecoder>>;
+  auto series = ZmBlock<ZmRef<Zdf::Series<Decoder>>>{}([&store, &name](auto done) {
+    store.openSeries<Decoder, true>(0, ZuMv(name), done);
+  });
+  return roundTrip(ZuMv(series), low, high);
+}
+
 int main() try
 {
   auto config = ZfCf::scan(
@@ -73,13 +78,13 @@ int main() try
     ZiMxParams_load("mx", mxNode.p<const ZfCf::AnyNode *>())};
   Zdf::Store store;
   ZdbCf dbCf{dbNode.p<const ZfCf::AnyNode *>()};
-  Zdf::Store::dbCf(cf, dbCf);
+  auto limits = Zdf::Store::dbCf(cf, dbCf);
   ZmRef<DB> db = new DB{store};
   db->init(ZuMv(dbCf), mx, ZdbHandler{
     .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->active.post(); },
     .downFn = [](Zdb *db, bool) { static_cast<DB *>(db)->store.close(); }
   }, new ZdbMem::Store{});
-  store.init(db);
+  store.init(db, limits);
   bool started = mx->start();
   bool ok = started && db->start();
   if (ok) {
@@ -89,9 +94,12 @@ int main() try
     });
     ZuDecimal high{"99999999999999999999.999999999999999999"};
     ok = ok && high.value == ZuDecimal::maximum() &&
-      roundTrip<Zdf::DecimalDecoder>(store, "decimal", -high, high) &&
-      roundTrip<Zdf::IntDecoder>(store, "integer",
-	ZuCmp<int128_t>::minimum(), ZuCmp<int128_t>::maximum());
+      numbers<Zdf::DecimalDecoder>(store, "decimal", -high, high) &&
+      numbers<Zdf::IntDecoder>(store, "integer",
+	ZuCmp<int128_t>::minimum(), ZuCmp<int128_t>::maximum()) &&
+      roundTrip(ZmBlock<ZmRef<Zdf::StringSeries>>{}([&store](auto done) {
+	store.openStringSeries<true>(0, "venue", done);
+      }), ZuCSpan{}, ZuCSpan{"XNAS"});
     ok = db->stop() && ok;
   }
   store.final();

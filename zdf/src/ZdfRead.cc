@@ -45,7 +45,9 @@ static bool checkKey(const DataFrame &frame, SeriesIndex index, const ColumnValu
   return (((column.field->props | column.field->type->props) & ZfVFieldProp::Index()) != 0) &&
     key.type() == column.valueType() &&
     key.cdispatch([](auto, auto value) {
-      if constexpr (ZuIsSame<decltype(value), ZuDecimal>{}) return ZuDecimal::valid(value.value);
+      if constexpr (ZuIsSame<decltype(value), ZuCSpan>{}) return false;
+      else if constexpr (ZuIsSame<decltype(value), ZuDecimal>{})
+	return ZuDecimal::valid(value.value);
       else return !ZuNull(value);
     });
 }
@@ -77,17 +79,19 @@ static void locateColumn(
   column.series.cdispatch([&column, &key, &fn, first, end](auto, const auto &series) {
     using Series = typename ZuDecay<decltype(series)>::T;
     using Value = typename Series::Value;
-    auto start = column.start;
-    auto floor = first > start ? first - start : 0;
-    series->lookup(floor, key.p<Value>(), [
-      start, end, fn = ZuMv(fn)
-    ](LookupResult result) mutable {
-      if (!result.type()) {
-	auto offset = result.p<Offset>();
-	result.p<Offset>() = offset >= end - start ? end : start + offset;
-      }
-      fn(end, ZuMv(result));
-    });
+    if constexpr (!ZuIsSame<Value, ZuCSpan>{}) {
+      auto start = column.start;
+      auto floor = first > start ? first - start : 0;
+      series->lookup(floor, key.p<Value>(), [
+	start, end, fn = ZuMv(fn)
+      ](LookupResult result) mutable {
+	if (!result.type()) {
+	  auto offset = result.p<Offset>();
+	  result.p<Offset>() = offset >= end - start ? end : start + offset;
+	}
+	fn(end, ZuMv(result));
+      });
+    }
   });
 }
 

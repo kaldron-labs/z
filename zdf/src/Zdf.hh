@@ -25,6 +25,7 @@
 
 #include <zof/ZdfRead.hh>
 #include <zof/ZdfSeries.hh>
+#include <zof/ZdfString.hh>
 
 namespace Zdf {
 
@@ -46,7 +47,8 @@ public:
     enum {
       Plain = SeriesType::Decimal, Delta = SeriesType::DecimalDelta,
       Delta2 = SeriesType::DecimalDelta2, Float = SeriesType::Float, Time = SeriesType::Time,
-      Int = SeriesType::Int, IntDelta = SeriesType::IntDelta, IntDelta2 = SeriesType::IntDelta2
+      Int = SeriesType::Int, IntDelta = SeriesType::IntDelta, IntDelta2 = SeriesType::IntDelta2,
+      String = SeriesType::String
     };
   };
 
@@ -58,7 +60,8 @@ public:
     ZmRef<TimeSeries>,
     ZmRef<Series<IntDecoder>>,
     ZmRef<Series<DeltaDecoder<IntDecoder>>>,
-    ZmRef<Series<DeltaDecoder<DeltaDecoder<IntDecoder>>>>>;
+    ZmRef<Series<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
+    ZmRef<StringSeries>>;
 
   struct Column {
     const ZfVField	*field = nullptr;
@@ -102,26 +105,14 @@ public:
   Offset count() const { return m_editEnd == MaxOffset ? m_columns[0].end() : m_editEnd; }
   Offset start(SeriesIndex index) const { return m_columns[index].start; }
   SeriesIndex seriesIndex(ZuCSpan id) const;
-  class AnySeries : public SeriesRef {
-  public:
-    AnySeries(const DataFrame *df, const SeriesRef &series) : SeriesRef{series}, m_frame{df} { }
-  private:
-    ZmRef<const DataFrame>	m_frame;
-  };
-  AnySeries series(SeriesIndex i) const {
-    return {this, i < m_columns.length() ? m_columns[i].series : SeriesRef{}};
+  // A component reference retains the series independently of the frame.
+  SeriesRef series(SeriesIndex i) const {
+    return i < m_columns.length() ? m_columns[i].series : SeriesRef{};
   }
-
-  template <typename S> struct SeriesHandle {
-    ZmRef<const DataFrame>	frame;
-    ZmRef<S>			ref;
-    S *operator ->() const { return ref.ptr(); }
-    explicit operator bool() const { return bool(ref); }
-  };
-  template <typename S> SeriesHandle<S> series(SeriesIndex i) const {
+  template <typename S> ZmRef<S> series(SeriesIndex i) const {
     if (i >= m_columns.length()) return {};
     const auto &entry = m_columns[i].series;
-    if (entry.template is<ZmRef<S>>()) return {this, entry.template p<ZmRef<S>>()};
+    if (entry.template is<ZmRef<S>>()) return entry.template p<ZmRef<S>>();
     return {};
   }
 
@@ -166,6 +157,8 @@ private:
   void failUsers(const Event &);
   void indexColumns();
   void notify(Offset, ZuSpan<const ColumnValue>);
+  bool following() const { return m_readers; }
+  void appending(bool value) { m_appending = value; }
   struct Dispatch {
     Dispatch			*prev;
     FollowCtrl			*next;
@@ -274,6 +267,8 @@ private:
   using Selection = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.Binding.Selection">>;
   using Positions = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Binding.UInt128">>;
 
+  const DataFrame &frame() const { return *m_df; }
+  const Field &field(unsigned i) const { return m_fields[i]; }
   const Positions &checkedFields() const { return m_checkedFields; }
   template <unsigned Code> static void bindField(Field &);
   class ReadContext;
@@ -317,7 +312,8 @@ private:
     ZmRef<Writer<FloatDecoder>>,
     ZmRef<Writer<IntDecoder>>,
     ZmRef<Writer<DeltaDecoder<IntDecoder>>>,
-    ZmRef<Writer<DeltaDecoder<DeltaDecoder<IntDecoder>>>>>;
+    ZmRef<Writer<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
+    ZmRef<StringSeries::Writer>>;
   struct BoundWriter {
     using Write = bool (*)(const WriterRef &, const ColumnValue &);
     WriterRef	ref;
@@ -326,16 +322,31 @@ private:
   using Writers = ZtArray<BoundWriter, ZtArrayHeapID<"Zdf.Writers">>;
   using CheckedValues = ZtArray<int128_t, ZtArrayHeapID<"Zdf.Writer.UInt128">>;
 
+  using Values = ZtArray<ColumnValue, ZtArrayHeapID<"Zdf.Writer.Values">>;
+  struct Label {
+    using Pending = StringSeries::Pending;
+    Pending		  pending;
+    unsigned		  index;
+  };
+  using Labels = ZtArray<Label, ZtArrayHeapID<"Zdf.Writer.Labels">>;
+
   DFWriter(RowBinding *, RowBinding::TimeFn, RowBinding::ReadyFn, ErrorFn);
   bool start();
   void ready();
   void fail(Event);
   void fail(SeriesIndex, Event);
+  Event prepare(const void *, Offset, Values &);
+  Event commitLabels();
+  void clearLabels(Values * = nullptr);
+  Event appendRow(const void *, Offset, Values &);
   bool appendTime(unsigned, ZuTime, ColumnValue *);
   void appendError(unsigned, Offset);
 
   template <typename Field>
   using NativeSeries = ZuBool<bool(Field::vprops() & ZfVFieldProp::Series())>;
+
+  template <typename Field>
+  using NativeString = ZuBool<Field::Code == ZfFieldTC::String>;
 
   template <typename Field>
   static constexpr auto nativeProps() { return Field::vprops() | Field::Type::vprops(); }
@@ -347,6 +358,15 @@ private:
 
   template <typename O>
   bool writeNative(const ZfVSchema *schema, const O &row) {
+    using Fields = ZuTypeGrep<NativeSeries, ZuActiveFields<O>>;
+    if constexpr (ZuTypeGrep<NativeString, Fields>::N)
+      return write(schema, &row);
+    else
+      return writeNumeric<Fields>(schema, row);
+  }
+
+  template <typename Fields, typename O>
+  bool writeNumeric(const ZfVSchema *schema, const O &row) {
     auto &df = *m_binding->m_df;
     ZmAssert(df.invoked());
     if (m_stopped || m_inserting || m_stopRequested || m_failed ||
@@ -354,7 +374,6 @@ private:
 	df.m_readers || m_timeFn || m_binding->checkedFields())
       return write(schema, &row);
 
-    using Fields = ZuTypeGrep<NativeSeries, ZuActiveFields<O>>;
     namespace TC = ZfFieldTC;
     ZmRef<DFWriter> self{this};
     const auto offset = df.count();
@@ -395,6 +414,7 @@ private:
   ErrorFn		m_error;
   Writers		m_writers;
   CheckedValues		m_checkedValues;
+  Labels		m_labels;
   unsigned		m_pending = 0;
   uint64_t		m_pendingStop = 0;
   StopFn		m_stopFn;

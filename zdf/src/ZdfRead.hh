@@ -23,6 +23,7 @@
 #include <zof/ZmRef.hh>
 #include <zof/ZtArray.hh>
 #include <zof/ZdfSeries.hh>
+#include <zof/ZdfString.hh>
 
 namespace Zdf {
 
@@ -30,8 +31,9 @@ class DataFrame;
 class FollowCtrl;
 class RowBinding;
 
-using ColumnValue = ZuUnion<ZuDecimal, double, int128_t>;
-using ColumnBuffer = ZuUnion<ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>>;
+using ColumnValue = ZuUnion<ZuDecimal, double, int128_t, ZuCSpan>;
+using ColumnBuffer = ZuUnion<
+  ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>, ZuSpan<ZuCSpan>>;
 using ReadColumn = ZuTuple<SeriesIndex, ColumnBuffer>;
 using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 
@@ -46,7 +48,8 @@ class ReadBatch {
     ZmRef<Reader<FloatDecoder>>,
     ZmRef<Reader<IntDecoder>>,
     ZmRef<Reader<DeltaDecoder<IntDecoder>>>,
-    ZmRef<Reader<DeltaDecoder<DeltaDecoder<IntDecoder>>>>>;
+    ZmRef<Reader<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
+    ZmRef<StringSeries::Reader>>;
 
 public:
   enum { Size = 32 };
@@ -102,7 +105,8 @@ public:
   }
 
 private:
-  using Buffers = ZuTuple<Values<ZuDecimal>, Values<double>, Values<int128_t>>;
+  using Buffers = ZuTuple<
+    Values<ZuDecimal>, Values<double>, Values<int128_t>, Values<ZuCSpan>>;
   Buffers		m_values;
   Values<Cursor>	m_cursors;
 };
@@ -124,6 +128,7 @@ public:
   ZuDecimal decimal(unsigned i) const { return get<ZuDecimal>(i); }
   double floating(unsigned i) const { return get<double>(i); }
   int128_t integer(unsigned i) const { return get<int128_t>(i); }
+  ZuCSpan string(unsigned i) const { return get<ZuCSpan>(i); }
   ColumnValue value(unsigned i) const {
     const auto &entry = m_columns[i];
     if (m_live) return m_live[entry.p<0>()];

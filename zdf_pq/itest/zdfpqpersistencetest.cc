@@ -140,7 +140,7 @@ public:
     auto config = ZfCf::handler<Config>(cf).ctor();
     m_mx = new ZiMultiplex{ZiMxParams_load("mx", config.mx.p<const ZfCf::AnyNode *>())};
     ZdbCf dbCf{config.zdb.p<const ZfCf::AnyNode *>()};
-    Store::dbCf(cf, dbCf);
+    auto limits = Store::dbCf(cf, dbCf);
     m_db = new DB{this};
     m_db->init(ZuMv(dbCf), m_mx, ZdbHandler{
       .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->session->m_active.post(); },
@@ -151,7 +151,7 @@ public:
 	session.m_active.post();
       }
     }, {});
-    m_store.init(m_db);
+    m_store.init(m_db, limits);
     m_inited = true;
     require((m_mxStarted = m_mx->start()), "multiplexer start");
     require((m_dbStarted = m_db->start()), "database start");

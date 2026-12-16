@@ -60,6 +60,20 @@ ZfStruct(ZdfAPI, (Series, FB),
   (epoch,	(Ctor<3>),			DateTime),
   (blkOffset,	(Ctor<4>, Mutable),		UInt64));
 
+struct Dict {
+friend ZfStructPrint ZuPrintType(Dict *);
+friend Zfb::AsTable<"Zdf.DB.fbs.Dict"> ZfbFmt(Dict *);
+
+  SeriesID	seriesID;
+  uint32_t	code;
+  DictString	text;
+};
+
+ZfStruct(ZdfAPI, (Dict, FB),
+  (seriesID,	(Ctor<0>, Keys<0>, Group<0>),	UInt32),
+  (code,	(Ctor<1>, Keys<0>),		UInt32),
+  (text,	(Ctor<2>),			String));
+
 struct BlkInt {
 friend ZfStructPrint ZuPrintType(BlkInt *);
 friend Zfb::AsTable<"Zdf.DB.fbs.BlkInt"> ZfbFmt(BlkInt *);
@@ -132,6 +146,7 @@ ZfStruct(ZdfAPI, (BlkData, FB),
 
 ZdbTableDerive(FrameTable, Frame);
 ZdbTableDerive(SeriesTable, Series);
+ZdbTableDerive(DictTable, Dict);
 ZdbTableDerive(BlkIntTable, BlkInt);
 ZdbTableDerive(BlkDecimalTable, BlkDecimal);
 ZdbTableDerive(BlkFloatTable, BlkFloat);

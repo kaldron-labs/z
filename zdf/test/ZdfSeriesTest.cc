@@ -9,6 +9,7 @@
 #include <iostream>
 
 #include <zof/ZuLib.hh>
+#include <zof/ZuArray.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmAtomic.hh>
@@ -25,6 +26,7 @@
 
 #include <zof/ZdfCompress.hh>
 #include <zof/ZdfSeries.hh>
+#include <zof/ZdfString.hh>
 #include <zof/ZdfStore.hh>
 
 #include "ZdfTestCf.hh"
@@ -80,6 +82,13 @@ public:
 
   static unsigned payloadReads() { return m_payloadReads; }
 
+  static unsigned dictWrites() { return m_dictWrites; }
+
+  void write(ZmRef<Zdb_::IOBuf> buf, Zdb_::CommitFn fn) override {
+    if (id() == "zdf.dict") ++m_dictWrites;
+    StoreTbl::write(ZuMv(buf), ZuMv(fn));
+  }
+
   static void hold(Zdf::StopFn fn) { m_heldFn = ZuMv(fn); }
 
   static void release(bool missing) {
@@ -110,6 +119,7 @@ public:
 
 private:
   static inline ZmAtomic<unsigned>	m_payloadReads = 0;
+  static inline ZmAtomic<unsigned>	m_dictWrites = 0;
   static inline FaultTbl		*m_tbl = nullptr;
   static inline Zdb_::KeyID		m_key = 0;
   static inline ZmRef<Zdb_::IOBuf>	m_request;
@@ -219,7 +229,7 @@ struct Test {
       finish();
       return;
     }
-    evict(column.ref, 0);
+    evict(column, 0);
     FaultTbl::hold([frame] {
       frame->run([] { FaultTbl::release(true); });
     });
@@ -268,7 +278,7 @@ struct Test {
       finish();
       return;
     }
-    evict(column.ref, 0);
+    evict(column, 0);
     FaultTbl::hold([this, original = frame.ptr()] {
       ZdfTestCheck(coldReader && coldReader->offset() == 0);
       coldReader->stop([this, original] {
@@ -905,8 +915,8 @@ static ZmRef<Zdf::Series<Decoder>> openTestSeries(Zdf::IDString name)
   });
 }
 
-template <typename Decoder, typename Fn>
-static bool onSeries(Zdf::Series<Decoder> *series, Fn fn)
+template <typename Series, typename Fn>
+static bool onSeries(Series *series, Fn fn)
 {
   return ZmBlock<bool>{}([series, fn = ZuMv(fn)](auto done) mutable {
     series->run([fn = ZuMv(fn), done = ZmFn<void(bool)>{ZuMv(done)}]() mutable {
@@ -915,8 +925,8 @@ static bool onSeries(Zdf::Series<Decoder> *series, Fn fn)
   });
 }
 
-template <typename Decoder, typename Fn>
-static bool withWriter(Zdf::Series<Decoder> *series, Fn fn)
+template <typename Series, typename Fn>
+static bool withWriter(Series *series, Fn fn)
 {
   bool acquired = false;
   return onSeries(series, [series, fn = ZuMv(fn), &acquired](auto done) mutable {
@@ -927,6 +937,353 @@ static bool withWriter(Zdf::Series<Decoder> *series, Fn fn)
       if (!acquired) done(false);
     })) done(false);
   });
+}
+
+template <bool Create>
+static ZmRef<Zdf::StringSeries> openStrings(Zdf::IDString name)
+{
+  return ZmBlock<ZmRef<Zdf::StringSeries>>{}([&name](auto done) {
+    store->openStringSeries<Create>(0, name, ZuMv(done));
+  });
+}
+
+static bool dictRow(Zdf::StringSeries *series, uint32_t code, ZuCSpan text)
+{
+  return onSeries(series, [series, code, text](auto done) {
+    store->dictTbl()->find<0>(series->shard(), ZuFwdTuple(series->id(), code),
+      [text, done](ZdbRowRef<Zdf::DB::Dict> row) { done(row && text == row->data().text); });
+  });
+}
+
+static bool readStrings(
+  Zdf::StringSeries *series, Zdf::Offset offset, ZuSpan<ZuCSpan> dest, unsigned filled)
+{
+  using namespace Zdf;
+  return onSeries(series, [series, offset, dest, filled](auto done) {
+    series->read(offset, dest, [offset, filled, done](ReadResult result) {
+      done(!result.type() && result.p<ReadRange>().filled == filled &&
+	result.p<ReadRange>().next == offset + filled);
+    });
+  });
+}
+
+static bool rejectLabel(Zdf::StringSeries *series, ZuCSpan setting)
+{
+  using namespace Zdf;
+  unsigned errors = 0;
+  bool acquired = false;
+  return onSeries(series, [series, setting, &errors, &acquired](auto done) {
+    auto count = series->count();
+    auto writes = FaultTbl::dictWrites();
+    if (!series->write([series, count, writes, &errors, &acquired, done](auto writer) {
+      acquired = true;
+      bool ok = !writer->write("!") && series->count() == count;
+      writer->stop([writes, ok, &errors, done] {
+	done(ok && errors == 1 && FaultTbl::dictWrites() == writes);
+      });
+    }, [setting, &errors, &acquired, done](Event error) {
+      if (!acquired) { done(false); return; }
+      auto message = ZeString{} << error;
+      if (ZuCSpan{message}.find(setting) >= 0) ++errors;
+    })) done(false);
+  });
+}
+
+static void stringSeries()
+{
+  ZuTestScope(stringSeries);
+  using namespace Zdf;
+  ZuCheck(!openStrings<true>("@df/reserved"));
+  ZuCheck(!openStrings<false>("venue"));
+  auto series = openStrings<true>("venue");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCSpan labels[6];
+  ZuCheck(readStrings(series, 0, labels, 0));
+  ZuCheck(withWriter(series.ptr(), [](auto writer, auto done) {
+    writer->stop([writer, done] { writer->stop([done] { done(true); }); });
+  }));
+
+  auto writes = FaultTbl::dictWrites();
+  series = nullptr;
+  series = openStrings<false>("venue");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCheck(withWriter(series.ptr(), [s = series.ptr(), writes](auto writer, auto done) {
+    bool ok = !s->count() && !s->dictEntries() && !s->dictBytes() &&
+      !s->write([](auto) { failure = "second string writer"; },
+	[](Event) { failure = "busy string writer error"; });
+    char input[] = "XNAS";
+    ok = ok && writer->write({input, 4}) && FaultTbl::dictWrites() == writes + 1;
+    input[0] = '!';
+    ok = ok && writer->write("XNAS") && writer->write({input, 0}) &&
+      writer->write("") && FaultTbl::dictWrites() == writes + 1 &&
+      writer->write("XNA") && writer->write("東京") &&
+      s->dictEntries() == 3 && s->dictBytes() == 13 && s->count() == 6;
+    writer->stop([ok, done] { done(ok); });
+  }));
+  ZuCheck(readStrings(series, 0, labels, 6));
+  ZuCheck(labels[0] == "XNAS" && labels[1].data() == labels[0].data());
+  ZuCheck(!labels[2].data() && !labels[3].data());
+  ZuCheck(labels[4] == "XNA" && labels[5] == "東京");
+
+  series = nullptr;
+  series = openStrings<false>("venue");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCSpan embedded{"XNA\0S", 5};
+  ZuCheck(withWriter(series.ptr(), [s = series.ptr(), embedded, writes](auto writer, auto done) {
+    bool ok = s->count() == 6 && s->dictEntries() == 3 && s->dictBytes() == 13;
+    for (unsigned i = 6; i <= MaxBlkCount && ok; ++i) ok = writer->write("XNAS");
+    ok = ok && s->blkCount() == 2 && FaultTbl::dictWrites() == writes + 3 &&
+      writer->write(embedded) && s->dictEntries() == 4 && s->dictBytes() == 18;
+    writer->stop([ok, done] { done(ok); });
+  }));
+
+  series = nullptr;
+  series = openStrings<false>("venue");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCheck(dictRow(series, 0, "XNAS"));
+  ZuCheck(dictRow(series, 1, "XNA"));
+  ZuCheck(dictRow(series, 2, "東京"));
+  ZuCheck(dictRow(series, 3, embedded));
+  ZuCheck(rejectLabel(series, "dictEntries"));
+  ZuCheck(withWriter(series.ptr(), [](auto writer, auto done) {
+    bool ok = writer->write("XNA") && writer->write({});
+    writer->stop([ok, done] { done(ok); });
+  }));
+  ZuCheck(readStrings(series, MaxBlkCount - 1, labels, 5));
+  ZuCheck(labels[0] == "XNAS" && labels[1] == "XNAS" && labels[2] == embedded &&
+    labels[3] == "XNA" && !labels[4].data());
+  ZuCheck(FaultTbl::dictWrites() == writes + 4);
+
+  series = openStrings<true>("byte_limit");
+  ZuCheck(series);
+  if (!series) return;
+  constexpr char longLabel[] = "1234567890123456789012345678901";
+  ZuCheck(withWriter(series.ptr(), [s = series.ptr(), &longLabel](auto writer, auto done) {
+    bool ok = writer->write("X") && writer->write(longLabel) &&
+      s->dictEntries() == 2 && s->dictBytes() == 32;
+    writer->stop([ok, done] { done(ok); });
+  }));
+  ZuCheck(rejectLabel(series, "dictBytes"));
+  ZuCheck(readStrings(series, 0, labels, 2));
+  ZuCheck(labels[0] == "X" && labels[1] == longLabel);
+}
+
+static bool insertString(
+  Zdf::StringSeries *series, Zdf::Offset rank, ZuCSpan text, bool reject = false)
+{
+  using namespace Zdf;
+  return withWriter(series, [series, rank, text, reject](auto writer, auto done) {
+    auto count = series->count();
+    auto entries = series->dictEntries();
+    ZuCArray<16> input{text};
+    if (!writer->insertAt(rank, input, [
+      series, writer, rank, reject, count, entries, done
+    ](LookupResult result) {
+      bool ok = reject ?
+	result.type() && series->count() == count && series->dictEntries() == entries :
+	!result.type() && result.p<Offset>() == rank + 1 && series->count() == count + 1;
+      writer->stop([ok, done] { done(ok); });
+    })) writer->stop([done] { done(false); });
+    if (input.length()) input[0] = '!';
+  });
+}
+
+static bool cancelStrings(Zdf::StringSeries *series)
+{
+  using namespace Zdf;
+  ZmRef<StringSeries::Reader> cursor;
+  ZuCSpan values[2];
+  unsigned errors = 0;
+  bool cancelling = false;
+  return onSeries(series, [series, &cursor, &values, &errors, &cancelling](auto done) {
+    Test::afterStore([series, &cursor, &values, &errors, &cancelling, done] {
+      evict(series, 0);
+      FaultTbl::hold([&cursor, &errors, &cancelling, done] {
+	cancelling = true;
+	cursor->stop([&cursor, &errors, done] { done(cursor->stopped() && errors == 1); });
+	FaultTbl::release(false);
+      });
+      series->read(0, values, [&cursor, &errors, &cancelling, done](ReadResult result) {
+	if (result.type()) ++errors;
+	if (!cancelling) {
+	  FaultTbl::hold({});
+	  if (cursor) cursor->stop([done] { done(false); });
+	  else done(false);
+	}
+      }, &cursor);
+    });
+  });
+}
+
+static void stringInserts()
+{
+  ZuTestScope(stringInserts);
+  using namespace Zdf;
+  auto series = openStrings<true>("venue_edits");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCheck(withWriter(series.ptr(), [](auto writer, auto done) {
+    bool ok = true;
+    for (unsigned i = 0; i <= MaxBlkCount && ok; ++i) ok = writer->write("old");
+    writer->stop([ok, done] { done(ok); });
+  }));
+  ZuCheck(insertString(series, MaxBlkCount, "seam"));
+  ZuCheck(insertString(series, 0, "first"));
+  ZuCheck(insertString(series, 17, "middle"));
+  ZuCheck(insertString(series, MaxBlkCount + 4, "old"));
+  ZuCheck(insertString(series, 3, "excess", true));
+  series = nullptr;
+  series = openStrings<false>("venue_edits");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCheck(cancelStrings(series));
+  ZuCheck(dictRow(series, 0, "old"));
+  ZuCheck(dictRow(series, 1, "seam"));
+  ZuCheck(dictRow(series, 2, "first"));
+  ZuCheck(dictRow(series, 3, "middle"));
+  ZuCheck(onSeries(series.ptr(), [s = series.ptr()](auto done) {
+    done(s->blkCount() == 3 && s->count() == MaxBlkCount + 5);
+  }));
+  ZtArray<ZuCSpan, ZtArrayHeapID<"Zdf.Test.Labels">> labels;
+  labels.length(MaxBlkCount + 5);
+  ZuCheck(readStrings(series, 0, labels, labels.length()));
+  bool ok = true;
+  for (unsigned i = 0; i < MaxBlkCount + 5 && ok; ++i) {
+    ZuCSpan expected = i == 0 ? "first" : i == 17 ? "middle" :
+      i == MaxBlkCount + 2 ? "seam" : "old";
+    ok = labels[i] == expected;
+  }
+  ZuCheck(ok);
+
+  // Alternating nulls and code zero saturate bytes before the count limit.
+  uint8_t bytes[BlkSize];
+  IntEncoder probe{bytes, bytes + BlkSize};
+  unsigned count = 0;
+  while (count < MaxBlkCount && probe.write(count & 1 ? ZuCmp<int128_t>::null() : 0)) ++count;
+  ZuCheck(count && count < MaxBlkCount);
+  series = openStrings<true>("venue_bytes");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCheck(withWriter(series.ptr(), [s = series.ptr(), count](auto writer, auto done) {
+    bool ok = true;
+    for (unsigned i = 0; i < count && ok; ++i) ok = writer->write(i & 1 ? "" : "old");
+    ok = ok && s->blkCount() == 1;
+    writer->stop([ok, done] { done(ok); });
+  }));
+  ZuCheck(insertString(series, 0, {}));
+  series = nullptr;
+  series = openStrings<false>("venue_bytes");
+  ZuCheck(series);
+  if (!series) return;
+  ZuCheck(onSeries(series.ptr(), [s = series.ptr()](auto done) {
+    done(s->blkCount() == 2 && s->dictEntries() == 1);
+  }));
+  ZuCheck(readStrings(series, 0, labels, count + 1));
+  ok = true;
+  for (unsigned i = 0; i <= count && ok; ++i) ok = labels[i] == (i & 1 ? "old" : "");
+  ZuCheck(ok);
+}
+
+static bool purgeStrings(Zdf::StringSeries *series, unsigned cycle, Zdf::Offset &first)
+{
+  using namespace Zdf;
+  // Each cycle introduces a new single-byte label. Keep two values in the
+  // last block and refer to the first code again after purging its origin.
+  if (!withWriter(series, [series, cycle](auto writer, auto done) {
+    char label = 'A' + cycle;
+    bool ok = true;
+    for (unsigned i = 0; ok && i <= PurgeOffset && series->blkCount() <= IndexBlkSize; ++i)
+      ok = writer->write(i & 1 ? ZuCSpan{} : ZuCSpan{&label, 1});
+    ok = ok && writer->write("A");
+    writer->stop([ok, done] { done(ok); });
+  })) return false;
+  return onSeries(series, [series, cycle, &first](auto done) {
+    first = series->count() - 2;
+    series->seek(first + 1, [series, cycle, first, done](auto &ctrl, ZuCSpan label) {
+      ctrl.purge();
+      bool ok = label == "A" && series->head() == (cycle + 1) * IndexBlkSize &&
+	series->firstOffset() == first && series->blkCount() == 1 &&
+	series->dictEntries() == cycle + 1 && series->dictBytes() == cycle + 1;
+      ctrl.stop([ok, done] { done(ok); });
+      return false;
+    }, [done](Event) { done(false); });
+  });
+}
+
+struct StringReceiver {
+  ZmRef<Zdf::StringSeries::Reader>	&reader;
+  ZmFn<void(bool)>			done;
+  ZuCSpan				view;
+  unsigned				count = 0;
+  bool					ok = true;
+
+  void value(Zdf::StringSeries::Reader::Ctrl &, ZuCSpan label) {
+    if (count < 2) ok &= label == "A" && label.data() == view.data();
+    else ok &= !label;
+    ++count;
+  }
+
+  void caughtUp() {
+    reader->stop([done = ZuMv(done), matched = ok && count == 3] { done(matched); });
+  }
+  void error(Zdf::Event) { done(false); }
+};
+
+static void stringRetention()
+{
+  ZuTestScopeRT(stringRetention);
+  using namespace Zdf;
+  auto series = openStrings<true>("venue_purge");
+  ZuCheckRT(series);
+  if (!series) return;
+  auto writes = FaultTbl::dictWrites();
+  Offset first = 0;
+  ZuCSpan held[1];
+  for (unsigned cycle = 0; cycle < 4; ++cycle) {
+    bool ok = purgeStrings(series, cycle, first);
+    ZuCheckRT(ok);
+    if (!ok) return;
+    if (!cycle) ZuCheckRT(readStrings(series, first + 1, held, 1));
+    ZuCheckRT(held[0] == "A");
+    ZuCheckRT(FaultTbl::dictWrites() == writes + cycle + 1);
+    ZuCheckRT(insertString(series, first - 1, "invalid", true));
+  }
+  ZuCSpan prior[2];
+  ZuCheckRT(readStrings(series, first, prior, 2));
+  ZuCheckRT(held[0].data() == prior[1].data());
+  bool wasNull = !prior[0];
+  ZuCheckRT(rejectLabel(series, "dictEntries"));
+  ZuCheckRT(insertString(series, first, "B"));
+  ZuCheckRT(withWriter(series.ptr(), [](auto writer, auto done) {
+    bool ok = writer->write("A") && writer->write("");
+    writer->stop([ok, done] { done(ok); });
+  }));
+  ZuCheckRT(FaultTbl::dictWrites() == writes + 4);
+  series = nullptr;
+  series = openStrings<false>("venue_purge");
+  ZuCheckRT(series);
+  if (!series) return;
+  ZuCheckRT(onSeries(series.ptr(), [s = series.ptr(), first](auto done) {
+    evict(s, s->head());
+    done(s->dictEntries() == 4 && s->dictBytes() == 4 && s->firstOffset() == first);
+  }));
+  auto reads = FaultTbl::payloadReads();
+  ZuCSpan retained[5];
+  ZuCheckRT(readStrings(series, first, retained, 5));
+  ZuCheckRT(FaultTbl::payloadReads() > reads);
+  ZuCheckRT(retained[0] == "B" && retained[1] == (wasNull ? "" : "D") &&
+    retained[2] == "A" && retained[3] == "A" && !retained[4]);
+
+  // Drop the caller's series handle before the first replay callback.
+  ZmRef<StringSeries::Reader> reader;
+  ZuCheckRT(onSeries(series.ptr(), [&series, &reader, first, view = retained[2]](auto done) {
+    reader = series->follow(first + 2, StringReceiver{reader, ZuMv(done), view});
+    series = nullptr;
+  }));
 }
 
 static constexpr int128_t integerValue(unsigned i)
@@ -1559,7 +1916,8 @@ int main(int argc, char **argv)
 
   bool lifecycleOK = false;
   try {
-    auto cf = zdftest::testCf(module, getenv("ZDB_CONNECT"), true);
+    auto cf = zdftest::testCf(
+      module, getenv("ZDB_CONNECT"), true, false, "dictEntries: 4, dictBytes: 32,\n");
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
@@ -1567,7 +1925,7 @@ int main(int argc, char **argv)
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
-    Zdf::Store::dbCf(cf, dbCf);
+    auto limits = Zdf::Store::dbCf(cf, dbCf);
 
     db->init(ZuMv(dbCf), mx, ZdbHandler{
       .upFn = [](Zdb *, ZdbHost *host) {
@@ -1585,7 +1943,7 @@ int main(int argc, char **argv)
       ZmRef<Zdb_::Store>{new ZdbMem::Store_<FaultTbl>{}});
 
     store = new Zdf::Store{};
-    store->init(db);
+    store->init(db, limits);
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "database start failed");
@@ -1593,52 +1951,60 @@ int main(int argc, char **argv)
 
     test.injectFaults = !module;
     if (!interrupted) {
-      store->run(0, []() {
-	store->open([](bool ok) {
-	  if (!ok) failure = "opening Zdf store";
-	  if (ok)
-	    test.run();
-	  else
+      bool stringsOnly = !module && ZuCSpan{getenv("ZDF_TEST_STRINGS")} == "1";
+      store->run(0, [stringsOnly] {
+	store->open([stringsOnly](bool ok) {
+	  if (!ok) {
+	    failure = "opening Zdf store";
 	    finish();
+	  } else if (stringsOnly) test.finishedTests();
+	  else test.run();
 	});
       });
       waitFor(finished);
+      ZuTestRT(seriesChecks);
+      ZuCheckRT(completed);
       if (completed && !module) {
+	ZuTestCallRT(stringSeries);
+	ZuTestCallRT(stringInserts);
+	ZuTestCallRT(stringRetention);
+      }
+      if (completed && !module && !stringsOnly) {
 	using Plain = Zdf::IntDecoder;
 	using Delta = Zdf::DeltaDecoder<Plain>;
 	using Delta2 = Zdf::DeltaDecoder<Delta>;
 	using Decimal = Zdf::DecimalDecoder;
 	using DecimalDelta = Zdf::DeltaDecoder<Decimal>;
-	ZuTestCall(spliceCases<Plain>);
-	ZuTestCall(spliceCases<Delta>);
-	ZuTestCall(spliceCases<Delta2>);
-	ZuTestCall(spliceCases<Decimal>);
-	ZuTestCall(spliceCases<DecimalDelta>);
-	ZuTestCall(spliceCases<Zdf::DeltaDecoder<DecimalDelta>>);
-	ZuTestCall(spliceCases<Zdf::FloatDecoder>);
-	ZuTestCall(insertMatrix<Plain>, "int");
-	ZuTestCall(insertMatrix<Delta>, "int_d");
-	ZuTestCall(insertMatrix<Delta2>, "int_dd");
-	ZuTestCall(insertMatrix<Decimal>, "dec");
-	ZuTestCall(insertMatrix<DecimalDelta>, "dec_d");
-	ZuTestCall(insertMatrix<Zdf::DeltaDecoder<DecimalDelta>>, "dec_dd");
-	ZuTestCall(insertMatrix<Zdf::FloatDecoder>, "chimp");
-	ZuTestCall((repeatCodes<Plain, Plain, 0>));
-	ZuTestCall((repeatCodes<Delta, Plain, 1>));
-	ZuTestCall((repeatCodes<Delta2, Plain, 2>));
-	ZuTestCall((repeatCodes<Decimal, Decimal, 0>));
-	ZuTestCall((repeatCodes<DecimalDelta, Decimal, 1>));
-	ZuTestCall((repeatCodes<Zdf::DeltaDecoder<DecimalDelta>, Decimal, 2>));
-	ZuTestCall(insertCache);
-	ZuTestCall(purgeBoundary);
-	ZuTestCall(insertBoundaries);
-	ZuTestCall(readBatches);
-	ZuTestCall(integerByteRollover<Plain>, "int_byte_plain");
-	ZuTestCall(integerByteRollover<Delta>, "int_byte_delta");
-	ZuTestCall(integerByteRollover<Delta2>, "int_byte_delta2");
-	ZuTestCall(integerOrdered<Plain>, "int_ordered_plain");
-	ZuTestCall(integerOrdered<Delta>, "int_ordered_delta");
-	ZuTestCall(integerOrdered<Delta2>, "int_ordered_delta2");
+	ZuTestCallRT(spliceCases<Plain>);
+	ZuTestCallRT(spliceCases<Delta>);
+	ZuTestCallRT(spliceCases<Delta2>);
+	ZuTestCallRT(spliceCases<Decimal>);
+	ZuTestCallRT(spliceCases<DecimalDelta>);
+	ZuTestCallRT(spliceCases<Zdf::DeltaDecoder<DecimalDelta>>);
+	ZuTestCallRT(spliceCases<Zdf::FloatDecoder>);
+	ZuTestCallRT(insertMatrix<Plain>, "int");
+	ZuTestCallRT(insertMatrix<Delta>, "int_d");
+	ZuTestCallRT(insertMatrix<Delta2>, "int_dd");
+	ZuTestCallRT(insertMatrix<Decimal>, "dec");
+	ZuTestCallRT(insertMatrix<DecimalDelta>, "dec_d");
+	ZuTestCallRT(insertMatrix<Zdf::DeltaDecoder<DecimalDelta>>, "dec_dd");
+	ZuTestCallRT(insertMatrix<Zdf::FloatDecoder>, "chimp");
+	ZuTestCallRT((repeatCodes<Plain, Plain, 0>));
+	ZuTestCallRT((repeatCodes<Delta, Plain, 1>));
+	ZuTestCallRT((repeatCodes<Delta2, Plain, 2>));
+	ZuTestCallRT((repeatCodes<Decimal, Decimal, 0>));
+	ZuTestCallRT((repeatCodes<DecimalDelta, Decimal, 1>));
+	ZuTestCallRT((repeatCodes<Zdf::DeltaDecoder<DecimalDelta>, Decimal, 2>));
+	ZuTestCallRT(insertCache);
+	ZuTestCallRT(purgeBoundary);
+	ZuTestCallRT(insertBoundaries);
+	ZuTestCallRT(readBatches);
+	ZuTestCallRT(integerByteRollover<Plain>, "int_byte_plain");
+	ZuTestCallRT(integerByteRollover<Delta>, "int_byte_delta");
+	ZuTestCallRT(integerByteRollover<Delta2>, "int_byte_delta2");
+	ZuTestCallRT(integerOrdered<Plain>, "int_ordered_plain");
+	ZuTestCallRT(integerOrdered<Delta>, "int_ordered_delta");
+	ZuTestCallRT(integerOrdered<Delta2>, "int_ordered_delta2");
       }
     }
 

@@ -523,7 +523,12 @@ void DB::final()
     m_nPeers = 0; m_standalone = false;
     {
       auto i = m_tables.citer<ZmRBTreeLess>();
-      while (auto table = i.val()) tableDeleted_(table);
+      while (auto table = i.val()) {
+        tableDeleted_(table);
+        // Failed writes can remain cached. Unlink the shadow index while
+        // the typed table still owns the replication buffers.
+        table->m_bufCacheUN.clear();
+      }
     }
     {
       auto i = m_hosts->citer();

@@ -5,13 +5,18 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/ZuTestUtil.hh>
+#include <zof/Zu_ntoa.hh>
 
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
 #include <zof/ZmSemaphore.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZtcHeap.hh>
 
 #include <zof/ZiMxConfig.hh>
 
+#include <zof/ZdbMsg.hh>
 #include <zof/ZdfStore.hh>
 
 #include "ZdfTestCf.hh"
@@ -36,7 +41,71 @@ struct DecimalFrame {
 ZfStruct(, DecimalFrame, (value, (Series), Decimal));
 
 struct Fault {
-  enum { None, Startup, Catalog, IntIndex, DecimalIndex, FirstPayload, BlockWrite };
+  enum {
+    None, Startup, Catalog, IntIndex, DecimalIndex, FirstPayload, BlockWrite,
+    Measure, DictScan, DictWrite
+  };
+};
+
+// Observe the shard's submissions after local commit. Each sample uses a
+// fresh store with one series. Charge the nested FlatBuffer, excluding the
+// replication envelope. The compression samples never rewrite a block.
+struct DictWrites {
+  int128_t		last = 0;
+  Zdf::BlkOffset	block = 0;
+  Zdf::SeriesID		id = 0;
+  unsigned		period = 0;
+  unsigned		count = 0;
+  unsigned		entries = 0;
+  unsigned		text = 0;
+  unsigned		bytes = 0;
+  unsigned		codes = 0;
+  unsigned		values = 0;
+  unsigned		payloads = 0;
+  bool			ordered = true;
+
+  bool known(int128_t code) const {
+    return code == ZuCmp<int128_t>::null() || (code >= 0 && code < entries);
+  }
+
+  void record(const Zdb_::IOBuf *buf) {
+    using namespace Zdb_;
+    auto record = record_(msg_(buf->hdr()));
+    auto data = record.get<Msg::ZfField(Record, data)>();
+    auto table = record.get<Msg::ZfField(Record, table)>();
+    bytes += data.length();
+    if (table == "zdf.series") {
+      id = Zfb::view<Zdf::DB::Series>(data).get<Zdf::DB::ZfField(Series, id)>();
+    } else if (table == "zdf.dict") {
+      auto row = Zfb::view<Zdf::DB::Dict>(data);
+      ordered &= row.get<Zdf::DB::ZfField(Dict, seriesID)>() == id &&
+	row.get<Zdf::DB::ZfField(Dict, code)>() == entries;
+      ++entries;
+      text += row.get<Zdf::DB::ZfField(Dict, text)>().length();
+    } else if (table == "zdf.blk_int") {
+      auto row = Zfb::view<Zdf::DB::BlkInt>(data);
+      block = row.get<Zdf::DB::ZfField(BlkInt, blkOffset)>();
+      count = row.get<Zdf::DB::ZfField(BlkInt, count)>();
+      last = row.get<Zdf::DB::ZfField(BlkInt, last)>();
+      ordered &= row.get<Zdf::DB::ZfField(BlkInt, seriesID)>() == id && known(last);
+    } else if (table == "zdf.blk_data") {
+      auto row = Zfb::view<Zdf::DB::BlkData>(data);
+      ordered &= row.get<Zdf::DB::ZfField(BlkData, seriesID)>() == id &&
+	row.get<Zdf::DB::ZfField(BlkData, blkOffset)>() == block;
+      auto payload = row.get<Zdf::DB::ZfField(BlkData, buf)>();
+      ++payloads;
+      codes += payload.length();
+      Zdf::IntDecoder decoder{payload.data(), payload.data() + payload.length()};
+      int128_t code = 0;
+      while (decoder.read(code)) {
+	ordered &= known(code);
+	if (period) ordered &= code == (values + decoder.offset() - 1) % period;
+      }
+      values += decoder.offset();
+      ordered &= count && decoder.offset() == count && code == last;
+      count = 0;
+    }
+  }
 };
 
 class FaultTable : public ZdbMem::StoreTbl {
@@ -48,6 +117,16 @@ public:
     m_fault = fault;
   }
   static unsigned rows() { return m_rows; }
+  static void measure(unsigned period) {
+    m_writes = DictWrites{.period = period};
+    arm(Fault::Measure);
+  }
+  static const DictWrites &writes() { return m_writes; }
+  static void stale(Zdf::Store *store) { m_stale = store; }
+  static bool failWrite() {
+    if (auto fail = ZuMv(m_fail)) { fail(); return true; }
+    return false;
+  }
 
   void find(
     Zdb_::KeyID key, ZmRef<Zdb_::IOBuf> request, Zdb_::RowFn fn) override
@@ -63,6 +142,17 @@ public:
 
   void write(ZmRef<Zdb_::IOBuf> buf, Zdb_::CommitFn fn) override
   {
+    if (m_fault == Fault::Measure) m_writes.record(buf);
+    if (id() == "zdf.dict" &&
+	m_fault.cmpXch(Fault::None, Fault::DictWrite) == Fault::DictWrite) {
+      m_fail = [this, buf = ZuMv(buf), fn = ZuMv(fn)]() mutable {
+	store()->run([buf = ZuMv(buf), fn = ZuMv(fn)]() mutable {
+	  fn(ZuMv(buf), Zdb_::CommitResult{
+	    ZeEXCEPT(Error, "ZdfOpenFailureTest", "dictionary write failure")});
+	});
+      };
+      return;
+    }
     if (id() == "zdf.blk_data" &&
 	m_fault.cmpXch(Fault::BlockWrite, Fault::FirstPayload) == Fault::FirstPayload) {
       StoreTbl::write(ZuMv(buf), ZuMv(fn));
@@ -83,7 +173,18 @@ public:
     bool row, bool next, bool inclusive, Zdb_::KeyID key,
     ZmRef<Zdb_::IOBuf> request, unsigned limit, Zdb_::TupleFn fn) override
   {
+    if (id() == "zdf.dict" && m_stale) {
+      auto stale = m_stale;
+      m_stale = nullptr;
+      StoreTbl::select(row, next, inclusive, key, ZuMv(request), limit,
+	[fn = ZuMv(fn), stale](Zdb_::TupleResult result) mutable {
+	  if (!result.is<Zdb_::TupleData>()) stale->close();
+	  fn(ZuMv(result));
+	});
+      return;
+    }
     int fault = id() == "zdf.series" ? Fault::Startup :
+      id() == "zdf.dict" ? Fault::DictScan :
       id() == "zdf.blk_int" ? Fault::IntIndex :
       id() == "zdf.blk_decimal" ? Fault::DecimalIndex : Fault::None;
     if (fault != Fault::None && m_fault.cmpXch(Fault::None, fault) == fault) {
@@ -102,6 +203,9 @@ public:
   }
 
 private:
+  static inline DictWrites		m_writes;
+  static inline Zdf::Store		*m_stale = nullptr;
+  static inline Zdf::StopFn		m_fail;
   static inline ZmAtomic<int>		m_fault = Fault::None;
   static inline ZmAtomic<unsigned>	m_rows = 0;
 };
@@ -142,13 +246,13 @@ public:
     auto fields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     m_mx = new ZiMultiplex{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
     ZdbCf dbCf{fields.zdb.p<const ZfCf::AnyNode *>()};
-    Zdf::Store::dbCf(cf, dbCf);
+    auto limits = Zdf::Store::dbCf(cf, dbCf);
     m_db = new DB{&m_store};
     m_db->init(ZuMv(dbCf), m_mx, ZdbHandler{
       .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->up(); },
       .downFn = [](Zdb *db, bool failed) { static_cast<DB *>(db)->down(failed); }
     }, ZmRef<Zdb_::Store>{new ZdbMem::Store_<FaultTable>{}});
-    m_store.init(m_db);
+    m_store.init(m_db, limits);
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start()))
       return false;
     m_db->wait();
@@ -310,10 +414,258 @@ static void index()
   ZuCheck(session.stop());
 }
 
+class StringTest : public Session {
+public:
+  bool series() {
+    m_writer = nullptr;
+    m_series = nullptr;
+    m_series = ZmBlock<ZmRef<Zdf::StringSeries>>{}([this](auto done) {
+      store().openStringSeries<true>(0, "labels", [this, done](auto series) mutable {
+	++m_opens;
+	done(ZuMv(series));
+      });
+    });
+    return !!m_series;
+  }
+  unsigned opens() const { return m_opens; }
+  Zdf::SeriesID id() const { return m_series->id(); }
+
+  bool acquire() {
+    m_writer = nullptr;
+    ZmBlock<>{}([this](auto done) {
+      m_series->run([this, done]() mutable {
+	if (!m_series->write([this, done](auto w) mutable {
+	  m_writer = ZuMv(w);
+	  done();
+	}, [this, done](ZeException) mutable {
+	  ++m_errors;
+	  if (!m_writer) done();
+	})) done();
+      });
+    });
+    return !!m_writer;
+  }
+
+  bool sample(unsigned entries, bool split) {
+    using namespace Zdf;
+    return ZmBlock<bool>{}([this, entries, split](auto done) {
+      m_series->run([this, entries, split, done] {
+	auto stop = [this, done](bool ok) {
+	  m_writer->stop([this, ok, done]() mutable { done(ok && !m_errors); });
+	};
+	for (unsigned i = 0; i < (MaxBlkCount<<1); ++i) {
+	  ZuCArray<Zu_ulen<unsigned>() + 1> label;
+	  if (entries <= 2)
+	    label = i % entries ? "ARCX" : "XNAS";
+	  else
+	    label << ZuBoxed(1000 + i);
+	  if (!m_writer->write(label)) { stop(false); return; }
+	}
+	bool ok = m_series->dictEntries() == entries && m_series->dictBytes() == (entries<<2);
+	if (!split || !ok) { stop(ok); return; }
+	if (!m_writer->write({}) ||
+	    !m_writer->insertAt(1, "late", [stop](LookupResult result) {
+	      stop(result.is<Offset>() && result.p<Offset>() == 2);
+	    })) stop(false);
+      });
+    });
+  }
+
+  bool backend() {
+    FaultTable::arm(Fault::DictWrite);
+    return ZmBlock<bool>{}([this](auto done) {
+      m_series->run([this, done] {
+	bool ok = m_writer->write("XNAS");
+	m_writer->stop([this, ok, done]() mutable {
+	  bool accepted = ok && !m_errors && !m_writer->failed() &&
+	    m_series->count() == 1 && m_series->dictEntries() == 1;
+	  done(FaultTable::failWrite() && accepted);
+	});
+      });
+    });
+  }
+
+  bool dropCode() {
+    using namespace Zdf;
+    return ZmBlock<bool>{}([this](auto done) {
+      m_series->run([this, done] {
+	auto key = ZuTuple<SeriesID, uint32_t>{id(), 1};
+	store().dictTbl()->findDel<0>(0, key, [done](ZdbRow<Zdf::DB::Dict> *row) mutable {
+	  done(row && row->commit());
+	});
+      });
+    });
+  }
+
+  static bool unknown(const Zdf::Event &event) {
+    auto msg = ZeString{} << event;
+    return ZuCSpan{msg}.find("labels") >= 0 &&
+      ZuCSpan{msg}.find("unknown dictionary code at offset 1") >= 0;
+  }
+
+  bool missing() {
+    using namespace Zdf;
+    return ZmBlock<bool>{}([this](auto done) {
+      m_series->run([this, done] {
+	m_series->read(0, {m_values, 2}, [this, done](ReadResult result) mutable {
+	  done(result.is<Event>() && unknown(result.p<Event>()) &&
+	    m_series->dictEntries() == 1 && m_values[1] == "unchanged");
+	});
+      });
+    });
+  }
+
+  bool missingReplay() {
+    return ZmBlock<bool>{}([this](auto done) {
+      m_series->run([this, done] {
+	m_series->seek(1, [done](auto &ctrl, ZuCSpan) mutable {
+	  ctrl.stop();
+	  done(false);
+	  return false;
+	}, [this, done](Zdf::Event event) mutable {
+	  done(++m_errors == 1 && unknown(event));
+	});
+      });
+    });
+  }
+
+private:
+  ZmRef<Zdf::StringSeries>		m_series;
+  ZmRef<Zdf::StringSeries::Writer>	m_writer;
+  ZuCSpan				m_values[2]{{}, "unchanged"};
+  unsigned				m_opens = 0;
+  unsigned				m_errors = 0;
+};
+
+struct DictHeap {
+  uint64_t	slots = 0;
+  uint64_t	nodes = 0;
+  uint64_t	views = 0;
+  uint64_t	nodePeak = 0;
+  uint64_t	viewPeak = 0;
+
+  DictHeap() {
+    Ztc::HashMgr::all({this, [](DictHeap *self, Ztc::Hash *hash) {
+      if (hash->telKey().p<0>() != "Zdf.Dict") return;
+      Ztc::HashTelemetry data;
+      hash->telemetry(data);
+      self->slots += uint64_t(1)<<data.bits;
+    }});
+    Ztc::HeapMgr::all({this, [](DictHeap *self, Ztc::Heap *heap) {
+      Ztc::HeapTelemetry data;
+      heap->telemetry(data);
+      if (data.id == "Zdf.Dict.Node") {
+	self->nodes += data.allocated() * data.size;
+	self->nodePeak = data.globalHeapMax;
+      } else if (data.id == "Zdf.Dict.Views") {
+	self->views += data.allocated() * data.size;
+	self->viewPeak = data.globalHeapMax;
+      }
+    }});
+  }
+};
+
+static void compression(unsigned entries, bool split = false)
+{
+  ZuTestScope(compression);
+  DictHeap before;
+  ZuCheck(!before.slots && !before.nodes && !before.views);
+  StringTest test;
+  bool ready = test.start() && test.open().ok;
+  ZuCheck(ready);
+  if (!ready) return;
+  FaultTable::measure(split ? 0 : entries);
+  bool ok = test.series() && test.acquire() && test.sample(entries, split);
+  ZuCheck(ok);
+  if (!ok) return;
+  auto &w = FaultTable::writes();
+  ZuCheck(w.id && w.ordered && w.entries == entries + split && w.text == (w.entries<<2));
+  enum { Rows = Zdf::MaxBlkCount<<1, Text = Rows<<2 };
+  ZuCheck(split ? w.payloads >= 6 && w.values > Rows : w.values == Rows && w.payloads >= 2);
+  ZuCheck(split || (entries == Rows ? w.bytes > Text : w.bytes < Text));
+  DictHeap heap;
+  ZuCheck(heap.slots && heap.nodes && heap.viewPeak);
+  // Large arrays bypass the tracked size classes. Report the occupied
+  // span slots separately from the allocation peaks of tracked heaps.
+  if (split) return;
+  log_("labels=", entries, " input=", Text, " dictionary=", w.text,
+    " codes=", w.codes, " metadata=", w.bytes - w.text - w.codes,
+    " total=", w.bytes, " nodes=", heap.nodes, " hashSlots=", heap.slots,
+    " viewBytes=", sizeof(ZuCSpan) * entries,
+    " nodePeak=", heap.nodePeak, " viewPeak=", heap.viewPeak);
+}
+
+static void dictScan()
+{
+  ZuTestScope(dictScan);
+  StringTest test;
+  bool ready = test.start() && test.open().ok && test.series();
+  ZuCheck(ready);
+  if (!ready) return;
+  auto &store = test.store();
+  // An accepted but unreferenced row survives a failed open and can be reused.
+  ZuCheck(test.insert(0, store.dictTbl(), Zdf::DB::Dict{test.id(), 0, "XNAS"}));
+  FaultTable::stale(&store);
+  ZuCheck(!test.series() && test.opens() == 2);
+  ZuCheck(test.open().ok && test.series() && test.acquire() && test.sample(1, false));
+  ZuCheck(store.dictTbl()->count() == 1);
+  FaultTable::arm(Fault::DictScan);
+  ZuCheck(!test.series() && test.opens() == 4);
+  ZuCheck(test.waitDown() && FaultTable::rows() == 1 && store.dictTbl()->count() == 1);
+}
+
+static void invalidEntry(unsigned code, ZuCSpan text)
+{
+  ZuTestScope(invalidEntry);
+  StringTest test;
+  bool ready = test.start() && test.open().ok && test.series();
+  ZuCheck(ready);
+  if (!ready) return;
+  auto table = test.store().dictTbl();
+  ZuCheck(test.insert(0, table, Zdf::DB::Dict{test.id(), 0, "XNAS"}));
+  ZuCheck(test.insert(0, table, Zdf::DB::Dict{test.id(), code, Zdf::DictString{text}}));
+  ZuCheck(!test.series() && test.opens() == 2 && table->count() == 2);
+}
+
+static void missingCode()
+{
+  ZuTestScope(missingCode);
+  StringTest test;
+  bool ready = test.start() && test.open().ok && test.series() && test.acquire() &&
+    test.sample(2, false) && test.dropCode();
+  ZuCheck(ready);
+  if (!ready) return;
+  ZuCheck(test.series() && test.missing() && test.missingReplay());
+}
+
+static void dictBackend()
+{
+  ZuTestScope(dictBackend);
+  StringTest test;
+  bool ready = test.start() && test.open().ok && test.series() && test.acquire();
+  ZuCheck(ready);
+  if (!ready) return;
+  ZuCheck(test.backend());
+  ZuCheck(test.waitDown());
+}
+
 namespace SaveFault { enum { AbortedPayload, MissingHeader, Rollover, Backend }; }
+
+struct Venues {
+  ZuCSpan	venue;
+  int64_t	other;
+  ZuCSpan	second;
+};
+ZfStruct(, Venues,
+  (venue,	(Series),	String),
+  (other,	(Series),	Int64),
+  (second,	(Series),	String));
 
 class BlockSaveTest : public Session {
 public:
+  explicit BlockSaveTest(ZfVSchema *schema = ZfSchema<Pair>::instance()) :
+    m_schema{schema} { }
+
   bool openFrame() {
     Zdf::FrameKey key{"failure", "block"};
     m_frame = ZmBlock<ZmRef<Zdf::DataFrame>>{}([this, &key](auto done) {
@@ -330,7 +682,9 @@ public:
 	if (!binding->write({}, [this, done](ZmRef<Zdf::DFWriter> w) mutable {
 	  m_writer = ZuMv(w);
 	  done();
-	}, [this, done](ZeException) mutable {
+	}, [this, done](ZeException event) mutable {
+	  auto msg = ZeString{} << event;
+	  m_dictError = ZuCSpan{msg}.find("save dictionary entry failed") >= 0;
 	  ++m_errors;
 	  if (!m_writer) done();
 	})) done();
@@ -404,6 +758,43 @@ public:
     });
   }
 
+#ifdef ZmHeap_DEBUG
+  bool injectDict() {
+    using namespace Zdf;
+    return ZmBlock<bool>{}([this](auto done) {
+      m_frame->run([this, done] {
+	// A duplicate key is idempotent. To force a local rejection, consume
+	// the pending update number with a nested insert during row construction.
+	// Warm the allocation class before arming its debug trace.
+	constexpr char text[] = "a-venue-name-longer-than-an-inline-string";
+	DictString warm{ZuCSpan{text}};
+	static BlockSaveTest *test;
+	test = this;
+	ZmHeapMgr::trace("Zdf.Dict.String", [](ZuCSpan, unsigned) {
+	  auto first = test->m_frame->series<StringSeries>(0);
+	  if (!first->dictEntries()) return; // still staging the inputs
+	  auto table = test->store().dictTbl();
+	  ZdbRowRef<Zdf::DB::Dict> row = new ZdbRow<Zdf::DB::Dict>{table, Shard(first->shard())};
+	  table->insert(ZuMv(row), [id = first->id()](ZdbRow<Zdf::DB::Dict> *row) {
+	    if (!row) return;
+	    new (row->ptr_()) Zdf::DB::Dict{id, 1, "unused"};
+	    row->commit();
+	  });
+	}, nullptr);
+	Venues row{"XNAS", 7, text};
+	bool rejected = !m_writer->write(m_schema, &row);
+	ZmHeapMgr::trace("Zdf.Dict.String", nullptr, nullptr);
+	test = nullptr;
+	m_writer->stop([this, done, rejected]() mutable {
+	  done(rejected && m_writer->failed() && m_errors == 1 && m_dictError &&
+	    store().dictTbl()->count() == 2 && !store().blkIntTbl()->count() &&
+	    !store().blkDataTbl()->count());
+	});
+      });
+    });
+  }
+#endif
+
   bool injectSplit() {
     using namespace Zdf;
     return ZmBlock<bool>{}([this](auto done) {
@@ -465,7 +856,7 @@ public:
   }
 
 private:
-  ZfVSchema				*m_schema = ZfSchema<Pair>::instance();
+  ZfVSchema				*m_schema;
   ZmRef<Zdf::DataFrame>			m_frame;
   ZmRef<Zdf::DFWriter>			m_writer;
   ZmRef<Zdf::FollowCtrl>		m_follow;
@@ -474,7 +865,23 @@ private:
   unsigned				m_rejections = 0;
   unsigned				m_readErrors = 0;
   unsigned				m_rows = 0;
+  bool					m_dictError = false;
 };
+
+#ifdef ZmHeap_DEBUG
+static void dictReject()
+{
+  ZuTestScope(dictReject);
+  BlockSaveTest test{ZfSchema<Venues>::instance()};
+  bool ready = test.start() && test.open().ok && test.openFrame() && test.acquire();
+  ZuCheck(ready);
+  if (!ready) return;
+  test.subscribe();
+  ZuCheck(test.injectDict());
+  ZuCheck(test.waitDown());
+  ZuCheck(test.closed());
+}
+#endif
 
 static void blockSave(int fault)
 {
@@ -559,6 +966,19 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZiLog::start();
+  ZuTestCall(compression, 1);
+  ZuTestCall(compression, 2);
+  ZuTestCall(compression, Zdf::MaxBlkCount<<1);
+  ZuTestCall(compression, 1, true);
+  ZuTestCall(dictScan);
+  ZuTestCall(invalidEntry, 2, "ARCX");
+  ZuTestCall(invalidEntry, 1, "XNAS");
+  ZuTestCall(invalidEntry, 1, "");
+  ZuTestCall(missingCode);
+  ZuTestCall(dictBackend);
+#ifdef ZmHeap_DEBUG
+  ZuTestCall(dictReject);
+#endif
   ZuTestCall(startup);
   ZuTestCall(catalog);
   ZuTestCall(index<true>);

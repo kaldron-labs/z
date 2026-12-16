@@ -344,7 +344,7 @@ int main(int argc_, char **argv)
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
-    Zdf::Store::dbCf(cf, dbCf);
+    auto limits = Zdf::Store::dbCf(cf, dbCf);
 
     db->init(ZuMv(dbCf), mx, ZdbHandler{
       .upFn = [](Zdb *, ZdbHost *host) {
@@ -361,7 +361,7 @@ int main(int argc_, char **argv)
     }, zdftest::testStore(module));
 
     store = new Zdf::Store{};
-    store->init(db);
+    store->init(db, limits);
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfFloatTest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfFloatTest", "database start failed");

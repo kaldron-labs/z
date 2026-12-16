@@ -16,21 +16,24 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   compression. `Blk` wraps packed metadata and cached payload rows.
   [ZdfCompress.hh:IntDecoder] [ZdfCompress.hh:DecimalDecoder] [ZdfBlk.hh:Blk]
 - `Stats` supplies count/total/mean/population variance/deviation; `StatsTree` adds duplicate-aware order, rank, median, and extrema. [ZdfStats.hh:Stats] [ZdfStats.hh:StatsTree]
-- Persistence uses six tables. `zdf.frame` holds the catalog and `zdf.series`
-  holds series identity and the retained head. `zdf.blk_int`,
+- Persistence uses seven tables. `zdf.frame` holds the catalog and `zdf.series`
+  holds series identity and the retained head. `zdf.dict` holds immutable
+  label bytes keyed by series ID and ascending UInt32 code. `zdf.blk_int`,
   `zdf.blk_decimal`, and `zdf.blk_float` hold typed block endpoints.
   `zdf.blk_data` holds their shared compressed payloads.
   [ZdfSchema.hh] [ZdfStore.cc:Store::dbCf]
 - `ColumnValue` and `ColumnBuffer` use matching integer, decimal and
-  floating-point alternatives. Readers validate keys and spans before
+  floating-point alternatives plus `ZuCSpan` and `ZuSpan<ZuCSpan>`. Readers validate keys and spans before
   dispatch. `RowView` borrows historical batches or live row values.
   [ZdfRead.hh:RowView] [ZdfRead.cc:DataFrame::readBy]
 
 ## Invariants
 
 - The store outlives opened frames and operation callbacks. A frame owns
-  its restored factory. Bindings, typed series handles, readers and writers
-  retain the frame during use. [Zdf.hh:DataFrame] [ZdfSeries.hh:SeriesOwner]
+  its restored factory. Direct series references retain only the series.
+  Callers must avoid reopening a frame in a way that creates a duplicate
+  live component series. Frame bindings, readers and writers retain the
+  frame during use. [Zdf.hh:DataFrame] [ZdfSeries.hh:SeriesOwner]
 - Shard-sensitive series operations assert invocation on their owner. Store dispatch forwards through Zdb: `run` posts; `invoke` can execute inline on the owning shard. Dispatch itself is not a completion barrier. [ZdfSeries.hh:Series::invoked] [ZdfStore.hh:Series<Decoder>::run] [ZdfStore.hh:Series<Decoder>::invoke]
 - Block size/count limits are 4096; packed offsets use 47 bits and counts use 12 bits with count-minus-one encoding. Codec search callbacks must not skip beyond the offered run. [ZdfTypes.hh:BlkSize] [ZdfTypes.hh:MaxBlkCount] [ZdfBlk.hh:Blk::init] [ZdfCompress.hh:IntDecoder_::search]
 - Value-based find requires monotonically increasing values. `readVec` requires positive length and sufficient caller storage. Historical callbacks can pause delivery by returning false; live notification ignores that return and uses explicit pause/stop controls. [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:Series::readVec] [ZdfSeries.hh:Reader::nextValue] [ZdfSeries.hh:Reader::notifyValue]
@@ -47,9 +50,21 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 - A standalone shard and name pair selects one series across codecs.
   Opens reject reserved dataframe names and stored types that differ from
   the requested type and predictor. The persistent type codes are 1–3 for
-  integer, 4–6 for decimal, 7 for floating point and 8 for time. The
+  integer, 4–6 for decimal, 7 for floating point, 8 for time and 9 for strings. The
   integer and decimal triplets are plain, delta and delta-of-delta.
   [ZdfStore.hh:Store::openSeries_] [ZdfTypes.hh:SeriesType]
+- `StringSeries` owns a private integer series. Empty spans become the signed
+  integer null. Each nonempty label gets its first-use code on local
+  dictionary insert acceptance, before any referencing block can be saved.
+  A failed later write cannot reclaim an accepted code. Zdb owns durability.
+  [ZdfString.cc:StringSeries::Writer::commit] [ZdfSchema.hh:DB::Dict]
+- Reopen scans grouped dictionary rows in code order before publishing
+  the series on its shard. The hash owns immutable text. Indexed spans
+  borrow the nodes until the series is released. Readers check codes
+  while decoding and report an unknown code at the offending offset.
+  The application handles UTF-8 validity and omits the BOM. Zdf performs
+  no decoding or normalization of label bytes.
+  [ZdfString.cc:StringSeries::load] [ZdfString.cc:StringSeries::decode]
 - Followers capture a replay end at subscription and an index end at
   each lookup. An exhausted indexed search resumes at its captured end.
   [ZdfRead.cc:FollowCtrl::locate] [ZdfRead.cc:FollowCtrl::pump]
@@ -59,8 +74,9 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 
 - Store configuration may replace configured threads and add table configuration. Opening scans series keys, advances the next ID, commits created records, and loads block indexes. [ZdfStore.cc:Store::dbCf] [ZdfStore.cc:Store::Open]
 - Encoding mutates payload buffers and metadata. Appends notify live readers
-  synchronously. Dataframe writers check `UInt128` fields once before any
-  column append and reuse the checked values. A failure during appending
+  synchronously. Dataframe writers check `UInt128` fields and stage string
+  labels once before any column append. They validate all label budgets
+  before submitting dictionary inserts and use stable views for live rows. A failure during appending
   stops the writer and leaves earlier columns advanced.
   [ZdfCompress.hh:IntEncoder_::write] [ZdfSeries.hh:Series::write_notify] [Zdf.cc:DFWriter::write]
 - Rollover/stop save block header and payload rows in separate nested callbacks, then unpin payload and notify the writer. These callbacks do not establish a cross-row durable transaction guarantee. [ZdfSeries.hh:Series::saveBlk] [ZdfSeries.hh:Series::savedBlk]

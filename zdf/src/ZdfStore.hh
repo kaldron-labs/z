@@ -29,6 +29,7 @@
 #include <zof/ZdfSchema.hh>
 #include <zof/ZdfCompress.hh>
 #include <zof/ZdfSeries.hh>
+#include <zof/ZdfString.hh>
 #include <zof/Zdf.hh>
 
 namespace Zdf {
@@ -45,9 +46,9 @@ template <typename> friend class Series;
 public:
   Store() { }
 
-  static void dbCf(
+  static DictLimits dbCf(
     const ZfCf::AnyNode *, ZdbCf &dbCf);	// inject tables into dbCf
-  void init(Zdb *);
+  void init(Zdb *, DictLimits);
   void final();
 
   // dataframe threads (may be shared by app workloads)
@@ -136,7 +137,10 @@ private:
       };
       if (!admitting() || generation != m_generation || !row->commit()) { fn(nullptr); return; }
       ZmRef<Series> series = new Series{this, ZdbRowRef<DB::Series>{row}};
-      series->open(ZuMv(fn));
+      if constexpr (ZuIsSame<Series, StringSeries>{})
+	series->open(ZuMv(fn), true);
+      else
+	series->open(ZuMv(fn));
     });
   }
 
@@ -147,7 +151,7 @@ private:
     run(shard, [
       this, shard, name = ZuMv(name), epoch, fn = ZuMv(fn)
     ]() mutable {
-      if (!admitting()) { fn(nullptr); return; }
+      if (!admitting() || reserved(name)) { fn(nullptr); return; }
       seriesTbl()->find<1>(shard, ZuFwdTuple(name), [
 	this, shard, generation = uint64_t(m_generation), name, epoch, fn = ZuMv(fn)
       ](ZdbRowRef<DB::Series> row) mutable {
@@ -174,10 +178,6 @@ public:
     Shard shard, IDString name,
     OpenSeriesFn<Series<Decoder>> fn)
   {
-    if (reserved(name)) {
-      run(shard, [fn = ZuMv(fn)] { fn(nullptr); });
-      return;
-    }
     openSeries_<Series<Decoder>, Create>(
       shard, ZuMv(name), ZuTime{0}, ZuMv(fn));
   }
@@ -186,14 +186,20 @@ public:
     Shard shard, IDString name, ZuTime epoch,
     OpenSeriesFn<TimeSeries> fn)
   {
-    if (reserved(name)) {
-      run(shard, [fn = ZuMv(fn)] { fn(nullptr); });
-      return;
-    }
     openSeries_<TimeSeries, Create>(
       shard, ZuMv(name), epoch, ZuMv(fn));
   }
 
+  template <bool Create>
+  void openStringSeries(
+    Shard shard, IDString name, OpenSeriesFn<StringSeries> fn)
+  {
+    openSeries_<StringSeries, Create>(
+      shard, ZuMv(name), ZuTime{0}, ZuMv(fn));
+  }
+
+  DictLimits dictLimits() const { return m_dictLimits; }
+  ZdbTable<DB::Dict> *dictTbl() const { return m_dictTbl; }
   ZdbTable<DB::Frame> *frameTbl() const { return m_frameTbl; }
   ZdbTable<DB::Series> *seriesTbl() const { return m_seriesTbl; }
   ZdbTable<DB::BlkInt> *blkIntTbl() const { return m_blkIntTbl; }
@@ -210,6 +216,8 @@ private:
 private:
   Zdb				*m_db = nullptr;
   ZmAtomic<int>		m_state = StoreState::Uninitialized;
+  DictLimits			m_dictLimits;
+  ZdbTblRef<DB::Dict>		m_dictTbl;
   ZdbTblRef<DB::Frame>		m_frameTbl;
   ZdbTblRef<DB::Series>		m_seriesTbl;
   ZdbTblRef<DB::BlkInt>		m_blkIntTbl;
@@ -270,7 +278,12 @@ inline bool Series<Decoder>::frameEditPending() const
 template <typename Decoder>
 inline void Series<Decoder>::saveFailed(BlkOffset blkOffset)
 {
-  auto event = error("save block failed", blkOffset);
+  saveFailed(error("save block failed", blkOffset));
+}
+
+template <typename Decoder>
+inline void Series<Decoder>::saveFailed(ZeException event)
+{
   ZiLogEvent(event);
   auto db = blkDataTbl()->db();
   db->run([db] { if (db->active()) db->fail(); });

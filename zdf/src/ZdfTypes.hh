@@ -45,9 +45,16 @@ namespace SeriesType {
   enum {
     Int = 1, IntDelta = 2, IntDelta2 = 3,
     Decimal = 4, DecimalDelta = 5, DecimalDelta2 = 6,
-    Float = 7, Time = 8
+    Float = 7, Time = 8, String = 9
   };
 }
+
+struct DictLimits {
+  uint32_t	dictEntries = 65536;
+  uint64_t	dictBytes = 4194304;
+};
+
+ZuDerive(DictString, (ZtString<ZtStringHeapID<"Zdf.Dict.String">>));
 
 using BlkOffset = uint64_t;		// block offset
 using Offset = uint64_t;		// value offset

@@ -5,7 +5,9 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/ZuSwitch.hh>
+#include <zof/ZmPolymorph.hh>
 #include <zof/ZtScratch.hh>
+#include <zof/ZdfBlk.hh>
 #include <zof/ZdfStore.hh>
 
 namespace Zdf {
@@ -40,7 +42,7 @@ void DataFrame::invalidate()
 {
   m_failed = true;
   for (auto &column : m_columns)
-    column.series.cdispatch([](auto, const auto &series) { series->m_generation = 0; });
+    column.series.cdispatch([](auto, const auto &series) { series->invalidate(); });
 }
 
 void DataFrame::saveStarts(Starts starts, ZmFn<void(bool)> fn)
@@ -92,6 +94,8 @@ unsigned DataFrame::Column::valueType() const
   switch (codec) {
     case Codec::Int: case Codec::IntDelta: case Codec::IntDelta2:
       return ColumnValue::Index<int128_t>{};
+    case Codec::String:
+      return ColumnValue::Index<ZuCSpan>{};
     case Codec::Float:
       return ColumnValue::Index<double>{};
     default:
@@ -144,6 +148,11 @@ Event DataFrame::describe(const ZfVSchema *schema, Columns &columns)
 	break;
       case TC::Decimal:
 	column.codec = delta2 ? Codec::Delta2 : delta ? Codec::Delta : Codec::Plain;
+	break;
+      case TC::String:
+	if (delta || delta2 || (props & Prop::Index()))
+	  return fieldError(field->id, "strings cannot use Index, Delta or Delta2");
+	column.codec = Codec::String;
 	break;
       case TC::Float:
 	if (delta || delta2) return fieldError(field->id, "invalid floating-point codec");
@@ -216,7 +225,7 @@ ZmRef<RowBinding> DataFrame::project(ZfVSchema *schema)
 template <unsigned Code> void RowBinding::bindField(Field &entry)
 {
   if constexpr (Code == TC::Time || Code == TC::Float ||
-      Code == TC::Decimal ||
+      Code == TC::Decimal || Code == TC::String ||
       Code == TC::Int8 || Code == TC::UInt8 ||
       Code == TC::Int16 || Code == TC::UInt16 ||
       Code == TC::Int32 || Code == TC::UInt32 ||
@@ -226,7 +235,7 @@ template <unsigned Code> void RowBinding::bindField(Field &entry)
     if constexpr (Code == TC::code) entry.readable = bool(entry.field->get.get_.fn);
     ZfVField_Codes(ZdfFieldGetter)
 #undef ZdfFieldGetter
-    if constexpr (Code != TC::Time && Code != TC::UInt128)
+    if constexpr (Code != TC::Time && Code != TC::UInt128 && Code != TC::String)
       entry.get = [](const Field &f, const void *o) -> ColumnValue {
 	auto value = f.field->get.get<Code>(o, f.slot);
 	if constexpr (Code == TC::Decimal || Code == TC::Float)
@@ -237,6 +246,8 @@ template <unsigned Code> void RowBinding::bindField(Field &entry)
     entry.set = [](const Field &f, void *o, ColumnValue v, ZuTime time) {
       if constexpr (Code == TC::Time) {
 	f.field->set.set<Code>(o, f.slot, time);
+      } else if constexpr (Code == TC::String) {
+	f.field->set.set<Code>(o, f.slot, v.p<ZuCSpan>());
       } else if constexpr (Code == TC::Float) {
 	f.field->set.set<Code>(o, f.slot, v.p<double>());
       } else if constexpr (Code == TC::Decimal) {
@@ -342,10 +353,7 @@ bool RowBinding::write(TimeFn provider, ReadyFn ready, ErrorFn error)
 DFWriter::DFWriter(
   RowBinding *binding, RowBinding::TimeFn timeFn,
   RowBinding::ReadyFn ready, ErrorFn error) :
-  m_binding{binding}, m_timeFn{ZuMv(timeFn)}, m_ready{ZuMv(ready)}, m_error{ZuMv(error)}
-{
-  m_checkedValues.length(binding->checkedFields().length(), false);
-}
+  m_binding{binding}, m_timeFn{ZuMv(timeFn)}, m_ready{ZuMv(ready)}, m_error{ZuMv(error)} { }
 
 bool DFWriter::start()
 {
@@ -358,9 +366,13 @@ bool DFWriter::start()
       if (!w) return false;
       using Ref = decltype(w);
       using Value = typename Ref::T::Value;
+      if constexpr (ZuIsSame<Value, ZuCSpan>{}) m_labels.push(Label{{}, j});
       m_writers.push(BoundWriter{WriterRef{ZuMv(w)},
 	[](const WriterRef &writer, const ColumnValue &value) {
-	  return writer.p<Ref>()->write(value.p<Value>());
+	  if constexpr (ZuIsSame<Value, ZuCSpan>{})
+	    return writer.p<Ref>()->writeCode(value.p<int128_t>());
+	  else
+	    return writer.p<Ref>()->write(value.p<Value>());
 	}});
       return true;
     });
@@ -369,6 +381,7 @@ bool DFWriter::start()
       return false;
     }
   }
+  if (!m_labels) m_checkedValues.length(m_binding->checkedFields().length(), false);
   m_pending = m_writers.length();
   for (unsigned j = 0; j < columns.length() && !m_stopped; ++j) {
     const auto &column = columns[j];
@@ -470,6 +483,20 @@ bool DFWriter::write(const ZfVSchema *schema, const void *row)
   if (!df->opened()) { fail(df->reopenError()); return false; }
   if (df->m_appending || df->m_editEnd != MaxOffset) return false;
   const auto offset = df->count();
+  if (m_labels) {
+    df->appending(true);
+    auto values = ZtScratch(Values, m_writers.length());
+    auto error = appendRow(row, offset, values);
+    const bool notify = !error && df->following();
+    clearLabels(notify ? &values : nullptr);
+    df->appending(false);
+    if (error) {
+      if (!m_stopped) fail(ZuMv(error));
+      return false;
+    }
+    if (notify) df->notify(offset, values);
+    return true;
+  }
   auto external = m_timeFn ? m_timeFn(row) : ZuTime{};
   if (m_stopped) return false;
   const auto appending = df->m_appending;
@@ -496,7 +523,6 @@ bool DFWriter::write(const ZfVSchema *schema, const void *row)
     }
   }
   const bool notify = df->m_readers;
-  using Values = ZtArray<ColumnValue, ZtArrayHeapID<"Zdf.Append.Values">>;
   auto rowValues = ZtScratch(Values, notify ? m_writers.length() : 0);
   bool ok = true;
   unsigned i = 0, j = 0;
@@ -540,6 +566,105 @@ bool DFWriter::write(const ZfVSchema *schema, const void *row)
   return true;
 }
 
+// Stage physical values for inserts and string-bearing appends. The label
+// candidate must own a getter's temporary before evaluating the next field.
+Event DFWriter::prepare(const void *row, Offset offset, Values &values)
+{
+  const auto &df = m_binding->frame();
+  const auto &columns = df.columns();
+  const auto external = m_timeFn ? m_timeFn(row) : ZuTime{};
+  auto cancelled = [this] { return m_stopped || m_stopRequested || m_failed; };
+  unsigned next = 0;
+  for (unsigned i = 0, n = columns.length(); i < n && !cancelled(); ++i) {
+    const auto &column = columns[i];
+    const auto &f = m_binding->field(i);
+    ColumnValue value;
+    if (column.codec == DataFrame::Codec::Time) {
+      auto time = f.field ? f.field->get.get<TC::Time>(row, f.slot) : external;
+      int64_t nsec;
+      if (!column.series.p<ZmRef<TimeSeries>>()->timeOffset(time, nsec))
+	return fieldError(column.field->id, "invalid timestamp offset");
+      value = TimeSeries::decimalOffset(nsec);
+    } else if (f.field->type->code == TC::UInt128) {
+      auto raw = f.field->get.get<TC::UInt128>(row, f.slot);
+      if (raw == ZuCmp<uint128_t>::null()) value = ZuCmp<int128_t>::null();
+      else if (raw <= uint128_t(ZuCmp<int128_t>::maximum())) value = int128_t(raw);
+      else return ZeEXCEPT(Error, "Zdf", ([
+	field = FrameString{column.field->id}, offset
+      ](auto &s) {
+	s << field << ": UInt128 exceeds the integer series range at offset " << offset;
+      }));
+    } else if (column.codec == DataFrame::Codec::String) {
+      auto text = f.field->get.get<TC::String>(row, f.slot);
+      if (cancelled()) break;
+      auto &label = m_labels[next++].pending;
+      const auto &writer = m_writers[i].ref.p<ZmRef<StringSeries::Writer>>();
+      if (auto error = writer->prepare(text, label, offset))
+	return ZeEXCEPT(Error, "Zdf", ([
+	  field = FrameString{column.field->id}, error = ZuMv(error)
+	](auto &s) {
+	  s << field << ": " << error;
+	}));
+      value = label.code;
+    } else if (m_inserting) {
+      value = f.get(f, row);
+      if (value.is<ZuDecimal>()) {
+	auto decimal = value.p<ZuDecimal>();
+	if (*decimal && !ZuDecimal::valid(decimal.value))
+	  return fieldError(column.field->id, "decimal out of range");
+      }
+    }
+    values.push(ZuMv(value));
+  }
+  if (cancelled()) return ZeEXCEPT(Error, "Zdf", "writer closed during row validation");
+  if (!df.opened()) return df.reopenError();
+  return {};
+}
+
+Event DFWriter::commitLabels()
+{
+  for (auto &label : m_labels) {
+    const auto &writer = m_writers[label.index].ref.p<ZmRef<StringSeries::Writer>>();
+    if (!writer->commit(label.pending)) {
+      auto field = m_binding->frame().columns()[label.index].field;
+      return fieldError(field->id, "dictionary insertion failed");
+    }
+  }
+  return {};
+}
+
+void DFWriter::clearLabels(Values *values)
+{
+  // A live callback may append recursively. Give it this invocation's row
+  // buffer with stable dictionary views and release the shared staging.
+  for (auto &label : m_labels) {
+    if (values) (*values)[label.index] = label.pending.text;
+    label.pending = {};
+  }
+}
+
+Event DFWriter::appendRow(const void *row, Offset offset, Values &values)
+{
+  if (auto error = prepare(row, offset, values)) return error;
+  if (auto error = commitLabels()) return error;
+  for (unsigned i = 0, n = values.length(); i < n; ++i) {
+    if (m_stopped) return ZeEXCEPT(Error, "Zdf", "writer closed during append");
+    // Unchecked numeric fields keep their ordinary getter and failure order.
+    const auto &f = m_binding->field(i);
+    auto &value = values[i];
+    if (f.get) {
+      value = f.get(f, row);
+      if (m_stopped) return ZeEXCEPT(Error, "Zdf", "writer closed during append");
+    }
+    const auto &writer = m_writers[i];
+    if (!writer.write(writer.ref, value)) {
+      auto field = m_binding->frame().columns()[i].field;
+      return fieldError(field->id, "row append failed");
+    }
+  }
+  return {};
+}
+
 bool DFWriter::appendTime(unsigned i, ZuTime time, ColumnValue *value)
 {
   if (m_stopped) return false;
@@ -561,10 +686,9 @@ void DFWriter::appendError(unsigned i, Offset offset)
   })));
 }
 
-class DFWriter::Insert : public ZmHeap<Insert>, public ZmObject {
+class DFWriter::Insert : public ZmHeap<Insert>, public ZmPolymorph {
 friend inline ZuStringT<"Zdf.Frame.Insert"> ZmHeapID(Insert *);
 
-  using Values = ZtArray<ColumnValue, ZtArrayHeapID<"Zdf.Insert.Values">>;
   template <typename T> struct Neighbors { T values[2]; };
   using Adjacent = ZuTuple<Neighbors<ZuDecimal>, Neighbors<double>, Neighbors<int128_t>>;
   enum { Validate, Apply, Catalog, Done };
@@ -574,44 +698,9 @@ public:
     m_writer{writer}, m_rank{rank}, m_fn{ZuMv(fn)} { }
 
   void start(const void *row) {
-    auto &binding = *m_writer->m_binding;
-    const auto &columns = frame().columns();
-    const auto external = m_writer->m_timeFn ? m_writer->m_timeFn(row) : ZuTime{};
-    m_values.size(columns.length());
-    for (unsigned i = 0; i < columns.length() && !m_writer->m_stopRequested; ++i) {
-      const auto &column = columns[i];
-      const auto &f = binding.m_fields[i];
-      ColumnValue value;
-      if (column.codec == DataFrame::Codec::Time) {
-	auto time = f.field ? f.field->get.get<TC::Time>(row, f.slot) : external;
-	int64_t nsec;
-	if (!column.series.p<ZmRef<TimeSeries>>()->timeOffset(time, nsec)) {
-	  finish(fieldError(column.field->id, "invalid timestamp offset"));
-	  return;
-	}
-	value = TimeSeries::decimalOffset(nsec);
-      } else if (f.field->type->code == TC::UInt128) {
-	auto raw = f.field->get.get<TC::UInt128>(row, f.slot);
-	if (raw == ZuCmp<uint128_t>::null()) value = ZuCmp<int128_t>::null();
-	else if (raw <= uint128_t(ZuCmp<int128_t>::maximum())) value = int128_t(raw);
-	else {
-	  finish(fieldError(column.field->id, "UInt128 exceeds the integer series range"));
-	  return;
-	}
-      } else {
-	value = f.get(f, row);
-	if (value.is<ZuDecimal>()) {
-	  auto decimal = value.p<ZuDecimal>();
-	  if (*decimal && !ZuDecimal::valid(decimal.value)) {
-	    finish(fieldError(column.field->id, "decimal out of range"));
-	    return;
-	  }
-	}
-      }
-      m_values.push(ZuMv(value));
-    }
-    if (m_writer->m_stopRequested) {
-      finish(ZeEXCEPT(Error, "Zdf", "writer closed during insertion validation"));
+    m_values.size(frame().columns().length());
+    if (auto error = m_writer->prepare(row, m_rank, m_values)) {
+      finish(ZuMv(error));
       return;
     }
     auto &df = frame();
@@ -639,6 +728,10 @@ private:
 	if (m_column < columns.length()) {
 	  validate(columns[m_column]);
 	  continue;
+	}
+	if (auto error = m_writer->commitLabels()) {
+	  finish(ZuMv(error));
+	  break;
 	}
 	m_phase = Apply;
 	frame().m_editMutating = true;
@@ -681,30 +774,35 @@ private:
 	  return;
 	}
       }
-      if (!ordered) { ++m_column; return; }
-      const bool before = physical > head;
-      const bool after = physical < series->count();
-      const unsigned length = unsigned(before) + unsigned(after);
-      if (!length) { ++m_column; return; }
       using Value = typename ZuDecay<decltype(series)>::T::Value;
-      auto &neighbors = m_neighbors.template p<Neighbors<Value>>().values;
-      m_pending = true;
-      series->read(physical - before, {neighbors, length}, [
-	self = ZmRef{this}, before, after, length
-      ](ReadResult result) {
-	self->m_pending = false;
-	if (result.type()) { self->finish(ZuMv(result.p<1>())); return; }
-	const auto &neighbors = self->m_neighbors.template p<Neighbors<Value>>().values;
-	const auto &value = self->m_values[self->m_column].p<Value>();
-	if (result.p<0>().filled != length ||
-	    (before && value < neighbors[0]) || (after && neighbors[before] < value)) {
-	  const auto &column = self->frame().columns()[self->m_column];
-	  self->finish(fieldError(column.field->id, "insertion violates index order"));
-	  return;
-	}
-	++self->m_column;
-	self->pump();
-      });
+      if constexpr (ZuIsSame<Value, ZuCSpan>{}) {
+	++m_column;
+      } else if (!ordered) {
+	++m_column;
+      } else {
+	const bool before = physical > head;
+	const bool after = physical < series->count();
+	const unsigned length = unsigned(before) + unsigned(after);
+	if (!length) { ++m_column; return; }
+	auto &neighbors = m_neighbors.template p<Neighbors<Value>>().values;
+	m_pending = true;
+	series->read(physical - before, {neighbors, length}, [
+	  self = ZmRef{this}, before, after, length
+	](ReadResult result) {
+	  self->m_pending = false;
+	  if (result.type()) { self->finish(ZuMv(result.p<1>())); return; }
+	  const auto &neighbors = self->m_neighbors.template p<Neighbors<Value>>().values;
+	  const auto &value = self->m_values[self->m_column].p<Value>();
+	  if (result.p<0>().filled != length ||
+	      (before && value < neighbors[0]) || (after && neighbors[before] < value)) {
+	    const auto &column = self->frame().columns()[self->m_column];
+	    self->finish(fieldError(column.field->id, "insertion violates index order"));
+	    return;
+	  }
+	  ++self->m_column;
+	  self->pump();
+	});
+      }
     });
   }
 
@@ -727,15 +825,20 @@ private:
       using Value = typename ZuDecay<decltype(w)>::T::Value;
       auto physical = inPrefix ? Offset{0} : m_rank - column.start;
       auto gap = inPrefix ? column.start - m_rank : Offset{0};
-      if (!w->insertAt(physical, value.p<Value>(), [
-	self = ZmRef{this}
-      ](LookupResult result) {
+      using LookupFn = StringSeries::LookupFn;
+      auto done = LookupFn{ZmRef{this}, [](Insert *self, LookupResult result) {
 	self->m_pending = false;
 	if (result.type()) { self->fail(ZuMv(result.p<1>())); return; }
 	++self->m_changed;
 	++self->m_column;
 	self->pump();
-      }, gap, false) && m_pending)
+      }};
+      bool started;
+      if constexpr (ZuIsSame<Value, ZuCSpan>{})
+	started = w->insertCode(physical, value.p<int128_t>(), ZuMv(done), gap, false);
+      else
+	started = w->insertAt(physical, value.p<Value>(), ZuMv(done), gap, false);
+      if (!started && m_pending)
 	fail(fieldError(column.field->id, "insertion was rejected"));
     });
   }
@@ -747,6 +850,7 @@ private:
 
   void finish(LookupResult result) {
     m_phase = Done;
+    m_writer->clearLabels();
     auto &df = frame();
     bool inserted = !result.type();
     if (inserted && m_starts)
@@ -798,7 +902,9 @@ void DFWriter::insertAt(Offset rank, const ZfVSchema *schema, const void *row, I
     return;
   }
   auto end = df.count();
-  if (rank > end || end >= MaxOffset - 1) {
+  // Every physical column, including a materialized prefix, fits in the
+  // logical end. Check the block offset limit before registering any label.
+  if (rank > end || end >= Blk::OffsetMask) {
     fn(ZeEXCEPT(Error, "Zdf", "dataframe insertion rank out of range"));
     return;
   }

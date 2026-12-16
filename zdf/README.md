@@ -4,10 +4,10 @@
 [`Zdb`](../zdb/README.md). Its dataframe/series model maps naturally to NumPy
 arrays. Think of a series as one homogeneous one-dimensional array and a
 dataframe as a collection of named arrays sharing a logical row axis. In a
-tick dataframe, for example, `time[i]`, `price[i]` and `size[i]` describe one
+tick dataframe, `time[i]`, `price[i]`, `size[i]` and `venue[i]` describe one
 observation even though each series has its own type and compression.
 
-`Zdf` stores each column as an append-only series of compressed blocks, indexes
+`Zdf` stores each column as a series of compressed blocks, indexes
 block metadata in memory, and loads block payloads through the `Zdb` row
 cache. Readers can scan a column's history and continue receiving new values
 after a separate caught-up signal.
@@ -21,7 +21,8 @@ independently or select fields together in a row-aligned projection.
 
 - Runtime dataframe schemas with native C++ and runtime tuple bindings.
 - Standalone `int128_t`, `ZuDecimal` and `double` series, plus `TimeSeries` for timestamps.
-- Append-only writers with one active writer per series.
+- Dictionary-compressed UTF-8 labels in standalone series and dataframe columns.
+- One active writer per series for appends and positional inserts.
 - Asynchronous historical reads, forward and reverse repositioning, and live
   tailing without changing reader objects.
 - Offset seeks and lower-bound value searches for monotonically increasing
@@ -52,11 +53,12 @@ type APIs. Include `ZdfStats.hh` separately for rolling statistics.
 
 The principal types are:
 
-- `Zdf::Store`: owns the six `Zdb` tables and maps logical shards to
+- `Zdf::Store` owns the seven `Zdb` tables and maps logical shards to
   `ZiMultiplex` threads.
 - `Zdf::DataFrame` holds the ordered series and stored schema for a dataframe.
   Bindings determine the row layout used by each reader or writer.
 - `Zdf::Series<Decoder>` and `Zdf::TimeSeries`: independently openable series.
+- `Zdf::StringSeries` exposes labels as `ZuCSpan` values and owns their dictionary.
 - `Zdf::Writer<Decoder>`: one append session for one series.
 - `Zdf::Reader<Decoder>` and `Reader::Ctrl`: asynchronous read stream and its
   callback control interface.
@@ -65,23 +67,26 @@ The principal types are:
 ## Dataframe schema
 
 Mark every persisted column with the `ZuFieldProp::Series` property in its
-`ZfStruct` declaration. Other reflected fields are ignored by `Zdf`. A
-usable dataframe needs at least one `Series` field.
+`ZfStruct` declaration. A dataframe needs at least one `Series` field.
+Other fields can hold a frame ID or constants.
 
 ```c++
+using namespace ZuFieldProp;
+
 struct Tick {
-  uint64_t seqNo;
-  ZuTime  time;
-  double  price;
-  int64_t size;
+  uint64_t	seqNo;
+  ZuTime	time;
+  double	price;
+  int64_t	size;
+  ZuCSpan	venue;
 };
 
 ZfStruct(, Tick,
-  (seqNo, (Ctor<0>, Series, Index, Delta),					UInt64),
-  (time,   (Ctor<1>, Series, Index, Delta, Deflt<"2020/01/01"_z>),	Time),
-  (price,  (Ctor<2>, Series),							Float),
-  (size,   (Ctor<3>, Series, Delta),						Int64));
-
+  (seqNo,	(Ctor<0>, Series, Index, Delta),			UInt64),
+  (time,	(Ctor<1>, Series, Index, Delta, Deflt<"2020/01/01"_z>),	Time),
+  (price,	(Ctor<2>, Series),					Float),
+  (size,	(Ctor<3>, Series, Delta),				Int64),
+  (venue,	(Ctor<4>, Series),					String));
 ```
 
 The catalog stores the schema JSON, full version, epoch and logical starting
@@ -96,6 +101,7 @@ zero-based position. The same key and shard mapping apply across versions.
 | `Decimal` | `ZuDecimal` | `DecimalDecoder` | plain, `Delta`, `Delta2` |
 | `Float` | `double` | `FloatDecoder` (Chimp) | built in |
 | `Time` | decimal seconds in column reads, `ZuTime` in timestamp bindings | `DecimalDecoder` | delta |
+| `String` | dictionary code on disk, `ZuCSpan` on read | `IntDecoder` | plain |
 
 `Delta` compresses the first derivative and `Delta2` the second derivative.
 Specify at most one. `Index` marks a field for ordered lookup. Append values
@@ -135,8 +141,17 @@ The mantissa is the nanosecond offset multiplied by 10⁹.
 `TimeSeries::time(ZuDecimal)` recovers the exact nanosecond offset and
 returns the corresponding `ZuTime`.
 
-Boolean, string, byte-vector, `DateTime`, UDT and vector fields are outside
-the supported series type set.
+Supply UTF-8 without a byte order mark (BOM). The caller is responsible
+for encoding. Zdf neither validates UTF-8 nor handles a BOM. Nonempty
+labels compare byte for byte, including case and embedded zero bytes.
+Use an explicit length for input containing zeros. Every zero-length
+input means null and consumes no entry.
+
+String series reject `Index`, `Delta` and `Delta2`. Codes follow first use,
+so searching by code would give the wrong lexical order. Select rows by a
+numeric or time index instead. Boolean, `CString`, byte-vector, `DateTime`,
+UDT and vector fields remain outside the supported series type set.
+The [Parquet adapter](../zdf_pq/README.md) excludes varying string columns.
 
 ## Storage and caching
 
@@ -149,7 +164,9 @@ present in the database configuration:
 - `zdf.blk_int` stores block offsets, counts and signed 128-bit last values.
 - `zdf.blk_decimal` stores block offsets, counts and decimal last values.
 - `zdf.blk_float` stores block offsets, counts and floating-point last values.
-- `zdf.blk_data` stores compressed payloads for all three value types.
+- `zdf.blk_data` stores compressed payloads for every series.
+- `zdf.dict` stores each nonempty label once per string series, keyed by
+  series ID and code. String codes use `zdf.blk_int` and `zdf.blk_data`.
 
 New timestamp blocks encode nanosecond offsets directly. Decimal blocks
 can use a compact scale for prices while preserving values with additional
@@ -188,30 +205,28 @@ not exceed the shard count, and a DB supports at most 64 shards.
 ## Store lifecycle
 
 The `Zdb`, `ZiMultiplex`, and `Zdf::Store` objects must outlive every dataframe,
-series, reader, writer, and pending callback. The essential initialization
-order is:
+series, reader, writer, and pending callback. In this example, `dbNode` and
+`cf` point to the Zdb and Zdf configuration nodes. Capture the limits before
+moving the database configuration into Zdb. The
+[example session](example/zdfexample.hh) shows a complete startup and shutdown.
 
 ```c++
 ZmRef<Zdb> db = new Zdb;
 ZuPtr<ZiMultiplex> mx = new ZiMultiplex{mxParams};
 ZuPtr<Zdf::Store> store = new Zdf::Store;
 
-mx->start();
-
-ZdbCf dbCf{cf->resolve("zdb")};
-Zdf::Store::dbCf(cf, dbCf);       // inject/configure the six Zdf tables
+ZdbCf dbCf{dbNode};
+auto limits = Zdf::Store::dbCf(cf, dbCf);
 db->init(ZuMv(dbCf), mx, handler, backingStore);
-store->init(db);
+store->init(db, limits);
 
-db->start();                      // wait for the Zdb up callback
-store->run(0, [store = store.ptr()] {
-  store->open([store](bool ok) {
-    if (!ok) {
-      // initialization/recovery failed
-      return;
-    }
-    // The store is ready; open dataframes or standalone series here.
-  });
+mx->start();
+db->start();
+
+// After handler.upFn reports activation, open the catalog.
+store->open([](bool ok) {
+  if (!ok) return;
+  // Open dataframes or standalone series here.
 });
 ```
 
@@ -223,6 +238,24 @@ callbacks, and release their references before stopping `Zdb`. Then stop the
 database, call `store->final()` to release table references, finalize `Zdb`,
 and stop the multiplexer. Use `Store::close()` to stop admission on database
 deactivation.
+
+### String dictionary limits
+
+Set these optional positive counts beside `threads` on the node passed to
+`Store::dbCf()`. The store copies the resulting `Zdf::DictLimits` at
+initialization. Each open string series has its own budget.
+
+| Setting | Default | What counts |
+| --- | ---: | --- |
+| `dictEntries` | 65,536 | Distinct nonempty labels |
+| `dictBytes` | 4,194,304 | Sum of those labels' byte lengths |
+
+The dictionary grows on demand and stays in memory while the series is
+open. Allow room for hash nodes, span slots and allocator overhead in
+addition to the text. At the defaults, 100 open dictionaries could hold
+400 MiB of text. A smaller limit on restart can prevent an existing series
+or its frame from opening. Raise the indicated setting to cover the stored
+usage and reopen. Zdf never renumbers or drops labels to fit the new limits.
 
 ## Shards and callbacks
 
@@ -264,6 +297,12 @@ Wait for the open callback before opening the same key again. Opens for
 different keys can overlap. A compatible reopen shares the active frame
 and uses its original epoch.
 
+`frame->series<S>(i)` returns a `ZmRef<S>`. The untyped
+`frame->series(i)` returns a `DataFrame::SeriesRef`. Both references
+retain the component independently of the dataframe. A component can
+outlive its frame. If reopening the frame would create another instance
+of that same series, release the old component before reopening.
+
 ```cpp
 store->openDF({"market", "ticks"}, ZuSemVer{1, 0, 0},
   ZfSchema<Tick>::instance(), Zdf::OpenMode::CreateIfMissing, {},
@@ -304,6 +343,7 @@ Bind the schema for the objects the application will append and acquire
 a writer on the dataframe shard.
 
 ```cpp
+Tick tick{100, ZuTime{"2026/12/16"}, 101.5, 20, "XNAS"};
 auto binding = df->bind(ZfSchema<Tick>::instance());
 binding.write(
   [tick](Zdf::FrameWriter<Tick> writer) {
@@ -317,6 +357,11 @@ through its ready or error callback. Columns append in order. An error
 can leave an earlier column advanced once appending starts. Followers
 receive only completed rows. Repair a short series with its direct writer,
 stop that writer, and acquire a new dataframe writer once all logical ends agree.
+
+For rows with strings, Zdf checks all new labels against their budgets,
+checks integer conversions and computes timestamp offsets before advancing
+any column. A limit error identifies the field, row and setting. Once the
+writer has stopped, a new writer can append known labels and nulls.
 
 Use `FrameWriter::insertAt(rank, row, done)` to insert a complete row at a
 logical offset on the frame shard. The rank can range from the retained
@@ -339,15 +384,15 @@ failure handler. Wait for the writer's stop callback to drain local saves.
 
 ## Reading and aligning columns
 
-Column buffers, live rows and index searches use the same three value types.
-For the tick above, read `seqNo` and `size` as integers, `price` as a double
-and `time` as decimal seconds relative to the epoch.
+For the tick above, read `seqNo` and `size` as integers, `price` as a double,
+`time` as decimal seconds relative to the epoch and `venue` as a text span.
 
 | Column | Read buffer | Row accessor | Index key |
 | --- | --- | --- | --- |
 | Integer | `ZuSpan<int128_t>` | `RowView::integer(i)` | `int128_t` |
 | Decimal or time | `ZuSpan<ZuDecimal>` | `RowView::decimal(i)` | `ZuDecimal` |
 | Floating point | `ZuSpan<double>` | `RowView::floating(i)` | `double` |
+| String | `ZuSpan<ZuCSpan>` | `RowView::string(i)` | Unsupported |
 
 Use dataframe `read` with ordered `ReadColumn` entries containing indexes
 and typed spans. Mismatched buffers and null or mistyped search keys are
@@ -356,14 +401,15 @@ the primary timestamp. The finite completion returns either a `ReadRange`
 or a `ZeException`. Keep the buffers alive through completion.
 
 For example, read one projected row starting at the first sequence at
-or above 100. Here `sequence`, `price`, and `size` are caller-owned arrays
-with one element each, kept alive through `done`.
+or above 100. Here `sequence`, `price`, `size` and `venue` are caller-owned
+arrays with one element each, kept alive through `done`.
 
 ```cpp
 const Zdf::ReadColumn columns[]{
   {df->seriesIndex("seqNo"), ZuSpan<int128_t>{sequence}},
   {df->seriesIndex("price"), ZuSpan<double>{price}},
-  {df->seriesIndex("size"), ZuSpan<int128_t>{size}}
+  {df->seriesIndex("size"), ZuSpan<int128_t>{size}},
+  {df->seriesIndex("venue"), ZuSpan<ZuCSpan>{venue}}
 };
 df->readBy(df->seriesIndex("seqNo"), int128_t{100}, columns, ZuMv(done));
 ```
@@ -386,8 +432,15 @@ auto tupleReader = runtime.follow(0, [](Zdf::Offset offset, const ZfVTuple &row)
 
 Dataframe offsets are logical. Direct series offsets begin at each
 column's first stored value. A dataframe read returns intrinsic nulls
-before a column's start, including `ZuCmp<T>::null()` for integers and
-NaN for doubles. Purged rows remain outside the retained range.
+before a column's start, including `ZuCmp<T>::null()` for integers,
+NaN for doubles and an empty span for strings. Purged rows remain outside
+the retained range.
+
+Bulk string results borrow dictionary bytes. Keep the series or dataframe
+alive while using them. Callback views borrow values for that invocation.
+To keep text independently, copy it into an owning string. Bindings copy
+text into owning fields during row population. For borrowed fields,
+`readOwned()` keeps the frame alive as long as the owned row exists.
 
 Series and dataframe subscriptions signal `caughtUp()` once at the end
 of replay. An indexed dataframe follower searches up to the end captured
@@ -478,6 +531,44 @@ Useful series inspection methods, all shard-affined, are `head()`,
 overestimate of compressed bytes: it assumes every block except the active
 last block occupies the full 4 KiB.
 
+### String series
+
+Use `openStringSeries<true>` to create or reopen a series. Pass `false`
+to find an existing one. Share the returned handle until all users have
+finished, then release it before reopening the same name.
+
+```cpp
+store->openStringSeries<true>(shard, "orders/venue", [](ZmRef<Zdf::StringSeries> series) {
+  if (!series) return;
+  series->write(
+    [](ZmRef<Zdf::StringSeries::Writer> writer) {
+      constexpr const char *venues[]{"XNAS", "XNAS", "", "ARCX"};
+      for (auto venue : venues)
+	if (!writer->write(venue)) break;
+      writer->stop([] { /* Local saves have settled. */ });
+    },
+    [](ZeException error) { ZiLogEvent(ZuMv(error)); });
+});
+```
+
+On a fresh series this uses two dictionary entries and eight bytes of text.
+Check usage on the shard with `series->dictEntries()` and `series->dictBytes()`.
+Read into caller-owned span slots with `series->read(first, slots, done)`,
+where `slots` is a `ZuSpan<ZuCSpan>`. The four results are `XNAS`, `XNAS`,
+null and `ARCX`.
+
+Zdf assigns each new label the next code even when inserting it before
+older labels. Reopening loads all entries in code order. Block payloads
+load on demand. Appending `XNAS` again reuses the first entry. A missing
+code fails the read with the series and offset.
+
+Zdf submits each new dictionary entry to Zdb before any block that uses
+it. A rejected local insert follows the block-save failure path. Accepted
+entries keep their codes and count against both budgets even if a later
+failure prevents the observation from reaching a block. Writer stop
+reports local completion. [Zdb](../zdb/README.md#ordinary-operations)
+handles durability, replication and recovery.
+
 ## Retention and purge
 
 `Reader::Ctrl::purge()` advances the series' logical head toward the reader's
@@ -487,6 +578,11 @@ block is retained. The in-memory head advances after the stored first
 retained block is committed. A rejected purge leaves the head unchanged.
 If a failed update invalidates the metadata row, release the handle and
 reopen the series before purging again.
+
+Purging a string series preserves its entire dictionary. Later blocks and
+active readers can still refer to earlier labels. Purge never restores
+capacity for new labels. Known labels and nulls remain writable at either
+limit.
 
 The open series index excludes the purged prefix. Old block indexes and
 payloads remain in the backing database. Physical archival or deletion
@@ -534,12 +630,12 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
 
 - Dataframe fields are independent series, not an atomic row store.
 - A dataframe must contain at least one reflected `Series` field.
-- Series are append-only; there is no point update, truncation, or dataframe
-  deletion API.
+- Writers support append and insertion. There is no point update, truncation
+  or dataframe deletion API.
 - One writer is allowed per series; readers may be historical or live.
 - Value search requires monotonic non-decreasing data and is not validated.
-- Rebuild consumers and open fresh stores when upgrading from the earlier
-  split series tables or integer block encodings.
+- Register all seven tables on every host. Rebuild consumers for the new
+  initialization API and column unions. Use fresh stores with this build.
 - Purge is logical and coarse-grained, not physical database reclamation.
 - Compatible schema changes take effect on open between runs.
 - Stop readers and writers and drain outstanding work before `Store::final()`.
@@ -550,6 +646,7 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
 - `src/ZdfRead.hh` and `src/ZdfRead.cc` handle column reads and followers.
 - `src/ZdfSeries.hh`: block index, series, asynchronous reader/writer state
   machines, live delivery, and purge.
+- `src/ZdfString.hh` and `src/ZdfString.cc` implement string series and dictionaries.
 - `src/ZdfCompress.hh`: integer/RLE/delta and floating-point codecs.
 - `src/ZdfBlk.hh`: compact in-memory block header and payload access.
 - `src/ZdfSchema.hh`: persisted `Zdb` table records.

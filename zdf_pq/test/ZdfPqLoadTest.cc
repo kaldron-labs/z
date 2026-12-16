@@ -38,7 +38,7 @@ public:
     auto config = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     m_mx = new ZiMultiplex{ZiMxParams_load("mx", config.mx.p<const ZfCf::AnyNode *>())};
     ZdbCf dbCf{config.zdb.p<const ZfCf::AnyNode *>()};
-    Zdf::Store::dbCf(cf, dbCf);
+    auto limits = Zdf::Store::dbCf(cf, dbCf);
     m_db = new DB{this};
     m_db->init(ZuMv(dbCf), m_mx, ZdbHandler{
       .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->owner->m_ready.post(); },
@@ -49,7 +49,7 @@ public:
 	owner.m_ready.post();
       }
     }, zdftest::testStore({}));
-    m_store.init(m_db);
+    m_store.init(m_db, limits);
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start())) return false;
     m_ready.wait();
     return !m_failed && ZmBlock<bool>{}([this](auto done) {
@@ -228,6 +228,26 @@ static void rejectVaryingText(Zdf::Store &store, const Zi::Path &path)
     store.openDF({"var_text", "AAPL"}, done);
   });
   ZuCheckRT(!frame);
+
+  // The native schema is valid, but the export profile still excludes it.
+  ZfFactory schema;
+  auto text = schema.addType(ZfFieldTC::String);
+  schema.addField(text, "venue", ZfVFieldProp::Series());
+  schema.finish();
+  frame = ZmBlock<ZmRef<DataFrame>>{}([&store, &schema](auto done) {
+    store.openDF({"native_text", "AAPL"}, {1, 0, 0}, &schema,
+      OpenMode::CreateIfMissing, done);
+  });
+  ZuCheckRT(frame);
+  if (!frame) return;
+  auto saved = ZmBlock<ZdfPq::SaveResult>{}([&store, &path, &frame](auto done) {
+    ZdfPq::save(path, store, frame->frameKey(), done);
+  });
+  ZuCheckRT(saved.is<ZeException>());
+  if (saved.is<ZeException>()) {
+    auto message = ZeString{} << saved.p<ZeException>();
+    ZuCheckRT(ZuCSpan{message}.find("venue at dataframe row 0: unsupported native field") >= 0);
+  }
 }
 
 static void explicitEpoch(Zdf::Store &store, const Zi::Path &path)

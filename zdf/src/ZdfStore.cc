@@ -27,6 +27,8 @@ ZfStructImpl(Frame);
 ZfStructImpl(Frame, FB);
 ZfStructImpl(Series);
 ZfStructImpl(Series, FB);
+ZfStructImpl(Dict);
+ZfStructImpl(Dict, FB);
 ZfStructImpl(BlkInt);
 ZfStructImpl(BlkInt, FB);
 ZfStructImpl(BlkDecimal);
@@ -46,14 +48,20 @@ ZuDerive(StoreThread, (ZtString<ZtStringHeapID<"Zdf.Store.Thread">>));
 ZuDerive(StoreThreads,
   (ZtArray<StoreThread, ZtArrayHeapID<"Zdf.Store.Threads">>));
 
-struct StoreCf {
+struct StoreCf : DictLimits {
   StoreThreads threads;
 };
 
-ZfStruct(, (StoreCf, Cf),
-  (threads, (Mutable),		StringVec));
+// Scan wider than the destination so the range check sees the original magnitude.
+// Twenty decimal digits cover UInt64 and cannot overflow the UInt128 scan.
+using LimitFmt = ZfFieldFmt::NumberFmt<false, ZuFmt::Left<20>>;
 
-void Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
+ZfStruct(, (StoreCf, Cf),
+  (threads,	(Mutable),							StringVec),
+  (dictEntries,	(Mutable, NumberFmt<LimitFmt>, (Range<1U, UINT32_MAX>)),	UInt128),
+  (dictBytes,	(Mutable, NumberFmt<LimitFmt>, (Range<1ULL, UINT64_MAX>)),	UInt128));
+
+DictLimits Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
 {
   StoreCf config;
   ZfCf::handler<StoreCf>(cf).update(config);
@@ -61,6 +69,7 @@ void Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
   constexpr const char *tables[]{
     "zdf.frame",
     "zdf.series",
+    "zdf.dict",
     "zdf.blk_int",
     "zdf.blk_decimal",
     "zdf.blk_float",
@@ -71,17 +80,20 @@ void Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
 
   // Register defaults for the fixed set of DataFrame tables during configuration.
   for (auto tblID: tables) dbCf.tableCf(tblID);
+  return config;
 }
 
-void Store::init(Zdb *db)
+void Store::init(Zdb *db, DictLimits limits)
 {
   ZiAssert(m_state == StoreState::Uninitialized, "Zdf",
     (state = m_state), "invalid state=" << state, return);
 
   m_db = db;
+  m_dictLimits = limits;
   m_dfActive.length(db->nShards());
   m_frameTbl = db->initTable<DB::Frame>("zdf.frame");
   m_seriesTbl = db->initTable<DB::Series>("zdf.series");
+  m_dictTbl = db->initTable<DB::Dict>("zdf.dict");
   m_blkIntTbl = db->initTable<DB::BlkInt>("zdf.blk_int");
   m_blkDecimalTbl = db->initTable<DB::BlkDecimal>("zdf.blk_decimal");
   m_blkFloatTbl = db->initTable<DB::BlkFloat>("zdf.blk_float");
@@ -99,6 +111,7 @@ void Store::final()
   m_frameTbl = nullptr;
 
   m_seriesTbl = nullptr;
+  m_dictTbl = nullptr;
   m_blkIntTbl = nullptr;
   m_blkDecimalTbl = nullptr;
   m_blkFloatTbl = nullptr;
@@ -888,6 +901,7 @@ void Store::Open::dispatchSeries(Codec::T codec, L fn)
     case Codec::Delta2: fn.template operator()<Series<DeltaDecoder<DecimalDelta>>>(); break;
     case Codec::Float: fn.template operator()<Series<FloatDecoder>>(); break;
     case Codec::Time: fn.template operator()<TimeSeries>(); break;
+    case Codec::String: fn.template operator()<StringSeries>(); break;
     default: fail("invalid component codec"); break;
   }
 }

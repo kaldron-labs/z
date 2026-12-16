@@ -21,7 +21,8 @@ inline Module storeModule() {
 }
 
 inline ZuPtr<const ZfCf::AnyNode> testCf(
-  ZuCSpan module, ZuCSpan connect, bool debug, bool multiShard = false)
+  ZuCSpan module, ZuCSpan connect, bool debug,
+  bool multiShard = false, ZuCSpan settings = {})
 {
   if (bool(module) != bool(connect))
     throw ZeEXCEPT(Error, "ZdfTestCf", "specify both ZDB_MODULE and ZDB_CONNECT");
@@ -34,7 +35,7 @@ inline ZuPtr<const ZfCf::AnyNode> testCf(
   }
 
   ZeString cf;
-  cf << "zdb: {\n"
+  cf << settings << "zdb: {\n"
     "  thread: zdb,\n";
   if (multiShard) cf << "  shards: 2,\n  threads: [shard0, shard1],\n";
   cf <<
