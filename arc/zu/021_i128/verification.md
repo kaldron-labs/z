@@ -133,3 +133,11 @@ codes. Open fresh stores when upgrading from the earlier encoding.
 Both `zdf-unit` and `zdf-integration` passed in the primary Clang build and
 the Clang ASan/LSan build. `ZdfCompressTest` also passed Memcheck with zero
 errors and zero bytes in use at exit.
+
+Commit `62988a76f` kept the original leading-zero count for short values.
+Commit `dbf706663` replaced it with six magnitude tests when the payload
+widths changed. The [encoder](../../../zdf/src/ZdfCompress.hh) now uses
+`ZuIntrin::clz` to index a compile-time table for the new widths.
+Clang and GCC emitted a jump table at `-O3 -march=native` on x86-64.
+Both produced identical bytes to `dbf706663` for both signs at the lower
+and upper bounds of every magnitude width from 0 through 127 bits.
