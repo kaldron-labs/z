@@ -41,10 +41,17 @@
 
 namespace Zdf {
 
+// IntHistogram is optimized to compress typical integer frequency distributions,
+// assuming an S curve where most values are small, with the frequency dropping
+// between 32 and 80 bits, and very few values above that magnitude
 struct IntHistogram {
   static constexpr unsigned bits[] = { 5, 12, 19, 34, 57, 88, 128 };
 };
 
+// DecimalHistogram is optimized to compress typical decimal fractional
+// frequency distributions with a fixed 10^18 multiplier, assuming a
+// left-skewed normal distribution where most values lie between
+// roughy 0.0001 and 10^6 (2^51 to 2^88 mantissa magnitude)
 struct DecimalHistogram {
   static constexpr unsigned bits[] = { 5, 36, 51, 58, 65, 88, 128 };
 };
