@@ -71,6 +71,31 @@ static void decode(const Zi::Path &path)
   ZuCheckRT(end.is<bool>() && !end.p<bool>());
 }
 
+static void dictionaryBudget(const Zi::Path &path)
+{
+  ZuTestScopeRT(dictionaryBudget);
+  bool written = writeFixture(path, Good);
+  ZuCheckRT(written);
+  if (!written) return;
+
+  // The first column retains one length-prefixed string, its span and the
+  // data page containing definition levels and dictionary indices.
+  auto bytes = unsigned(sizeof(uint32_t) + symbol(0).length() + sizeof(ZuCSpan) +
+    values(Symbol, 0, 0, Rows, Good).length());
+  auto check = [&path](unsigned budget, ZuCSpan field) {
+    ZdfPq::Reader reader{budget};
+    auto error = reader.open(path);
+    ZuCheckRT(!error, log_(error));
+    if (!!error) return;
+    ZdfPq::Row row;
+    auto result = reader.next(row);
+    ZuCheckRT(result.is<ZeException>() && row.field == field,
+      log_("budget ", budget, " exhausted at ", row.field));
+  };
+  check(bytes - 1, "symbol");
+  check(bytes, "timestamp"); // An exact fit reaches the next column.
+}
+
 static void rejectFooter(const Zi::Path &path, int fault)
 {
   ZuTestScopeRT(rejectFooter);
@@ -109,6 +134,7 @@ static void exercise()
   if (!ready) return;
   auto path = ZiFile::append(dir.path(), "observations.parquet");
   ZuTestCallRT(decode, path);
+  ZuTestCallRT(dictionaryBudget, path);
   ZuTestCallRT(rejectFooter, path, Repeated);
   ZuTestCallRT(rejectFooter, path, BadCodec);
   ZuTestCallRT(rejectFooter, path, BadFooter);

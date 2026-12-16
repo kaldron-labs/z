@@ -9,3 +9,5 @@
 - [006 · Parquet import and export](006_parquet/index.md) · 2026-12-15
 - [007 · Zdf use of the Zdb storage contract](007_zdb_boundary_audit/index.md) · 2026-12-16
 - [008 · Performance audit against December 10](008_dec10_performance/index.md) · 2026-12-16
+- [009 · cuDF and Zdf](009_cudf/index.md) · 2026-12-16
+- [010 · Snappy support and Parquet writer compression](010_snappy/index.md) · 2026-12-16

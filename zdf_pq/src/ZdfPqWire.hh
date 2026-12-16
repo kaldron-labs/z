@@ -63,7 +63,8 @@ struct Row {
 
 class Reader {
 public:
-  Reader();
+  // Combined capacity of expanded pages, dictionary bytes and entry spans.
+  explicit Reader(unsigned maxResident = 256U<<20);
   ~Reader();
 
   ZeException open(const Zi::Path &);

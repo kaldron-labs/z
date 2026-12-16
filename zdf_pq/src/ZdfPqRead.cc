@@ -23,7 +23,7 @@ namespace ZdfPq {
 
 enum {
   MaxFooter = 64<<20, MaxPage = 64<<20, MaxHeader = 64<<10,
-  MaxResident = 256<<20, MaxFields = 4096
+  MaxFields = 4096
 };
 
 namespace Encoding {
@@ -551,6 +551,7 @@ class Reader::Impl : public ZmHeap<Reader::Impl> {
 friend inline ZuStringT<"ZdfPq.Reader"> ZmHeapID(Impl *);
 
 public:
+  explicit Impl(unsigned maxResident) : m_maxResident{maxResident} { }
   ~Impl() { if (m_zstd) ZSTD_freeDCtx(m_zstd); }
 
   ZeException open(const Zi::Path &path) {
@@ -744,7 +745,7 @@ private:
   bool reserve(ZtArray<T, NTP> &array, unsigned count) {
     if (count > array.size()) {
       auto bytes = (count - array.size()) * sizeof(T);
-      if (bytes > MaxResident - m_resident) return false;
+      if (bytes > m_maxResident - m_resident) return false;
       m_resident += bytes;
     }
     array.length(count);
@@ -814,6 +815,8 @@ private:
 	!reserve(column.dict, page.rows)) return false;
     column.dictRead = true;
     column.dictBytes = ZuMv(column.page);
+    // Drop the borrowed view so reserve() charges the next page separately.
+    column.page.clear();
     Cursor in{{column.dictBytes.data(), column.dictBytes.length()}};
     for (auto &entry : column.dict) {
       entry = plainText(in);
@@ -889,11 +892,12 @@ private:
   ZSTD_DCtx		*m_zstd = nullptr;
   int64_t		m_footer = 0;
   uint64_t		m_row = 0;
-  uint64_t		m_resident = 0;
+  unsigned		m_maxResident;
+  unsigned		m_resident = 0;
   unsigned		m_group = 0;
 };
 
-Reader::Reader() : m_impl{new Impl} { }
+Reader::Reader(unsigned maxResident) : m_impl{new Impl{maxResident}} { }
 
 Reader::~Reader() = default;
 
