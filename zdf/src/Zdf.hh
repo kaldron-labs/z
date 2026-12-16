@@ -14,6 +14,7 @@
 #endif
 
 #include <zof/ZuSemVer.hh>
+#include <zof/ZuPtr.hh>
 
 #include <zof/ZmHeap.hh>
 #include <zof/ZmRef.hh>
@@ -37,6 +38,7 @@ friend class Store;
 friend class RowBinding;
 friend class DFWriter;
 friend class FollowCtrl;
+template <typename> friend class Series;
 
 public:
   struct Codec {
@@ -84,15 +86,20 @@ public:
   void run(ZmFn<void()> fn) const;
   void invoke(ZmFn<void()> fn) const;
   bool invoked() const;
+  bool opened() const;
+  Event reopenError() const;
 
   const FrameString &key() const { return m_key; }
+  const FrameKey &frameKey() const { return m_frameKey; }
+  const ZfVTuple *constants() const { return m_constants; }
+  const ZfVField *idField() const { return m_idField; }
   Shard shard() const { return m_shard; }
   ZuSemVer version() const { return m_version; }
   ZuTime epoch() const { return m_epoch; }
   ZfFactory *factory() { return &m_factory; }
   const ZfVSchema *schema() const { return &m_factory; }
   const Columns &columns() const { return m_columns; }
-  Offset count() const { return m_columns[0].end(); }
+  Offset count() const { return m_editEnd == MaxOffset ? m_columns[0].end() : m_editEnd; }
   Offset start(SeriesIndex index) const { return m_columns[index].start; }
   SeriesIndex seriesIndex(ZuCSpan id) const;
   class AnySeries : public SeriesRef {
@@ -128,6 +135,9 @@ public:
   void read(Offset first, ZuSpan<const ReadColumn>, ReadDoneFn) const;
   void readBy(SeriesIndex, ColumnValue, ZuSpan<const ReadColumn>, ReadDoneFn) const;
   void readTime(ZuTime, ZuSpan<const ReadColumn>, ReadDoneFn) const;
+  using FindFn = ZmFn<void(Offset, LookupResult)>;
+  void locate(SeriesIndex, ColumnValue, FindFn) const;
+  void locateTime(ZuTime, FindFn) const;
   ZmRef<FollowCtrl> follow(
     Offset first, ZuSpan<const SeriesIndex>, RowFn, CaughtUpFn = {}, ErrorFn = {});
   ZmRef<FollowCtrl> followBy(
@@ -137,12 +147,23 @@ public:
     ZuTime, ZuSpan<const SeriesIndex>, RowFn, CaughtUpFn = {}, ErrorFn = {});
 
 private:
-  DataFrame(Store *, Shard, FrameString);
-  void readUntil(Offset, Offset, ZuSpan<const ReadColumn>, ReadDoneFn) const;
-  void locate(SeriesIndex, ColumnValue, ZmFn<void(Offset, LookupResult)>) const;
-  void locateTime(ZuTime, ZmFn<void(Offset, LookupResult)>) const;
+  DataFrame(Store *, Shard, FrameKey, FrameString);
+  void readUntil(Offset, Offset, ZuSpan<const ReadColumn>, ReadDoneFn, ReadBatch &) const;
   Columns &editColumns() { return m_columns; }
   void metadata(ZuSemVer version, ZuTime epoch) { m_version = version; m_epoch = epoch; }
+  void frameValues(const ZfVField *id, ZuPtr<ZfVTuple> values) {
+    m_idField = id;
+    m_constants = ZuMv(values);
+  }
+  void invalidate();
+  void saveStarts(Starts, ZmFn<void(bool)>);
+  void editFailed(const Event &);
+  Event editingError() const;
+  Event pinRead(ReadDoneFn &) const;
+  void unpinRead() const;
+  void inserted(Offset);
+  void resumeReaders();
+  void failUsers(const Event &);
   void indexColumns();
   void notify(Offset, ZuSpan<const ColumnValue>);
   struct Dispatch {
@@ -154,17 +175,26 @@ private:
   static void drain(Dispatch *);
 
   Store			*m_store;
+  uint64_t		m_generation;
   Shard			m_shard;
+  FrameKey		m_frameKey;
   FrameString		m_key;
   ZuSemVer		m_version;
   ZuTime		m_epoch;
   ZfFactory		m_factory;
+  ZuPtr<ZfVTuple>	m_constants;
+  const ZfVField	*m_idField = nullptr;
   Columns		m_columns;
   using Slots = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.SeriesSlots">>;
   Slots			m_slots;
   FollowCtrl		*m_readers = nullptr;
   Dispatch		*m_dispatch = nullptr;
+  mutable unsigned	m_reads = 0;
+  mutable ZmFn<void()>	m_editPending;
+  Offset		m_editEnd = MaxOffset;
   bool			m_appending = false;
+  bool			m_editMutating = false;
+  bool			m_failed = false;
 };
 
 class OwnedObject {
@@ -213,6 +243,7 @@ friend class DFWriter;
 
 public:
   using RowFn = ZmFn<void(Offset, ZuTime, const void *)>;
+  using ScanFn = ZmFn<Event(Offset, ZuTime, const void *)>;
   using OwnedFn = ZmFn<void(Offset, ZuTime, OwnedObject)>;
   using TimeFn = ZmFn<ZuTime(const void *)>;
   using ReadyFn = ZmFn<void(ZmRef<DFWriter>)>;
@@ -221,6 +252,7 @@ public:
   bool valid() const { return !m_error; }
   bool write(TimeFn, ReadyFn, ErrorFn);
   void read(Offset, Offset, RowFn, ReadDoneFn);
+  void scan(Offset, Offset, ScanFn, ReadDoneFn);
   void readOwned(Offset, Offset, OwnedFn, ReadDoneFn);
   void readBy(SeriesIndex, ColumnValue, Offset, RowFn, ReadDoneFn);
   void readTime(ZuTime, Offset, RowFn, ReadDoneFn);
@@ -246,7 +278,7 @@ private:
   template <unsigned Code> static void bindField(Field &);
   class ReadContext;
   using DecodeFn = ZmFn<Event(Offset, RowView)>;
-  void read_(Offset first, Offset end, Offset count, DecodeFn, ReadDoneFn);
+  void read_(Offset first, Offset end, Offset count, DecodeFn, ReadDoneFn, bool pinned = false);
   DecodeFn decode(RowFn);
   Event populate(RowView, void *, ZuTime &) const;
   Event deliver(Offset, RowView, const RowFn &) const;
@@ -266,14 +298,18 @@ private:
 class ZdfAPI DFWriter : public ZmHeap<DFWriter>, public ZmObject {
 friend inline ZuStringT<"Zdf.DFWriter"> ZmHeapID(DFWriter *);
 friend class RowBinding;
+template <typename> friend class FrameWriter;
 
 public:
+  using InsertFn = ZmFn<void(LookupResult), ZmFnHeapID<"Zdf.Insert.Row">>;
   bool write(const ZfVSchema *, const void *);
+  void insertAt(Offset, const ZfVSchema *, const void *, InsertFn);
   bool stopped() const { return m_stopped; }
   bool failed() const { return m_failed; }
   void stop(StopFn = {});
 
 private:
+  class Insert;
   using WriterRef = ZuUnion<
     ZmRef<Writer<DecimalDecoder>>,
     ZmRef<Writer<DeltaDecoder<DecimalDecoder>>>,
@@ -282,7 +318,12 @@ private:
     ZmRef<Writer<IntDecoder>>,
     ZmRef<Writer<DeltaDecoder<IntDecoder>>>,
     ZmRef<Writer<DeltaDecoder<DeltaDecoder<IntDecoder>>>>>;
-  using Writers = ZtArray<WriterRef, ZtArrayHeapID<"Zdf.Writers">>;
+  struct BoundWriter {
+    using Write = bool (*)(const WriterRef &, const ColumnValue &);
+    WriterRef	ref;
+    Write	write;
+  };
+  using Writers = ZtArray<BoundWriter, ZtArrayHeapID<"Zdf.Writers">>;
   using CheckedValues = ZtArray<int128_t, ZtArrayHeapID<"Zdf.Writer.UInt128">>;
 
   DFWriter(RowBinding *, RowBinding::TimeFn, RowBinding::ReadyFn, ErrorFn);
@@ -290,6 +331,63 @@ private:
   void ready();
   void fail(Event);
   void fail(SeriesIndex, Event);
+  bool appendTime(unsigned, ZuTime, ColumnValue *);
+  void appendError(unsigned, Offset);
+
+  template <typename Field>
+  using NativeSeries = ZuBool<bool(Field::vprops() & ZfVFieldProp::Series())>;
+
+  template <typename Field>
+  static constexpr auto nativeProps() { return Field::vprops() | Field::Type::vprops(); }
+
+  template <typename Field, typename Base>
+  using NativeCodec = ZuIf<bool(nativeProps<Field>() & ZfVFieldProp::Delta2()),
+    DeltaDecoder<DeltaDecoder<Base>>, ZuIf<bool(nativeProps<Field>() & ZfVFieldProp::Delta()),
+      DeltaDecoder<Base>, Base>>;
+
+  template <typename O>
+  bool writeNative(const ZfVSchema *schema, const O &row) {
+    auto &df = *m_binding->m_df;
+    ZmAssert(df.invoked());
+    if (m_stopped || m_inserting || m_stopRequested || m_failed ||
+	!df.opened() || df.m_appending || df.m_editEnd != MaxOffset ||
+	df.m_readers || m_timeFn || m_binding->checkedFields())
+      return write(schema, &row);
+
+    using Fields = ZuTypeGrep<NativeSeries, ZuActiveFields<O>>;
+    namespace TC = ZfFieldTC;
+    ZmRef<DFWriter> self{this};
+    const auto offset = df.count();
+    df.m_appending = true;
+    bool ok = true;
+    unsigned failed = NoSeries;
+    ZuUnroll::all<Fields::N>([this, &row, &ok, &failed](auto i) {
+      if (!ok) return;
+      if (m_stopped) { ok = false; return; }
+      using Field = ZuType<i, Fields>;
+      if constexpr (Field::Code == TC::Time) {
+	ok = appendTime(i, Field::get(row), nullptr);
+      } else if constexpr (Field::Code >= TC::Int8 && Field::Code <= TC::Decimal) {
+	auto raw = TC::VType<Field::Code>(Field::get(row));
+	if (m_stopped) { ok = false; return; }
+	const WriterRef &writer = m_writers[i].ref;
+	if constexpr (Field::Code == TC::Float) {
+	  ok = writer.p<ZmRef<Writer<FloatDecoder>>>()->write(raw);
+	} else if constexpr (Field::Code == TC::Decimal) {
+	  using Codec = NativeCodec<Field, DecimalDecoder>;
+	  ok = writer.p<ZmRef<Writer<Codec>>>()->write(raw);
+	} else {
+	  using Codec = NativeCodec<Field, IntDecoder>;
+	  auto value = ZuNull(raw) ? ZuCmp<int128_t>::null() : int128_t(raw);
+	  ok = writer.p<ZmRef<Writer<Codec>>>()->write(value);
+	}
+      }
+      if (!ok && !m_stopped) failed = i;
+    });
+    df.m_appending = false;
+    if (failed != NoSeries) appendError(failed, offset);
+    return ok;
+  }
 
   ZmRef<RowBinding>	m_binding;
   RowBinding::TimeFn	m_timeFn;
@@ -301,19 +399,24 @@ private:
   uint64_t		m_pendingStop = 0;
   StopFn		m_stopFn;
   bool			m_stopped = false;
+  bool			m_inserting = false;
+  bool			m_stopRequested = false;
   bool			m_failed = false;
 };
 
 template <typename Object> class FrameWriter {
 public:
   FrameWriter(ZmRef<DFWriter> writer, const ZfVSchema *schema) :
-    m_writer{ZuMv(writer)}, m_schema{schema} { }
+    m_writer{ZuMv(writer)}, m_schema{schema} {
+    if constexpr (ZfReflected<Object>{}) m_native = schema == ZfSchema<Object>::instance();
+  }
   FrameWriter() = default;
   FrameWriter(FrameWriter &&) = default;
   FrameWriter &operator =(FrameWriter &&w) {
     stop();
     m_writer = ZuMv(w.m_writer);
     m_schema = w.m_schema;
+      m_native = w.m_native;
     return *this;
   }
   ~FrameWriter() { stop(); }
@@ -326,8 +429,18 @@ public:
     if (!m_writer) return false;
     if constexpr (ZuIsBase<Object, ZfVTuple>{} || ZuIsSame<Object, ZfVTuple>{})
       return m_writer->write(row.schema, &row);
-    else
+    else {
+      if constexpr (ZfReflected<Object>{})
+	if (m_native) return m_writer->writeNative(m_schema, row);
       return m_writer->write(m_schema, &row);
+    }
+  }
+  void insertAt(Offset rank, const Object &row, DFWriter::InsertFn fn) {
+    if (!m_writer) { fn(ZeEXCEPT(Error, "Zdf", "writer is closed")); return; }
+    if constexpr (ZuIsBase<Object, ZfVTuple>{} || ZuIsSame<Object, ZfVTuple>{})
+      m_writer->insertAt(rank, row.schema, &row, ZuMv(fn));
+    else
+      m_writer->insertAt(rank, m_schema, &row, ZuMv(fn));
   }
   void stop(StopFn done = {}) {
     auto writer = ZuMv(m_writer);
@@ -338,6 +451,7 @@ public:
 private:
   ZmRef<DFWriter>	m_writer;
   const ZfVSchema	*m_schema = nullptr;
+  bool			m_native = false;
 };
 
 template <typename Object, bool Time = false> class Binding {

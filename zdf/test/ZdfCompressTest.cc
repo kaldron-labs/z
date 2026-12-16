@@ -9,6 +9,7 @@
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZdfCompress.hh>
+#include <zof/ZdfScale.hh>
 
 using namespace ZuTestUtil;
 
@@ -215,6 +216,53 @@ static void testCodec() {
   ZuCHECK(roundTrip<Delta2>(), "delta-of-delta codec round trip");
 }
 
+template <typename D, int Mode>
+static bool scaledBlocks() {
+  using namespace Zdf;
+  using Decoder = ScaledDecoder<D>;
+  using Encoder = typename Decoder::Encoder;
+  constexpr int64_t Factor = Mode == Scale::Nano ? 1000000000LL : 1000000000000LL;
+  constexpr unsigned Count = 128;
+  int128_t values[Count];
+  for (unsigned i = 0; i < Count; ++i)
+    values[i] = int128_t(123450000LL + 7919*i)*Factor;
+
+  uint8_t raw[4096], compact[4096];
+  typename D::Encoder original{raw, raw + sizeof(raw)};
+  Encoder first{compact, compact + sizeof(compact), Mode};
+  for (unsigned i = 0; i < Count; ++i) {
+    if (!original.write(values[i]) || !first.write(values[i])) return false;
+  }
+  if (first.pos() - compact >= original.pos() - raw || compact[0] != Scale::Tag)
+    return false;
+  Decoder legacy{raw, original.pos()};
+  for (auto expected : values) {
+    int128_t found;
+    if (!legacy.read(found) || found != expected) return false;
+  }
+  Decoder reader{compact, first.pos()};
+  if (!reader.seek(Count)) return false;
+  Encoder resumed{reader, compact + sizeof(compact)};
+  const int128_t tail = Mode == Scale::Nano ? int128_t(7)*Factor : ZuDecimal::minimum();
+  if (!resumed.write(tail) || resumed.last() != tail) return false;
+  if constexpr (Mode == Scale::Price) {
+    if (!resumed.write(ZuDecimal::null()) || !resumed.write(-1) ||
+	!resumed.write(ZuDecimal::maximum())) return false;
+  }
+  reader = Decoder{compact, resumed.pos()};
+  for (auto expected : values) {
+    int128_t found;
+    if (!reader.read(found) || found != expected) return false;
+  }
+  int128_t found;
+  if (!reader.read(found) || found != tail) return false;
+  if constexpr (Mode == Scale::Price) {
+    for (auto expected : {ZuDecimal::null(), int128_t(-1), ZuDecimal::maximum()})
+      if (!reader.read(found) || found != expected) return false;
+  }
+  return !reader.read(found);
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -226,5 +274,11 @@ int main(int argc, char **argv)
     "decimal prefixes and payloads");
   ZuTestCall((testCodec<IntDecoder>));
   ZuTestCall((testCodec<DecimalDecoder>));
+  using DecimalDelta = DeltaDecoder<DecimalDecoder>;
+  ZuCHECK((scaledBlocks<DecimalDecoder, Scale::Price>()), "scaled plain decimal blocks");
+  ZuCHECK((scaledBlocks<DecimalDelta, Scale::Price>()), "scaled delta decimal blocks");
+  ZuCHECK((scaledBlocks<DeltaDecoder<DecimalDelta>, Scale::Price>()),
+    "scaled delta-of-delta blocks");
+  ZuCHECK((scaledBlocks<DecimalDelta, Scale::Nano>()), "compact nanosecond blocks");
   return 0;
 }

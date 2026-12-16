@@ -517,6 +517,7 @@ public:
     BitReader{start, end} { }
 
   unsigned offset() const { return m_offset; }
+  bool resetRead() const { return m_reset; }
 
   // seek forward
   bool seek(unsigned offset) {
@@ -605,6 +606,9 @@ private:
   bool read_(double *out) {
     static uint8_t lzmap[] = { 0, 8, 12, 16, 18, 20, 22, 24 };
 
+    auto prev = m_prev;
+    auto prevLZ = m_prevLZ;
+    bool reset = false;
   again:
     if (ZuUnlikely(!avail<2>())) return false;
     uint64_t value;
@@ -616,13 +620,18 @@ private:
 	if (ZuUnlikely(!avail<9>())) return false;
 	unsigned lz = lzmap[in<3>()];
 	unsigned sb = in<6>();
-	if (!sb) { m_prev = 0; m_prevLZ = 0; goto again; } // reset
+	if (!sb) {
+	  prev = 0;
+	  prevLZ = 0;
+	  reset = true;
+	  goto again;
+	}
 	if (ZuUnlikely(!avail(sb))) return false;
 	value = in(sb)<<(64 - sb - lz);
-	m_prevLZ = lz;
+	prevLZ = lz;
       } break;
       case 2: {
-	unsigned sb = 64 - m_prevLZ;
+	unsigned sb = 64 - prevLZ;
 	if (ZuUnlikely(!avail(sb))) return false;
 	value = in(sb);
       } break;
@@ -632,11 +641,13 @@ private:
 	unsigned sb = 64 - lz;
 	if (ZuUnlikely(!avail(sb))) return false;
 	value = in(sb);
-	m_prevLZ = lz;
+	prevLZ = lz;
       } break;
     }
-    value ^= m_prev;
+    value ^= prev;
     m_prev = value;
+    m_prevLZ = prevLZ;
+    m_reset = reset;
     if (out) *out = ZuPun<uint64_t, double>(value).out;
     return true;
   }
@@ -645,6 +656,7 @@ private:
   uint64_t	m_prev = 0;
   unsigned	m_prevLZ = 0;	// previous LZ
   unsigned	m_offset = 0;
+  bool		m_reset = false;
 };
 
 using BitWriter = ZuBitStream::LE::Writer;
@@ -686,6 +698,14 @@ public:
   unsigned offset() const { return m_offset; }
 
 public:
+  bool reset() {
+    if (!avail<11>()) return false;
+    out(1, 11);
+    m_prev = 0;
+    m_prevLZ = 0;
+    return true;
+  }
+
   bool write(double in) {
     static uint8_t lzround[] = {
       0, 0, 0, 0, 0, 0, 0, 0,

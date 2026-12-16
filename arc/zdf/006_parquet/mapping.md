@@ -6,29 +6,51 @@ The fixture has 846 rows, one row group and eight optional fields. The
 download is 25,673 bytes. Its SHA-256 is
 `4c71b06b49a83c964db738632b9e6c96243e3c1df4f07558ab3618a252fe8c4d`.
 The footer identifies DuckDB v1.4.1 as the writer. The types below come from
-the footer. The dataframe roles are the proposed import mapping.
+the footer. The dataframe roles are the application’s import mapping.
 [AAPL fixture](https://stockdataarchive.com/samples/AAPL_2026-11-09_1min.parquet)
 
 | Source field in file order | Parquet declaration | Dataframe mapping | Export after reopen |
 | --- | --- | --- | --- |
 | `symbol` | UTF-8 byte array | Frame ID, e.g. `AAPL`. | Emit the ID as a string for every row. |
-| `timestamp` | Signed INT64 | Event-time series. The fixture mapping supplies the Unix-nanosecond unit. | Emit the original signed integer in nanoseconds. |
-| `open`, `high`, `low`, `close`, `volume` | 16-byte fixed array, DECIMAL(38,12) | Five separate Decimal series. Decode the signed big-endian mantissa and call `ZuDecimal::fromScaled(mantissa, 12)`. | Convert each value back to scale 12 and emit exactly 16 bytes. |
-| `trade_count` | Signed INT64 | Integral series. A Decimal tuple slot can carry every INT64 value and distinguish a source null from the most negative integer. | Convert exactly to signed INT64. |
+| `timestamp` | Signed INT64 | Convert Unix nanoseconds to the bar event time and bind it as the primary Zdf `Time` series. | Emit a UTC logical timestamp in nanoseconds from the stored epoch and offset. |
+| `open`, `high`, `low`, `close`, `volume` | 16-byte fixed array, DECIMAL(38,12) | Five separate Decimal series. Decode the signed big-endian mantissa and call `ZuDecimal::fromScaled(mantissa, 12)`. | Emit the Zdf mantissa as DECIMAL(38,18) in 16 bytes. |
+| `trade_count` | Signed INT64 | Native integer series with an `Int128` tuple slot. Widen each present INT64 before assigning the slot. Use the Int128 null only for a missing value. | Range-check each present value and emit signed INT64. |
 
 The timestamp mapping is explicit because the same Parquet integer declaration
-also describes the trade count. A locally generated write-time index, when
-configured, is a separate dataframe field and has no source column to export.
-For decimals, preserve precision and scale even when the entire column is null.
+also describes the trade count. Historical bars take their time from the
+source file. Loading a 09:30 bar at 11:00 retains 09:30 for analysis and export.
+A decimal column exports at precision 38 and scale 18 even if every value is null.
 [Parquet logical types](https://parquet.apache.org/docs/file-format/types/logicaltypes/)
+
+## Timestamp decision for the first import
+
+Create each frame with the application-supplied epoch, defaulting to
+2020-01-01 00:00:00. On append, use the epoch stored in the frame catalog.
+Bind the historical bar time as `Time` with `Series` and `Index`. Its
+stored offset is the event time minus the frame epoch in nanoseconds.
+Check the offset before appending any part of the row. An offset below
+zero fails the file import. Report the source row, field, event time and
+frame epoch. Zdf's upper offset limit is `INT64_MAX` nanoseconds.
+[Time-series contract](../../../zdf/README.md#time-series)
+
+Test the exact epoch (offset zero) and one nanosecond before it (import
+error), with both the default and an explicit epoch. Import a 2019 bar
+with an explicit 2010 epoch, reopen by frame key, and verify the exported
+Unix nanoseconds. Importing that same bar into a frame with the default
+epoch must fail. Keep the INT64 extrema and null round-trip tests on
+`trade_count`, which uses a native integer series.
+
+The source declares the timestamp optional. A null event time fails import
+at the source row because the bar has no primary-index position. Preserve
+all complete rows at equal event time, in either relative order.
 
 ## Binding and persistence
 
 1. Read the footer and resolve one mapping per source field before opening
    a writer. Use the file schema for names, types, field IDs when present,
    optionality and order. Use the destination mapping to designate the
-   frame ID, other frame constants and series. An existing frame supplies
-   the stored roles on append. A constant price over one batch still belongs
+   frame ID, other frame constants and series. On append, check the mapped roles against
+   the native frame schema. A constant price over one batch still belongs
    to the price series.
 2. Build the runtime schema with `ZfFactory`, mark the series fields,
    call `finish()` and bind the schema once. Zdf already walks the reflected
@@ -36,52 +58,27 @@ For decimals, preserve precision and scale even when the entire column is null.
    of row offsets, even when Parquet page boundaries differ. Reuse the tuple
    layout across batches. [Tuple factory](../../../zf/src/ZfTuple.hh) ·
    [Dataframe binding](../../../zdf/src/Zdf.cc)
-3. Persist the ordered export mapping with the frame schema/version. Record
-   the source declaration and the destination slot, frame ID or
-   constant for each field. Persist extra frame constant values in the
-   proposed JSON column on the frame record. Use the declared type to encode
-   exact numeric constants as decimal text and distinguish a null constant
-   from a missing field. On append compare typed constants, including nulls,
-   against the stored frame values before appending affected rows.
-   [Frame catalog](../../../zdf/src/ZdfSchema.hh)
-4. On export, reopen the frame using its key and version, project the series,
-   and fill key and constant columns from the frame for the same row offsets.
-   Write the retained field order, annotations and nullability. A decimal
-   read error leaves a null at the affected frame offset and identifies the source
-   column and row. If that field was required, flag the export error before
-   emitting a file that claims a required field contains nulls.
+3. Store the frame ID in the existing key and the other non-series values
+   as JSON on the frame record. Use the native field types when encoding
+   constants, including exact decimals and integer extrema. A null constant
+   is distinct from an absent field.
+4. On save, emit the frame ID, constants and series using their Zdf names
+   and types. Integer values use integer types, decimals use DECIMAL(38,18)
+   and doubles use DOUBLE.
 
 ## Export after reopening a frame
 
-Zdf reloads the catalog schema JSON directly into a `ZfFactory`. That
-restores the tuple fields and their Zdf types. In the AAPL mapping, both
-`close` and `trade_count` can occupy Decimal slots. Export needs their
-original declarations to write `close` as a 16-byte DECIMAL(38,12) and
-`trade_count` as INT64. [Catalog schema reader](../../../zdf/src/ZdfStore.cc)
+A key-only open restores the Zdf tuple schema, epoch, constants and series.
+The saver builds a new Parquet footer from those native fields. For example,
+the input footer tells the loader to interpret `close` at scale 12. The
+saver emits the reopened Decimal at scale 18. An ordinary Zdf frame can
+take the same save path. [Frame catalog reader](../../../zdf/src/ZdfStore.cc)
 
-Use the proposed additional JSON column on the frame record for both the
-ordered Parquet mapping and the values of non-key constants. Each entry
-in the mapping identifies the source field and its stored role. A series
-entry names its Zdf field so the exporter can resolve the slot against the
-reopened factory. The entry for `symbol` selects the frame ID. Store its
-Parquet declaration once and take its value from the catalog name, `AAPL`.
-Constant entries get their values from the JSON object. Include the new
-column in the catalog's existing record-size check and commit it with the
-tuple schema and application-supplied version.
-
-For append, bind incoming columns to the saved mapping before writing.
-For example, a second file can place `volume` before `close`. Bind each
-by field path and retain the stored export order. Different compression,
-dictionary contents or page sizes only affect decoding. A change from
-signed INT64 nanoseconds to signed INT64 milliseconds would change the
-meaning despite an identical footer type. Apply the timestamp unit from
-the supplied mapping and surface any conflict with the stored mapping.
-
-Exercise reopening with a fresh store instance and the source file closed.
-Export using only the frame key, then inspect the resulting file with the
-canonical reader. Check all eight field declarations and their order,
-the repeated symbol, timestamp units via the original integer values,
-and the precision, scale and values of the five decimal columns.
+In a fresh process, use a canonical reader to compare the eight AAPL
+fields by name and logical value, including all 846 bar times, the repeated
+symbol and every trade count. Assert the five output decimal annotations
+are (38,18). For a nullable DOUBLE fixture, check output type, finite
+values, signed zero and validity.
 
 ## Frame identity and append checks
 
@@ -104,7 +101,8 @@ partial-write semantics. [Dataframe writes](../../../zdf/README.md#writing-rows)
 ## First interoperable reader and writer
 
 The inspected file uses Zstandard compression on every column chunk and V1
-data pages. The symbol chunk has a PLAIN dictionary page and an
+data pages. The production reader will use the foundation SDK's `libzstd`
+on Linux and Windows. The symbol chunk has a PLAIN dictionary page and an
 RLE_DICTIONARY data page. All seven numeric data pages use PLAIN values.
 The reader needs Compact Protocol metadata and page headers, definition
 levels for optional fields, and those value encodings. A dictionary entry
@@ -114,7 +112,7 @@ alone cannot establish a frame key because a row can still be null.
 [Page and codec definitions](https://github.com/apache/parquet-format/blob/master/src/main/thrift/parquet.thrift)
 
 The proposed first writer uses PLAIN values and uncompressed V1 pages.
-The interoperability test compares schema, validity, row order and values
+The interoperability test compares the save types, validity and rows in event-time order
 with the canonical C++ reader. Different page boundaries and compressed
 bytes are valid. Add a multi-row-group fixture with nulls, a changing
 dictionary, and a non-key constant to exercise cases absent from the
@@ -123,12 +121,11 @@ field as unsupported mappings until Zdf has a representation for them.
 
 ## Mixed keys
 
-Route each input row to the frame identified by its key. Append rows for
-each key in source order across batches and row groups. The ordering
-guarantee applies within each frame. Each frame can be exported independently
-using its own row offsets.
+Route each complete row to its symbol's frame at its primary event time.
+Export reads each frame independently in increasing row offset.
 
-Test with two row groups whose `(symbol, trade_count)` pairs are
-`[(AAPL, 7), (MSFT, 4)]` and `[(MSFT, 2), (AAPL, 3)]`. After closing
-and reopening both frames, the canonical reader should see trade counts
-`[7, 3]` in the AAPL export and `[4, 2]` in the MSFT export.
+Test with two row groups of `(symbol, event_time, trade_count)` tuples.
+The first contains `(AAPL, 09:32, 7)` and `(MSFT, 09:30, 4)`. The second
+contains `(MSFT, 09:31, 2)` and `(AAPL, 09:31, 3)`. After reopen, the
+canonical reader should recover AAPL counts `[3, 7]` at 09:31 and 09:32,
+and MSFT counts `[4, 2]` at 09:30 and 09:31.

@@ -62,6 +62,16 @@ struct FirstField {
 };
 ZfStruct(ZuPP_Empty(), FirstField, (foo, (Series), Float));
 
+struct FrameRow {
+  TestString	symbol;
+  TestString	currency;
+  ZuDecimal	close;
+};
+ZfStruct(ZuPP_Empty(), FrameRow,
+  (symbol,	(Keys<0>),	String),
+  (currency,,			String),
+  (close,	(Series),	Decimal));
+
 struct Scalar {
   ZuDecimal	value;
 };
@@ -110,6 +120,7 @@ ZfStruct(ZuPP_Empty(), Mixed,
   (measurement,	(Series),		Float));
 
 static const FrameKey NativeKey{"app/n:s", "native"};
+static const FrameKey ConstantKey{"market", "AAPL"};
 static const FrameKey ManualKey{"app/n:s", "manual"};
 static const FrameKey CompiledKey{"app/n:s", "compiled"};
 static const FrameKey ScalarKey{"app/n:s", "scalar"};
@@ -814,16 +825,27 @@ static void stageExtension(Fixture &fixture, bool firstAdded)
 
 static void recoverExtension(Fixture &fixture, bool firstAdded)
 {
-  require(!fixture.open(QuotesKey), "key-only open accepted an incomplete extension");
+  auto before = fixture.catalog(QuotesKey);
+  auto count = fixture.seriesCount();
   auto schema = ZfSchema<ExtendedAgain>::instance();
-  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly);
+  require(!fixture.open(QuotesKey), "key-only open accepted an incomplete extension");
+  require(!fixture.open(QuotesKey, V11, schema, OpenMode::FindOnly),
+    "find-only repaired an incomplete extension");
+  require(!fixture.open(QuotesKey, V12, schema, OpenMode::FindOnly),
+    "upgrade accepted a missing previously declared component");
+  auto after = fixture.catalog(QuotesKey);
+  require(fixture.seriesCount() == count && after.version == before.version &&
+    after.epoch == before.epoch && after.json == before.json && after.starts == before.starts,
+    "failed lookup changed the catalog or created a component");
+  auto frame = fixture.open(QuotesKey, V11, schema, OpenMode::CreateIfMissing);
   require(frameInfo(frame, V11, 100) && frame->start(2) == 100 && frame->start(3) == 100,
     "retry changed saved starts");
   fixture.checkIDs("seed",
     {seriesID<TimeSeries>(*frame, 0), seriesID<Series<FloatDecoder>>(*frame, 1)});
   auto quantity = seriesID<Series<IntDecoder>>(*frame, 2);
   if (firstAdded) fixture.checkIDs("quantity", {quantity});
-  require(seriesID<Series<FloatDecoder>>(*frame, 3) != quantity, "retry reused a series ID");
+  require(quantity == 3 && seriesID<Series<FloatDecoder>>(*frame, 3) == 4 &&
+    fixture.seriesCount() == 4, "failed lookup consumed a series ID");
   require(fixture.append(*frame, schema, [](auto append) {
     return append(ExtendedAgain{timestamp(100), 100.5, 7, 99.5});
   }), "retry could not append at the saved boundary");
@@ -907,24 +929,6 @@ static void catalogKeys(Fixture &fixture)
   unfinished.addField(unfinished.addType(ZfFieldTC::Float), "value", ZfVFieldProp::Series());
   require(!fixture.open(FrameKey{"x", "bad"}, V10, &unfinished, OpenMode::CreateIfMissing),
     "unfinished application factory accepted");
-}
-
-static void oversizedCatalog(Fixture &fixture)
-{
-  ZfFactory schema;
-  auto type = schema.addType(ZfFieldTC::Float);
-  schema.addField(type, "value", ZfVFieldProp::Series());
-  // Each byte becomes six JSON bytes. The ignored field makes the
-  // catalog too large without adding a series or an overlong key.
-  TestString ignored;
-  ignored.length(Zdb_::MaxBufSize / 6 + 1);
-  memset(ignored.data(), 1, ignored.length());
-  require(bool(schema.addField(type, ignored)), "construct oversized schema fixture");
-  schema.finish();
-  FrameKey key{"x", "oversized"};
-  require(!fixture.open(key, V10, &schema, OpenMode::CreateIfMissing),
-    "oversized catalog record accepted");
-  require(!fixture.catalog(key).ns, "oversized open wrote a catalog record");
 }
 
 static constexpr auto RetainedOffset = Offset(IndexBlkSize) * MaxBlkCount;
@@ -1198,6 +1202,92 @@ static void mixedInspect(Fixture &fixture)
   }), "project mixed duplicates and live row through restored runtime schema");
 }
 
+enum { InsertRank = FirstDuplicate, InsertedMeasurement = -123 };
+
+static void mixedInsert(Fixture &fixture)
+{
+  auto frame = fixture.open(MixedKey);
+  require(frameInfo(frame, V10, MixedSeedCount), "reopen mixed frame before inserting");
+  ZfVSchema *schema = ZfSchema<Mixed>::instance();
+  bool acquired = false;
+  require(fixture.on<bool>(frame->shard(), [frame, schema, &acquired](auto complete) {
+    auto binding = frame->bind(schema);
+    if (!binding->write({}, [schema, complete, &acquired](ZmRef<DFWriter> writer) {
+      acquired = true;
+      auto row = mixedRow(InsertRank);
+      row.measurement = InsertedMeasurement;
+      writer->insertAt(InsertRank, schema, &row, [writer, complete](LookupResult result) {
+	auto ok = result.is<Offset>() && result.p<Offset>() == InsertRank + 1;
+	writer->stop([complete, ok] { complete(ok); });
+      });
+    }, [complete, &acquired](Event event) {
+      ZiLogEvent(ZuMv(event));
+      if (!acquired) complete(false);
+    })) complete(false);
+  }), "insert a distinct row at the first duplicate and drain saves");
+}
+
+static void mixedInsertResume(Fixture &fixture)
+{
+  auto frame = fixture.open(MixedKey);
+  require(frameInfo(frame, V10, MixedSeedCount + 1), "reopen the expanded frame");
+  auto key = frame->series<Series<IntDecoder>>(0);
+  require(key && fixture.on<bool>(frame->shard(), [key](auto complete) {
+    key->lookup(DuplicateKey, [complete](LookupResult result) {
+      complete(result.is<Offset>() && result.p<Offset>() == InsertRank);
+    });
+  }), "lookup finds the inserted row before the old duplicates");
+  auto schema = ZfSchema<Mixed>::instance();
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(mixedRow(MixedSeedCount));
+  }), "append after reopening an edited frame");
+}
+
+static void mixedInsertInspect(Fixture &fixture)
+{
+  auto frame = fixture.open(MixedKey);
+  require(frameInfo(frame, V10, MixedSeedCount + 2), "reopen the edited and appended frame");
+  require(fixture.read(*frame, ZfSchema<Mixed>::instance(), InsertRank - 1, 5, [](
+    Offset rank, const Mixed &row
+  ) {
+    auto expected = mixedRow(rank - (rank > InsertRank));
+    if (rank == InsertRank) expected.measurement = InsertedMeasurement;
+    return row.key == expected.key && row.price == expected.price &&
+      row.event == expected.event && row.measurement == expected.measurement;
+  }), "read aligned historical, inserted, shifted and appended rows across the split");
+}
+
+static void constantSeed(Fixture &fixture)
+{
+  auto schema = ZfSchema<FrameRow>::instance();
+  FrameRow row{"AAPL", "USD", ZuDecimal{"123.45"}};
+  auto frame = fixture.open(
+    ConstantKey, V10, schema, OpenMode::CreateIfMissing, OpenEpoch{}, &row);
+  require(frame && frame->idField() && frame->constants(), "create native frame constants");
+  require(fixture.append(*frame, schema, [&row](auto write) {
+    return write(row) && write(row);
+  }), "append rows with equal prices");
+}
+
+static void constantInspect(Fixture &fixture)
+{
+  auto frame = fixture.open(ConstantKey);
+  require(frameInfo(frame, V10, 2) && frame->columns().length() == 1 &&
+    frame->idField() && frame->idField()->id == "symbol" && frame->constants(),
+    "key-only reopen restores the native frame schema and constant values");
+  auto currency = frame->schema()->lookup("currency");
+  auto symbol = frame->schema()->lookup("symbol");
+  require(symbol >= 0 && currency >= 0 &&
+    frame->idField()->get.get<ZfFieldTC::String>(frame->constants(), symbol) == "AAPL" &&
+    frame->schema()->fields[currency]->get.get<ZfFieldTC::String>(
+      frame->constants(), currency) == "USD", "read persisted frame ID and currency");
+  require(fixture.read(*frame, ZfSchema<FrameRow>::instance(), 0, 2, [
+    price = ZuDecimal{"123.45"}
+  ](Offset, const FrameRow &row) {
+    return row.close == price;
+  }), "equal prices remain series observations");
+}
+
 static constexpr struct {
   const char	*name;
   void		(*fn)(Fixture &);
@@ -1245,7 +1335,11 @@ static constexpr struct {
   {"mixed-seed", mixedSeed},
   {"mixed-resume", mixedResume},
   {"mixed-inspect", mixedInspect},
-  {"oversized", oversizedCatalog}
+  {"mixed-insert", mixedInsert},
+  {"mixed-insert-resume", mixedInsertResume},
+  {"mixed-insert-inspect", mixedInsertInspect},
+  {"constant-seed", constantSeed},
+  {"constant-inspect", constantInspect}
 };
 
 static int dispatch(ZuCSpan phase, ZuCSpan connect)
@@ -1336,6 +1430,10 @@ int main(int argc, char **argv)
   };
   const char *const integers[]{"integer-seed", "integer-resume", "integer-inspect"};
   const char *const mixed[]{"mixed-seed", "mixed-resume", "mixed-inspect"};
+  const char *const inserted[]{
+    "mixed-seed", "mixed-insert", "mixed-insert-resume", "mixed-insert-inspect"
+  };
+  const char *const constants[]{"constant-seed", "constant-inspect"};
   ZuTestCall(scenario, argv[0], "native", native);
   ZuTestCall(scenario, argv[0], "upgrade", upgrades);
   ZuTestCall(scenario, argv[0], "patch", patches);
@@ -1353,4 +1451,6 @@ int main(int argc, char **argv)
   ZuTestCall(scenario, argv[0], "series-limit", seriesLimit);
   ZuTestCall(scenario, argv[0], "integers", integers);
   ZuTestCall(scenario, argv[0], "mixed", mixed);
+  ZuTestCall(scenario, argv[0], "inserted", inserted);
+  ZuTestCall(scenario, argv[0], "constants", constants);
 }

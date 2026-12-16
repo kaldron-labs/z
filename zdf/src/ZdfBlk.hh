@@ -13,8 +13,11 @@
 #include <zof/ZdfLib.hh>
 #endif
 
+#include <zof/ZmAlloc.hh>
+
 #include <zof/ZdfTypes.hh>
 #include <zof/ZdfCompress.hh>
+#include <zof/ZdfScale.hh>
 #include <zof/ZdfSchema.hh>
 
 namespace Zdf {
@@ -24,15 +27,20 @@ using BlkData = ZdbRow<DB::BlkData>;
 // all of US equities trades since 2003 is ~350B rows
 // 47bits handles 140T rows for a single series, more than enough
 
-union Last {
-  int128_t	integer;	// unscaled integer or decimal mantissa
-  double	float_;
+struct Last {
+  uint64_t	lo = 0;
+  uint64_t	hi = 0;
+
+  void set(int128_t value) {
+    lo = uint64_t(value);
+    hi = uint64_t(uint128_t(value)>>64);
+  }
+  int128_t integer() const { return int128_t((uint128_t(hi)<<64) | lo); }
 };
 
 struct Blk {
-  Last			endpoint{.integer = 0};	// last value in block
+  Last			endpoint;		// last value in block
   uint64_t		oc = 0;			// offset/count, high five bits unused
-  ZmRef<BlkData>	blkData;		// active writer's data
 
   static constexpr uint64_t OffsetMask = (uint64_t(1)<<47) - 1;
   enum { CountShift = 47 };
@@ -46,19 +54,19 @@ struct Blk {
     ZmAssert(count_ > 0 && count_ <= MaxBlkCount);
     oc = offset_ | ((count_ - 1)<<CountShift);
     if constexpr (ZuIsSame<Value, ZuDecimal>{})
-      endpoint.integer = last_.value;
+      endpoint.set(last_.value);
     else if constexpr (ZuIsSame<Value, int128_t>{})
-      endpoint.integer = last_;
+      endpoint.set(last_);
     else
-      endpoint.float_ = last_;
+      endpoint.lo = ZuPun<double, uint64_t>(last_).out;
   }
 
   template <typename PValue>
   PValue last() const {
     if constexpr (ZuIsSame<PValue, int128_t>{})
-      return endpoint.integer;
+      return endpoint.integer();
     else
-      return endpoint.float_;
+      return ZuPun<uint64_t, double>(endpoint.lo).out;
   }
 
   ZuInline uint64_t offset() const { return oc & OffsetMask; }
@@ -72,35 +80,90 @@ struct Blk {
   }
 
   template <typename Decoder>
-  Decoder decoder() const {
-    ZiAssert(blkData, "Zdf", (), "blkData not loaded", return {});
-    const auto &buf = blkData->data().buf;
+  static Decoder decoder(const BlkData &data) {
+    const auto &buf = data.data().buf;
     auto start = buf.data();
     return Decoder{start, start + buf.length()};
   }
 
   template <typename Decoder>
-  typename Decoder::Encoder encoder() {
-    ZiAssert(blkData, "Zdf", (), "blkData not instantiated", return {});
-    auto &buf = blkData->data().buf;
+  static typename Decoder::Encoder encoder(BlkData &data, unsigned scale = Scale::Raw) {
+    auto &buf = data.data().buf;
     auto start = buf.data();
-    return {start, start + BlkSize};
+    if constexpr (IsScaledDecoder<Decoder>{}) return {start, start + BlkSize, scale};
+    else return {start, start + BlkSize};
   }
 
   template <typename Encoder>
-  void sync(const Encoder &encoder) {
+  void sync(const Encoder &encoder, BlkData &data) {
     init(offset(), encoder.offset(), encoder.last());
-    ZiAssert(blkData, "Zdf", (), "blkData not loaded", return);
-    auto &buf = blkData->data().buf;
+    auto &buf = data.data().buf;
     buf.length(encoder.pos() - buf.data());
   }
 
-  unsigned space() const {
-    ZiAssert(blkData, "Zdf", (), "blkData not loaded", return 0);
-    const auto &buf = blkData->data().buf;
-    return BlkSize - buf.length();
+  // Repack a logical insertion, retaining restart markers for Chimp.
+  template <typename Decoder>
+  static unsigned splice(
+    ZuBSpan bytes, unsigned count, unsigned rank, typename Decoder::Value value,
+    Blk &left, DB::BlkDataBuf &leftBuf, Blk &right, DB::BlkDataBuf &rightBuf)
+  {
+    if (!count || count > MaxBlkCount || rank > count ||
+	!bytes.length() || bytes.length() > BlkSize) return 0;
+    using Value = typename Decoder::Value;
+    using Encoder = typename Decoder::Encoder;
+    constexpr bool Float = ZuIsSame<Decoder, FloatDecoder>{};
+    auto values = ZmAlloc(Value, count);
+    auto resets = ZmAlloc(bool, Float ? count : 0U);
+    Decoder decoder{bytes.data(), bytes.data() + bytes.length()};
+    if (!decoder.pos()) return 0;
+    unsigned mid = 0;
+    for (unsigned i = 0; i < count; ++i) {
+      if (decoder.pos() - bytes.data() < bytes.length() / 2) mid = i + 1;
+      if (!decoder.read(values[i])) return 0;
+      if constexpr (Float) resets[i] = decoder.resetRead();
+    }
+    unsigned scale = Scale::Raw;
+    if constexpr (IsScaledDecoder<Decoder>{}) scale = decoder.scale();
+    auto pack = [
+      &values, &resets, rank, value, scale
+    ](unsigned first, unsigned end, Blk &out, DB::BlkDataBuf &buf) {
+      static_cast<void>(resets);
+      if (end - first > MaxBlkCount) return false;
+      Encoder encoder = [&buf, scale] {
+	static_cast<void>(scale);
+	if constexpr (IsScaledDecoder<Decoder>{})
+	  return Encoder{buf.data(), buf.data() + BlkSize, scale};
+	else
+	  return Encoder{buf.data(), buf.data() + BlkSize};
+      }();
+      for (unsigned i = first; i < end; ++i) {
+	if (i == rank) {
+	  if (!encoder.write(value)) return false;
+	} else {
+	  auto index = i - (i > rank);
+	  if constexpr (Float)
+	    if (i != first && resets[index] && !encoder.reset()) return false;
+	  if (!encoder.write(values[index])) return false;
+	}
+      }
+      encoder.finish();
+      buf.length(encoder.pos() - buf.data());
+      out.init(out.offset(), encoder.offset(), encoder.last());
+      return true;
+    };
+    const unsigned end = count + 1;
+    if (count < MaxBlkCount && bytes.length() < BlkSize &&
+	pack(0, end, left, leftBuf)) return 1;
+    // An interior cut restarts the predictor. A byte-balanced cut leaves
+    // room for the inserted code, the changed neighbors and the restart.
+    mid += rank < mid;
+    auto cut = !mid ? 1 : mid >= end ? end - 1 : mid;
+    right.offset(left.offset() + cut);
+    return pack(0, cut, left, leftBuf) && pack(cut, end, right, rightBuf) ? 2 : 0;
   }
 };
+
+ZuAssert(sizeof(Blk) == 24);
 
 } // namespace Zdf
 

@@ -14,8 +14,10 @@
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
 #include <zof/ZmTrap.hh>
 
+#include <zof/ZtArray.hh>
 #include <zof/ZtcHash.hh>
 
 #include <zof/ZiLog.hh>
@@ -76,6 +78,8 @@ class FaultTbl : public ZdbMem::StoreTbl {
 public:
   using ZdbMem::StoreTbl::StoreTbl;
 
+  static unsigned payloadReads() { return m_payloadReads; }
+
   static void hold(Zdf::StopFn fn) { m_heldFn = ZuMv(fn); }
 
   static void release(bool missing) {
@@ -91,6 +95,7 @@ public:
   void find(Zdb_::KeyID key, ZmRef<Zdb_::IOBuf> request, Zdb_::RowFn fn)
     override
   {
+    if (id() == "zdf.blk_data") ++m_payloadReads;
     if (id() == "zdf.blk_data" && m_heldFn) {
       m_tbl = this;
       m_key = key;
@@ -104,6 +109,7 @@ public:
   }
 
 private:
+  static inline ZmAtomic<unsigned>	m_payloadReads = 0;
   static inline FaultTbl		*m_tbl = nullptr;
   static inline Zdb_::KeyID		m_key = 0;
   static inline ZmRef<Zdb_::IOBuf>	m_request;
@@ -489,7 +495,7 @@ struct Test {
     });
   }
   static ZuDecimal rolloverValue(unsigned i) {
-    return ZuDecimal{1000000000ULL * i};
+    return ZuDecimal{ZuDecimal::Unscaled{int128_t(1000000000ULL * i)*ZuDecimal::scale() + 1}};
   }
   void resumeRollover() {
     // Every distinct value requires 17 bytes. The reset marker fits in the
@@ -892,7 +898,7 @@ static void purgeBoundary()
 }
 
 template <typename Decoder, bool Create>
-static ZmRef<Zdf::Series<Decoder>> openInteger(Zdf::IDString name)
+static ZmRef<Zdf::Series<Decoder>> openTestSeries(Zdf::IDString name)
 {
   return ZmBlock<ZmRef<Zdf::Series<Decoder>>>{}([&name](auto done) {
     store->openSeries<Decoder, Create>(0, name, ZuMv(done));
@@ -900,7 +906,7 @@ static ZmRef<Zdf::Series<Decoder>> openInteger(Zdf::IDString name)
 }
 
 template <typename Decoder, typename Fn>
-static bool onInteger(Zdf::Series<Decoder> *series, Fn fn)
+static bool onSeries(Zdf::Series<Decoder> *series, Fn fn)
 {
   return ZmBlock<bool>{}([series, fn = ZuMv(fn)](auto done) mutable {
     series->run([fn = ZuMv(fn), done = ZmFn<void(bool)>{ZuMv(done)}]() mutable {
@@ -910,10 +916,10 @@ static bool onInteger(Zdf::Series<Decoder> *series, Fn fn)
 }
 
 template <typename Decoder, typename Fn>
-static bool writeInteger(Zdf::Series<Decoder> *series, Fn fn)
+static bool withWriter(Zdf::Series<Decoder> *series, Fn fn)
 {
   bool acquired = false;
-  return onInteger(series, [series, fn = ZuMv(fn), &acquired](auto done) mutable {
+  return onSeries(series, [series, fn = ZuMv(fn), &acquired](auto done) mutable {
     if (!series->write([fn = ZuMv(fn), &acquired, done](auto writer) mutable {
       acquired = true;
       fn(ZuMv(writer), done);
@@ -945,10 +951,10 @@ static void integerByteRollover(Zdf::IDString name)
     if (!probe.write(integerValue(split))) break;
   ZuCheck(split > 0 && split < MaxBlkCount);
   if (!split || split == MaxBlkCount) return;
-  auto series = openInteger<Decoder, true>(name);
+  auto series = openTestSeries<Decoder, true>(name);
   ZuCheck(series);
   if (!series) return;
-  auto seeded = writeInteger(series.ptr(), [&series, split](auto writer, auto done) {
+  auto seeded = withWriter(series.ptr(), [&series, split](auto writer, auto done) {
     bool ok = true;
     for (unsigned i = 0; i < split && ok; ++i) ok = writer->write(integerValue(i));
     ok = ok && series->blkCount() == 1;
@@ -956,11 +962,11 @@ static void integerByteRollover(Zdf::IDString name)
   });
   ZuCheck(seeded);
   if (!seeded) return;
-  series = openInteger<Decoder, false>(name);
+  series = openTestSeries<Decoder, false>(name);
   ZuCheck(series);
   if (!series) return;
   const unsigned count = split + 17;
-  auto appended = writeInteger(series.ptr(), [&series, split, count](auto writer, auto done) {
+  auto appended = withWriter(series.ptr(), [&series, split, count](auto writer, auto done) {
     bool ok = series->count() == split && writer->write(integerValue(split));
     ok = ok && series->blkCount() == 2 && writer->encoder().offset() == 1;
     for (unsigned i = split + 1; i < count && ok; ++i) ok = writer->write(integerValue(i));
@@ -968,7 +974,7 @@ static void integerByteRollover(Zdf::IDString name)
   });
   ZuCheck(appended);
   if (!appended) return;
-  series = openInteger<Decoder, false>(name);
+  series = openTestSeries<Decoder, false>(name);
   ZuCheck(series);
   if (!series) return;
   constexpr unsigned capacity = 24;
@@ -976,7 +982,7 @@ static void integerByteRollover(Zdf::IDString name)
   for (unsigned start = 0; start < count; start += capacity) {
     auto length = count - start;
     if (length > capacity) length = capacity;
-    ZuCheck(onInteger(series.ptr(), [&series, start, length, &values](auto done) {
+    ZuCheck(onSeries(series.ptr(), [&series, start, length, &values](auto done) {
       series->read(start, {values, length}, [start, length, &values, done](ReadResult result) {
 	bool ok = result.is<ReadRange>() && result.p<ReadRange>().filled == length &&
 	  result.p<ReadRange>().next == start + length;
@@ -994,10 +1000,10 @@ static void integerOrdered(Zdf::IDString name)
 {
   ZuTestScope(integerOrdered);
   using namespace Zdf;
-  auto series = openInteger<Decoder, true>(name);
+  auto series = openTestSeries<Decoder, true>(name);
   ZuCheck(series);
   if (!series) return;
-  auto seeded = writeInteger(series.ptr(), [&series](auto writer, auto done) {
+  auto seeded = withWriter(series.ptr(), [&series](auto writer, auto done) {
     bool ok = true;
     for (Offset i = 0; i < PurgeOffset - 1 && ok; ++i) ok = writer->write(-IntegerKey);
     ok = ok && writer->write(IntegerKey) && writer->write(IntegerKey) &&
@@ -1013,13 +1019,13 @@ static void integerOrdered(Zdf::IDString name)
   });
   ZuCheck(seeded);
   if (!seeded) return;
-  ZuCheck(onInteger(series.ptr(), [&series](auto done) {
+  ZuCheck(onSeries(series.ptr(), [&series](auto done) {
     evict(series, IndexBlkSize - 1);
     series->lookup(IntegerKey, [done](LookupResult result) {
       done(result.is<Offset>() && result.p<Offset>() == PurgeOffset - 1);
     });
   }));
-  auto purged = onInteger(series.ptr(), [&series](auto done) {
+  auto purged = onSeries(series.ptr(), [&series](auto done) {
     series->seek(PurgeOffset, [&series, done](auto &ctrl, int128_t value) {
       ctrl.purge();
       bool ok = value == IntegerKey && series->head() == IndexBlkSize &&
@@ -1031,10 +1037,10 @@ static void integerOrdered(Zdf::IDString name)
   ZuCheck(purged);
   if (!purged) return;
 
-  series = openInteger<Decoder, false>(name);
+  series = openTestSeries<Decoder, false>(name);
   ZuCheck(series);
   if (!series) return;
-  ZuCheck(writeInteger(series.ptr(), [&series](auto writer, auto done) {
+  ZuCheck(withWriter(series.ptr(), [&series](auto writer, auto done) {
     if (!writer->write(IntegerKey + 3)) {
       writer->stop([done] { done(false); });
       return;
@@ -1049,7 +1055,7 @@ static void integerOrdered(Zdf::IDString name)
   for (unsigned i = 0; i < sizeof(keys) / sizeof(*keys); ++i) {
     const auto key = keys[i];
     const auto offset = offsets[i];
-    ZuCheck(onInteger(series.ptr(), [&series, key, offset](auto done) {
+    ZuCheck(onSeries(series.ptr(), [&series, key, offset](auto done) {
       evict(series, IndexBlkSize);
       series->lookup(key, [offset, done](LookupResult result) {
 	done(result.is<Offset>() && result.p<Offset>() == offset);
@@ -1058,7 +1064,7 @@ static void integerOrdered(Zdf::IDString name)
   }
   ZmRef<typename Series<Decoder>::Reader> reader;
   bool cancelling = false, delivered = false;
-  ZuCheck(onInteger(series.ptr(), [&series, &reader, &cancelling, &delivered](auto done) {
+  ZuCheck(onSeries(series.ptr(), [&series, &reader, &cancelling, &delivered](auto done) {
     Test::afterStore([&series, &reader, &cancelling, &delivered, done] {
       evict(series, IndexBlkSize);
       FaultTbl::hold([&reader, &cancelling, &delivered, done] {
@@ -1082,6 +1088,462 @@ static void integerOrdered(Zdf::IDString name)
       });
     });
   }));
+}
+
+template <typename Value>
+static bool spliceEqual(Value a, Value b)
+{
+  if constexpr (ZuIsSame<Value, double>{})
+    return ZuPun<double, uint64_t>(a).out == ZuPun<double, uint64_t>(b).out;
+  else
+    return a == b;
+}
+
+template <typename Decoder>
+static auto seriesValue(typename Decoder::Value value)
+{
+  using Value = typename Zdf::Series<Decoder>::Value;
+  if constexpr (ZuIsSame<Value, ZuDecimal>{}) return ZuDecimal{ZuDecimal::Unscaled{value}};
+  else return value;
+}
+
+struct SpliceCase {
+  enum { BytePattern = 3 };
+
+  unsigned	count;
+  unsigned	rank;
+  unsigned	run;
+
+  template <typename Value> Value value(unsigned i) const {
+    if (run == BytePattern) {
+      uint64_t lo = uint64_t(i + 1) * 0x9e3779b97f4a7c15ULL;
+      if constexpr (ZuIsSame<Value, double>{})
+	return ZuPun<uint64_t, double>(lo).out;
+      else
+	return int128_t((uint128_t((lo ^ (lo>>11))>>2)<<64) | lo);
+    }
+    if constexpr (ZuIsSame<Value, double>{}) {
+      if (i == 5) return -0.;
+      if (i == 6) return ZuPun<uint64_t, double>(0x7ff8000000000042ULL).out;
+    }
+    unsigned neighbor = rank == count && rank ? rank - 1 : rank;
+    if (i == neighbor && run == 2) return Value(12);
+    return i == Zdf::MaxBlkCount ? Value(31) : Value(7);
+  }
+
+  template <typename Value> Value added() const {
+    if (run == BytePattern) return value<Value>(count);
+    return run == 0 ? Value(7) : Value(9);
+  }
+};
+
+template <typename Decoder, typename Fn>
+static bool verifySplice(
+  unsigned n, const Zdf::Blk &left, const Zdf::DB::BlkDataBuf &leftBuf,
+  const Zdf::Blk &right, const Zdf::DB::BlkDataBuf &rightBuf,
+  unsigned count, unsigned rank, typename Decoder::Value added, Fn original)
+{
+  using namespace Zdf;
+  using Value = typename Decoder::Value;
+  unsigned i = 0;
+  auto verify = [&i, &left, count, rank, added, &original](
+    const Blk &blk, const DB::BlkDataBuf &buf
+  ) {
+    if (blk.offset() != left.offset() + i || blk.count() > MaxBlkCount ||
+	!buf.length() || buf.length() > BlkSize) return false;
+    Decoder d{buf.data(), buf.data() + buf.length()};
+    Value value{};
+    for (unsigned j = 0; j < blk.count(); ++j, ++i) {
+      if (i > count || !d.read(value)) return false;
+      if (!spliceEqual(value, i == rank ? added : original(i - (i > rank)))) return false;
+    }
+    return spliceEqual(blk.template last<Value>(), value);
+  };
+  return n && verify(left, leftBuf) &&
+    (n == 1 || verify(right, rightBuf)) && i == count + 1;
+}
+
+template <typename Decoder>
+static unsigned byteLimit(typename Decoder::Encoder &writer)
+{
+  SpliceCase input{0, 0, SpliceCase::BytePattern};
+  using Value = typename Decoder::Value;
+  unsigned count = 0;
+  while (count < Zdf::MaxBlkCount && writer.write(input.value<Value>(count))) ++count;
+  return count;
+}
+
+template <typename Decoder>
+static void spliceByteLimit()
+{
+  ZuTestScope(spliceByteLimit);
+  using namespace Zdf;
+  using Value = typename Decoder::Value;
+  uint8_t bytes[BlkSize];
+  typename Decoder::Encoder w{bytes, bytes + BlkSize};
+  unsigned count = byteLimit<Decoder>(w);
+  w.finish();
+  ZuCheck(count && count < MaxBlkCount);
+  if (!count || count == MaxBlkCount) return;
+  Blk left, right;
+  DB::BlkDataBuf leftBuf, rightBuf;
+  SpliceCase input{count, count, SpliceCase::BytePattern};
+  auto original = [input](unsigned i) { return input.value<Value>(i); };
+  auto added = input.added<Value>();
+  auto n = Blk::splice<Decoder>(
+    {bytes, unsigned(w.pos() - bytes)}, count, count, added,
+    left, leftBuf, right, rightBuf);
+  ZuCheck(n == 2 && verifySplice<Decoder>(
+    n, left, leftBuf, right, rightBuf, count, count, added, original));
+}
+
+template <typename Decoder>
+static void spliceCases()
+{
+  ZuTestScope(spliceCases);
+  using namespace Zdf;
+  using Value = typename Decoder::Value;
+  ZuTestCall(spliceByteLimit<Decoder>);
+  for (unsigned resumed = 0; resumed < 2; ++resumed)
+    for (unsigned full = 0; full < 2; ++full)
+      for (unsigned pos = 0; pos < 3; ++pos)
+	for (unsigned run = 0; run < 3; ++run) {
+	  unsigned count = full ? MaxBlkCount : 21;
+	  unsigned rank = pos == 0 ? 0 : pos == 1 ? count>>1 : count;
+	  SpliceCase input{count, rank, run};
+	  auto original = [input](unsigned i) { return input.value<Value>(i); };
+	  Value added = input.added<Value>();
+	  uint8_t bytes[BlkSize];
+	  typename Decoder::Encoder w{bytes, bytes + BlkSize};
+	  bool valid = true;
+	  unsigned split = resumed ? count>>1 : count;
+	  for (unsigned i = 0; i < split && valid; ++i) valid = w.write(original(i));
+	  w.finish();
+	  if (resumed && valid) {
+	    Decoder d{bytes, w.pos()};
+	    Value last;
+	    for (unsigned i = 0; i < split && valid; ++i) valid = d.read(last);
+	    if (valid) {
+	      typename Decoder::Encoder continuation{d, bytes + BlkSize};
+	      for (unsigned i = split; i < count && valid; ++i)
+		valid = continuation.write(original(i));
+	      continuation.finish();
+	      w = ZuMv(continuation);
+	    }
+	  }
+	  if (valid) {
+	    Blk left, right;
+	    left.offset(13);
+	    DB::BlkDataBuf leftBuf, rightBuf;
+	    unsigned n = Blk::splice<Decoder>(
+	      {bytes, unsigned(w.pos() - bytes)}, count, rank, added,
+	      left, leftBuf, right, rightBuf);
+	    valid = n == full + 1 && left.offset() == 13 && verifySplice<Decoder>(
+	      n, left, leftBuf, right, rightBuf, count, rank, added, original);
+	  }
+	  ZuCHECK(valid, "resumed=", resumed, " full=", full, " position=", pos, " shape=", run);
+	}
+}
+
+template <typename Decoder>
+static bool seedSplice(Zdf::Series<Decoder> *series, auto writer, SpliceCase input)
+{
+  using PValue = typename Decoder::Value;
+  for (unsigned i = 0; i < input.count; ++i)
+    if (!writer->write(seriesValue<Decoder>(input.value<PValue>(i)))) return false;
+  return series->count() == input.count;
+}
+
+template <typename Decoder>
+static void readSplice(
+  Zdf::Series<Decoder> *series, SpliceCase input,
+  ZuSpan<typename Zdf::Series<Decoder>::Value> values, ZmFn<void(bool)> done)
+{
+  using PValue = typename Decoder::Value;
+  if (series->count() != values.length()) { done(false); return; }
+  series->read(0, values, [input, values, done = ZuMv(done)](Zdf::ReadResult result) {
+    const auto end = values.length();
+    if (result.type() || result.p<Zdf::ReadRange>().filled != end ||
+	result.p<Zdf::ReadRange>().next != end) { done(false); return; }
+    for (unsigned i = 0; i < end; ++i) {
+      auto expected = i > input.count ? PValue(47) : i == input.rank ?
+	input.added<PValue>() : input.value<PValue>(i - (i > input.rank));
+      if (!spliceEqual(values[i], seriesValue<Decoder>(expected))) { done(false); return; }
+    }
+    done(true);
+  });
+}
+
+template <typename Decoder>
+static bool storedSplice(Zdf::IDString name, SpliceCase input, bool reloaded, unsigned blocks)
+{
+  using namespace Zdf;
+  using Value = typename Series<Decoder>::Value;
+  using PValue = typename Decoder::Value;
+  auto series = openTestSeries<Decoder, true>(name);
+  if (!series) return false;
+  if (reloaded) {
+    if (!withWriter(series.ptr(), [series, input](auto writer, auto done) {
+      bool seeded = seedSplice(series.ptr(), writer, input);
+      writer->stop([seeded, done] { done(seeded); });
+    })) return false;
+    series = nullptr;
+    series = openTestSeries<Decoder, false>(name);
+    if (!series || !onSeries(series.ptr(), [series](auto done) {
+      evict(series, 0);
+      done(true);
+    })) return false;
+  }
+  ZtArray<Value, ZtArrayHeapID<"Zdf.Test.Splice">> storage;
+  storage.length(input.count + 2);
+  ZuSpan<Value> values{storage.data(), input.count + 1};
+  ZuSpan<Value> fullValues{storage.data(), storage.length()};
+  auto reads = FaultTbl::payloadReads();
+  if (!withWriter(series.ptr(), [series, input, reloaded, blocks, values, reads](
+    auto writer, auto done
+  ) {
+    bool ready = reloaded ? FaultTbl::payloadReads() > reads :
+      seedSplice(series.ptr(), writer, input);
+    if (!ready || !writer->insertAt(input.rank, seriesValue<Decoder>(input.added<PValue>()), [
+      series, writer, input, blocks, values, done
+    ](LookupResult result) {
+      auto ok = !result.type() && result.p<Offset>() == input.rank + 1 &&
+	series->blkCount() == blocks;
+      if (!ok) { writer->stop([done] { done(false); }); return; }
+      readSplice(series.ptr(), input, values, [writer, done](bool matched) {
+	writer->stop([matched, done] { done(matched); });
+      });
+    })) writer->stop([done] { done(false); });
+  })) return false;
+  series = nullptr;
+  series = openTestSeries<Decoder, false>(name);
+  if (!series || !onSeries(series.ptr(), [series, input, blocks, values](auto done) {
+    if (series->blkCount() != blocks) { done(false); return; }
+    readSplice(series.ptr(), input, values, ZuMv(done));
+  })) return false;
+  if (!withWriter(series.ptr(), [](auto writer, auto done) {
+    bool ok = writer->write(seriesValue<Decoder>(PValue(47)));
+    writer->stop([ok, done] { done(ok); });
+  })) return false;
+  series = nullptr;
+  series = openTestSeries<Decoder, false>(name);
+  return series && onSeries(series.ptr(), [series, input, fullValues](auto done) {
+    readSplice(series.ptr(), input, fullValues, ZuMv(done));
+  });
+}
+
+template <typename Decoder>
+static void insertMatrix(const char *codec)
+{
+  ZuTestScopeRT(insertMatrix);
+  using namespace Zdf;
+  unsigned n = 0;
+  for (unsigned reloaded = 0; reloaded < 2; ++reloaded)
+    for (unsigned full = 0; full < 2; ++full)
+      for (unsigned pos = 0; pos < 3; ++pos)
+	for (unsigned run = 0; run < 3; ++run) {
+	  unsigned count = full ? MaxBlkCount : 21;
+	  unsigned rank = pos == 0 ? 0 : pos == 1 ? count>>1 : count;
+	  IDString name;
+	  name << "edit_" << codec << '_' << ZuBoxed(++n);
+	  ZuCheckRT(storedSplice<Decoder>(name, {count, rank, run}, reloaded, 1 + full),
+	    log_(codec, " reloaded=", reloaded, " full=", full, " position=", pos, " run=", run));
+	}
+  uint8_t bytes[BlkSize];
+  typename Decoder::Encoder probe{bytes, bytes + BlkSize};
+  unsigned count = byteLimit<Decoder>(probe);
+  ZuCheckRT(count && count < MaxBlkCount);
+  if (!count || count == MaxBlkCount) return;
+  for (unsigned reloaded = 0; reloaded < 2; ++reloaded) {
+    IDString name;
+    name << "edit_byte_" << codec << '_' << ZuBoxed(reloaded);
+    SpliceCase input{count, count>>1, SpliceCase::BytePattern};
+    ZuCheckRT(storedSplice<Decoder>(name, input, reloaded, 2),
+      log_(codec, " reloaded=", reloaded, " byte-limited middle insertion"));
+  }
+}
+
+template <typename Decoder, typename Base, unsigned Order>
+static void repeatCodes()
+{
+  ZuTestScopeRT(repeatCodes);
+  using namespace Zdf;
+  constexpr unsigned Run = 127, Rank = 2*Run, Count = 4*Run;
+  uint8_t bytes[BlkSize];
+  typename Decoder::Encoder encoder{bytes, bytes + BlkSize};
+  bool seeded = true;
+  for (unsigned i = 0; i < Count && seeded; ++i) seeded = encoder.write(0);
+  encoder.finish();
+  ZuCheckRT(seeded);
+  if (!seeded) return;
+  for (int128_t value = 0; value <= 9; value += 9) {
+    Blk left, right;
+    DB::BlkDataBuf buf, spare;
+    left.offset(0);
+    auto blocks = Blk::splice<Decoder>({bytes, unsigned(encoder.pos() - bytes)},
+      Count, Rank, value, left, buf, right, spare);
+    ZuCheckRT(blocks == 1);
+    if (blocks != 1) continue;
+    Base decoder{buf.data(), buf.data() + buf.length()};
+    unsigned row = 0, saturated = 0;
+    bool matched = true;
+    bool read = decoder.seek(Count + 1, [value, &row, &saturated, &matched](
+      int128_t raw, unsigned length
+    ) {
+      saturated += length == Run;
+      for (unsigned end = row + length; row < end; ++row) {
+	int128_t expected = row == Rank ? value : 0;
+	if constexpr (Order > 0) if (row == Rank + 1) expected = -value*Order;
+	if constexpr (Order == 2) if (row == Rank + 2) expected = value;
+	matched &= raw == expected;
+      }
+    });
+    ZuCheckRT(read && matched && saturated >= 3);
+  }
+}
+
+static void insertBoundaries()
+{
+  ZuTestScope(insertBoundaries);
+  using namespace Zdf;
+  ZuCheck(storedSplice<IntDecoder>("edit_empty", {0, 0, 1}, false, 1));
+  ZuCheck(storedSplice<IntDecoder>(
+    "edit_seam", {MaxBlkCount + 1, MaxBlkCount, 2}, false, 2));
+  ZuCheck(storedSplice<FloatDecoder>(
+    "edit_live_suffix", {MaxBlkCount + 1, MaxBlkCount - 1, 1}, false, 3));
+
+  // purgeBoundary has retained the last block and appended the value 3.
+  auto series = openTestSeries<DecimalDecoder, false>("purge_boundary");
+  ZuCheck(series);
+  if (!series) return;
+  auto inserted = withWriter(series.ptr(), [series](auto writer, auto done) {
+    writer->insertAt(PurgeOffset - 1, ZuDecimal{0}, [series, writer, done](LookupResult result) {
+      if (!result.type() || series->count() != PurgeOffset + 2) {
+	writer->stop([done] { done(false); });
+	return;
+      }
+      writer->insertAt(PurgeOffset, ZuDecimal{1}, [writer, done](LookupResult result) {
+	bool ok = !result.type() && result.p<Offset>() == PurgeOffset + 1;
+	writer->stop([done, ok] { done(ok); });
+      });
+    });
+  });
+  ZuCheck(inserted);
+  if (!inserted) return;
+  series = nullptr;
+  series = openTestSeries<DecimalDecoder, false>("purge_boundary");
+  ZuDecimal retained[3];
+  ZuCheck(series && onSeries(series.ptr(), [series, &retained](auto done) {
+    if (series->firstOffset() != PurgeOffset || series->count() != PurgeOffset + 3) {
+      done(false);
+      return;
+    }
+    series->read(PurgeOffset, retained, [series, &retained, done](ReadResult result) {
+      if (result.type() || result.p<ReadRange>().filled != 3 ||
+	  retained[0] != ZuDecimal{1} || retained[1] != ZuDecimal{2} ||
+	  retained[2] != ZuDecimal{3}) { done(false); return; }
+      series->lookup(ZuDecimal{2}, [done](LookupResult result) {
+	done(!result.type() && result.p<Offset>() == PurgeOffset + 1);
+      });
+    });
+  }));
+}
+
+static void readBatches()
+{
+  ZuTestScope(readBatches);
+  using namespace Zdf;
+  auto series = openTestSeries<FloatDecoder, false>("edit_live_suffix");
+  ZuCheck(series);
+  if (!series) return;
+  ZmRef<Reader<FloatDecoder>> cursor;
+  double values[32];
+  ZuCheck(onSeries(series.ptr(), [series, &cursor, &values](auto done) {
+    series->read(32, values, [series, &cursor, &values, done](ReadResult result) {
+      if (result.type() || result.p<ReadRange>().next != 64 || !cursor) {
+	if (cursor) cursor->stop([done] { done(false); });
+	else done(false);
+	return;
+      }
+      auto first = cursor;
+      series->read(64, values, [first, &cursor, &values, done](ReadResult second) {
+	bool ok = cursor.ptr() == first.ptr() && !second.type() &&
+	  second.p<ReadRange>().next == 96 && second.p<ReadRange>().filled == 32;
+	if (ok) for (auto v : values) ok &= v == 7.;
+	cursor->stop([ok, done] { done(ok); });
+      }, &cursor);
+    }, &cursor);
+  }));
+}
+
+struct InsertSample {
+  uint64_t	ns = 0;
+  unsigned	reads = 0;
+};
+
+static bool timedInserts(
+  Zdf::IDString name, bool cold, unsigned blocks,
+  InsertSample &split, InsertSample &repack)
+{
+  using namespace Zdf;
+  auto series = openTestSeries<IntDecoder, true>(name);
+  if (!series) return false;
+  unsigned count = blocks * MaxBlkCount + 1;
+  if (!withWriter(series.ptr(), [count](auto writer, auto done) {
+    bool ok = true;
+    for (unsigned i = 0; i < count && ok; ++i) ok = writer->write(7);
+    writer->stop([done, ok] { done(ok); });
+  })) return false;
+
+  enum { Repeats = 16 };
+  constexpr Offset rank = MaxBlkCount>>2;
+  for (unsigned i = 0; i <= Repeats; ++i) {
+    auto &sample = i ? repack : split;
+    if (!withWriter(series.ptr(), [series, cold, &sample](auto writer, auto done) {
+      if (cold) evict(series, 0);
+      auto reads = FaultTbl::payloadReads();
+      auto start = Zm::monotonicNS();
+      if (!writer->insertAt(rank, 7, [writer, done, start, reads, &sample](LookupResult result) {
+	sample.ns += Zm::monotonicNS() - start;
+	sample.reads += FaultTbl::payloadReads() - reads;
+	bool ok = result.is<Offset>() && result.p<Offset>() == rank + 1;
+	writer->stop([done, ok] { done(ok); });
+      })) writer->stop([done] { done(false); });
+    })) return false;
+  }
+  series = openTestSeries<IntDecoder, false>(name);
+  if (!series) return false;
+  return withWriter(series.ptr(), [series, count](auto writer, auto done) {
+    if (!writer->write(8)) { writer->stop([done] { done(false); }); return; }
+    writer->stop([series, count, done] {
+      int128_t expected = 8;
+      series->lookup(expected, [count, done](LookupResult result) {
+	done(result.is<Offset>() && result.p<Offset>() == count + Repeats + 1);
+      });
+    });
+  });
+}
+
+static void insertCache()
+{
+  ZuTestScope(insertCache);
+  InsertSample warmSplit, warmRepack, coldSplit, coldRepack;
+  InsertSample longSplit, longRepack;
+  bool warm = timedInserts("insert_warm", false, 2, warmSplit, warmRepack);
+  bool cold = timedInserts("insert_cold", true, 2, coldSplit, coldRepack);
+  bool longer = timedInserts("insert_long", false, 8, longSplit, longRepack);
+  ZuCheck(warm && cold && longer);
+  if (!warm || !cold || !longer) return;
+  ZuCheck(warmRepack.reads < coldRepack.reads);
+  auto report = [](const char *label, const InsertSample &sample) {
+    log_(label, " total ns=", sample.ns, " payload reads=", sample.reads);
+  };
+  report("warm split with 2 later blocks", warmSplit);
+  report("warm repack with 2 later blocks", warmRepack);
+  report("evicted split with 2 later blocks", coldSplit);
+  report("evicted repack with 2 later blocks", coldRepack);
+  report("warm split with 8 later blocks", longSplit);
+  report("warm repack with 8 later blocks", longRepack);
 }
 
 int main(int argc, char **argv)
@@ -1145,7 +1607,32 @@ int main(int argc, char **argv)
 	using Plain = Zdf::IntDecoder;
 	using Delta = Zdf::DeltaDecoder<Plain>;
 	using Delta2 = Zdf::DeltaDecoder<Delta>;
+	using Decimal = Zdf::DecimalDecoder;
+	using DecimalDelta = Zdf::DeltaDecoder<Decimal>;
+	ZuTestCall(spliceCases<Plain>);
+	ZuTestCall(spliceCases<Delta>);
+	ZuTestCall(spliceCases<Delta2>);
+	ZuTestCall(spliceCases<Decimal>);
+	ZuTestCall(spliceCases<DecimalDelta>);
+	ZuTestCall(spliceCases<Zdf::DeltaDecoder<DecimalDelta>>);
+	ZuTestCall(spliceCases<Zdf::FloatDecoder>);
+	ZuTestCall(insertMatrix<Plain>, "int");
+	ZuTestCall(insertMatrix<Delta>, "int_d");
+	ZuTestCall(insertMatrix<Delta2>, "int_dd");
+	ZuTestCall(insertMatrix<Decimal>, "dec");
+	ZuTestCall(insertMatrix<DecimalDelta>, "dec_d");
+	ZuTestCall(insertMatrix<Zdf::DeltaDecoder<DecimalDelta>>, "dec_dd");
+	ZuTestCall(insertMatrix<Zdf::FloatDecoder>, "chimp");
+	ZuTestCall((repeatCodes<Plain, Plain, 0>));
+	ZuTestCall((repeatCodes<Delta, Plain, 1>));
+	ZuTestCall((repeatCodes<Delta2, Plain, 2>));
+	ZuTestCall((repeatCodes<Decimal, Decimal, 0>));
+	ZuTestCall((repeatCodes<DecimalDelta, Decimal, 1>));
+	ZuTestCall((repeatCodes<Zdf::DeltaDecoder<DecimalDelta>, Decimal, 2>));
+	ZuTestCall(insertCache);
 	ZuTestCall(purgeBoundary);
+	ZuTestCall(insertBoundaries);
+	ZuTestCall(readBatches);
 	ZuTestCall(integerByteRollover<Plain>, "int_byte_plain");
 	ZuTestCall(integerByteRollover<Delta>, "int_byte_delta");
 	ZuTestCall(integerByteRollover<Delta2>, "int_byte_delta2");

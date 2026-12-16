@@ -29,7 +29,7 @@ friend Zfb::AsTable<"Zdf.DB.fbs.Frame"> ZfbFmt(Frame *);
   FrameString	ns;
   FrameString	name;
   uint64_t	version;
-  FrameString	json;
+  FrameString	json;		// schema and any additional frame constants
   ZuDateTime	epoch;
   Starts	starts;
 };

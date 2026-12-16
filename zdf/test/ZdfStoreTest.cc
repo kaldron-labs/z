@@ -15,6 +15,7 @@
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
@@ -76,6 +77,30 @@ struct HistoricalRow {
 ZfStruct(, HistoricalRow,
   (primary,	(Ctor<0>, Series, Index),			Time),
   (source,	(Ctor<1>, Series, Deflt<"2019/01/01"_z>),	Time));
+
+struct ConstantRow {
+  Zdf::FrameString	symbol;
+  Zdf::FrameString	currency;
+  ZuDecimal		tick;
+  int128_t		maximum;
+  double		multiplier;
+  double		close;
+};
+ZfStruct(, ConstantRow,
+  (symbol,	(Keys<0>),	String),
+  (currency,,			String),
+  (tick,,			Decimal),
+  (maximum,,			Int128),
+  (multiplier,,			Float),
+  (close,	(Series),	Float));
+
+struct IDRow {
+  Zdf::FrameString	symbol;
+  double		close;
+};
+ZfStruct(, IDRow,
+  (symbol,	(Keys<0>),	String),
+  (close,	(Series),	Float));
 
 struct ExtendedRow {
   ZuTime	primary;
@@ -158,6 +183,16 @@ ZfStruct(, TickSize,
   (price,	(Series),		Float),
   (signedSize,	(Series),		Int64),
   (unsignedSize,	(Series),	UInt64));
+
+struct InsertTickSize {
+  double	price;
+  int64_t	signedSize;
+  uint64_t	unsignedSize;
+};
+ZfStruct(, InsertTickSize,
+  (price,		(Series),		Float),
+  (signedSize,		(Series, Index),	Int64),
+  (unsignedSize,	(Series),		UInt64));
 
 struct ProjectionQuantity {
   uint8_t	quantity;
@@ -343,6 +378,63 @@ static void historicalEpoch()
     return writer.write({ns(100), ns(80)}) && writer.write({ns(250), ns(0)});
   }));
   ZuCheck(timeOffsets(zero, 0, ZuTime{0}, primary) && timeOffsets(zero, 1, ZuTime{0}, source));
+}
+
+static void frameConstants()
+{
+  ZuTestScope(frameConstants);
+  using namespace Zdf;
+  namespace TC = ZfFieldTC;
+  const FrameKey key{"const", "AAPL"};
+  auto schema = ZfSchema<ConstantRow>::instance();
+  const auto tick = ZuDecimal{ZuDecimal::Unscaled{ZuDecimal::maximum()}};
+  const auto maximum = ZuCmp<int128_t>::maximum();
+  ConstantRow values{"AAPL", "USD", tick, maximum, -0.0, 12.5};
+  auto openValues = [&key, schema](const ConstantRow &row) {
+    return ZmBlock<FrameRef>{}([&key, schema, &row](auto done) {
+      store->openDF(key, {1, 0, 0}, schema, OpenMode::CreateIfMissing, {}, &row, ZuMv(done));
+    });
+  };
+  auto frame = openValues(values);
+  ZuCheck(frame && frame->idField() && frame->idField()->id == "symbol");
+  if (!frame) return;
+  ZuCheck(append(frame, schema, [&values](auto &writer) {
+    return writer.write(values) && writer.write(values);
+  }));
+  ZuCheck(openValues(values) == frame);
+  auto changed = values;
+  changed.currency = "EUR";
+  ZuCheck(!openValues(changed));
+  changed = values;
+  changed.symbol = "MSFT";
+  ZuCheck(!openValues(changed));
+  frame = {};
+  frame = open(key);
+  ZuCheck(frame && frame->constants() && frame->frameKey().name == "AAPL");
+  if (!frame || !frame->constants()) return;
+  const auto &layout = *frame->schema();
+  auto tuple = frame->constants();
+  auto symbol = layout.lookup("symbol");
+  auto currency = layout.lookup("currency");
+  auto decimal = layout.lookup("tick");
+  auto integer = layout.lookup("maximum");
+  auto floating = layout.lookup("multiplier");
+  ZuCheck(symbol >= 0 && currency >= 0 && decimal >= 0 && integer >= 0 && floating >= 0);
+  if (symbol < 0 || currency < 0 || decimal < 0 || integer < 0 || floating < 0) return;
+  ZuCheck(layout.fields[symbol]->get.get<TC::String>(tuple, symbol) == "AAPL");
+  ZuCheck(layout.fields[currency]->get.get<TC::String>(tuple, currency) == "USD");
+  ZuCheck(layout.fields[decimal]->get.get<TC::Decimal>(tuple, decimal) == tick);
+  ZuCheck(layout.fields[integer]->get.get<TC::Int128>(tuple, integer) == maximum);
+  ZuCheck((ZuPun<double, uint64_t>(layout.fields[floating]->get.get<TC::Float>(
+    tuple, floating)).out == (uint64_t(1) << 63)));
+  ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
+    done(frame->count() == 2 && frame->columns().length() == 1 &&
+      frame->columns()[0].field->id == "close");
+  }));
+
+  auto idOnly = open<IDRow>({"const", "MSFT"}, {1, 0, 0});
+  ZuCheck(idOnly && idOnly->idField() && idOnly->constants() &&
+    idOnly->idField()->get.get<TC::String>(idOnly->constants(), 0) == "MSFT");
 }
 
 static void timeFloor()
@@ -591,6 +683,115 @@ static void prefixNulls()
 	factory->fields[signedSlot]->get.get<ZfFieldTC::Int64>(&row, signedSlot),
 	factory->fields[unsignedSlot]->get.get<ZfFieldTC::UInt64>(&row, unsignedSlot));
     }, [&finite, done](ReadResult result) { done(finite(ZuMv(result))); });
+  }));
+}
+
+static void insertAligned()
+{
+  ZuTestScope(insertAligned);
+  using namespace Zdf;
+  FrameKey key{"test", "insertAligned"};
+  enum { OriginalCount = MaxBlkCount + 2, Rank = MaxBlkCount - 1 };
+  {
+    auto original = open<Tick>(key, {1, 0, 0});
+    auto seeded = append<Tick>(original, [](auto &writer) {
+      for (unsigned i = 0; i < OriginalCount; ++i)
+	if (!writer.write({double(i)})) return false;
+      return true;
+    });
+    ZuCheck(seeded);
+    if (!seeded) return;
+  }
+  auto frame = open<InsertTickSize>(key, {1, 1, 0}, OpenMode::FindOnly);
+  auto seeded = append<InsertTickSize>(frame, [](auto &writer) {
+    return writer.write({10001., 5, 6}) && writer.write({10002., 7, 8});
+  });
+  ZuCheck(seeded);
+  if (!seeded) return;
+  ZmRef<FollowCtrl> follower;
+  ZmFn<void(bool)> ready;
+  ZmSemaphore replayed;
+  unsigned delivered = 0;
+  bool replayOK = true;
+  auto following = onShard<bool>(frame->shard(), [
+    frame, &follower, &ready, &replayed, &delivered, &replayOK
+  ](auto done) {
+    ready = done;
+    const SeriesIndex selection[]{1};
+    follower = frame->followBy(1, int128_t(7), selection, [
+      &replayed, &delivered, &replayOK
+    ](FollowCtrl &, Offset rank, RowView row) {
+      replayOK &= rank == OriginalCount + 1 + delivered && row.integer(0) == 7;
+      if (++delivered == 2) replayed.post();
+    }, [&ready] {
+      auto complete = ZuMv(ready);
+      if (complete) complete(true);
+    }, [&ready, &replayed, &replayOK](Event) {
+      replayOK = false;
+      auto complete = ZuMv(ready);
+      if (complete) complete(false);
+      else replayed.post();
+    });
+  });
+  ZuCheck(following);
+  if (!following) return;
+
+  FrameWriter<InsertTickSize> writer;
+  bool acquired = false;
+  auto inserted = onShard<bool>(frame->shard(), [frame, &writer, &acquired](auto done) {
+    auto binding = frame->bind(ZfSchema<InsertTickSize>::instance());
+    if (!binding.write([&writer, &acquired, done](FrameWriter<InsertTickSize> ready) {
+      acquired = true;
+      writer = ZuMv(ready);
+      writer.insertAt(Rank, {-1., -98, 99}, [&writer, done](LookupResult rejected) {
+	if (!rejected.is<Event>()) { writer.stop([done] { done(false); }); return; }
+	writer.insertAt(Rank, {-1., ZuCmp<int64_t>::null(), 99}, [
+	  &writer, done
+	](LookupResult result) {
+	  auto ok = result.is<Offset>() && result.p<Offset>() == Rank + 1;
+	  writer.stop([done, ok] { done(ok); });
+	});
+      });
+    }, [&acquired, done](Event) {
+      if (!acquired) done(false);
+    })) done(false);
+  });
+  ZuCheck(inserted);
+  auto replay = inserted && !replayed.timedwait(Zm::now(5));
+  auto followed = onShard<bool>(frame->shard(), [
+    &follower, &delivered, &replayOK
+  ](auto done) {
+    auto ok = replayOK && delivered == 2;
+    follower->stop([done, ok] { done(ok); });
+  });
+  ZuCheck(replay && followed);
+  if (!inserted) return;
+
+  unsigned seen = 0;
+  bool valid = true;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &valid](auto done) {
+    auto binding = frame->bind(ZfSchema<InsertTickSize>::instance());
+    binding.read(Rank - 1, OriginalCount + 4 - Rank, [
+      &seen, &valid
+    ](Offset rank, const InsertTickSize &row) {
+      valid &= rank == Rank - 1 + seen;
+      ++seen;
+      if (rank == Rank) {
+	valid &= row.price == -1. && row.signedSize == ZuCmp<int64_t>::null() &&
+	  row.unsignedSize == 99;
+      } else if (rank > OriginalCount) {
+	auto last = rank == OriginalCount + 2;
+	valid &= row.price == (last ? 10002. : 10001.) &&
+	  row.signedSize == (last ? 7 : 5) && row.unsignedSize == (last ? 8 : 6);
+      } else {
+	valid &= row.price == double(rank - (rank > Rank)) &&
+	  row.signedSize == ZuCmp<int64_t>::null() &&
+	  row.unsignedSize == ZuCmp<uint64_t>::null();
+      }
+    }, [&seen, &valid, done](ReadResult result) {
+      done(valid && result.is<ReadRange>() && result.p<ReadRange>().filled == seen &&
+	result.p<ReadRange>().next == OriginalCount + 3);
+    });
   }));
 }
 
@@ -1108,6 +1309,7 @@ static void catalog()
 {
   ZuTestScope(catalog);
   ZuTestCall(historicalEpoch);
+  ZuTestCall(frameConstants);
   ZuTestCall(timeFloor);
   ZuTestCall(nativeAndRuntime);
   ZuTestCall(compatibility);
@@ -1115,6 +1317,7 @@ static void catalog()
   ZuTestCall(getterOnly);
   ZuTestCall(versionAndRetry);
   ZuTestCall(prefixNulls);
+  ZuTestCall(insertAligned);
   ZuTestCall(integerBindings);
   ZuTestCall(checkedUInt128);
   ZuTestCall(projectionRange);

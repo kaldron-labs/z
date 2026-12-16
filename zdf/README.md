@@ -151,18 +151,32 @@ present in the database configuration:
 - `zdf.blk_float` stores block offsets, counts and floating-point last values.
 - `zdf.blk_data` stores compressed payloads for all three value types.
 
+New timestamp blocks encode nanosecond offsets directly. Decimal blocks
+can use a compact scale for prices while preserving values with additional
+fractional digits. Existing untagged blocks remain readable. Reading a
+new tagged block requires a Zdf runtime that supports the compact encoding.
+
 New series IDs range from 1 through 2³²−2. At exhaustion, existing series
 can reopen and creation requests fail.
 
 Series open loads block headers into a sparse skip-list index but does not load
 all compressed payloads. A reader first checks the `Zdb` row cache, falls
 through to the backing store on a miss, and pins the payload until it advances
-or stops. Writers pin the active block until its asynchronous insert/update
-completes. Cache sizing, cache mode, replication, and backing-store durability
-are consequently `Zdb` concerns; `Zdf` does not add a second cache or a second
-durability layer. An active partial block is saved when it fills or its writer
-stops; wait for the stop callback before treating the final partial block as
-durable.
+or stops. Writers save a block when it fills or the writer stops. The stop
+callback runs after Zdf receives the local save results for all of that
+writer's blocks. A rejected block save fails the writer, calls its error
+handler and signals the application's Zdb `downFn(db, true)`. The affected
+standalone series, or the entire owning dataframe and all its columns, becomes
+unusable. Existing subscriptions on that object receive an error. Further
+reads, lookups and writer acquisitions fail, `opened()` returns false, and
+`count()` returns `MaxOffset`.
+
+Zdb manages caching, replication and backing-store durability. A backing-store
+write can fail after writer stop completes. Zdb reports that failure through
+the same `downFn`. Calling `Store::close()` there invalidates handles from
+that activation. Their next data operation reports closure, including a
+subscription resumed after deactivation. After Zdb reactivates, open the
+store and acquire fresh dataframe or series handles.
 
 `Store::dbCf()` applies its optional `threads` setting to the containing
 `Zdb::DB`. `Store::run()` and `Store::invoke()` dispatch through that DB's
@@ -263,10 +277,26 @@ store->openDF({"market", "ticks"}, ZuSemVer{1, 0, 0},
 A key-only open leaves the catalog unchanged and accepts any stored version
 at or above the requested minimum. A supplied schema must match the database
 major. The same minor accepts a compatible ordered list of series at any
-patch. A higher minor may append new series and saves its definition during
-open. Existing rows expose nulls in the new columns. Versions stay fixed
+patch. If a declared component is missing, `FindOnly` fails. A compatible
+schema-supplied `CreateIfMissing` open can create the missing component at
+its stored start. A higher-minor open, including `FindOnly`, may append
+new series once every previously declared component exists. It saves the
+extended definition during open. Existing rows expose nulls in the new columns. Versions stay fixed
 during an application run. Major-version migration is outside the catalog
 contract.
+
+Declare a named frame ID with `Keys<0>` on a non-series `String` field.
+Its value comes from the name in the frame key. For additional non-series
+constants, pass a row from the supplied schema to the `openDF` overload that
+accepts `values` after the epoch. Keep the row alive through the open
+callback. When supplied, the ID in that row must match the key, and
+reopening with a values row requires the stored constant values to match.
+Use `frameKey()` for the namespace and name, `idField()` for the ID
+descriptor, and `constants()` for the restored typed tuple. The tuple
+uses the frame's schema and remains valid while the dataframe is open.
+The catalog stores the additional values in a `constants` object inside
+the frame JSON. Existing stores can reopen frames created before that object
+was introduced.
 
 ## Writing rows
 
@@ -287,6 +317,25 @@ through its ready or error callback. Columns append in order. An error
 can leave an earlier column advanced once appending starts. Followers
 receive only completed rows. Repair a short series with its direct writer,
 stop that writer, and acquire a new dataframe writer once all logical ends agree.
+
+Use `FrameWriter::insertAt(rank, row, done)` to insert a complete row at a
+logical offset on the frame shard. The rank can range from the retained
+first row through the current end. The writer checks the tuple and each
+ordered column's neighbors before editing. Equal keys are allowed. The
+columns use the same frame rank even when their physical block boundaries
+or starts differ. A column added later keeps its implicit null prefix.
+When an insertion supplies a value inside that prefix, the column starts
+at the insertion rank and reads nulls up to the shifted old start. An ordered
+or time column rejects a present value in its implicit prefix. An insert
+waits for outstanding finite frame reads. A new read during the edit can
+report the frame as busy.
+
+Insertion completes through a `LookupResult` callback, which can run inline
+for a validation error. Its `Offset` alternative gives the next rank after
+the inserted row. The event alternative reports validation or save failure. Followers that have
+passed the edited rank resume replay from it. A rejected block
+save closes the open frame and its columns and signals Zdb's application
+failure handler. Wait for the writer's stop callback to drain local saves.
 
 ## Reading and aligning columns
 
@@ -408,6 +457,14 @@ store->openSeries<Delta, true>(
       });
   });
 ```
+
+Use `Writer::insertAt(rank, value, done)` on a standalone series. Here
+rank is a physical series offset. Inserting at the current end uses the
+append path. Earlier insertions re-encode the affected block and split it
+when the new block would exceed the encoded byte or value count limit.
+A false return means the standalone writer could not start the insert. An
+accepted operation follows the same completion and stop rules as a frame
+insert.
 
 Use `openTimeSeries<Create>(shard, name, epoch, callback)` for an independently
 named `TimeSeries`. A false `Create` argument only opens an existing series.

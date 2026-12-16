@@ -81,6 +81,10 @@ public:
   void openDF(
     FrameKey, ZuSemVer, ZfVSchema *,
     OpenMode::T, OpenEpoch, OpenDFFn);
+  // The values object uses the supplied schema and is borrowed until completion.
+  void openDF(
+    FrameKey, ZuSemVer, ZfVSchema *,
+    OpenMode::T, OpenEpoch, const void *values, OpenDFFn);
   void openDF(
     FrameKey key, ZuSemVer version, ZfVSchema *schema,
     OpenMode::T mode, OpenDFFn fn)
@@ -93,7 +97,7 @@ private:
   using Version = ZuUnion<void, ZuSemVer>;
   void openDF_(
     FrameKey, Version, ZfVSchema *,
-    OpenMode::T, OpenEpoch, OpenDFFn);
+    OpenMode::T, OpenEpoch, const void *values, OpenDFFn);
 
   using DFTask = ZmFn<void(), ZmFnHeapID<"Zdf.Store.DFTask">>;
   using DFActiveMap = ZmLHashKV<FrameString, DataFrame *,
@@ -120,7 +124,7 @@ private:
     if (!id) { fn(nullptr); return; }
     ZdbRowRef<DB::Series> row = new ZdbRow<DB::Series>{seriesTbl(), shard};
     seriesTbl()->insert(ZuMv(row), [
-      this, id, name = ZuMv(name), epoch, fn = ZuMv(fn)
+      this, id, generation = uint64_t(m_generation), name = ZuMv(name), epoch, fn = ZuMv(fn)
     ](ZdbRow<DB::Series> *row) mutable {
       if (!row) { fn(nullptr); return; }
       new (row->ptr_()) DB::Series{
@@ -130,7 +134,7 @@ private:
 	.epoch = epoch,
 	.blkOffset = 0
       };
-      if (!admitting() || !row->commit()) { fn(nullptr); return; }
+      if (!admitting() || generation != m_generation || !row->commit()) { fn(nullptr); return; }
       ZmRef<Series> series = new Series{this, ZdbRowRef<DB::Series>{row}};
       series->open(ZuMv(fn));
     });
@@ -145,9 +149,9 @@ private:
     ]() mutable {
       if (!admitting()) { fn(nullptr); return; }
       seriesTbl()->find<1>(shard, ZuFwdTuple(name), [
-	this, shard, name, epoch, fn = ZuMv(fn)
+	this, shard, generation = uint64_t(m_generation), name, epoch, fn = ZuMv(fn)
       ](ZdbRowRef<DB::Series> row) mutable {
-	if (!admitting()) { fn(nullptr); return; }
+	if (!admitting() || generation != m_generation) { fn(nullptr); return; }
 	if (row) {
 	  if (row->data().type != Series::Type) { fn(nullptr); return; }
 	  ZmRef<Series> series = new Series{this, ZuMv(row)};
@@ -212,6 +216,7 @@ private:
   ZdbTblRef<DB::BlkDecimal>	m_blkDecimalTbl;
   ZdbTblRef<DB::BlkFloat>	m_blkFloatTbl;
   ZdbTblRef<DB::BlkData>	m_blkDataTbl;
+  ZmAtomic<uint64_t>		m_generation = 1;
   ZmAtomic<SeriesID>		m_lastSeriesID = 0;
   DFActiveMaps			m_dfActive;
   OpenFn			m_openFn;
@@ -239,9 +244,50 @@ inline bool Series<Decoder>::invoked() const
   return m_store->invoked(m_shard);
 }
 template <typename Decoder>
+inline uint64_t Series<Decoder>::generation() const
+{
+  return m_store->m_generation;
+}
+
+template <typename Decoder>
+inline bool Series<Decoder>::opened() const
+{
+  return m_generation && m_generation == generation();
+}
+
+template <typename Decoder>
+inline bool Series<Decoder>::frameEditing() const
+{
+  return m_frameOwner && m_frameOwner->m_editMutating;
+}
+
+template <typename Decoder>
+inline bool Series<Decoder>::frameEditPending() const
+{
+  return m_frameOwner && m_frameOwner->m_editEnd != MaxOffset;
+}
+
+template <typename Decoder>
+inline void Series<Decoder>::saveFailed(BlkOffset blkOffset)
+{
+  auto event = error("save block failed", blkOffset);
+  ZiLogEvent(event);
+  auto db = blkDataTbl()->db();
+  db->run([db] { if (db->active()) db->fail(); });
+  m_generation = 0;
+  if (ZmRef<DataFrame> frame{m_frameOwner}) {
+    frame->invalidate();
+    failUsers(event);
+    frame->failUsers(event);
+  } else {
+    failUsers(event);
+  }
+}
+
+template <typename Decoder>
 inline bool Series<Decoder>::admitting() const
 {
-  return m_store->admitting();
+  return opened() && m_store->admitting();
 }
 
 template <typename Decoder>
@@ -256,7 +302,6 @@ void Series<Decoder>::openEnd(bool loaded, L fn)
 	fn(nullptr);
 	return;
       }
-      self->m_opened = true;
       fn(ZuMv(self));
     });
   });

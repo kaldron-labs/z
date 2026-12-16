@@ -10,7 +10,7 @@ make -C zdf test
 | --- | --- |
 | `ZdfCompressTest` | Exact prefix and payload bytes for both integer and decimal histograms, signed predictor wrap, short-buffer retry, and resume for each predictor mode |
 | `ZdfStoreTest` | Catalog opens across two shards, native and runtime integer bindings, projection bounds, timestamp providers, epoch defaults, and schema compatibility |
-| `ZdfOpenFailureTest` | Startup scan, catalog lookup, integer and decimal block-index failures, and contention for the last usable series ID |
+| `ZdfOpenFailureTest` | Startup scan, catalog lookup, integer and decimal block-index failures, block-save failures, and contention for the last usable series ID |
 | `ZdfSeriesTest` | Integer and decimal reads, later-block lookup, resumed append, purge and abort recovery, cold block failures, and reader cancellation |
 | `ZdfTest` | Typed buffers and keys, retention, direct writer notifications, reentrant appends, and repair |
 | `ZdfFloatTest` | Mixed integer and floating-point projections, indexed continuations, and native and runtime subscribers |
@@ -22,6 +22,16 @@ For plain, delta and delta-of-delta encoding they force byte-limited and
 4,096-value rollover independently, then check resumed writes and lookup
 across block boundaries. Duplicate keys return the earliest retained match
 after payload eviction, purge and writer reacquisition.
+
+The insertion tests exercise all 252 combinations of codec, position, run
+shape, source block state and count capacity through the public series
+writer. A live writer inserts before its first stop. The reload path reopens
+the series, evicts its cached payload and checks for a backing-store read.
+Each case checks the edited values immediately and after reopen, then appends
+and verifies the final sequence after a second reopen. Separate cases check
+byte-limited splits, saturated physical repeat codes, an empty series, an
+exact block seam, a historical split ahead of a live tail, and insertion on
+both sides of the retained boundary after purge.
 
 The binding tests round-trip nulls and usable limits for every signed and
 unsigned integer field through native rows and runtime tuples. A non-null
@@ -36,6 +46,16 @@ index row. It also fails a catalog lookup and covers an ordinary missing
 key. Each failure reaches the application's down callback before the
 open completes. The tests verify that failed opens preserve storage and
 that shutdown drains the remaining work.
+
+Block-save tests abort a pinned payload and remove a resumed block's header
+before final save or rollover. They check that the dataframe writer reports
+the error before stop completes and the application receives the Zdb failure
+callback. Retained handles to a sibling column reject reads, lookups and
+writes. Paused subscriptions report closure on the frame and the sibling.
+A separate backing-store fault exercises the Zdb callback after local commit
+acceptance. The interrupted-extension SQLite fixtures verify that same-minor
+`FindOnly` preserves the catalog and series IDs before a `CreateIfMissing`
+retry completes the frame.
 
 Run the registered integration tests with the SQLite backend enabled.
 
@@ -68,13 +88,3 @@ offset 4,097. A final process verifies that all 4,098 rows persist and
 checks the last three through the restored runtime schema.
 
 See [ZdbSL](../../zdb_sl/README.md) for backend configuration.
-
-The catalog size boundary can be checked separately. This phase encodes
-more than 100 MiB of JSON and requires a fresh database.
-
-```sh
-build_dir="$PWD/build/clang-debug"
-fixture=$(mktemp -d)
-ZDB_MODULE="$build_dir/zdb_sl/src/libZdbSL-0.1.0.so" \
-  "$build_dir/bin/ZdfPersistenceTest" --phase oversized "$fixture/size.sqlite"
-```

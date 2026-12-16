@@ -7,3 +7,5 @@
 - [004 · Runtime dataframe schemas](004_runtime/index.md) · 2026-12-14
 - [005 · Native integer series and codec histograms](005_int/index.md) · 2026-12-16
 - [006 · Parquet import and export](006_parquet/index.md) · 2026-12-15
+- [007 · Zdf use of the Zdb storage contract](007_zdb_boundary_audit/index.md) · 2026-12-16
+- [008 · Performance audit against December 10](008_dec10_performance/index.md) · 2026-12-16

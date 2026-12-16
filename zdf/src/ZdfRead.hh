@@ -39,12 +39,23 @@ using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 class ReadBatch {
   template <typename T>
   using Values = ZtArray<T, ZtArrayHeapID<"Zdf.ReadBatch">>;
+  using Cursor = ZuUnion<void,
+    ZmRef<Reader<DecimalDecoder>>,
+    ZmRef<Reader<DeltaDecoder<DecimalDecoder>>>,
+    ZmRef<Reader<DeltaDecoder<DeltaDecoder<DecimalDecoder>>>>,
+    ZmRef<Reader<FloatDecoder>>,
+    ZmRef<Reader<IntDecoder>>,
+    ZmRef<Reader<DeltaDecoder<IntDecoder>>>,
+    ZmRef<Reader<DeltaDecoder<DeltaDecoder<IntDecoder>>>>>;
 
 public:
   enum { Size = 32 };
 
+  ~ReadBatch() { null(); }
+
   template <typename ValueType>
   void init(ZuSpan<ReadColumn> selection, ValueType &&valueType) {
+    m_cursors.length(selection.length());
     uint64_t counts[ColumnValue::N]{};
     for (const auto &entry : selection) ++counts[valueType(entry.p<0>())];
     ZuUnroll::all<ZuMkSeq<ColumnValue::N>>([this, &counts](auto i) {
@@ -68,10 +79,32 @@ public:
       });
   }
 
-  void null() { m_values.all([](auto &values) { values.null(); }); }
+  template <typename Reader>
+  ZmRef<Reader> *cursor(unsigned i) {
+    auto &entry = m_cursors[i];
+    if (!entry.template is<ZmRef<Reader>>()) entry = ZmRef<Reader>{};
+    return &entry.template p<ZmRef<Reader>>();
+  }
+
+  void release() {
+    for (auto &entry : m_cursors) {
+      if (entry.type()) entry.cdispatch([](auto i, const auto &reader) {
+	if constexpr (i != 0) if (reader && !reader->stopped()) reader->stop();
+      });
+      entry = {};
+    }
+  }
+
+  void null() {
+    release();
+    m_cursors.null();
+    m_values.all([](auto &values) { values.null(); });
+  }
 
 private:
-  ZuTuple<Values<ZuDecimal>, Values<double>, Values<int128_t>> m_values;
+  using Buffers = ZuTuple<Values<ZuDecimal>, Values<double>, Values<int128_t>>;
+  Buffers		m_values;
+  Values<Cursor>	m_cursors;
 };
 
 // The view borrows the selected values for the duration of the callback.

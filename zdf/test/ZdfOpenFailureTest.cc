@@ -24,13 +24,19 @@ struct Frame {
 };
 ZfStruct(, Frame, (value, (Series), Int64));
 
+struct Pair {
+  int64_t	value;
+  int64_t	other = 0;
+};
+ZfStruct(, Pair, (value, (Series), Int64), (other, (Series), Int64));
+
 struct DecimalFrame {
   ZuDecimal	value;
 };
 ZfStruct(, DecimalFrame, (value, (Series), Decimal));
 
 struct Fault {
-  enum { None, Startup, Catalog, IntIndex, DecimalIndex };
+  enum { None, Startup, Catalog, IntIndex, DecimalIndex, FirstPayload, BlockWrite };
 };
 
 class FaultTable : public ZdbMem::StoreTbl {
@@ -53,6 +59,24 @@ public:
       return;
     }
     StoreTbl::find(key, ZuMv(request), ZuMv(fn));
+  }
+
+  void write(ZmRef<Zdb_::IOBuf> buf, Zdb_::CommitFn fn) override
+  {
+    if (id() == "zdf.blk_data" &&
+	m_fault.cmpXch(Fault::BlockWrite, Fault::FirstPayload) == Fault::FirstPayload) {
+      StoreTbl::write(ZuMv(buf), ZuMv(fn));
+      return;
+    }
+    if (id() == "zdf.blk_data" &&
+	m_fault.cmpXch(Fault::None, Fault::BlockWrite) == Fault::BlockWrite) {
+      store()->run([buf = ZuMv(buf), fn = ZuMv(fn)]() mutable {
+	fn(ZuMv(buf), Zdb_::CommitResult{
+	  ZeEXCEPT(Error, "ZdfOpenFailureTest", "block write failure")});
+      });
+      return;
+    }
+    StoreTbl::write(ZuMv(buf), ZuMv(fn));
   }
 
   void select(
@@ -92,13 +116,15 @@ class Session {
     void wait() { m_ready.wait(); }
     void down(bool failed) {
       m_store->close();
-      if (failed) ++m_failures;
+      if (failed) { ++m_failures; m_down.post(); }
     }
+    bool waitDown() { return !m_down.timedwait(Zm::now(5)); }
     unsigned failures() const { return m_failures; }
 
   private:
     Zdf::Store		*m_store;
     ZmSemaphore		m_ready;
+    ZmSemaphore		m_down;
     ZmAtomic<unsigned>	m_failures = 0;
   };
 
@@ -194,6 +220,8 @@ public:
     });
   }
 
+  bool waitDown() { return m_db->waitDown() && m_db->failures() == 1; }
+
   Zdf::Store &store() { return m_store; }
 
 private:
@@ -282,6 +310,210 @@ static void index()
   ZuCheck(session.stop());
 }
 
+namespace SaveFault { enum { AbortedPayload, MissingHeader, Rollover, Backend }; }
+
+class BlockSaveTest : public Session {
+public:
+  bool openFrame() {
+    Zdf::FrameKey key{"failure", "block"};
+    m_frame = ZmBlock<ZmRef<Zdf::DataFrame>>{}([this, &key](auto done) {
+      store().openDF(key, {1, 0, 0}, m_schema, Zdf::OpenMode::CreateIfMissing, done);
+    });
+    return !!m_frame;
+  }
+
+  bool acquire() {
+    m_writer = nullptr;
+    ZmBlock<>{}([this](auto done) {
+      m_frame->run([this, done]() mutable {
+	auto binding = m_frame->bind(m_schema);
+	if (!binding->write({}, [this, done](ZmRef<Zdf::DFWriter> w) mutable {
+	  m_writer = ZuMv(w);
+	  done();
+	}, [this, done](ZeException) mutable {
+	  ++m_errors;
+	  if (!m_writer) done();
+	})) done();
+      });
+    });
+    return !!m_writer;
+  }
+
+  bool seed(unsigned count = 1) {
+    return ZmBlock<bool>{}([this, count](auto done) {
+      m_frame->run([this, count, done] {
+	Pair row{7};
+	bool ok = true;
+	for (unsigned i = 0; i < count && ok; ++i) ok = m_writer->write(m_schema, &row);
+	m_writer->stop([ok, done]() mutable { done(ok); });
+      });
+    });
+  }
+
+  void subscribe() {
+    using namespace Zdf;
+    ZmBlock<>{}([this](auto done) {
+      m_frame->run([this, done]() mutable {
+	const SeriesIndex ids[]{1};
+	m_follow = m_frame->follow(MaxOffset, ids,
+	  [this](auto &, Offset, RowView) { ++m_rows; }, {},
+	  [this](ZeException) { ++m_readErrors; });
+	m_follow->pause();
+	auto other = m_frame->series<Series<IntDecoder>>(1);
+	m_reader = other->seek<true>(0,
+	  [this](auto &, int128_t) { ++m_rows; return true; },
+	  [this](ZeException) { ++m_readErrors; });
+	done();
+      });
+    });
+  }
+
+  bool closed() {
+    using namespace Zdf;
+    return ZmBlock<bool>{}([this](auto done) {
+      m_frame->run([this, done]() mutable {
+	auto other = m_frame->series<Series<IntDecoder>>(1);
+	m_follow->resume();
+	m_reader->resume();
+	other->read(0, {}, [this](ReadResult r) { m_rejections += r.type() != 0; });
+	other->lookup(0, [this](LookupResult r) { m_rejections += r.type() != 0; });
+	other->write([](auto w) { w->stop(); }, [this](ZeException) { ++m_rejections; });
+	auto binding = m_frame->bind(m_schema);
+	binding->read(0, 0, {}, [this](ReadResult r) { m_rejections += r.type() != 0; });
+	binding->write({}, [](auto w) { w->stop(); }, [this](ZeException) { ++m_rejections; });
+	bool closed = !m_frame->opened() && !other->opened() && m_frame->count() == MaxOffset &&
+	  other->count() == MaxOffset && m_rejections == 5;
+	m_frame->run([this, closed, done]() mutable {
+	  done(closed && m_readErrors == 2 && !m_rows &&
+	    m_follow->stopped() && m_reader->failed());
+	});
+      });
+    });
+  }
+
+  bool reopen() {
+    auto old = m_frame;
+    store().close();
+    if (!open().ok || !openFrame()) return false;
+    return ZmBlock<bool>{}([this, &old](auto done) {
+      m_frame->run([this, old, done]() mutable {
+	auto column = old->series<Zdf::Series<Zdf::IntDecoder>>(1);
+	done(old.ptr() != m_frame.ptr() && !old->opened() && !column->opened() &&
+	  old->count() == Zdf::MaxOffset && m_frame->opened() && m_frame->count() == 1);
+      });
+    });
+  }
+
+  bool injectSplit() {
+    using namespace Zdf;
+    return ZmBlock<bool>{}([this](auto done) {
+      m_frame->run([this, done]() mutable {
+	auto series = m_frame->series<Series<IntDecoder>>(1);
+	// Reject the replacement after the split has moved the live tail.
+	auto key = ZuTuple<SeriesID, BlkOffset>{series->id(), 0};
+	store().blkIntTbl()->findDel<0>(series->shard(), key, [
+	  this, done
+	](ZdbRow<Zdf::DB::BlkInt> *row) mutable {
+	  if (!row || !row->commit()) { done(false); return; }
+	  Pair inserted{7, 42};
+	  m_writer->insertAt(1, m_schema, &inserted, [this, done](LookupResult result) {
+	    bool failed = result.is<Event>();
+	    m_writer->stop([this, done, failed]() mutable {
+	      done(failed && m_writer->failed() && m_errors == 1 && !m_rows);
+	    });
+	  });
+	});
+      });
+    });
+  }
+
+  bool inject(int fault) {
+    using namespace Zdf;
+    return ZmBlock<bool>{}([this, fault](auto done) {
+      m_frame->run([this, fault, done]() mutable {
+	Pair row{8};
+	if (!m_writer->write(m_schema, &row)) { done(false); return; }
+	auto stop = [this, fault, done](bool injected) {
+	  if (fault == SaveFault::Rollover) {
+	    Pair row{9};
+	    for (unsigned i = 0; i < MaxBlkCount; ++i)
+	      if (!m_writer->write(m_schema, &row)) break;
+	  }
+	  m_writer->stop([this, fault, injected, done]() mutable {
+	    const bool local = fault != SaveFault::Backend;
+	    Pair row{10};
+	    done(injected && m_writer->failed() == local && m_errors == unsigned(local) &&
+	      !m_writer->write(m_schema, &row));
+	  });
+	};
+	auto series = m_frame->series<Series<IntDecoder>>(0);
+	auto key = ZuTuple<SeriesID, BlkOffset>{series->id(), 0};
+	if (fault == SaveFault::Backend) {
+	  FaultTable::arm(Fault::FirstPayload);
+	  stop(true);
+	} else if (fault == SaveFault::AbortedPayload) {
+	  store().blkDataTbl()->findUpd<0>(series->shard(), key,
+	    [stop](ZdbRow<Zdf::DB::BlkData> *row) {
+	      stop(row && row->pinned() && row->abort());
+	    });
+	} else {
+	  store().blkIntTbl()->findDel<0>(series->shard(), key,
+	    [stop](ZdbRow<Zdf::DB::BlkInt> *row) { stop(row && row->commit()); });
+	}
+      });
+    });
+  }
+
+private:
+  ZfVSchema				*m_schema = ZfSchema<Pair>::instance();
+  ZmRef<Zdf::DataFrame>			m_frame;
+  ZmRef<Zdf::DFWriter>			m_writer;
+  ZmRef<Zdf::FollowCtrl>		m_follow;
+  ZmRef<Zdf::Reader<Zdf::IntDecoder>>	m_reader;
+  unsigned				m_errors = 0;
+  unsigned				m_rejections = 0;
+  unsigned				m_readErrors = 0;
+  unsigned				m_rows = 0;
+};
+
+static void blockSave(int fault)
+{
+  ZuTestScope(blockSave);
+  BlockSaveTest test;
+  bool ready = test.start() && test.open().ok && test.openFrame() &&
+    test.acquire() && test.seed() && test.acquire();
+  ZuCheck(ready);
+  if (!ready) return;
+  test.subscribe();
+  ZuCheck(test.inject(fault));
+  ZuCheck(test.waitDown());
+  ZuCheck(test.closed());
+}
+
+static void splitSave()
+{
+  ZuTestScope(splitSave);
+  BlockSaveTest test;
+  bool ready = test.start() && test.open().ok && test.openFrame() &&
+    test.acquire() && test.seed(Zdf::MaxBlkCount + 1) && test.acquire();
+  ZuCheck(ready);
+  if (!ready) return;
+  test.subscribe();
+  ZuCheck(test.injectSplit());
+  ZuCheck(test.waitDown());
+  ZuCheck(test.closed());
+}
+
+static void reopenHandles()
+{
+  ZuTestScope(reopenHandles);
+  BlockSaveTest test;
+  bool ready = test.start() && test.open().ok && test.openFrame() &&
+    test.acquire() && test.seed();
+  ZuCheck(ready);
+  if (ready) ZuCheck(test.reopen());
+}
+
 static void seriesLimit()
 {
   ZuTestScope(seriesLimit);
@@ -331,6 +563,12 @@ int main(int argc, char **argv)
   ZuTestCall(catalog);
   ZuTestCall(index<true>);
   ZuTestCall(index<false>);
+  ZuTestCall(blockSave, SaveFault::AbortedPayload);
+  ZuTestCall(blockSave, SaveFault::MissingHeader);
+  ZuTestCall(blockSave, SaveFault::Rollover);
+  ZuTestCall(blockSave, SaveFault::Backend);
+  ZuTestCall(splitSave);
+  ZuTestCall(reopenHandles);
   ZuTestCall(seriesLimit);
   ZiLog::stop();
 }

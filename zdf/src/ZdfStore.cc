@@ -6,6 +6,12 @@
 
 // Data Frame backing data store
 
+#include <charconv>
+
+#include <zof/ZuSwitch.hh>
+
+#include <zof/ZtScratch.hh>
+
 #include <zof/ZfJSON.hh>
 
 #include <zof/ZdfStore.hh>
@@ -118,7 +124,8 @@ void Store::open(OpenFn fn)
 void Store::close()
 {
   m_state.cmpXch(StoreState::OpenFailed, StoreState::Opening);
-  m_state.cmpXch(StoreState::OpenFailed, StoreState::Opened);
+  if (m_state.cmpXch(StoreState::OpenFailed, StoreState::Opened) == StoreState::Opened)
+    ++m_generation;
 }
 
 // Terminal scan delivery follows Zdb failure handling. Check activity on the
@@ -209,6 +216,7 @@ ZmRef<DataFrame> Store::activeDF(Shard shard, const FrameString &key)
   if (auto &frames = m_dfActive[shard])
     if (auto frame = frames->findVal(key))
       frame->withRef<DataFrame>([&found](auto ref) { found = ZuMv(ref); });
+  if (found && found->m_generation != m_generation) return {};
   return found;
 }
 
@@ -256,6 +264,156 @@ void DataFrame::invoke(ZmFn<void()> fn) const
 }
 bool DataFrame::invoked() const { return m_store->invoked(m_shard); }
 
+namespace TC = ZfFieldTC;
+namespace Prop = ZfVFieldProp;
+
+static bool valueField(const ZfVField &field)
+{
+  return !(field.props & Prop::Series());
+}
+
+static bool idField(const ZfVField &field)
+{
+  return valueField(field) && (field.keys & 1);
+}
+
+static bool hasIDField(const ZfVSchema &schema)
+{
+  for (auto field : schema.fields)
+    if (idField(*field)) return true;
+  return false;
+}
+
+static bool sameValueFields(const ZfVSchema &stored, const ZfVSchema &incoming)
+{
+  unsigned matched = 0;
+  for (auto field : stored.fields) {
+    if (!valueField(*field)) continue;
+    auto index = incoming.lookup(field->id);
+    if (index < 0) return false;
+    auto other = incoming.fields[index];
+    if (!valueField(*other) || field->type->code != other->type->code ||
+	idField(*field) != idField(*other))
+      return false;
+    ++matched;
+  }
+  unsigned count = 0;
+  for (auto field : incoming.fields)
+    if (valueField(*field)) ++count;
+  return matched == count;
+}
+
+template <unsigned Code>
+inline constexpr bool FrameValueCode =
+  Code == TC::String || Code == TC::CString || (Code >= TC::Int8 && Code <= TC::Time);
+
+using FrameTimeFormat = ZfProps<ZuFieldProp::JSON::Unix<ZfJSON::NSec, 0>>;
+
+static bool saveValue(
+  FrameString &json, const ZfVField &field, unsigned slot, const void *row)
+{
+  return ZuSwitch::dispatch<TC::N>(field.type->code, [
+    &json, &field, slot, row
+  ](auto code) {
+    if constexpr (!FrameValueCode<code>) {
+      return false;
+    } else {
+#define ZdfValueGet(code_, type, fn) \
+      if constexpr (code == TC::code_) if (!field.get.get_.fn) return false;
+      ZfVField_Codes(ZdfValueGet)
+#undef ZdfValueGet
+      auto value = field.get.get<code>(row, slot);
+      if (ZuNull(value)) {
+	json << "null";
+      } else if constexpr (code == TC::Float) {
+	// JSON must round-trip all binary64 values, including signed zero.
+	char buf[32];
+	auto printed = std::to_chars(buf, buf + sizeof(buf), value);
+	if (printed.ec != std::errc{}) return false;
+	ZuCSpan text{buf, unsigned(printed.ptr - buf)};
+	if (value == ZuCmp<double>::inf() || -value == ZuCmp<double>::inf())
+	  ZfJSON::quote(json, text);
+	else
+	  json << text;
+      } else if constexpr (code == TC::Decimal) {
+	if (!ZuDecimal::valid(value.value)) return false;
+	ZfJSON::saveValue<ZuFacet::JSON, ZfFieldFilter::Save, code, ZfProps<>>(json, value);
+      } else if constexpr (code == TC::Time) {
+	ZfJSON::saveValue<ZuFacet::JSON, ZfFieldFilter::Save, code, FrameTimeFormat>(json, value);
+      } else {
+	ZfJSON::saveValue<ZuFacet::JSON, ZfFieldFilter::Save, code, ZfProps<>>(json, value);
+      }
+      return true;
+    }
+  });
+}
+
+static bool loadValue(
+  ZfJSON::AnyNode *node, const ZfVField &field, unsigned slot, void *row)
+{
+  using Node = ZfJSON::AnyNode;
+  return ZuSwitch::dispatch<TC::N>(field.type->code, [
+    node, &field, slot, row
+  ](auto code) {
+    if constexpr (!FrameValueCode<code>) {
+      return false;
+    } else {
+      using Value = decltype(field.get.get<code>(row, slot));
+      if (node->has<Node::Null>()) {
+	field.set.set<code>(row, slot, ZuCmp<Value>::null());
+	return true;
+      }
+      Value value;
+      if constexpr (code == TC::Float) {
+	ZuCSpan text;
+	if (node->has<Node::Number>()) text = node->data<Node::Number>();
+	else if (node->has<Node::String>()) text = node->data<Node::String>();
+	else return false;
+	if (!text.length()) return false;
+	auto parsed = std::from_chars(text.data(), text.data() + text.length(), value);
+	if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.length()) return false;
+      } else {
+	using Format = ZuIf<code == TC::Time, FrameTimeFormat, ZfProps<>>;
+	value = ZfJSON::loadValue<ZuFacet::JSON, ZfFieldFilter::Load, code, Format, Value>(node);
+      }
+      if (ZuNull(value)) return false;
+      field.set.set<code>(row, slot, value);
+      return true;
+    }
+  });
+}
+
+static bool encodeValues(
+  FrameString &json, const ZfVSchema &layout, const ZfVSchema &input,
+  ZuCSpan frameID, const void *row)
+{
+  bool first = true;
+  bool haveID = false;
+  json << '{';
+  for (auto field : layout.fields) {
+    if (!valueField(*field)) continue;
+    auto slot = input.lookup(field->id);
+    if (slot < 0) return false;
+    auto supplied = input.fields[slot];
+    if (idField(*field)) {
+      if (haveID || field->type->code != TC::String || !frameID.length()) return false;
+      haveID = true;
+      if (row && (!supplied->get.get_.string ||
+	  supplied->get.get<TC::String>(row, slot) != frameID))
+	return false;
+      continue;
+    }
+    if (!row) return false;
+    if (!first) json << ',';
+    first = false;
+    ZfJSON::quote(json, field->id);
+    json << ':';
+    if (!saveValue(json, *supplied, slot, row)) return false;
+  }
+  json << '}';
+  return true;
+}
+
 class Store::Open : public ZmHeap<Open>, public ZmObject {
 friend ZuStringT<"Zdf.Store.Open"> ZmHeapID(Open *);
 
@@ -268,11 +426,12 @@ public:
   Open(
     Store *store, Shard shard, FrameKey key, FrameString name,
     Version version, ZfVSchema *schema, OpenMode::T mode,
-    OpenEpoch epoch, OpenDFFn fn
+    OpenEpoch epoch, const void *values, OpenDFFn fn
   ) :
-    m_store{store}, m_shard{shard}, m_key{ZuMv(key)}, m_name{ZuMv(name)},
+    m_store{store}, m_generation{store->m_generation}, m_shard{shard},
+    m_key{ZuMv(key)}, m_name{ZuMv(name)},
     m_version{version}, m_schema{schema}, m_mode{mode},
-    m_epoch{epoch}, m_fn{ZuMv(fn)} { }
+    m_epoch{epoch}, m_values{values}, m_fn{ZuMv(fn)} { }
 
   void start()
   {
@@ -290,6 +449,7 @@ public:
       }
     }
     if (auto frame = m_store->activeDF(m_shard, m_name)) {
+      if (!frame->opened()) { fail("dataframe requires reopening"); return; }
       if (!accept(*frame)) return;
       if (m_schema && version().minor() > frame->version().minor()) {
 	fail("cannot replace the schema of an active dataframe");
@@ -307,7 +467,7 @@ public:
 
   void insert(bool establish)
   {
-    if (!m_store->admitting()) {
+    if (!admitting()) {
       if (establish) settleMajor(false);
       finish();
       return;
@@ -329,7 +489,7 @@ public:
 	  .epoch = m_frame->epoch(),
 	  .starts = ZuMv(m_starts)
 	};
-	ok = m_store->admitting() && row->commit();
+	ok = admitting() && row->commit();
       }
       if (establish) settleMajor(ok);
       if (!ok) { fail("catalog insert failed"); return; }
@@ -338,11 +498,15 @@ public:
   }
 
 private:
+  bool admitting() const {
+    return m_store->admitting() && m_generation == m_store->m_generation;
+  }
   void found(FrameRef row);
   bool accept(const DataFrame &);
   bool compare(const DataFrame::Columns &, const DataFrame::Columns &, bool prefix);
-  bool decode(ZuCSpan, DataFrame &);
-  bool encode();
+  bool decode(ZuCSpan, DataFrame &, bool restore = false);
+  bool decodeValues(ZfJSON::AnyNode *, DataFrame &);
+  bool encode(const DataFrame *prior = nullptr);
   bool validStarts(const Starts &) const;
   ZuTime proposedEpoch() const;
   FrameString component(SeriesIndex) const;
@@ -354,7 +518,6 @@ private:
   template <typename Series> void open(SeriesIndex, SeriesRef);
   template <typename Series> void opened(SeriesIndex, bool creating, ZmRef<Series>);
   void step(SeriesIndex, bool creating);
-  bool fits() const;
   void create(SeriesIndex);
   template <typename Series> void create(SeriesIndex);
   void settleMajor(bool);
@@ -363,6 +526,7 @@ private:
 
 private:
   Store			*m_store;
+  uint64_t		m_generation;
   Shard			m_shard;
   FrameKey		m_key;
   FrameString		m_name;
@@ -370,6 +534,7 @@ private:
   ZfVSchema		*m_schema;
   OpenMode::T		m_mode;
   OpenEpoch		m_epoch;
+  const void		*m_values;
   OpenDFFn		m_fn;
   ZmRef<DataFrame>	m_frame;
   FrameRef		m_row;
@@ -381,8 +546,8 @@ private:
 
 void Store::Open::found(FrameRef row)
 {
-  if (!m_store->admitting()) { finish(); return; }
-  m_frame = new DataFrame{m_store, m_shard, m_name};
+  if (!admitting()) { finish(); return; }
+  m_frame = new DataFrame{m_store, m_shard, m_key, m_name};
   if (row) {
     const auto &entry = row->data();
     if (entry.version & ~ZuSemVer::ValueMask) {
@@ -393,7 +558,7 @@ void Store::Open::found(FrameRef row)
     auto epoch = entry.epoch.as_time();
     if (!*epoch) { fail("invalid catalog epoch"); return; }
     m_frame->metadata(ver, epoch);
-    if (!decode(entry.json, *m_frame) || !accept(*m_frame)) return;
+    if (!decode(entry.json, *m_frame, true) || !accept(*m_frame)) return;
     m_existing = m_frame->columns().length();
     if (!validStarts(entry.starts)) {
       fail("invalid catalog column starts");
@@ -401,9 +566,10 @@ void Store::Open::found(FrameRef row)
     }
     if (m_schema && version().minor() > ver.minor()) {
       m_row = ZuMv(row);
-      m_frame = new DataFrame{m_store, m_shard, m_name};
+      auto prior = ZuMv(m_frame);
+      m_frame = new DataFrame{m_store, m_shard, m_key, m_name};
       m_frame->metadata(version(), epoch);
-      if (!encode()) return;
+      if (!encode(prior)) return;
     }
     for (unsigned i = 0; i < m_existing; ++i)
       m_frame->editColumns()[i].start = entry.starts[i];
@@ -442,7 +608,24 @@ bool Store::Open::accept(const DataFrame &frame)
     fail("incompatible stored version");
     return false;
   }
-  return compare(frame.columns(), m_supplied, version().minor() > ver.minor());
+  if (!compare(frame.columns(), m_supplied, version().minor() > ver.minor())) return false;
+  if (m_values || frame.constants() || hasIDField(*m_schema)) {
+    const auto &layout = *frame.schema();
+    if (!sameValueFields(layout, *m_schema)) {
+      fail("incompatible dataframe constant fields");
+      return false;
+    }
+    if (m_values) {
+      FrameString incoming, stored;
+      if (!encodeValues(incoming, layout, *m_schema, m_key.name, m_values) ||
+	  !encodeValues(stored, layout, layout, m_key.name, frame.constants()) ||
+	  incoming != stored) {
+	fail("incompatible dataframe constant values");
+	return false;
+      }
+    }
+  }
+  return true;
 }
 
 bool Store::Open::compare(
@@ -504,17 +687,18 @@ bool Store::Open::compare(
   return true;
 }
 
-bool Store::Open::decode(ZuCSpan json, DataFrame &frame)
+bool Store::Open::decode(ZuCSpan json, DataFrame &frame, bool restore)
 {
+  using Node = ZfJSON::AnyNode;
   FrameString bytes{json};
   auto parsed = ZfJSON::scan(bytes);
-  auto &doc = parsed.p<1>();
-  if (!doc || parsed.p<0>() != bytes.length() ||
-      doc->data<ZfJSON::AnyNode::Array>().length() != 1) {
+  auto &roots = parsed.p<1>();
+  if (!roots || parsed.p<0>() != bytes.length() || roots->data<Node::Array>().length() != 1) {
     fail("invalid catalog JSON");
     return false;
   }
-  auto handler = ZfJSON::handler<ZfFactory>((*doc)[0]);
+  auto &doc = (*roots)[0];
+  auto handler = ZfJSON::handler<ZfFactory>(doc);
   if (!handler.valid) { fail("invalid catalog schema object"); return false; }
   auto factory = frame.factory();
   handler.load(*factory);
@@ -529,27 +713,96 @@ bool Store::Open::decode(ZuCSpan json, DataFrame &frame)
     fail("invalid catalog series");
     return false;
   }
+  if (!restore) return true;
+  Node *constants = nullptr;
+  for (auto &entry : doc->data<Node::Object>()) {
+    if (entry.p<0>() != "constants") continue;
+    if (constants) { fail("duplicate frame constants object"); return false; }
+    constants = entry.p<1>();
+  }
+  return !constants || decodeValues(constants, frame);
+}
+
+bool Store::Open::decodeValues(ZfJSON::AnyNode *doc, DataFrame &frame)
+{
+  using Node = ZfJSON::AnyNode;
+  const auto &schema = *frame.schema();
+  const ZfVField *id = nullptr;
+  unsigned idSlot = 0;
+  unsigned count = 0;
+  for (unsigned slot = 0; slot < schema.fields.length(); ++slot) {
+    auto field = schema.fields[slot];
+    if (!valueField(*field)) continue;
+    if (idField(*field)) {
+      if (id || field->type->code != TC::String || !m_key.name.length()) {
+	fail("invalid frame ID field");
+	return false;
+      }
+      id = field;
+      idSlot = slot;
+    } else {
+      ++count;
+    }
+  }
+  if (!doc || !doc->has<Node::Object>() || doc->data<Node::Object>().length() != count) {
+    fail("invalid frame constants object");
+    return false;
+  }
+  if (!id && !count) return true;
+  auto object = ZuPtr{static_cast<ZfVTuple *>(frame.factory()->alloc())};
+  if (id) id->set.set<TC::String>(object.ptr(), idSlot, m_key.name);
+  using Seen = ZtArray<uint8_t, ZtArrayHeapID<"Zdf.Constants.Seen">>;
+  auto seen = ZtScratch(Seen, schema.fields.length());
+  seen.length(schema.fields.length());
+  for (auto &value : seen) value = 0;
+  for (auto &value : doc->data<Node::Object>()) {
+    auto slot = schema.lookup(value.p<0>());
+    if (slot < 0 || seen[slot] || !valueField(*schema.fields[slot]) ||
+	schema.fields[slot] == id ||
+	!loadValue(value.p<1>(), *schema.fields[slot], slot, object.ptr())) {
+      fail("invalid frame constant value");
+      return false;
+    }
+    seen[slot] = 1;
+  }
+  frame.frameValues(id, ZuMv(object));
   return true;
 }
 
-bool Store::Open::encode()
+bool Store::Open::encode(const DataFrame *prior)
 {
   ZfJSON::save(m_json, *m_schema);
-  if (m_json.length() >= Zdb_::MaxBufSize) {
-    fail("catalog JSON exceeds the storage buffer limit");
+  if (!decode(m_json, *m_frame) || !compare(m_supplied, m_frame->columns(), false))
+    return false;
+  const ZfVSchema *input = m_schema;
+  auto values = m_values;
+  if (!values && prior && prior->constants()) {
+    input = prior->schema();
+    values = prior->constants();
+  }
+  if (!values && !hasIDField(*input)) return true;
+  FrameString constants;
+  if (!encodeValues(constants, *m_frame->schema(), *input, m_key.name, values)) {
+    fail("invalid initial dataframe constants");
     return false;
   }
-  return decode(m_json, *m_frame) && compare(m_supplied, m_frame->columns(), false);
+  m_json.length(m_json.length() - 1);
+  m_json << ",\"constants\":" << constants << '}';
+  auto parsed = ZfJSON::scan(constants);
+  auto &roots = parsed.p<1>();
+  if (!roots || parsed.p<0>() != constants.length() ||
+      roots->data<ZfJSON::AnyNode::Array>().length() != 1) {
+    fail("invalid initial dataframe constants JSON");
+    return false;
+  }
+  return decodeValues((*roots)[0], *m_frame);
 }
 
 bool Store::Open::validStarts(const Starts &starts) const
 {
   if (starts.length() != m_existing || !starts.length() || starts[0]) return false;
-  Offset previous = 0;
-  for (auto start : starts) {
-    if (start < previous || start == MaxOffset) return false;
-    previous = start;
-  }
+  for (auto start : starts)
+    if (start == MaxOffset) return false;
   return true;
 }
 
@@ -589,7 +842,7 @@ bool Store::Open::epochMatches(const DB::Series &series)
 
 void Store::Open::inspect(SeriesIndex i)
 {
-  if (!m_store->admitting()) { finish(); return; }
+  if (!admitting()) { finish(); return; }
   if (i == m_frame->columns().length()) { inspected(); return; }
   IDString name{component(i)};
   m_store->seriesTbl()->find<1>(m_shard, ZuFwdTuple(name), [
@@ -601,7 +854,7 @@ void Store::Open::inspect(SeriesIndex i)
 
 void Store::Open::inspected(SeriesIndex i, SeriesRef row)
 {
-  if (!m_store->admitting()) { finish(); return; }
+  if (!admitting()) { finish(); return; }
   if (row) {
     auto codec = m_frame->columns()[i].codec;
     if (i >= m_existing || row->data().type != codec) {
@@ -614,7 +867,7 @@ void Store::Open::inspected(SeriesIndex i, SeriesRef row)
       });
     return;
   }
-  if (i < m_existing && (!m_schema || m_row)) {
+  if (i < m_existing && (m_mode != OpenMode::CreateIfMissing || m_row)) {
     fail("missing stored component");
     return;
   }
@@ -651,7 +904,7 @@ void Store::Open::open(SeriesIndex i, SeriesRef row)
 template <typename Series>
 void Store::Open::opened(SeriesIndex i, bool creating, ZmRef<Series> series)
 {
-  if (!series || !m_store->admitting()) { fail("component open failed"); return; }
+  if (!series || !admitting()) { fail("component open failed"); return; }
   auto &column = m_frame->editColumns()[i];
   if (series->count() >= MaxOffset - column.start) {
     fail("component offset exceeds the logical range");
@@ -693,10 +946,6 @@ void Store::Open::inspected()
     if (i >= m_existing) column.start = next;
     m_starts.push(column.start);
   }
-  if (!fits()) {
-    fail("catalog record exceeds the storage buffer limit");
-    return;
-  }
   if (!m_row) {
     if (m_store->m_major) insert(false);
     else m_store->claimMajor(this);
@@ -704,7 +953,7 @@ void Store::Open::inspected()
   }
 
   m_store->m_frameTbl->update(ZuMv(m_row), [this](FrameRow *row) {
-    if (!row || !m_store->admitting()) { fail("catalog update failed"); return; }
+    if (!row || !admitting()) { fail("catalog update failed"); return; }
     auto &entry = row->data();
     entry.version = m_frame->version().value();
     entry.json = ZuMv(m_json);
@@ -714,36 +963,9 @@ void Store::Open::inspected()
   });
 }
 
-bool Store::Open::fits() const
-{
-  auto payload = uint64_t(m_json.length()) + m_key.ns.length() + m_key.name.length() +
-    uint64_t(m_starts.length()) * sizeof(Offset);
-  if (payload > Zdb_::MaxBufSize) return false;
-  // The catalog metadata, alignment and replication envelope fit in this
-  // allowance. Measure the encoded record only near the boundary.
-  if (payload + 256 <= Zdb_::MaxBufSize) return true;
-  DB::Frame row;
-  row.ns -= m_key.ns;
-  row.name -= m_key.name;
-  row.version = m_frame->version().value();
-  row.json -= m_json;
-  row.epoch = m_frame->epoch();
-  row.starts -= m_starts;
-  Zfb::Buffer bytes;
-  Zfb::ArrayStorage<Zfb::Wire::MaxAlign> storage{bytes};
-  Zfb::Builder builder{storage, Zfb::Wire::MaxAlign};
-  auto nested = builder.startNested();
-  auto root = Zfb::save(builder, row);
-  auto data = builder.endNested(nested, root);
-  // Keep all envelope scalars present. Their values do not affect length.
-  auto record = Zdb_::saveRecord(builder, m_store->m_frameTbl->id(), 1, 1, 1, 1, data);
-  builder.finish(Zdb_::saveMsg(builder, record, Zdb_::Msg::Tag::Replication));
-  return !builder.failed() && builder.size() + sizeof(Zdb_::Hdr) <= Zdb_::MaxBufSize;
-}
-
 void Store::Open::create(SeriesIndex i)
 {
-  if (!m_store->admitting()) { finish(); return; }
+  if (!admitting()) { finish(); return; }
   auto &columns = m_frame->columns();
   while (i < columns.length()) {
     const auto &series = columns[i].series;
@@ -820,37 +1042,44 @@ void Store::commitMajor(unsigned major, bool ok)
 
 void Store::openDF(FrameKey key, OpenDFFn fn)
 {
-  openDF_(ZuMv(key), {}, nullptr, OpenMode::FindOnly, {}, ZuMv(fn));
+  openDF_(ZuMv(key), {}, nullptr, OpenMode::FindOnly, {}, nullptr, ZuMv(fn));
 }
 
 void Store::openDF(FrameKey key, ZuSemVer minimum, OpenDFFn fn)
 {
-  openDF_(ZuMv(key), minimum, nullptr, OpenMode::FindOnly, {}, ZuMv(fn));
+  openDF_(ZuMv(key), minimum, nullptr, OpenMode::FindOnly, {}, nullptr, ZuMv(fn));
 }
 
 void Store::openDF(
   FrameKey key, ZuSemVer version, ZfVSchema *schema,
   OpenMode::T mode, OpenEpoch epoch, OpenDFFn fn)
 {
-  openDF_(ZuMv(key), version, schema, mode, epoch, ZuMv(fn));
+  openDF_(ZuMv(key), version, schema, mode, epoch, nullptr, ZuMv(fn));
+}
+
+void Store::openDF(
+  FrameKey key, ZuSemVer version, ZfVSchema *schema,
+  OpenMode::T mode, OpenEpoch epoch, const void *values, OpenDFFn fn)
+{
+  openDF_(ZuMv(key), version, schema, mode, epoch, values, ZuMv(fn));
 }
 
 void Store::openDF_(
   FrameKey key, Version version, ZfVSchema *schema,
-  OpenMode::T mode, OpenEpoch epoch, OpenDFFn fn)
+  OpenMode::T mode, OpenEpoch epoch, const void *values, OpenDFFn fn)
 {
   auto name = canonical(key);
   auto shard = route(m_db, name);
   run(shard, [
     this, shard, key = ZuMv(key), name = ZuMv(name),
-    version, schema, mode, epoch, fn = ZuMv(fn)
+    version, schema, mode, epoch, values, fn = ZuMv(fn)
   ]() mutable {
-    if (!admitting() || name.length() + 2 > IDSize_) {
+    if (!admitting() || name.length() + 2 > IDSize_ || (values && !schema)) {
       fn(nullptr);
       return;
     }
     auto request = ZmRef<Open>{new Open{
-      this, shard, ZuMv(key), ZuMv(name), version, schema, mode, epoch, ZuMv(fn)
+      this, shard, ZuMv(key), ZuMv(name), version, schema, mode, epoch, values, ZuMv(fn)
     }};
     request->start();
   });
