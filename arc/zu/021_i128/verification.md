@@ -123,3 +123,13 @@ the recorded pre-migration revision.
   TAP subtests and Memcheck with zero errors and lost bytes.
 - Old SQLite files from the primary integration build were moved out of the
   generated test directories before running the fresh-store verification.
+
+## Integer payload-width follow-up
+
+The codec now uses 0, 1, 2, 4, 7, 11 and 16 payload bytes after the prefix.
+The encoder and decoder share those lengths through their existing prefix
+codes. Open fresh stores when upgrading from the earlier encoding.
+
+Both `zdf-unit` and `zdf-integration` passed in the primary Clang build and
+the Clang ASan/LSan build. `ZdfCompressTest` also passed Memcheck with zero
+errors and zero bytes in use at exit.

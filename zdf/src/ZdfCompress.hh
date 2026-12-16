@@ -10,7 +10,7 @@
 // series compression for int128_t
 // - byte-aligned
 // - signed data
-// - Huffman-coded length prefix
+// - Huffman-coded length prefix with 0, 1, 2, 4, 7, 11 or 16 payload bytes
 // - single-byte RLE
 // - efficient random-access (seeking) and interpolation searching
 // - little-endian (to align with common architectures)
@@ -28,6 +28,8 @@
 #ifndef ZdfLib_HH
 #include <zof/ZdfLib.hh>
 #endif
+
+#include <string.h>
 
 #include <zof/ZuInt.hh>
 #include <zof/ZuByteSwap.hh>
@@ -192,55 +194,40 @@ private:
       }
     }
     uint128_t value;
-    if (!(byte & 0x20)) {				// 5 bits
-      ++m_pos;
-      value = byte & 0x1f;
-    } else if ((byte & 0x30) == 0x20) {			// 12 bits
-      if (m_end - m_pos < 2) return false;
-      ++m_pos;
-      value = byte & 0xf;
-      value |= uint64_t(*m_pos++)<<4;
-    } else if ((byte & 0x38) == 0x30) {			// 19 bits
-      if (m_end - m_pos < 3) return false;
-      ++m_pos;
-      value = byte & 0x7;
-      value |= uint64_t(*m_pos++)<<3;
-      value |= uint64_t(*m_pos++)<<11;
-    } else if ((byte & 0x3c) == 0x38) {			// 26 bits
-      if (m_end - m_pos < 4) return false;
-      ++m_pos;
-      value = byte & 0x3;
-      value |= uint64_t(*m_pos++)<<2;
-      value |= uint64_t(*m_pos++)<<10;
-      value |= uint64_t(*m_pos++)<<18;
-    } else if ((byte & 0x3e) == 0x3c) {			// 33 bits
-      if (m_end - m_pos < 5) return false;
-      ++m_pos;
-      value = byte & 0x1;
-      value |= uint64_t(*m_pos++)<<1;
-      value |= uint64_t(*m_pos++)<<9;
-      value |= uint64_t(*m_pos++)<<17;
-      value |= uint64_t(*m_pos++)<<25;
-    } else if ((byte & 0x3f) == 0x3e) {			// 40 bits
-      if (m_end - m_pos < 6) return false;
-      ++m_pos;
-      value = *m_pos++;
-      value |= uint64_t(*m_pos++)<<8;
-      value |= uint64_t(*m_pos++)<<16;
-      value |= uint64_t(*m_pos++)<<24;
-      value |= uint64_t(*m_pos++)<<32;
-    } else {						// 128 bits
-      if (m_end - m_pos < 17) return false;
-      ZuLittleEndian<uint64_t> lo, hi;
-      memcpy(&lo, m_pos + 1, sizeof(lo));
-      memcpy(&hi, m_pos + 9, sizeof(hi));
-      value = (uint128_t(uint64_t(hi))<<64) | uint64_t(lo);
-      m_pos += 17;
-    }
+    bool ok;
+    if (!(byte & 0x20))					// 5 bits
+      ok = readPayload<0, 5>(byte, value);
+    else if ((byte & 0x30) == 0x20)			// 12 bits
+      ok = readPayload<1, 4>(byte, value);
+    else if ((byte & 0x38) == 0x30)			// 19 bits
+      ok = readPayload<2, 3>(byte, value);
+    else if ((byte & 0x3c) == 0x38)			// 34 bits
+      ok = readPayload<4, 2>(byte, value);
+    else if ((byte & 0x3e) == 0x3c)			// 57 bits
+      ok = readPayload<7, 1>(byte, value);
+    else if ((byte & 0x3f) == 0x3e)			// 88 bits
+      ok = readPayload<11, 0>(byte, value);
+    else						// 128 bits
+      ok = readPayload<16, 0>(byte, value);
+    if (ZuUnlikely(!ok)) return false;
     if (byte & 0x40) value = ~value;
     m_run = nullptr;
     m_prev = value;
     if (out) *out = value;
+    return true;
+  }
+
+  template <unsigned Bytes, unsigned HeadBits>
+  bool readPayload(unsigned byte, uint128_t &value) {
+    if constexpr (Bytes)
+      if (m_end - m_pos <= Bytes) return false;
+    value = byte & ((1u<<HeadBits) - 1);
+    if constexpr (Bytes) {
+      ZuLittleEndian<uint128_t> payload{};
+      memcpy(&payload, m_pos + 1, Bytes);
+      value |= uint128_t(payload)<<HeadBits;
+    }
+    m_pos += 1 + Bytes;
     return true;
   }
 
@@ -319,55 +306,22 @@ public:
     }
     unsigned negative = value_ < 0 ? 0x40 : 0;
     uint128_t magnitude = negative ? ~value_ : value_;
-    if (magnitude >> 40) {
-      if (m_end - m_pos < 17) return false;
-      ZuLittleEndian<uint64_t> lo = uint64_t(magnitude);
-      ZuLittleEndian<uint64_t> hi = uint64_t(magnitude>>64);
-      *m_pos++ = negative | 0x3f;
-      memcpy(m_pos, &lo, sizeof(lo));
-      memcpy(m_pos + 8, &hi, sizeof(hi));
-      m_pos += 16;
-    } else {
-      uint64_t value = magnitude;
-      unsigned bits = value ? 64 - ZuIntrin::clz(value) : 0;
-      unsigned n = (bits + 1)/7;
-      if (m_end - m_pos <= n) return false;
-      switch (n) {
-        case 0:							// 5 bits
-	  *m_pos++ = negative | value;
-	  break;
-        case 1:							// 12 bits
-	  *m_pos++ = negative | 0x20 | (value & 0xf);
-	  value >>= 4; *m_pos++ = value;
-	  break;
-        case 2:							// 19 bits
-	  *m_pos++ = negative | 0x30 | (value & 0x7);
-	  value >>= 3; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value;
-	  break;
-        case 3:							// 26 bits
-	  *m_pos++ = negative | 0x38 | (value & 0x3);
-	  value >>= 2; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value;
-	  break;
-        case 4:							// 33 bits
-	  *m_pos++ = negative | 0x3c | (value & 0x1);
-	  value >>= 1; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value;
-	  break;
-        case 5:							// 40 bits
-	  *m_pos++ = negative | 0x3e;
-	  *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value & 0xff;
-	  value >>= 8; *m_pos++ = value;
-	  break;
-      }
-    }
+    bool ok;
+    if (!(magnitude>>5))
+      ok = writePayload<0, 5>(negative, magnitude);
+    else if (!(magnitude>>12))
+      ok = writePayload<1, 4>(negative | 0x20, magnitude);
+    else if (!(magnitude>>19))
+      ok = writePayload<2, 3>(negative | 0x30, magnitude);
+    else if (!(magnitude>>34))
+      ok = writePayload<4, 2>(negative | 0x38, magnitude);
+    else if (!(magnitude>>57))
+      ok = writePayload<7, 1>(negative | 0x3c, magnitude);
+    else if (!(magnitude>>88))
+      ok = writePayload<11, 0>(negative | 0x3e, magnitude);
+    else
+      ok = writePayload<16, 0>(negative | 0x3f, magnitude);
+    if (ZuUnlikely(!ok)) return false;
     m_rle = nullptr;
     m_prev = value_;
     ++m_offset;
@@ -377,6 +331,19 @@ public:
   int128_t last() const { return m_prev; }
 
   void finish() { }
+
+private:
+  template <unsigned Bytes, unsigned HeadBits>
+  bool writePayload(unsigned byte, uint128_t value) {
+    if (m_end - m_pos <= Bytes) return false;
+    *m_pos++ = byte | (unsigned(value) & ((1u<<HeadBits) - 1));
+    if constexpr (Bytes) {
+      ZuLittleEndian<uint128_t> payload = value>>HeadBits;
+      memcpy(m_pos, &payload, Bytes);
+      m_pos += Bytes;
+    }
+    return true;
+  }
 
 private:
   uint8_t	*m_pos =nullptr;

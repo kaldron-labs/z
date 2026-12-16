@@ -4,6 +4,8 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <string.h>
+
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZdfCompress.hh>
@@ -97,23 +99,35 @@ static bool fullWidth() {
 
 static bool shortForms() {
   using namespace Zdf;
-  uint8_t buffer[6];
-  constexpr unsigned bits[] = { 5, 12, 19, 26, 33, 40 };
+  uint8_t buffer[12];
+  constexpr unsigned bits[] = { 5, 12, 19, 34, 57, 88 };
+  constexpr unsigned bytes[] = { 0, 1, 2, 4, 7, 11 };
   constexpr uint8_t prefixes[] = { 0x00, 0x20, 0x30, 0x38, 0x3c, 0x3e };
   for (unsigned i = 0; i < sizeof(bits)/sizeof(bits[0]); ++i) {
-    int128_t magnitude = (int128_t(1)<<bits[i]) - 1;
-    for (unsigned sign : {0u, 0x40u}) {
-      int128_t value = sign ? ~magnitude : magnitude;
-      Encoder<Decoder> write{buffer, buffer + i + 1};
-      if (!write.write(value) || write.pos() != buffer + i + 1)
-	return false;
-      unsigned lowBits = bits[i] - (i<<3);
-      uint8_t first = prefixes[i] | sign | ((1u<<lowBits) - 1);
-      if (buffer[0] != first) return false;
-      for (unsigned j = 1; j <= i; ++j) if (buffer[j] != 0xff) return false;
-      Decoder read{buffer, write.pos()};
-      int128_t out;
-      if (!read.read(out) || out != value) return false;
+    auto end = buffer + 1 + bytes[i];
+    unsigned headBits = bits[i] - (bytes[i]<<3);
+    const int128_t bound = int128_t(1)<<bits[i];
+    for (auto magnitude : {int128_t(1)<<(i ? bits[i - 1] : 0), bound - 1}) {
+      for (unsigned sign : {0u, 0x40u}) {
+	int128_t value = sign ? ~magnitude : magnitude;
+	memset(buffer, 0xa5, sizeof(buffer));
+	Encoder<Decoder> shortWrite{buffer, end - 1};
+	if (shortWrite.write(value) || shortWrite.pos() != buffer ||
+	    shortWrite.offset() || shortWrite.last()) return false;
+	for (auto byte : buffer) if (byte != 0xa5) return false;
+
+	Encoder<Decoder> write{buffer, end};
+	if (!write.write(value) || write.pos() != end) return false;
+	unsigned first = prefixes[i] | sign | (unsigned(magnitude) & ((1u<<headBits) - 1));
+	if (buffer[0] != first) return false;
+	for (unsigned j = 0; j < bytes[i]; ++j)
+	  if (buffer[j + 1] != uint8_t(magnitude>>(headBits + (j<<3)))) return false;
+	Decoder read{buffer, end - 1};
+	int128_t out;
+	if (read.read(out) || read.pos() != buffer || read.offset()) return false;
+	read.extend(end);
+	if (!read.read(out) || out != value || read.pos() != end) return false;
+      }
     }
   }
   return true;

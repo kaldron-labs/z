@@ -485,6 +485,9 @@ struct Test {
       });
     });
   }
+  static ZuDecimal rolloverValue(unsigned i) {
+    return ZuDecimal{1000000000ULL * i};
+  }
   void resumeRollover() {
     // Every distinct value requires 17 bytes. The reset marker fits in the
     // remaining space, but the next value must start a new block.
@@ -496,12 +499,12 @@ struct Test {
 	return;
       }
       opened->write([this, opened](auto writer) {
-	for (unsigned i = 1; i <= count; ++i) ZdfTestCheck(writer->write(ZuDecimal{i}));
+	for (unsigned i = 1; i <= count; ++i) ZdfTestCheck(writer->write(rolloverValue(i)));
 	ZdfTestCheck(writer->encoder().end() - writer->encoder().pos() == Zdf::BlkSize % 17);
 	writer->stop([this, opened] {
 	  opened->write([this, opened](auto resumed) {
 	    ZdfTestCheck(resumed->encoder().offset() == count);
-	    ZdfTestCheck(resumed->write(ZuDecimal{count + 1}));
+	    ZdfTestCheck(resumed->write(rolloverValue(count + 1)));
 	    ZdfTestCheck(opened->blkCount() == 2 && opened->count() == count + 1);
 	    resumed->stop([this] { readResumeRollover(); });
 	  }, failTest());
@@ -517,11 +520,12 @@ struct Test {
 	finish();
 	return;
       }
-      opened->lookup(0, ZuDecimal{count}, [this, opened](Zdf::LookupResult result) {
+      opened->lookup(0, rolloverValue(count), [this, opened](Zdf::LookupResult result) {
 	ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == count - 1);
 	opened->read(count - 1, {values, 2}, [this](Zdf::ReadResult tail) {
 	  checkRead(tail, 2, count + 1);
-	  ZdfTestCheck(values[0] == ZuDecimal{count} && values[1] == ZuDecimal{count + 1});
+	  ZdfTestCheck(values[0] == rolloverValue(count) &&
+	    values[1] == rolloverValue(count + 1));
 	  coldLoadCancel();
 	});
       });

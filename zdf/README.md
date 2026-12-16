@@ -101,6 +101,9 @@ value at full precision. A native integer binding reports an error if the
 stored decimal has a fractional part or lies outside the field's usable
 range. A stored null projects to the native field's null value.
 
+The integer codec uses 0, 1, 2, 4, 7, 11 or 16 payload bytes after the prefix
+byte. The corresponding magnitude widths are 5, 12, 19, 34, 57, 88 and 128 bits.
+
 Time series use signed 64-bit epoch-relative nanoseconds. In a decimal
 column read, the mantissa is the nanosecond offset multiplied by 10⁹.
 Use `TimeSeries::time(ZuDecimal)` to convert the value to `ZuTime`.
@@ -412,7 +415,7 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
   deletion API.
 - One writer is allowed per series; readers may be historical or live.
 - Value search requires monotonic non-decreasing data and is not validated.
-- Rebuild consumers and open fresh stores for the widened decimal block layout.
+- Rebuild consumers and open fresh stores when upgrading from earlier integer block encodings.
 - Purge is logical and coarse-grained, not physical database reclamation.
 - Compatible schema changes take effect on open between runs.
 - Stop readers and writers and drain outstanding work before `Store::final()`.
