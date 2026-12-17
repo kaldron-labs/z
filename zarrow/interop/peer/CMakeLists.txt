@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.25)
+project(zarrowpeer LANGUAGES CXX)
+find_package(Arrow CONFIG REQUIRED)
+add_executable(zarrowpeer zarrowpeer.cc)
+target_compile_features(zarrowpeer PRIVATE cxx_std_20)
+target_link_libraries(zarrowpeer PRIVATE Arrow::arrow_shared)

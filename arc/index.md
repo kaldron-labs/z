@@ -6,6 +6,7 @@ Each module index lists numbered iterations. Dates mark the earliest evidence of
 - [build](build/index.md)
 - [repository](repository/index.md)
 - [skills](skills/index.md)
+- [zarrow](zarrow/index.md)
 - [zcomp](zcomp/index.md)
 - [zdash](zdash/index.md)
 - [zdb](zdb/index.md)

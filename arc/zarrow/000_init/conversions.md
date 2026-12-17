@@ -1,0 +1,29 @@
+# Arrow/Z value type conversion
+
+- Nulls:
+  - arrow->Z: both logical null and null sentinels (NaN, empty string, etc.) become null sentinels
+  - Z->arrow: null sentinel values become logical null
+- Numbers (floating point):
+  - arrow->Z: all floats become double
+  - Z->arrow: emit as Float64
+- Numbers (decimal):
+  - arrow->Z: values become ZuDecimal, values are adjusted for scale, overflows become null, underflows become 0
+  - Z->arrow: emit as 128bit width, 38 significant figures, 18 decimal places
+- Time (date):
+  - arrow->Z: values become ZuTime
+  - Z->arrow: emit as timestamps
+- Time (time-of-day):
+  - arrow->Z: values become ZuTime
+  - Z->arrow: emit as timestamps
+- Time (timestamp):
+  - arrow->Z: values become ZuTime
+  - Z->arrow: emit as timestamps
+- Time (interval):
+  - arrow->Z: values become integers (nanoseconds)
+  - Z->arrow: emit as integers (64bit?)
+- Text:
+  - arrow->Z: values are interpreted as strings (no conversions)
+  - Z->arrow: emit as text
+- Bytes:
+  - arrow->Z: values are interpreted as bytes (no conversions)
+  - Z->arrow: emit as bytes

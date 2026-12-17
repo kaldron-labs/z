@@ -165,6 +165,22 @@ build for comparisons with the same upstream revisions.
 [Zcomp plugin and format guide](../zcomp/README.md) ·
 [Benchmark commands](../zcomp/bench/README.md)
 
+## Zarrow IPC tests
+
+Select `--test-modules zarrow` for batches, conversions, dictionaries and
+IPC framing. Select `--integration-modules zarrow` for codec loading,
+ownership and shared-memory tests. The codec test receives the build-tree
+modules through `ZARROW_LZ4_MODULE` and `ZARROW_ZSTD_MODULE`. Select
+`--interop-modules zarrow` and set `ZARROW_PEER` to the absolute path of
+the separately built Arrow peer to run the full IPC matrix.
+
+```sh
+cmake --build "$Z_BUILD_DIR" --target zarrow-unit-tests zarrow-integration-tests zarrow-interop-tests
+ctest --test-dir "$Z_BUILD_DIR" -L '^zarrow-(unit|integration|interop)$' --no-tests=error --output-on-failure
+```
+
+[Peer setup and invocation](../zarrow/interop/README.md)
+
 ## Zpkt packet tests
 
 Build `zpkt-unit-tests` and run the `zpkt-unit` CTest label for the plugin
