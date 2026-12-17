@@ -15,7 +15,12 @@ multiple protocol layers without transiting external libraries or frameworks.
 
 ## Agentic accelerated development with Z
 
-Z ships with a verification and alignment layer in [Skills](skills).
+**Z has a comprehensive verification layer to enable trust in coding agents.**
+
+The [verification guide](docs/verification.md) shows how to run `zverify`,
+interpret its findings, and choose tests for a change. The
+[development skills](skills/README.md) guide agents through planning,
+implementation, and review.
 
 ## [STL? Boost? Folly? BDE? Rust?](docs/z_stl_boost_folly_bde_rust.md)
 
