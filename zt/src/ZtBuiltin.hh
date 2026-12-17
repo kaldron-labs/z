@@ -31,7 +31,6 @@ private:
 
 protected:
   using Array::copy___;
-  using Array::move___;
   using Array::shadow__;
   using Array::own__;
   using Array::assign;
@@ -75,7 +74,7 @@ public:
     auto length = a.length();
     if (!length) return;
     if (length <= BuiltinSize) {
-      move___(a.data(), length);
+      Array::relocate(builtinData_(), a.data(), length, a.mutable_());
       own__(builtinData_(), length, BuiltinSize, false);
       a.null();
     } else {

@@ -315,6 +315,31 @@ void testString()
 {
   ZtString<> s1, s2, s3, s4;
 
+  {
+    ZtString<> s;
+    s.own();
+    ZuCheck(!s.data());
+    char buf[ZtString<>::BuiltinSize];
+    memset(buf, 'x', sizeof(buf));
+    s -= ZuCSpan{buf, sizeof(buf) - 1};
+    s.own();
+    ZuCheck(s.mutable_() && s.builtin() && s.data() != buf);
+    ZuCheck(s.length() == sizeof(buf) - 1 && !s[s.length()]);
+    s[0] = 'y';
+    s.own();
+    ZuCheck(s.builtin() && s[0] == 'y' && buf[0] == 'x');
+
+    s -= ZuCSpan{buf, sizeof(buf)};
+    s.own();
+    ZuCheck(s.mutable_() && s.vallocd() && s == (ZuCSpan{buf, sizeof(buf)}) && !s[s.length()]);
+    auto ptr = s.data();
+    s.own();
+    ZuCheck(s.data() == ptr);
+    ptr = s.size(sizeof(buf) * 2);
+    s.own();
+    ZuCheck(s.data() == ptr && s.size() == sizeof(buf) * 2);
+  }
+
   s1 = (char *)0;
   s2 = "hello";
   s3 = "world";

@@ -387,6 +387,10 @@ private:
   }
 
 public:
+  void own() {
+    if (ZuUnlikely(!mutable_())) copy_(ptr__(), length());
+  }
+
   void copy(const String &s) {
     assign_(s.data_(), s.length());
   }
@@ -664,7 +668,7 @@ protected:
 
   void copy_(const Char *copyData, uint64_t length) {
     if (!length) { null_(); return; }
-    if (length < BuiltinSize - 1) {
+    if (length < BuiltinSize) {
       if constexpr (Secret)
 	memmove(data__(), copyData, length * sizeof(Char));
       else

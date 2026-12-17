@@ -9,3 +9,4 @@
 - [006 · remaining verifier findings](006_verifier_findings/index.md) · 2026-12-06
 - [007 · enforce template constraints](007_enforce_template_constraints/index.md) · 2026-12-06
 - [008 · Move-only array pop](008_move_only_pop/index.md) · 2026-12-14
+- [009 · Owning shadowed arrays and strings](009_shadow_ownership/index.md) · 2026-12-17

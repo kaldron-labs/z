@@ -491,6 +491,64 @@ struct Foo {
 struct RefObj : public ZmObject { };
 
 template <auto &ZuTest_scope>
+void testShadow()
+{
+  using Items = ZtArray<E, ZtArrayHeapID<"ZtArrayTest.Shadow">>;
+  Items source(3, 3), a;
+  auto intact = [&source] {
+    for (auto &e : source)
+      if (e.ptr() != &e) return false;
+    return true;
+  };
+
+  a.own();
+  ZuCheck(!a.data() && !a.size());
+  a -= source;
+  a.own();
+  auto ptr = a.data();
+  ZuCheck(intact() && a.mutable_() && ptr != source.data() && a.length() == 3);
+  a.own();
+  ZuCheck(a.data() == ptr && a[0].copied() == 1 && !a[0].moved());
+
+  a -= source;
+  a.ensure(a.size());
+  ZuCheck(intact() && a.mutable_() && a[0].copied() == 1 && !a[0].moved());
+  ptr = a.size(6);
+  a.own();
+  ZuCheck(a.data() == ptr && a.size() == 6 && a[0].copied() == 1 && a[0].moved() == 1);
+
+  a -= source;
+  a.set(1, E{});
+  ZuCheck(intact() && a.mutable_() && a[0].copied() && a[2].copied());
+  a -= source;
+  a.set(4, E{});
+  ZuCheck(intact() && a.length() == 5 && a[2].copied());
+  a -= source;
+  a.push(E{});
+  ZuCheck(intact() && a.length() == 4 && a[0].copied());
+  a -= source;
+  a.unshift(E{});
+  ZuCheck(intact() && a.length() == 4 && a[3].copied());
+
+  a -= source;
+  Items removed;
+  a.splice(removed, 1, 1);
+  ZuCheck(intact() && a.length() == 2 && a[0].copied() && a[1].copied());
+  ZuCheck(removed.length() == 1 && removed[0].copied());
+  a -= source;
+  a.shift(2);
+  ZuCheck(intact() && a.length() == 1 && a.data() == source.data() + 2);
+  Items dst;
+  dst << ZuMv(a);
+  ZuCheck(intact() && dst.length() == 1 && dst[0].copied());
+
+  ZtBuiltin<Items, 3> b;
+  b -= source;
+  ZtBuiltin<Items, 3> moved{ZuMv(b)};
+  ZuCheck(intact() && moved[0].copied() && !moved.vallocd());
+}
+
+template <auto &ZuTest_scope>
 void testNonStringArrays()
 {
   {
@@ -514,6 +572,8 @@ void testNonStringArrays()
     };
     ZtArray<Item, ZtArrayHeapID<"ZtArrayTest.MoveOnly">> items;
     items.push(Item{42});
+    items.size(items.size() + 1);
+    items.own();
     ZuCheck(items.pop().value == 42 && !items);
     ZuCheck(items.pop().value == -1);
   }
@@ -797,6 +857,7 @@ int main(int argc, char **argv)
   ZuTestMain();
 
   testStringEquiv<ZuTest_scope>();
+  testShadow<ZuTest_scope>();
   testNonStringArrays<ZuTest_scope>();
   testSecretArray<ZuTest_scope>();
 

@@ -454,9 +454,9 @@ private:
     static void splice_(ZtArray *this_,
 	Removed &&removed, int64_t offset, int64_t length, A &&a) {
       this_->splice(ZuFwd<Removed>(removed), offset, length,
-	[data = a.m_data](ZuSpan<T> span) -> uint64_t {
+	[data = a.data(), movable = a.mutable_()](ZuSpan<T> span) -> uint64_t {
 	  auto n = span.length();
-	  if (n) moveElems(span.data(), data, n);
+	  relocate(span.data(), data, n, movable);
 	  return n;
 	}, a.length());
     }
@@ -602,6 +602,9 @@ private:
   }
 
 public:
+  void own() {
+    if (ZuUnlikely(!mutable_())) size(size());
+  }
 
   template <typename A, ZuIfT<(IsZtArray<A>{}) || (IsIterable<A>{}), int> = 0>
   void copy(const A &a) {
@@ -914,6 +917,20 @@ protected:
     length_vallocd(length, 1);
   }
 
+  // The source array destroys its own elements. Shadows only borrow them.
+  template <typename U>
+  static void relocate(T *dst, U *src, uint64_t n, bool movable) {
+    if (!n) return;
+    if constexpr (ZuIsConstructible<const U &, T>{}) {
+      if (ZuUnlikely(!movable)) {
+	copyElems(dst, src, n);
+	return;
+      }
+    } else
+      ZmAssert_(movable);
+    Ops::template moveElems<false>(dst, src, n);
+  }
+
   template <typename U>
   bool overlaps_(const U *data, uint64_t length) const {
     if (!m_data || !data || !length) return false;
@@ -988,18 +1005,7 @@ protected:
 
 public:
 // truncation (to minimum size)
-  void truncate() {
-    uint64_t n = length();
-    if (!n) { null(); return; }
-    size(n);
-    if (!m_data || size() <= n) return;
-    T *newData = alloc__(n);
-    this->template moveElems<false>(newData, m_data, n);
-    free_();
-    m_data = newData;
-    vallocd(1);
-    size_mutable(length(), 1);
-  }
+  void truncate() { size(length()); }
 
 // array / ptr operators
   T &operator [](uint64_t i) { return m_data[i]; }
@@ -1154,10 +1160,8 @@ public:
     T *newData = alloc__(z);
     uint64_t n = z;
     if (n > length()) n = length();
-    if (m_data) {
-      if (n) this->template moveElems<false>(newData, m_data, n);
-      free_();
-    }
+    relocate(newData, m_data, n, mutable_());
+    free_();
     m_data = newData;
     size_mutable(z, 1);
     length_vallocd(n, 1);
@@ -1168,28 +1172,17 @@ public:
   void *set(uint64_t i) {
     uint64_t n = length();
     if (ZuLikely(i < n)) {
+      own();
       destroyElem(m_data + i);
       return m_data + i;
     }
-    uint64_t z = size();
-    if (!mutable_() || i + 1 > z) {
-      z = grow_(z, i + 1);
-      T *newData = alloc__(z);
-      this->template moveElems<false>(newData, m_data, n);
-      free_();
-      m_data = newData;
-      size_mutable(z, 1);
-      if (i > n) initElems(m_data + n, i - n);
-      length_vallocd(i + 1, 1);
-    } else {
-      if (i > n) initElems(m_data + n, i - n);
-      length_(i + 1);
-    }
+    ensure(i + 1);
+    if (i > n) initElems(m_data + n, i - n);
+    length_(i + 1);
     return m_data + i;
   }
   template <typename V> void set(uint64_t i, V &&v) {
-    auto ptr = set(i);
-    initElem(ptr, ZuFwd<V>(v));
+    initElem(static_cast<T *>(set(i)), ZuFwd<V>(v));
   }
 
   const T *getPtr(uint64_t i) const {
@@ -1460,17 +1453,8 @@ public:
   //   auto o = new (array.push()) T(...)
   T *push() {
     uint64_t n = length();
-    uint64_t z = size();
-    if (!mutable_() || n + 1 > z) {
-      z = grow_(z, n + 1);
-      T *newData = alloc__(z);
-      this->template moveElems<false>(newData, m_data, n);
-      free_();
-      m_data = newData;
-      size_mutable(z, 1);
-      length_vallocd(n + 1, 1);
-    } else
-      length_(n + 1);
+    ensure(n + 1);
+    length_(n + 1);
     return m_data + n;
   }
   template <typename V> T *push(V &&v) {
@@ -1527,7 +1511,7 @@ public:
     if (!mutable_() || n + 1 > z) {
       z = grow_(z, n + 1);
       T *newData = alloc__(z);
-      this->template moveElems<false>(newData + 1, m_data, n);
+      relocate(newData + 1, m_data, n, mutable_());
       free_();
       m_data = newData;
       size_mutable(z, 1);
@@ -1547,6 +1531,10 @@ public:
     if (ZuUnlikely(!length)) return;
     uint64_t n = this->length();
     if (length > n) length = n;
+    if (ZuUnlikely(!mutable_())) {
+      if (length) shadow_(m_data + length, n - length);
+      return;
+    }
     destroyElems(m_data, length);
     if (n -= length) moveElems(m_data, m_data + length, n);
     length_(n);
@@ -1600,14 +1588,14 @@ public:
 	removed = ZuSpan(m_data + offset, length);
       if (!z) { null(); return; }
       T *newData = alloc__(z);
-      this->template moveElems<false>(newData, m_data, offset);
+      relocate(newData, m_data, offset, mutable_());
       auto nrlength = rlength ? replace(ZuSpan(newData + offset, rlength)) : 0;
       l = n + nrlength - length;
       if (offset + length < int64_t(n))
-	this->template moveElems<false>(
+	relocate(
 	    newData + offset + nrlength,
 	    m_data + offset + length,
-	    n - (offset + length));
+	    n - (offset + length), mutable_());
       if constexpr (Secret)
 	if (offset + rlength > uint64_t(l))
 	  ZuClear(newData + l, (offset + rlength - l) * sizeof(T));
