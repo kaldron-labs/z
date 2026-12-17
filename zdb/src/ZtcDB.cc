@@ -138,14 +138,14 @@ public:
 private:
   Lock &watchLock() { return m_watchLock; }
 
-  mutable Lock		m_watchLock;
-  Map			m_map;
-  Ztc::DBMgr::AddFn	m_addFn;
-  Ztc::DBMgr::DelFn	m_delFn;
-  Ztc::DBMgr::AddHostFn	m_addHostFn;
-  Ztc::DBMgr::DelHostFn	m_delHostFn;
-  Ztc::DBMgr::AddTableFn m_addTableFn;
-  Ztc::DBMgr::DelTableFn m_delTableFn;
+  mutable Lock			m_watchLock;
+    Map				  m_map;
+    Ztc::DBMgr::AddFn		  m_addFn;
+    Ztc::DBMgr::DelFn		  m_delFn;
+    Ztc::DBMgr::AddHostFn	  m_addHostFn;
+    Ztc::DBMgr::DelHostFn	  m_delHostFn;
+    Ztc::DBMgr::AddTableFn	  m_addTableFn;
+    Ztc::DBMgr::DelTableFn	  m_delTableFn;
 };
 
 void Ztc::DB::hostAdded_(DBHost *host)

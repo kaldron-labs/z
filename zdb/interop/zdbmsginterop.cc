@@ -210,12 +210,12 @@ namespace Bench {
 // An owning consumer with the Record wire slots and SagaData's retained
 // payload storage. This is a materialization control, not a store schema.
 struct ReadRecord {
-  Text table;
-  Zdb_::UN un;
-  Zdb_::SN sn;
-  Zdb_::VN vn;
-  Zdb_::Shard shard;
-  Zdb_::SagaPayload data;
+  Text			table;
+  Zdb_::UN		un;
+  Zdb_::SN		sn;
+  Zdb_::VN		vn;
+  Zdb_::Shard		shard;
+  Zdb_::SagaPayload	data;
 };
 ZfStruct(, (ReadRecord, FB),
   (table,	(Ctor<0>),		String),
@@ -447,11 +447,11 @@ static int run(unsigned count, unsigned rounds)
 // Growth observers are local to this diagnostic. They count actual backing
 // allocation and relocation paths, including jumbo allocations not in telemetry.
 struct Growth {
-  uint64_t calls = 0;
-  uint64_t allocs = 0;
-  uint64_t head = 0;
-  uint64_t tail = 0;
-  uint64_t inplace = 0;
+  uint64_t	calls = 0;
+  uint64_t	allocs = 0;
+  uint64_t	head = 0;
+  uint64_t	tail = 0;
+  uint64_t	inplace = 0;
 
   void record(const ZiIOBuf *buf, unsigned next, unsigned h, unsigned t) {
     ++calls;

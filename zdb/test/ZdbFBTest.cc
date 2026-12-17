@@ -92,8 +92,8 @@ friend inline ZuStringT<"ZdbFBTest.Pool"> ZmHeapID(Pool *);
   using ZmHeap<Pool>::operator new;
   using ZmHeap<Pool>::operator delete;
 
-  alignas(ZiIOBuf_Align) uint8_t bytes[ZdbBuf_Size<Small>{}];
-  uint8_t *available = bytes;
+  alignas(ZiIOBuf_Align) uint8_t	bytes[ZdbBuf_Size<Small>{}];
+  uint8_t				*available = bytes;
 
   Pool() : Zi::IOBufPool{Zi::IOBufType::TxTCP} {
     count = 1;
@@ -113,9 +113,9 @@ friend inline ZuStringT<"ZdbFBTest.Plugin"> ZmHeapID(Plugin *);
   using ZmHeap<Plugin>::operator new;
   using ZmHeap<Plugin>::operator delete;
 
-  ZmRef<Pool> pool = new Pool;
-  Zi::IOBufType::T reqType = Zi::IOBufType::App;
-  unsigned reqSize = 0, reqAlign = 0, reqCount = 0;
+  ZmRef<Pool>		pool = new Pool;
+  Zi::IOBufType::T	reqType = Zi::IOBufType::App;
+  unsigned		reqSize = 0, reqAlign = 0, reqCount = 0;
 
   Zi::IOBufPool *allocator(
     Zi::IOBufType::T type, unsigned size, unsigned align, unsigned count) override

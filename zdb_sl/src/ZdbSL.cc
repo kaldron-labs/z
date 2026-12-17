@@ -462,8 +462,8 @@ static unsigned fixedSize(unsigned type)
 }
 
 struct VarPart {
-  unsigned offset;
-  unsigned length;
+  unsigned		offset;
+  unsigned		length;
 };
 ZuDerive(VarPartsScratch,
   (ZtArray<VarPart, ZtArrayHeapID<"ZdbSL.VarParts",

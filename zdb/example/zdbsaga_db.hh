@@ -16,8 +16,8 @@ struct AccountTable;
 
 struct DB : public ZdbSagaDB {
   ZmSemaphore		active;
-  TransferTable	*transfers = nullptr;
-  AccountTable	*accounts = nullptr;
+  TransferTable		*transfers = nullptr;
+  AccountTable		*accounts = nullptr;
   ZmSemaphore		completed;
   bool			failed = false;
 };

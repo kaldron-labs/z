@@ -51,9 +51,9 @@ struct PolicyDB : public Zdb {
 };
 
 struct ReplDB : public ZdbSagaDB {
-  ZmSemaphore	*up = nullptr;
-  unsigned	ups = 0;
-  unsigned	doneAtUp = 0;
+  ZmSemaphore		*up = nullptr;
+  unsigned		ups = 0;
+  unsigned		doneAtUp = 0;
 
   ZdbTable<Order>	*orders = nullptr;
   ZmSemaphore		*paused = nullptr;

@@ -37,14 +37,14 @@ friend Zfb::AsTable<"repair.Row"> ZfbFmt(RepairRow *);
   }
 };
 ZfStruct(, (RepairRow, FB),
-  (id,		(Ctor<0>, (Keys<0, 2>)),		UInt64),
-  (reals,	(Ctor<1>, Mutable),		FloatVec),
-  ((names, AliasFn, cstrings, cstrings), (Ctor<2>, Mutable), CStringVec),
-  (stamp,	(Ctor<3>, Required, Keys<2>, Group<2>), String),
-  (real,	(Ctor<4>, Keys<1>, Mutable, Deflt<1.5>), Float),
-  (ip,		(Ctor<5>, Mutable),		UDT),
-  (wide,	(Ctor<6>, Mutable),		Float),
-  (strings,	(Ctor<7>, Mutable),		StringVec));
+  (id,		(Ctor<0>, (Keys<0, 2>)),			UInt64),
+  (reals,	(Ctor<1>, Mutable),				FloatVec),
+  ((names, AliasFn, cstrings, cstrings), (Ctor<2>, Mutable),	CStringVec),
+  (stamp,	(Ctor<3>, Required, Keys<2>, Group<2>),		String),
+  (real,	(Ctor<4>, Keys<1>, Mutable, Deflt<1.5>),	Float),
+  (ip,		(Ctor<5>, Mutable),				UDT),
+  (wide,	(Ctor<6>, Mutable),				Float),
+  (strings,	(Ctor<7>, Mutable),				StringVec));
 struct RepairDB : public ZdbSagaDB {
   ZdbTable<RepairRow>	*rows = nullptr;
   ZmSemaphore		*paused = nullptr;
