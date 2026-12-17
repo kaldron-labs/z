@@ -585,6 +585,43 @@ test('rejects static and temporary multiplexers while allowing workload owners',
   ]);
 });
 
+test('recognizes direct construction of automatic multiplexer array elements', t => {
+  const f = fixture(t);
+  const path = 'za/src/ZaMux.cc';
+  f.write(path, [
+    'struct ZiMultiplex {',
+    '  ZiMultiplex(int);',
+    '  ZiMultiplex(const ZiMultiplex &) = delete;',
+    '  ZiMultiplex(ZiMultiplex &&) = delete;',
+    '  int allocator();',
+    '};',
+    'using Mx = ZiMultiplex;',
+    'ZiMultiplex global[] = {ZiMultiplex{0}};',
+    'void run(int params) {',
+    '  ZiMultiplex runs[] = {ZiMultiplex{params}, ZiMultiplex{params}};',
+    '  Mx aliased[] = {Mx{params}, {params}};',
+    '  ZiMultiplex braced[] = {{params}};',
+    '  thread_local Mx local[] = {{params}};',
+    '  auto alloc = ZiMultiplex{params}.allocator();',
+    '  Mx nested[] = {{Mx{params}.allocator()}};',
+    '}',
+    'int registration(int params) {',
+    '  Mx scratch[] = {Mx{params}};',
+    '  return scratch[0].allocator();',
+    '}'
+  ].join('\n'));
+  const report = f.check([path]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, location }) =>
+    [rule, location.line, location.column]), [
+    ['multiplexer_lifetime', 8, 13],
+    ['multiplexer_lifetime', 13, 19],
+    ['multiplexer_lifetime', 14, 16],
+    ['multiplexer_lifetime', 15, 19],
+    ['multiplexer_lifetime', 18, 6]
+  ], report.stderr);
+});
+
 test('reports bypassable SFINAE defaults and predicate-only decltype probes', t => {
   const f = fixture(t);
   f.write('za/src/ZaConstraints.hh', [

@@ -492,6 +492,22 @@ export function inspectSyntax(context, file, rows, facts) {
   function enclosingFunction(n) {
     return ancestor(n, p => p.kind === 'function_definition' || p.kind === 'lambda_expression');
   }
+  function muxArrayElement(node) {
+    const list = node.parent;
+    const init = list?.parent;
+    const decl = init?.parent;
+    return list?.kind === 'initializer_list' && field(init, 'value') === list &&
+      decl?.kind === 'declaration' && field(init, 'declarator')?.kind === 'array_declarator' &&
+      field(field(init, 'declarator'), 'declarator')?.kind === 'identifier' &&
+      resolveType(text(field(decl, 'type')), decl).type === 'ZiMultiplex';
+  }
+  function allocatorUse(use) {
+    let parent = use.parent;
+    if (parent?.kind === 'subscript_expression' && field(parent, 'argument') === use)
+      parent = parent.parent;
+    return parent?.kind === 'field_expression' &&
+      /^(?:allocator|findAllocator)$/.test(text(field(parent, 'field')));
+  }
   function loopFor(n) {
     for (let p = n.parent; p; p = p.parent) {
       if (p.kind === 'function_definition' || p.kind === 'lambda_expression') break;
@@ -736,8 +752,7 @@ export function inspectSyntax(context, file, rows, facts) {
             else {
               const uses = nodes.filter(u => u.kind === 'identifier' && u !== id && u.start > n.end &&
                 u.end <= fn.end && text(u) === name && lookup(name, u)?.name === id);
-              if (uses.length && uses.every(u => u.parent.kind === 'field_expression' &&
-                  /^(?:allocator|findAllocator)$/.test(text(field(u.parent, 'field')))))
+              if (uses.length && uses.every(allocatorUse))
                 report('multiplexer_lifetime', id, 'docs/io.md#allocator-registration',
                   `${name} is used only for allocator access in this function`, related, review);
             }
@@ -773,7 +788,7 @@ export function inspectSyntax(context, file, rows, facts) {
         break;
       }
       case 'compound_literal_expression':
-        if (text(field(n, 'type')) === 'ZiMultiplex')
+        if (resolveType(text(field(n, 'type')), n).type === 'ZiMultiplex' && !muxArrayElement(n))
           report('multiplexer_lifetime', n, 'docs/io.md#allocator-registration', 'Temporary ZiMultiplex cannot own a workload');
         break;
       case 'call_expression': checkCall(n); break;
