@@ -204,15 +204,12 @@ public:
   template <typename U, typename R = void>
   using MatchSpan = ZuIfT<IsSpan<U>{}, R>;
 
-  // from another array type with same element type (not a string)
+  // from a span over the same element type, including const elements
   template <typename U, typename V = T>
   struct IsSameSpan : public ZuBool<
     !IsZtArray<U>{} &&
-    !IsAnyString<U>{} &&
-    !IsAltString<U>{} &&
-    !ZuIsSame<ZuDecay<U>, V>{} &&
     ZuTraits<U>::IsSpan &&
-    bool(ZuIsSame<typename ZuTraits<U>::Elem, V>{})> { };
+    bool(ZuIsSame<ZuStrip<typename ZuTraits<U>::Elem>, ZuStrip<V>>{})> { };
   template <typename U, typename R = void>
   using MatchSameSpan = ZuIfT<IsSameSpan<U>{}, R>;
 

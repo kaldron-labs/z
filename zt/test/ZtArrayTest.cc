@@ -546,6 +546,16 @@ void testShadow()
   b -= source;
   ZtBuiltin<Items, 3> moved{ZuMv(b)};
   ZuCheck(intact() && moved[0].copied() && !moved.vallocd());
+
+  using Text = ZtCArray<ZtArrayHeapID<"ZtArrayTest.TextShadow">>;
+  constexpr char text[] = {'a', 0, 'b'};
+  Text borrowed;
+  borrowed -= ZuCSpan{text, sizeof(text)};
+  Text retained{ZuMv(borrowed)};
+  ZuCheck(retained.data() == text && retained.length() == 3 && !retained.mutable_());
+  retained.own();
+  ZuCheck(retained.data() != text && retained.mutable_() &&
+    ZuCSpan{retained} == (ZuCSpan{text, sizeof(text)}));
 }
 
 template <auto &ZuTest_scope>
