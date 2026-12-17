@@ -18,10 +18,15 @@ Windows Clang uses LLD for instrumented builds. If the pinned x64 WinLibs
 Clang distribution omits its coverage runtime, `zconfig.ps1` provisions
 the matching compiler-rt profile library under `deps`.
 
-Both `zconfig` frontends resolve the production `libzstd` development
-dependency for foundation and dataframe builds. Linux uses the selected
-package scope. Windows reuses an installed UCRT SDK or provisions the
-Zstandard package pinned in the foundation SDK manifest.
+Both `zconfig` frontends accept `comp` for the common Zcomp library and
+`comp_snappy`, `comp_lz4`, and `comp_zstd` for its plugins. Each plugin
+selects the common library and builds its codec from the checkout.
+[Zcomp build and installation](../zcomp/README.md#build-and-install)
+
+The `df_pq` component requires the external `libzstd` development package.
+Windows setup also provisions Zstandard for the MinGW BFD tools. Linux uses
+the selected package scope for application dependencies. Windows reuses an
+installed UCRT SDK or provisions the pinned package.
 
 The Parquet adapter builds the bundled csnappy C sources on Linux and
 Windows. Zstandard is the only external compression library required.

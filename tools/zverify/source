@@ -8,6 +8,7 @@ export function advanceColumn(width, char) {
 
 export const roles = new Set(['src', 'test', 'util', 'itest', 'example', 'bench', 'interop']);
 const packetBackends = new Set(['afp', 'dpdk', 'mlx', 'sf', 'xdp']);
+const compPlugins = new Set(['snappy', 'lz4', 'zstd']);
 const suffix = /\.(?:cc|hh|c|h|cpp|hpp|cxx|hxx|fbs)$/;
 export const isHeader = path => /\.(?:hh|h|hpp|hxx)$/.test(path);
 
@@ -15,9 +16,13 @@ export function isPacketBackend(module, role) {
   return module === 'zpkt' && packetBackends.has(role);
 }
 
+function isLibRole(module, role) {
+  return role === 'src' || isPacketBackend(module, role) || module === 'zcomp' && compPlugins.has(role);
+}
+
 export function isCpp(path) {
   const [module, role] = path.split('/');
-  return /^z[a-z0-9_]+$/.test(module) && (roles.has(role) || isPacketBackend(module, role)) &&
+  return /^z[a-z0-9_]+$/.test(module) && (roles.has(role) || isLibRole(module, role)) &&
     suffix.test(path) &&
     !/(?:^|\/)(?:generated|fixtures|testdata|node_modules|deps|build)(?:\/|$)/.test(path) &&
     !/(?:_(?:fbs|generated)\.(?:h|hh|hpp)|\.pb\.(?:cc|h)|\.i\.cc)$/.test(path);
@@ -75,7 +80,7 @@ export function inspectSource(context, path) {
       { related: peers.filter(peer => peer !== path).map(peer => context.location(peer, 0)) });
   }
 
-  const sourceRole = role === 'src' || role === 'test' || isPacketBackend(module, role);
+  const sourceRole = role === 'test' || isLibRole(module, role);
   // The src role permits both component names and lowercase program names.
   const lowercaseSrc = role === 'src' && /^[a-z][a-z0-9_]*$/.test(name);
   if (path.endsWith('.fbs')) {

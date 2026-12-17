@@ -129,6 +129,32 @@ function(z_add_library target)
     "${lib_PC_LIBS}" "${lib_PC_LIBS_PRIVATE}")
 endfunction()
 
+function(z_add_comp_plugin codec)
+  set(target "Zcomp_${codec}")
+  add_library("${target}" MODULE ${ARGN})
+  z_target_build_options("${target}")
+  target_link_libraries("${target}" PRIVATE Z::comp)
+  if(WIN32)
+    set_target_properties("${target}" PROPERTIES PREFIX "" WINDOWS_EXPORT_ALL_SYMBOLS OFF)
+    install(TARGETS "${target}" LIBRARY DESTINATION "${CMAKE_INSTALL_BINDIR}"
+      COMPONENT "${Z_COMPONENT}")
+  else()
+    set(map "${PROJECT_SOURCE_DIR}/zcomp/src/plugin.map")
+    set_target_properties("${target}" PROPERTIES INSTALL_RPATH "$ORIGIN")
+    target_link_options("${target}" PRIVATE "LINKER:--version-script,${map}")
+    # Instrumented modules resolve sanitizer symbols from the host executable.
+    if(NOT Z_ASAN)
+      target_link_options("${target}" PRIVATE LINKER:--no-undefined)
+    endif()
+    set_property(TARGET "${target}" APPEND PROPERTY LINK_DEPENDS "${map}")
+    install(TARGETS "${target}" LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+      COMPONENT "${Z_COMPONENT}")
+  endif()
+  install(FILES LICENSE NOTICE.txt UPSTREAM.md
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/zof/zcomp/${codec}"
+    COMPONENT "${Z_COMPONENT}")
+endfunction()
+
 function(z_install_pkg_config target requires requires_private libs libs_private)
   foreach(dependency IN LISTS Z_PUBLIC_${Z_COMPONENT})
     get_target_property(library "Z::${dependency}" ALIASED_TARGET)

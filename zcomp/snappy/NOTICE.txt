@@ -1,0 +1,14 @@
+This plugin ports the raw-block algorithms from csnappy, which is
+distributed under the 3-Clause BSD license. See LICENSE.
+
+Copyright 2011, Google Inc.
+Copyright 2011, Zeev Tarantov
+All rights reserved.
+
+Google Snappy (https://github.com/google/snappy) is the original
+implementation of the algorithm.
+
+The csnappy sources were adapted for the Linux kernel by
+Zeev Tarantov <zeev.tarantov@gmail.com> and for Sereal by
+Steffen Mueller <smueller@cpan.org>. The userspace support header
+also credits Yves Orton <demerphq@gmail.com> for Sereal changes.

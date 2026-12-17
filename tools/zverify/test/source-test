@@ -90,6 +90,23 @@ test('Zpkt backend sources are selected and checked as library code', t => {
 
 });
 
+test('Zcomp plugin directories include private codec sources in module audits', t => {
+  const f = fixture(t);
+  const sources = ['Lz4', 'Snappy', 'Zstd'].map(name => `zcomp/${name.toLowerCase()}/Zcomp${name}.cc`);
+  for (const file of sources) f.write(file, 'int value;\n');
+  const privateHeader = 'zcomp/zstd/ZcompZsCodec.hh';
+  f.write(privateHeader, '#ifndef ZcompZsCodec_HH\n#define ZcompZsCodec_HH\nenum Named { Item };\n#endif\n');
+  f.write(sources[2], '#include "ZcompZsCodec.hh"\n');
+  f.write('za/zstd/ZaOther.cc', '#error excluded\n');
+
+  const report = f.check(['--module', 'zcomp']);
+  assert.deepEqual(report.files.selected, [...sources, privateHeader].sort(), report.stderr);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(finding => [finding.rule, finding.location.file]),
+    [['named_or_scoped_enum', privateHeader]]);
+  assert.deepEqual(f.check([sources[2]]).files.dependencies, [privateHeader]);
+});
+
 test('line width excludes only the ZtREGEX pattern literal', t => {
   const f = fixture(t);
   const long = 'x'.repeat(110);

@@ -2,7 +2,8 @@
 set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sl db_sl_inspect db_pq df df_pq
   tc tc_app tc_tools um um_cli um_daemon
   tcp tls quic http ws rest jrpc mcp fix_fmt fix rl gtk dash
-  pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp)
+  pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp
+  comp comp_snappy comp_lz4 comp_zstd)
 set(Z_BUNDLE_NAMES foundation networking packet sqlite postgres telemetry identity all)
 set(Z_BUNDLE_foundation u m t e f i v)
 set(Z_BUNDLE_networking tcp tls quic http ws rest jrpc mcp grpc pb fb fix)
@@ -50,7 +51,8 @@ set(Z_PUBLIC_df_pq df)
 set(Z_ROLE_DEPENDENCIES_unit_df_pq db_mem)
 set(Z_ROLE_DEPENDENCIES_integration_df_pq db_sl)
 set(Z_ROLE_DEPENDENCIES_interop_df_pq db_sl)
-set(Z_EXPLICIT_ROLE_interop df_pq)
+set(Z_EXPLICIT_ROLE_interop df_pq comp)
+set(Z_EXPLICIT_ROLE_benchmark comp)
 set(Z_PUBLIC_tc db)
 set(Z_PUBLIC_tc_app tc)
 set(Z_SOURCE_tc_app ztc/src)
@@ -106,6 +108,15 @@ set(Z_ROLE_DEPENDENCIES_examples_utcp tcp pkt_xdp)
 foreach(backend IN ITEMS afp xdp dpdk sf mlx)
   set(Z_PRIVATE_pkt_${backend} pkt)
   set(Z_SOURCE_pkt_${backend} "zpkt/${backend}")
+endforeach()
+
+set(Z_PUBLIC_comp i)
+foreach(codec IN ITEMS snappy lz4 zstd)
+  set(Z_SOURCE_comp_${codec} "zcomp/${codec}")
+  set(Z_PRIVATE_comp_${codec} comp)
+endforeach()
+foreach(role IN ITEMS unit integration interop benchmark)
+  set(Z_ROLE_DEPENDENCIES_${role}_comp comp_snappy comp_lz4 comp_zstd)
 endforeach()
 
 function(z_component_name input output)

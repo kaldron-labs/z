@@ -106,7 +106,7 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
 | --- | --- | --- |
 | [Concurrency Kit](https://concurrencykit.org/) | `ck >= 0.6` | Atomic/concurrency primitives |
 | [hwloc](https://www.open-mpi.org/projects/hwloc/) | `hwloc >= 2` | Hardware topology, affinity and NUMA placement |
-| [Zstandard](https://facebook.github.io/zstd/) | `libzstd` via pkg-config | Foundation SDK and Zdf Parquet pages |
+| [Zstandard](https://facebook.github.io/zstd/) | `libzstd` via pkg-config when selecting `df_pq` | Zdf Parquet pages |
 | [csnappy](https://github.com/zeevt/csnappy/tree/21b8430e9b22bba68c2e2bb882d45fd80cfe4328) | [Bundled C sources](../zdf_pq/src/csnappy/) | Built privately into `df_pq` |
 | [PCRE](https://www.pcre.org/) | Original `libpcre`, the `libpcre` pkg-config module and `pcre_compile2` | `ZtRegex`; PCRE2 is not a drop-in replacement for this build |
 | [c-ares](https://c-ares.org/) | `libcares` | Asynchronous DNS resolution |
@@ -138,6 +138,10 @@ platform/toolchain rather than separate Z packages.
 Zutcp links OpenSSL libcrypto directly through `CRYPTO_LIBS` for HMAC-SHA256
 initial sequence numbers and Fast Open cookies. It does not depend on Ztls or
 libssl. Its framework closure is Zu, Zm, Zt, Ze, Zf, Zi and Zpkt.
+
+Zcomp plugins build private Snappy, LZ4, and Zstandard codec sources from
+the checkout. The common library requires only the Z foundation.
+[Zcomp plugin components](../zcomp/README.md#build-and-install)
 
 ## Linux packet I/O
 
@@ -291,6 +295,7 @@ suites you intend to run; [testing.md](testing.md) covers environment and ports.
 | [FlatBuffers](https://github.com/google/flatbuffers) and `flatc` | `flatbuffers >= 24`; explicit Zfb/Zdb/Ztc interoperability and comparison targets only |
 | [Protocol Buffers](https://github.com/protocolbuffers/protobuf) and `protoc` | Zpb interoperability requires `protobuf >= 25`. The Zgrpc Go interop peer uses `protoc` with the Go plugins listed in its [README](../zgrpc/interop/README.md). |
 | [Apache Parquet C++](https://arrow.apache.org/install/) | The independent peer selected with `--interop-modules zdf_pq`. On Windows use the UCRT64 Arrow SDK from [MSYS2](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-arrow). |
+| [csnappy](https://github.com/zeevt/csnappy), [LZ4](https://github.com/lz4/lz4), [Zstandard](https://github.com/facebook/zstd) | Pinned reference codecs for Zcomp interoperability and benchmarks |
 | [curl](https://curl.se/), [Caddy](https://caddyserver.com/), [nghttp2](https://nghttp2.org/) (`nghttp`, `nghttpd`), [h2spec](https://github.com/summerwind/h2spec), [darkhttpd](https://github.com/emikulic/darkhttpd) | HTTP reference clients, servers and conformance/compatibility fixtures; curl needs the protocol support being exercised |
 | [Docker](https://www.docker.com/), [QUIC Interop Runner](https://github.com/quic-interop/quic-interop-runner) | Containerized QUIC/HTTP interoperability |
 | [ngtcp2](https://github.com/ngtcp2/ngtcp2), [quiche](https://github.com/cloudflare/quiche), [quic-go](https://github.com/quic-go/quic-go), [MsQuic](https://github.com/microsoft/msquic) | External QIR peers, selected by runner configuration |
@@ -353,6 +358,8 @@ The script builds BFD and libsframe DLLs/import libraries from MinGW archives.
 Its link dependencies include libiberty, Binutils libsframe,
 [GNU gettext/libintl](https://www.gnu.org/software/gettext/),
 [zlib](https://zlib.net/) and [Zstandard](https://facebook.github.io/zstd/).
+Windows setup provisions Zstandard whenever the selected toolchain requires
+MinGW BFD.
 See [mingw/README.md](../mingw/README.md) for installation and rebuild behavior.
 
 For a nonstandard prefix, configure `PKG_CONFIG_PATH`, compiler include/library

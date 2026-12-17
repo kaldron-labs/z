@@ -1,0 +1,7 @@
+Zstandard v1.5.7
+Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
+The BSD alternative is selected. See LICENSE.
+
+Includes xxHash by Yann Collet and Meta Platforms, Inc.
+The embedded upstream xxHash files use the same BSD/GPLv2 choice.
+See LICENSE for the selected BSD terms and the source files for notices.

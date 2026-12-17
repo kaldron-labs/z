@@ -145,6 +145,26 @@ with matching release builds. Record compiler, CPU, affinity and heap tuning.
   and the Docker QUIC Interop Runner. [Autobahn](../zws/interop/autobahn/README.md)
   is opt-in and uses port 9001 outside the allocations below.
 
+## Zcomp codec tests
+
+Select `--test-modules zcomp` for codec and buffer checks and
+`--integration-modules zcomp` for loading the plugins from the build tree.
+Both selections bring in the three plugins. Add `--interop-modules zcomp`
+for bidirectional byte exchange with pinned upstream codecs. CMake
+fetches those sources when the interoperability or benchmark role
+is selected. The suite selectors work with either `zconfig` frontend.
+
+```sh
+cmake --build "$Z_BUILD_DIR" --target zcomp-unit-tests zcomp-integration-tests
+ctest --test-dir "$Z_BUILD_DIR" -R '^zcomp-(unit|integration)$' --no-tests=error --output-on-failure
+```
+
+Build `zcomp-interop-tests` and run the `zcomp-interop` CTest suite when
+interoperability is selected. Use `--benchmark-modules zcomp` in a Release
+build for comparisons with the same upstream revisions.
+[Zcomp plugin and format guide](../zcomp/README.md) ·
+[Benchmark commands](../zcomp/bench/README.md)
+
 ## Zpkt packet tests
 
 Build `zpkt-unit-tests` and run the `zpkt-unit` CTest label for the plugin
