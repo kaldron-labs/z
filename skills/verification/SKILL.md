@@ -27,7 +27,8 @@ Key implementation verification questions:
 3. Is the naming clean and consistent?
 4. Was any unnecessary validation or processing introduced?
 5. Were any performance impairments introduced?
-6. Was any excessive or over-elaborated validation or contingency handling introduced?
+6. Was any O(N) (or worse) processing introduced that could be O(log(N)) or O(1)?
+7. Was any excessive or over-elaborated validation or contingency handling introduced?
 
 APIs must defend against abuse, however the following are prohibited:
 - Elaborate complex code for exceptional, unintended, malicious or byzantine contingencies
