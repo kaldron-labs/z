@@ -4,8 +4,8 @@ Use the installed Elephant-Goldfish Model (EGM) plugin for requirements, design,
 planning, and document review. The Elephant keeps the project context and drafts;
 Goldfish reviewers receive the document and selected evidence in fresh conversation
 contexts. The author resolves trade-offs and approves the plan. This library adds
-Z-specific constraints and the detailed [implementation audit](implementation-audit/SKILL.md); use EGM's
-workflows, templates, and review standards for the rest.
+Z-specific constraints and [implementation verification](verification/SKILL.md).
+Use EGM's workflows, templates, and review standards for the rest.
 
 Invoke skills in Codex with `$egm-...` as shown in the individual prompts (or select the corresponding
 skill in the skill picker). These are chat invocations, not shell commands.

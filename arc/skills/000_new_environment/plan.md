@@ -13,7 +13,7 @@ and authored skills. It selects checks by file and applies embedded directives
 through one interpreter. A mixed change produces one report and exit status.
 The verifier has its own functional and regression tests.
 
-For C++, give developers and the audit, implementation-audit, and optimization skills
+For C++, give developers and the audit, verification, and optimization skills
 a repeatable way to check the Z framework’s C++ sources and headers against
 the engineering guidelines. A developer reviewing a change should be able to locate the
 evidence, read the rule, and decide whether a proposed repair preserves behavior.
@@ -40,7 +40,7 @@ An overly broad check can also create work or introduce defects. The formatter
 cannot express every Z layout convention. Moving an owner can keep its storage
 alive through a different handle. The same name may refer to different declarations in conditional branches.
 The verification layer must make these limits visible. [Formatter guidance](../../../.clang-format) ·
-[Implementation audit](../../../skills/implementation-audit/SKILL.md)
+[Implementation audit](../../../skills/verification/SKILL.md)
 
 ## Goals
 
@@ -204,9 +204,9 @@ full module. Each selected file receives the groups listed below.
 | Skill | When and what it runs | Applicable checks or runner |
 | --- | --- | --- |
 | `audit` | `zverify --module zm` for a full module audit, or `zverify --change BASE` for a requested diff audit. | C++ source and semantic checks |
-| `implementation-audit` | `zverify --change BASE` restricted to the plan's paths. Review the evidence and any uncovered rules against the plan. | C++ source and semantic checks |
+| `verification` | `zverify --change BASE` restricted to the plan's paths. Review the evidence and any uncovered rules against the plan. | C++ source and semantic checks |
 | `optimization` | Use the same change-scoped check before and after repair. Use `--apply` only for an authorized repair. | C++ source and semantic checks |
-| `implementation` | At a planned slice handoff, use the implementation-audit invocation on the slice and hand the planned suites to `build-and-test`. | C++ source and semantic checks, then existing framework test entry points |
+| `implementation` | At a planned slice handoff, use the verification invocation on the slice and hand the planned suites to `build-and-test`. | C++ source and semantic checks, then existing framework test entry points |
 | `build-and-test` | Run the selected framework suite directly, e.g. `make -C zm/test test` on Linux. | [Existing Make and CTest entry points](../../../docs/testing.md#build-and-run) |
 | `discovery` | Use the existing `global` commands to locate code and references during research. | GNU Global directly |
 | `planning`, `planning-clarification`, `requirements` | Check a plan or requirements document, e.g. `scripts/zverify arc/skills/000_new_environment/plan.md`. | Documentation checker |
@@ -632,7 +632,7 @@ eight-column tab stops, and the filename exceptions in the candidate table.
 - **Modify** `tools/zverify/cpp`,
   `tools/zverify/test/cpp-test`,
   `skills/discovery/SKILL.md`,
-  `skills/implementation-audit/SKILL.md`.
+  `skills/verification/SKILL.md`.
 
 Extend `cpp` and `cpp-test` with the language, naming, encapsulation,
 and framework rows of the candidate table. Use source tokens for spelling,
@@ -666,7 +666,7 @@ cites both the selected declaration and the external alias. Exercise the missing
 source file. Gate the slice on correctly reporting the declaration and use,
 identifying ambiguous source evidence, and leaving layout or public API
 changes for review. Update `skills/discovery/SKILL.md` with the Global navigation
-commands and `skills/implementation-audit/SKILL.md` with change-scoped checking.
+commands and `skills/verification/SKILL.md` with change-scoped checking.
 
 ### 4. Add lifetime, performance, and shard inspection
 

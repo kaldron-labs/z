@@ -26,7 +26,7 @@ The three reviewers used the same reading list. These snapshots preserve the app
 - [zi/src/ZiModule.hh](../../../../zi/src/ZiModule.hh)
 - [zdb/src/ZdbMemStore.cc](../../../../zdb/src/ZdbMemStore.cc)
 - [zi/src/ZiModule.cc](../../../../zi/src/ZiModule.cc)
-- [skills/implementation-audit/SKILL.md](../../../../skills/implementation-audit/SKILL.md)
+- [skills/verification/SKILL.md](../../../../skills/verification/SKILL.md)
 - [skills/audit/SKILL.md](../../../../skills/audit/SKILL.md)
 - [cmake/ZComponents.cmake](../../../../cmake/ZComponents.cmake)
 - [zpkt/src/CMakeLists.txt](../../../../zpkt/src/CMakeLists.txt)

@@ -13,3 +13,4 @@
 - [010 · C++ member access](010_cpp_member_access/index.md) · 2026-12-06
 - [011 · Evidence for verifier repairs](011_verifier_repair_evidence/index.md) · 2026-12-06
 - [012 · Implementation review](012_implementation_review/index.md) · 2026-12-17
+- [013 · Implementation verification](013_verification/index.md) · 2026-12-17
