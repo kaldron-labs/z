@@ -79,7 +79,7 @@ struct ReadRange {
 };
 
 using ReadResult = ZuUnion<ReadRange, ZeException>;
-using LookupResult = ZuUnion<Offset, ZeException>;
+using LocateResult = ZuUnion<Offset, ZeException>;
 
 using Float0 = ZuBox0(double);
 

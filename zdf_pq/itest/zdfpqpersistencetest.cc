@@ -235,8 +235,7 @@ static void seed(
       writer->stop([writer, done, ok] { done(ok && !writer->failed()); });
     };
     frame->run([frame, schema, ready, &acquired, done] {
-      auto bound = frame->bind(static_cast<ZfVSchema *>(schema));
-      if (!bound || !bound->write({}, ready, [&acquired, done](Event event) {
+      if (!frame->write(schema, ready, [&acquired, done](Event event) {
 	ZiLogEvent(ZuMv(event));
 	if (!acquired) done(false);
       })) done(false);
@@ -358,9 +357,7 @@ static void checkCodec(Store &store, const char *ns)
 	done(false);
 	return;
       }
-      auto scan = frame->bind(factory);
-      if (!scan) { done(false); return; }
-      scan.read(0, CodecRows, [
+      frame->read(0, CodecRows, [
 	factory, time, count, price, close, &seen, &expected
       ](Offset index, const ZfVTuple &row) {
 	if (index != seen) return;
@@ -399,9 +396,7 @@ static void checkAAPL(Store &store)
       for (auto slot : prices)
 	if (slot < 0 || factory->fields[slot]->type->code != Decimal) { done(0); return; }
       // One bounded native scan. Both callbacks live on the same shard.
-      auto scan = frame->bind(factory);
-      if (!scan) { done(0); return; }
-      scan.read(0, 846, [factory, time, count, prices, &hash](
+      frame->read(0, 846, [factory, time, count, prices, &hash](
 	Offset, const ZfVTuple &row
       ) {
 	auto mix = [&hash](uint64_t word) { hash = (hash ^ word) * 1099511628211ULL; };

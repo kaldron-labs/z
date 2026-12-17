@@ -464,7 +464,7 @@ public:
 	bool ok = m_series->dictEntries() == entries && m_series->dictBytes() == (entries<<2);
 	if (!split || !ok) { stop(ok); return; }
 	if (!m_writer->write({}) ||
-	    !m_writer->insertAt(1, "late", [stop](LookupResult result) {
+	    !m_writer->insertAt(1, "late", [stop](LocateResult result) {
 	      stop(result.is<Offset>() && result.p<Offset>() == 2);
 	    })) stop(false);
       });
@@ -678,8 +678,7 @@ public:
     m_writer = nullptr;
     ZmBlock<>{}([this](auto done) {
       m_frame->run([this, done]() mutable {
-	auto binding = m_frame->bind(m_schema);
-	if (!binding->write({}, [this, done](ZmRef<Zdf::DFWriter> w) mutable {
+	if (!m_frame->write(m_schema, [this, done](ZmRef<Zdf::DFWriter> w) mutable {
 	  m_writer = ZuMv(w);
 	  done();
 	}, [this, done](ZeException event) mutable {
@@ -727,16 +726,20 @@ public:
     return ZmBlock<bool>{}([this](auto done) {
       m_frame->run([this, done]() mutable {
 	auto other = m_frame->series<Series<IntDecoder>>(1);
-	m_follow->resume();
-	m_reader->resume();
+	if (m_follow) {
+	  m_follow->resume();
+	  m_reader->resume();
+	}
 	other->read(0, {}, [this](ReadResult r) { m_rejections += r.type() != 0; });
-	other->lookup(0, [this](LookupResult r) { m_rejections += r.type() != 0; });
+	other->locate(0, [this](LocateResult r) { m_rejections += r.type() != 0; });
 	other->write([](auto w) { w->stop(); }, [this](ZeException) { ++m_rejections; });
-	auto binding = m_frame->bind(m_schema);
-	binding->read(0, 0, {}, [this](ReadResult r) { m_rejections += r.type() != 0; });
-	binding->write({}, [](auto w) { w->stop(); }, [this](ZeException) { ++m_rejections; });
+	m_frame->read(m_schema, 0, 0, [](Offset, ZuTime, const void *) {},
+	  [this](ReadResult r) { m_rejections += r.type() != 0; });
+	m_frame->write(m_schema, [](auto w) { w->stop(); },
+	  [this](ZeException) { ++m_rejections; });
 	bool closed = !m_frame->opened() && !other->opened() && m_frame->count() == MaxOffset &&
 	  other->count() == MaxOffset && m_rejections == 5;
+	if (!m_follow) { done(closed); return; }
 	m_frame->run([this, closed, done]() mutable {
 	  done(closed && m_readErrors == 2 && !m_deliveries &&
 	    m_follow->stopped() && m_reader->failed());
@@ -807,10 +810,10 @@ public:
 	](ZdbRow<Zdf::DB::BlkInt> *row) mutable {
 	  if (!row || !row->commit()) { done(false); return; }
 	  Pair inserted{7, 42};
-	  m_writer->insertAt(1, m_schema, &inserted, [this, done](LookupResult result) {
+	  m_writer->insertAt(1, m_schema, &inserted, [this, done](LocateResult result) {
 	    bool failed = result.is<Event>();
 	    m_writer->stop([this, done, failed]() mutable {
-	      done(failed && m_writer->failed() && m_errors == 1 && !m_deliveries);
+	      done(failed && m_writer->failed() && m_errors == 1);
 	    });
 	  });
 	});
@@ -905,7 +908,6 @@ static void splitSave()
     test.acquire() && test.seed(Zdf::MaxBlkCount + 1) && test.acquire();
   ZuCheck(ready);
   if (!ready) return;
-  test.subscribe();
   ZuCheck(test.injectSplit());
   ZuCheck(test.waitDown());
   ZuCheck(test.closed());

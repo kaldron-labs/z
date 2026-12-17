@@ -45,7 +45,7 @@ friend inline ZuStringT<"Zdf.StringSeries"> ZmHeapID(StringSeries *);
 public:
   using Value = ZuCSpan;
   using ReadDoneFn = Codes::ReadDoneFn;
-  using LookupFn = Codes::LookupFn;
+  using LocateFn = Codes::LocateFn;
   static constexpr SeriesType::T Type = SeriesType::String;
 
   ~StringSeries();
@@ -72,7 +72,7 @@ public:
     Offset offset() const { return m_writer->offset(); }
     bool failed() const { return m_writer->failed(); }
     bool write(ZuCSpan);
-    bool insertAt(Offset, ZuCSpan, LookupFn);
+    bool insertAt(Offset, ZuCSpan, LocateFn);
     void stop(StopFn fn = {}) { m_writer->stop(m_series->retain(ZuMv(fn))); }
 
   private:
@@ -83,8 +83,8 @@ public:
       ZmRef<Writer> hold{this};
       return m_writer->write(code);
     }
-    bool insertCode(Offset rank, int128_t code, LookupFn fn, Offset gap, bool notify) {
-      return m_writer->insertAt(rank, code, ZuMv(fn), gap, notify);
+    bool insertCode(Offset rank, int128_t code, LocateFn fn, Offset gap) {
+      return m_writer->insertAt_(rank, code, ZuMv(fn), gap);
     }
 
     ZmRef<StringSeries>		  m_series;
@@ -160,7 +160,7 @@ public:
   bool write(WriteFn, ErrorFn);
   void stopWriting(StopFn fn = {}) { m_codes->stopWriting(retain(ZuMv(fn))); }
 
-  // The caller retains the series for the lifetime of the resulting spans.
+  // Copy text needed beyond the completion callback before returning from it.
   void read(
     Offset, ZuSpan<ZuCSpan>, ReadDoneFn, ZmRef<Reader> *cursor = nullptr) const;
   template <bool Paused = false>
@@ -210,7 +210,6 @@ private:
   void frameOwner(DataFrame *owner) { m_codes->frameOwner(owner); }
   void invalidate() { m_codes->invalidate(); }
   void failUsers(const Event &event) { m_codes->failUsers(event); }
-  void editNotify() { m_codes->editNotify(); }
 
   using Views = ZtArray<ZuCSpan, ZtArrayHeapID<"Zdf.Dict.Views">>;
 

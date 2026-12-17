@@ -4,7 +4,7 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Runtime dataframes and tuple bindings
+// Runtime dataframes and tuple I/O
 
 #ifndef Zdf_HH
 #define Zdf_HH
@@ -30,15 +30,15 @@
 namespace Zdf {
 
 class Store;
-class TupleBinding;
 class DFWriter;
+template <typename> class FrameWriter;
 
 class ZdfAPI DataFrame : public ZmHeap<DataFrame>, public ZmObject {
 friend inline ZuStringT<"Zdf.DataFrame"> ZmHeapID(DataFrame *);
 friend class Store;
-friend class TupleBinding;
 friend class DFWriter;
 friend class FollowCtrl;
+friend struct ReadJoin;
 template <typename> friend class Series;
 
 public:
@@ -78,7 +78,6 @@ public:
   using SeriesList = ZtArray<SeriesInfo, ZtArrayHeapID<"Zdf.SeriesList">>;
 
   static Event describe(const ZfVSchema *, SeriesList &);
-  static bool compatible(const SeriesInfo &, const SeriesInfo &);
 
   ~DataFrame();
 #ifdef ZmObject_DEBUG
@@ -92,8 +91,7 @@ public:
   bool opened() const;
   Event reopenError() const;
 
-  const FrameString &key() const { return m_key; }
-  const FrameKey &frameKey() const { return m_frameKey; }
+  const FrameKey &key() const { return m_key; }
   const ZfVTuple *constants() const { return m_constants; }
   const ZfVField *idField() const { return m_idField; }
   Shard shard() const { return m_shard; }
@@ -102,7 +100,7 @@ public:
   ZfFactory *factory() { return &m_factory; }
   const ZfVSchema *schema() const { return &m_factory; }
   const SeriesList &seriesList() const { return m_series; }
-  Offset count() const { return m_editEnd == MaxOffset ? m_series[0].end() : m_editEnd; }
+  Offset count() const { return m_series[0].end(); }
   Offset start(SeriesIndex index) const { return m_series[index].start; }
   SeriesIndex seriesIndex(ZuCSpan id) const;
   // A component reference retains the series independently of the frame.
@@ -116,19 +114,12 @@ public:
     return {};
   }
 
-  ZmRef<TupleBinding> bind(ZfVSchema *schema);
-  ZmRef<TupleBinding> bindTime(ZfVSchema *schema, SeriesIndex index);
-  ZmRef<TupleBinding> project(ZfVSchema *schema);
-  template <typename Schema> auto bind(Schema *schema);
-  template <typename Schema> auto bindTime(Schema *schema, SeriesIndex index);
-  template <typename Schema> auto project(Schema *schema);
-
   void read(Offset first, ZuSpan<const ReadSeries>, ReadDoneFn) const;
   void readBy(SeriesIndex, SeriesValue, ZuSpan<const ReadSeries>, ReadDoneFn) const;
   void readTime(ZuTime, ZuSpan<const ReadSeries>, ReadDoneFn) const;
-  using FindFn = ZmFn<void(Offset, LookupResult)>;
-  void locate(SeriesIndex, SeriesValue, FindFn) const;
-  void locateTime(ZuTime, FindFn) const;
+  using LocateFn = ZmFn<void(Offset, LocateResult)>;
+  void locate(SeriesIndex, SeriesValue, LocateFn) const;
+  void locateTime(ZuTime, LocateFn) const;
   ZmRef<FollowCtrl> follow(
     Offset first, ZuSpan<const SeriesIndex>, TupleFn, CaughtUpFn = {}, ErrorFn = {});
   ZmRef<FollowCtrl> followBy(
@@ -137,14 +128,237 @@ public:
   ZmRef<FollowCtrl> followTime(
     ZuTime, ZuSpan<const SeriesIndex>, TupleFn, CaughtUpFn = {}, ErrorFn = {});
 
+  // The subscriber supplies reusable buffers and keeps them alive through stop completion.
+  ZmRef<FollowCtrl> follow(
+    Offset first, ZuSpan<const ReadSeries>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
+  ZmRef<FollowCtrl> followBy(
+    SeriesIndex, SeriesValue, ZuSpan<const ReadSeries>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
+  ZmRef<FollowCtrl> followTime(
+    ZuTime, ZuSpan<const ReadSeries>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
+
+  // An explicit schema describes the object passed through the void pointer.
+  using ReadyFn = ZmFn<void(ZmRef<DFWriter>)>;
+  using TimeFn = ZmFn<ZuTime(const void *)>;
+  using ObjectFn = ZmFn<void(Offset, ZuTime, const void *)>;
+  using ScanFn = ZmFn<Event(Offset, ZuTime, const void *)>;
+
+  bool write(ZfVSchema *, ReadyFn, ErrorFn = {});
+  bool write(ZfVSchema *, SeriesIndex, TimeFn, ReadyFn, ErrorFn);
+  void scan(ZfVSchema *, Offset, Offset, ScanFn, ReadDoneFn);
+
 private:
-  ZmRef<FollowCtrl> follow_(
-    Offset first, ZuSpan<const SeriesIndex>, FollowCtrl::DeliverFn, CaughtUpFn, ErrorFn);
-  ZmRef<FollowCtrl> followBy_(
-    SeriesIndex, SeriesValue, ZuSpan<const SeriesIndex>,
-    FollowCtrl::DeliverFn, CaughtUpFn, ErrorFn);
-  ZmRef<FollowCtrl> followTime_(
-    ZuTime, ZuSpan<const SeriesIndex>, FollowCtrl::DeliverFn, CaughtUpFn, ErrorFn);
+  template <typename O> struct Callbacks {
+    using Ready = ZmFn<void(FrameWriter<O>)>;
+    using Tuple = ZmFn<void(Offset, const O &)>;
+    using Timed = ZmFn<void(Offset, ZuTime, const O &)>;
+    using Time = ZmFn<ZuTime(const O &)>;
+  };
+
+  template <typename O> ZfVSchema *objectSchema() {
+    if constexpr (ZuIsSame<O, ZfVTuple>{}) return factory();
+    else return ZfSchema<O>::instance();
+  }
+
+  template <typename O> static ReadyFn readyFn(
+    ZfVSchema *schema, typename Callbacks<O>::Ready fn)
+  {
+    return [schema, fn = ZuMv(fn)](ZmRef<DFWriter> w) {
+      fn(FrameWriter<O>{ZuMv(w), schema});
+    };
+  }
+
+  template <typename O> static ObjectFn tupleFn(typename Callbacks<O>::Tuple fn) {
+    if (!fn) return {};
+    return [fn = ZuMv(fn)](Offset offset, ZuTime, const void *o) {
+      fn(offset, *static_cast<const O *>(o));
+    };
+  }
+
+  template <typename O> static ObjectFn timedFn(
+    SeriesIndex external, typename Callbacks<O>::Timed fn)
+  {
+    if (external == NoSeries || !fn) return {};
+    return [fn = ZuMv(fn)](Offset offset, ZuTime time, const void *o) {
+      fn(offset, time, *static_cast<const O *>(o));
+    };
+  }
+
+public:
+  // Typed operations default to the dataframe's runtime tuple layout.
+  template <typename O = ZfVTuple>
+  bool write(typename Callbacks<O>::Ready ready, ErrorFn error = {}) {
+    auto schema = objectSchema<O>();
+    return write(schema, readyFn<O>(schema, ZuMv(ready)), ZuMv(error));
+  }
+  template <typename O>
+  bool write(SeriesIndex time, typename Callbacks<O>::Time provider,
+    typename Callbacks<O>::Ready ready, ErrorFn error)
+  {
+    auto schema = objectSchema<O>();
+    return write(schema, time, [provider = ZuMv(provider)](const void *o) {
+      return provider(*static_cast<const O *>(o));
+    }, readyFn<O>(schema, ZuMv(ready)), ZuMv(error));
+  }
+
+  void read(
+    ZfVSchema *, Offset first, Offset count, ObjectFn,
+    ReadDoneFn done, SeriesIndex external = NoSeries);
+  template <typename O = ZfVTuple>
+  void read(
+    Offset first, Offset count, typename Callbacks<O>::Tuple fn,
+    ReadDoneFn done)
+  {
+    return read(objectSchema<O>(), first, count,
+      tupleFn<O>(ZuMv(fn)), ZuMv(done));
+  }
+  template <typename O>
+  void read(
+    SeriesIndex external, Offset first, Offset count, typename Callbacks<O>::Timed fn,
+    ReadDoneFn done)
+  {
+    return read(objectSchema<O>(), first, count,
+      timedFn<O>(external, ZuMv(fn)), ZuMv(done), external);
+  }
+
+  void readBy(
+    ZfVSchema *, SeriesIndex index, SeriesValue key, Offset count, ObjectFn,
+    ReadDoneFn done, SeriesIndex external = NoSeries);
+  template <typename O = ZfVTuple>
+  void readBy(
+    SeriesIndex index, SeriesValue key, Offset count, typename Callbacks<O>::Tuple fn,
+    ReadDoneFn done)
+  {
+    return readBy(objectSchema<O>(), index, ZuMv(key), count,
+      tupleFn<O>(ZuMv(fn)), ZuMv(done));
+  }
+  template <typename O>
+  void readBy(
+    SeriesIndex external, SeriesIndex index, SeriesValue key, Offset count,
+    typename Callbacks<O>::Timed fn, ReadDoneFn done)
+  {
+    return readBy(objectSchema<O>(), index, ZuMv(key), count,
+      timedFn<O>(external, ZuMv(fn)), ZuMv(done), external);
+  }
+
+  void readTime(
+    ZfVSchema *, ZuTime time, Offset count, ObjectFn,
+    ReadDoneFn done, SeriesIndex external = NoSeries);
+  template <typename O = ZfVTuple>
+  void readTime(
+    ZuTime time, Offset count, typename Callbacks<O>::Tuple fn,
+    ReadDoneFn done)
+  {
+    return readTime(objectSchema<O>(), time, count,
+      tupleFn<O>(ZuMv(fn)), ZuMv(done));
+  }
+  template <typename O>
+  void readTime(
+    SeriesIndex external, ZuTime time, Offset count, typename Callbacks<O>::Timed fn,
+    ReadDoneFn done)
+  {
+    return readTime(objectSchema<O>(), time, count,
+      timedFn<O>(external, ZuMv(fn)), ZuMv(done), external);
+  }
+
+  ZmRef<FollowCtrl> follow(
+    ZfVSchema *, Offset first, ObjectFn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {}, SeriesIndex external = NoSeries);
+  template <typename O = ZfVTuple>
+  ZmRef<FollowCtrl> follow(
+    Offset first, typename Callbacks<O>::Tuple fn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {})
+  {
+    return follow(objectSchema<O>(), first,
+      tupleFn<O>(ZuMv(fn)), ZuMv(caughtUp), ZuMv(error));
+  }
+  template <typename O>
+  ZmRef<FollowCtrl> follow(
+    SeriesIndex external, Offset first, typename Callbacks<O>::Timed fn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {})
+  {
+    return follow(objectSchema<O>(), first,
+      timedFn<O>(external, ZuMv(fn)), ZuMv(caughtUp), ZuMv(error), external);
+  }
+
+  ZmRef<FollowCtrl> followBy(
+    ZfVSchema *, SeriesIndex index, SeriesValue key, ObjectFn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {}, SeriesIndex external = NoSeries);
+  template <typename O = ZfVTuple>
+  ZmRef<FollowCtrl> followBy(
+    SeriesIndex index, SeriesValue key, typename Callbacks<O>::Tuple fn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {})
+  {
+    return followBy(objectSchema<O>(), index, ZuMv(key),
+      tupleFn<O>(ZuMv(fn)), ZuMv(caughtUp), ZuMv(error));
+  }
+  template <typename O>
+  ZmRef<FollowCtrl> followBy(
+    SeriesIndex external, SeriesIndex index, SeriesValue key, typename Callbacks<O>::Timed fn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {})
+  {
+    return followBy(objectSchema<O>(), index, ZuMv(key),
+      timedFn<O>(external, ZuMv(fn)), ZuMv(caughtUp), ZuMv(error), external);
+  }
+
+  ZmRef<FollowCtrl> followTime(
+    ZfVSchema *, ZuTime time, ObjectFn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {}, SeriesIndex external = NoSeries);
+  template <typename O = ZfVTuple>
+  ZmRef<FollowCtrl> followTime(
+    ZuTime time, typename Callbacks<O>::Tuple fn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {})
+  {
+    return followTime(objectSchema<O>(), time,
+      tupleFn<O>(ZuMv(fn)), ZuMv(caughtUp), ZuMv(error));
+  }
+  template <typename O>
+  ZmRef<FollowCtrl> followTime(
+    SeriesIndex external, ZuTime time, typename Callbacks<O>::Timed fn,
+    CaughtUpFn caughtUp = {}, ErrorFn error = {})
+  {
+    return followTime(objectSchema<O>(), time,
+      timedFn<O>(external, ZuMv(fn)), ZuMv(caughtUp), ZuMv(error), external);
+  }
+
+private:
+  static bool compatible(const SeriesInfo &, const SeriesInfo &);
+
+  struct Mapping {
+    Mapping(DataFrame *, ZfVSchema *, bool writing, SeriesIndex time);
+    Event populate(
+      ZuSpan<const ReadSeries>, unsigned, ZuSpan<const SeriesValue>, void *, ZuTime &) const;
+
+    struct Field {
+      using Get = SeriesValue (*)(const Field &, const void *);
+      using Set = bool (*)(const Field &, void *, SeriesValue, ZuTime);
+      const ZfVField	*field = nullptr;
+      unsigned		slot = 0;
+      Get		get = nullptr;
+      Set		set = nullptr;
+      bool		readable = false;
+    };
+    using Fields = ZtArray<Field, ZtArrayHeapID<"Zdf.Mapping.Fields">>;
+    using Selection = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.Mapping.Selection">>;
+    using Positions = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Mapping.UInt128">>;
+
+    const DataFrame &frame() const { return *m_df; }
+    const Field &field(unsigned i) const { return m_fields[i]; }
+    const Positions &checkedFields() const { return m_checkedFields; }
+    template <unsigned Code> static void bindField(Field &);
+
+    ZmRef<DataFrame>	m_df;
+    ZfVSchema		*m_schema;
+    Fields		m_fields;
+    Selection		m_selection;
+    Positions		m_checkedFields;
+    Event		m_error;
+  };
+  class ReadContext;
+
+  static FollowCtrl::DeliverFn deliverFn(Mapping &, ObjectFn);
+  ZmRef<FollowCtrl> follow_(Offset, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
+  ZmRef<FollowCtrl> followBy_(SeriesIndex, SeriesValue, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
+  ZmRef<FollowCtrl> followTime_(ZuTime, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
 
   DataFrame(Store *, Shard, FrameKey, FrameString);
   void readUntil(Offset, Offset, ZuSpan<const ReadSeries>, ReadDoneFn, ReadBatch &) const;
@@ -157,16 +371,10 @@ private:
   void invalidate();
   void saveStarts(Starts, ZmFn<void(bool)>);
   void editFailed(const Event &);
-  Event editingError() const;
-  Event pinRead(ReadDoneFn &) const;
-  void unpinRead() const;
-  void inserted(Offset);
-  void resumeReaders();
   void failUsers(const Event &);
   void indexSeries();
   void notify(Offset, ZuSpan<const SeriesValue>);
   bool following() const { return m_readers; }
-  void appending(bool value) { m_appending = value; }
   struct Dispatch {
     Dispatch			*prev;
     FollowCtrl			*next;
@@ -178,8 +386,8 @@ private:
   Store			*m_store;
   uint64_t		m_generation;
   Shard			m_shard;
-  FrameKey		m_frameKey;
-  FrameString		m_key;
+  FrameKey		m_key;
+  FrameString		m_encodedKey;
   ZuSemVer		m_version;
   ZuTime		m_epoch;
   ZfFactory		m_factory;
@@ -190,125 +398,17 @@ private:
   Slots			m_slots;
   FollowCtrl		*m_readers = nullptr;
   Dispatch		*m_dispatch = nullptr;
-  mutable unsigned	m_reads = 0;
-  mutable ZmFn<void()>	m_editPending;
-  Offset		m_editEnd = MaxOffset;
-  bool			m_appending = false;
-  bool			m_editMutating = false;
+  bool			m_writing = false;
   bool			m_failed = false;
-};
-
-class OwnedObject {
-public:
-  OwnedObject() = default;
-  OwnedObject(DataFrame *frame, ZfVSchema *schema) :
-    m_frame{frame}, m_schema{schema}, m_object{schema->alloc()} { }
-  OwnedObject(OwnedObject &&o) :
-    m_frame{ZuMv(o.m_frame)}, m_schema{o.m_schema}, m_object{o.m_object} {
-    o.m_object = nullptr;
-  }
-  OwnedObject &operator =(OwnedObject &&o) {
-    if (this != &o) {
-      if (m_object) m_schema->free(m_object);
-      m_frame = ZuMv(o.m_frame);
-      m_schema = o.m_schema;
-      m_object = o.m_object;
-      o.m_object = nullptr;
-    }
-    return *this;
-  }
-  ~OwnedObject() { if (m_object) m_schema->free(m_object); }
-  void *ptr() const { return m_object; }
-
-private:
-  ZmRef<DataFrame>	m_frame;
-  ZfVSchema		*m_schema = nullptr;
-  void			*m_object = nullptr;
-};
-
-template <typename Object> class OwnedTuple {
-public:
-  OwnedTuple() = default;
-  explicit OwnedTuple(OwnedObject o) : m_object{ZuMv(o)} { }
-  Object *ptr() const { return static_cast<Object *>(m_object.ptr()); }
-  Object *operator ->() const { return ptr(); }
-  Object &operator *() const { return *ptr(); }
-  explicit operator bool() const { return bool(ptr()); }
-private:
-  OwnedObject	m_object;
-};
-
-class ZdfAPI TupleBinding : public ZmHeap<TupleBinding>, public ZmObject {
-friend class FollowCtrl;
-friend inline ZuStringT<"Zdf.TupleBinding"> ZmHeapID(TupleBinding *);
-friend class DFWriter;
-
-public:
-  using TupleFn = ZmFn<void(Offset, ZuTime, const void *)>;
-  using ScanFn = ZmFn<Event(Offset, ZuTime, const void *)>;
-  using OwnedFn = ZmFn<void(Offset, ZuTime, OwnedObject)>;
-  using TimeFn = ZmFn<ZuTime(const void *)>;
-  using ReadyFn = ZmFn<void(ZmRef<DFWriter>)>;
-
-  TupleBinding(DataFrame *, ZfVSchema *, bool project, SeriesIndex timeIndex, bool externalTime);
-  bool valid() const { return !m_error; }
-  bool write(TimeFn, ReadyFn, ErrorFn);
-  void read(Offset, Offset, TupleFn, ReadDoneFn);
-  void scan(Offset, Offset, ScanFn, ReadDoneFn);
-  void readOwned(Offset, Offset, OwnedFn, ReadDoneFn);
-  void readBy(SeriesIndex, SeriesValue, Offset, TupleFn, ReadDoneFn);
-  void readTime(ZuTime, Offset, TupleFn, ReadDoneFn);
-  ZmRef<FollowCtrl> follow(Offset, TupleFn, CaughtUpFn, ErrorFn);
-  ZmRef<FollowCtrl> followBy(SeriesIndex, SeriesValue, TupleFn, CaughtUpFn, ErrorFn);
-  ZmRef<FollowCtrl> followTime(ZuTime, TupleFn, CaughtUpFn, ErrorFn);
-
-private:
-  struct Field {
-    using Get = SeriesValue (*)(const Field &, const void *);
-    using Set = bool (*)(const Field &, void *, SeriesValue, ZuTime);
-    const ZfVField	*field = nullptr;
-    unsigned		slot = 0;
-    Get			get = nullptr;
-    Set			set = nullptr;
-    bool		readable = false;
-  };
-  using Fields = ZtArray<Field, ZtArrayHeapID<"Zdf.Binding.Fields">>;
-  using Selection = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.Binding.Selection">>;
-  using Positions = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Binding.UInt128">>;
-
-  const DataFrame &frame() const { return *m_df; }
-  const Field &field(unsigned i) const { return m_fields[i]; }
-  const Positions &checkedFields() const { return m_checkedFields; }
-  template <unsigned Code> static void bindField(Field &);
-  class ReadContext;
-  using DecodeFn = ZmFn<Event(Offset, ZuSpan<const ReadSeries>, unsigned)>;
-  void read_(Offset first, Offset end, Offset count, DecodeFn, ReadDoneFn, bool pinned = false);
-  DecodeFn decode(TupleFn);
-  FollowCtrl::DeliverFn followFn(TupleFn);
-  Event populate(
-    ZuSpan<const ReadSeries>, unsigned, ZuSpan<const SeriesValue>, void *, ZuTime &) const;
-  Event deliver(
-    Offset, ZuSpan<const ReadSeries>, unsigned, ZuSpan<const SeriesValue>, const TupleFn &) const;
-
-  ZmRef<DataFrame>	m_df;
-  ZfVSchema		*m_schema;
-  Fields		m_fields;
-  Selection		m_selection;
-  Positions		m_checkedFields;
-  Event			m_error;
-  SeriesIndex		m_timeIndex;
-  bool			m_project;
-  bool			m_writable = true;
-  bool			m_readable = true;
 };
 
 class ZdfAPI DFWriter : public ZmHeap<DFWriter>, public ZmObject {
 friend inline ZuStringT<"Zdf.DFWriter"> ZmHeapID(DFWriter *);
-friend class TupleBinding;
+friend DataFrame;
 template <typename> friend class FrameWriter;
 
 public:
-  using InsertFn = ZmFn<void(LookupResult), ZmFnHeapID<"Zdf.Insert.Tuple">>;
+  using InsertFn = ZmFn<void(LocateResult), ZmFnHeapID<"Zdf.Insert.Tuple">>;
   bool write(const ZfVSchema *, const void *);
   void insertAt(Offset, const ZfVSchema *, const void *, InsertFn);
   bool stopped() const { return m_stopped; }
@@ -342,7 +442,7 @@ private:
   };
   using Labels = ZtArray<Label, ZtArrayHeapID<"Zdf.Writer.Labels">>;
 
-  DFWriter(TupleBinding *, TupleBinding::TimeFn, TupleBinding::ReadyFn, ErrorFn);
+  DFWriter(DataFrame::Mapping, DataFrame::TimeFn, DataFrame::ReadyFn, ErrorFn);
   bool start();
   void ready();
   void fail(Event);
@@ -379,17 +479,17 @@ private:
 
   template <typename Fields, typename O>
   bool writeNumeric(const ZfVSchema *schema, const O &tuple) {
-    auto &df = *m_binding->m_df;
+    auto &df = *m_map.m_df;
     ZmAssert(df.invoked());
     if (m_stopped || m_inserting || m_stopRequested || m_failed ||
-	!df.opened() || df.m_appending || df.m_editEnd != MaxOffset ||
-	df.m_readers || m_timeFn || m_binding->checkedFields())
+	!df.opened() || df.m_writing ||
+	df.m_readers || m_timeFn || m_map.checkedFields())
       return write(schema, &tuple);
 
     namespace TC = ZfFieldTC;
     ZmRef<DFWriter> self{this};
     const auto offset = df.count();
-    df.m_appending = true;
+    df.m_writing = true;
     bool ok = true;
     unsigned failed = NoSeries;
     ZuUnroll::all<Fields::N>([this, &tuple, &ok, &failed](auto i) {
@@ -415,14 +515,14 @@ private:
       }
       if (!ok && !m_stopped) failed = i;
     });
-    df.m_appending = false;
+    df.m_writing = false;
     if (failed != NoSeries) appendError(failed, offset);
     return ok;
   }
 
-  ZmRef<TupleBinding>	m_binding;
-  TupleBinding::TimeFn	m_timeFn;
-  TupleBinding::ReadyFn	m_ready;
+  DataFrame::Mapping	m_map;
+  DataFrame::TimeFn	m_timeFn;
+  DataFrame::ReadyFn	m_ready;
   ErrorFn		m_error;
   Writers		m_writers;
   CheckedValues		m_checkedValues;
@@ -448,12 +548,11 @@ public:
     stop();
     m_writer = ZuMv(w.m_writer);
     m_schema = w.m_schema;
-      m_native = w.m_native;
+    m_native = w.m_native;
     return *this;
   }
   ~FrameWriter() { stop(); }
   explicit operator bool() const { return bool(m_writer); }
-  FrameWriter *operator ->() { return this; }
   bool stopped() const { return !m_writer || m_writer->stopped(); }
   bool failed() const { return m_writer && m_writer->failed(); }
 
@@ -485,90 +584,6 @@ private:
   const ZfVSchema	*m_schema = nullptr;
   bool			m_native = false;
 };
-
-template <typename Object, bool Time = false> class Binding {
-public:
-  using Writer = FrameWriter<Object>;
-  using ReadyFn = ZmFn<void(Writer)>;
-  using TimeFn = ZmFn<ZuTime(const Object &)>;
-  using OwnedFn = ZuIf<
-    Time, ZmFn<void(Offset, ZuTime, OwnedTuple<Object>)>,
-    ZmFn<void(Offset, OwnedTuple<Object>)>>;
-  using TupleFn = ZuIf<
-    Time, ZmFn<void(Offset, ZuTime, const Object &)>,
-    ZmFn<void(Offset, const Object &)>>;
-
-  Binding(DataFrame *df, ZfVSchema *schema, bool project, SeriesIndex timeIndex) :
-    m_binding{new TupleBinding{df, schema, project, timeIndex, Time}}, m_schema{schema} { }
-  explicit operator bool() const { return m_binding->valid(); }
-
-  bool write(ReadyFn ready, ErrorFn error = {}) {
-    return write_({}, ZuMv(ready), ZuMv(error));
-  }
-  bool write(TimeFn provider, ReadyFn ready, ErrorFn error) {
-    return write_([provider = ZuMv(provider)](const void *o) {
-      return provider(*static_cast<const Object *>(o));
-    }, ZuMv(ready), ZuMv(error));
-  }
-  void read(Offset first, Offset count, TupleFn fn, ReadDoneFn done) {
-    m_binding->read(first, count, wrap(ZuMv(fn)), ZuMv(done));
-  }
-  void readOwned(Offset first, Offset count, OwnedFn fn, ReadDoneFn done) {
-    m_binding->readOwned(first, count, [fn = ZuMv(fn)](
-      Offset offset, ZuTime time, OwnedObject o
-    ) {
-      if constexpr (Time) fn(offset, time, OwnedTuple<Object>{ZuMv(o)});
-      else fn(offset, OwnedTuple<Object>{ZuMv(o)});
-    }, ZuMv(done));
-  }
-  void readBy(SeriesIndex index, SeriesValue key, Offset count, TupleFn fn, ReadDoneFn done) {
-    m_binding->readBy(index, ZuMv(key), count, wrap(ZuMv(fn)), ZuMv(done));
-  }
-  void readTime(ZuTime time, Offset count, TupleFn fn, ReadDoneFn done) {
-    m_binding->readTime(time, count, wrap(ZuMv(fn)), ZuMv(done));
-  }
-  ZmRef<FollowCtrl> follow(
-    Offset first, TupleFn fn, CaughtUpFn caughtUp = {}, ErrorFn error = {}) {
-    return m_binding->follow(first, wrap(ZuMv(fn)), ZuMv(caughtUp), ZuMv(error));
-  }
-  ZmRef<FollowCtrl> followBy(
-    SeriesIndex index, SeriesValue value,
-    TupleFn fn, CaughtUpFn caughtUp = {}, ErrorFn error = {}) {
-    return m_binding->followBy(
-      index, ZuMv(value), wrap(ZuMv(fn)), ZuMv(caughtUp), ZuMv(error));
-  }
-  ZmRef<FollowCtrl> followTime(
-    ZuTime time, TupleFn fn, CaughtUpFn caughtUp = {}, ErrorFn error = {}) {
-    return m_binding->followTime(time, wrap(ZuMv(fn)), ZuMv(caughtUp), ZuMv(error));
-  }
-
-private:
-  bool write_(TupleBinding::TimeFn provider, ReadyFn ready, ErrorFn error) {
-    return m_binding->write(ZuMv(provider),
-      [ready = ZuMv(ready), schema = m_schema](ZmRef<DFWriter> writer) {
-	ready(Writer{ZuMv(writer), schema});
-      }, ZuMv(error));
-  }
-  static TupleBinding::TupleFn wrap(TupleFn fn) {
-    return [fn = ZuMv(fn)](Offset offset, ZuTime time, const void *tuple) {
-      const auto &o = *static_cast<const Object *>(tuple);
-      if constexpr (Time) fn(offset, time, o);
-      else fn(offset, o);
-    };
-  }
-  ZmRef<TupleBinding>	m_binding;
-  ZfVSchema		*m_schema;
-};
-
-template <typename Schema> auto DataFrame::bind(Schema *schema) {
-  return Binding<typename Schema::Object>{this, schema, false, ~SeriesIndex(0)};
-}
-template <typename Schema> auto DataFrame::bindTime(Schema *schema, SeriesIndex index) {
-  return Binding<typename Schema::Object, true>{this, schema, false, index};
-}
-template <typename Schema> auto DataFrame::project(Schema *schema) {
-  return Binding<typename Schema::Object>{this, schema, true, ~SeriesIndex(0)};
-}
 
 } // namespace Zdf
 

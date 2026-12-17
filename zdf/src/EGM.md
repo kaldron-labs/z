@@ -7,8 +7,8 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 ## Interface
 
 - `Store` opens named series and catalogued dataframes by namespace and name.
-  `DataFrame` exposes ordered series and binds a native schema or runtime
-  tuple factory. [ZdfStore.hh:Store] [Zdf.hh:DataFrame] [Zdf.hh:Binding]
+  `DataFrame` reads and writes native objects and runtime tuples directly.
+  [ZdfStore.hh:Store] [Zdf.hh:DataFrame] [Zdf.hh:DataFrame::Mapping]
 - `Series<Decoder>` exposes seek/find readers, writer acquisition, counts, and reader/writer shutdown. Reader `Ctrl` supports seek/find, callback replacement, pause, stop, and purge. `TimeSeries` converts epoch-relative nanoseconds to scale-18 decimal seconds. [ZdfSeries.hh:Series] [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:TimeSeries]
 - `IntDecoder` and `DecimalDecoder` pair with `IntEncoder` and `DecimalEncoder`
   for raw integers and scale-18 mantissas. `DeltaDecoder` and `DeltaEncoder`
@@ -28,14 +28,18 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   populate a `ZfVTuple` in selection order
   using the declared field types for historical and live tuples.
   [ZdfRead.cc:FollowCtrl::project] [ZdfRead.cc:DataFrame::readBy]
+- Bulk followers decode directly into caller-supplied spans and report
+  one `ReadRange` per batch. Live writes fill those same spans. The
+  subscriber keeps them alive through stop completion and copies borrowed
+  text during delivery. [ZdfRead.hh:BatchFn] [ZdfRead.cc:FollowCtrl::append]
 
 ## Invariants
 
 - The store outlives opened frames and operation callbacks. A frame owns
   its restored factory. Direct series references retain only the series.
   Callers must avoid reopening a frame in a way that creates a duplicate
-  live component series. Frame bindings, readers and writers retain the
-  frame during use. [Zdf.hh:DataFrame] [ZdfSeries.hh:SeriesOwner]
+  live component series. Dataframe readers and writers retain the frame
+  during use. [Zdf.hh:DataFrame] [ZdfSeries.hh:SeriesOwner]
 - Shard-sensitive series operations assert invocation on their owner. Store dispatch forwards through Zdb: `run` posts; `invoke` can execute inline on the owning shard. Dispatch itself is not a completion barrier. [ZdfSeries.hh:Series::invoked] [ZdfStore.hh:Series<Decoder>::run] [ZdfStore.hh:Series<Decoder>::invoke]
 - Block size/count limits are 4096; packed offsets use 47 bits and counts use 12 bits with count-minus-one encoding. Codec search callbacks must not skip beyond the offered run. [ZdfTypes.hh:BlkSize] [ZdfTypes.hh:MaxBlkCount] [ZdfBlk.hh:Blk::init] [ZdfCompress.hh:IntDecoder_::search]
 - Value-based find requires monotonically increasing values. `readVec` requires positive length and sufficient caller storage. Historical callbacks can pause delivery by returning false; live notification ignores that return and uses explicit pause/stop controls. [ZdfSeries.hh:Reader::Ctrl] [ZdfSeries.hh:Series::readVec] [ZdfSeries.hh:Reader::nextValue] [ZdfSeries.hh:Reader::notifyValue]

@@ -30,7 +30,6 @@ namespace Zdf {
 
 class DataFrame;
 class FollowCtrl;
-class TupleBinding;
 
 using SeriesValue = ZuUnion<ZuDecimal, double, int128_t, ZuCSpan>;
 using SeriesBuffer = ZuUnion<
@@ -38,8 +37,9 @@ using SeriesBuffer = ZuUnion<
 using ReadSeries = ZuTuple<SeriesIndex, SeriesBuffer>;
 using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 
-// Owns the selected series storage for successive historical reads.
+// Retains cursors for historical reads. Tuple readers also need scratch buffers.
 class ReadBatch {
+friend class FollowCtrl;
   template <typename T>
   using Values = ZtArray<T, ZtArrayHeapID<"Zdf.ReadBatch">>;
   using Cursor = ZuUnion<void,
@@ -59,7 +59,7 @@ public:
 
   template <typename ValueType>
   void init(ZuSpan<ReadSeries> selection, ValueType &&valueType) {
-    m_cursors.length(selection.length());
+    initCursors(selection.length());
     uint64_t counts[SeriesValue::N]{};
     for (const auto &entry : selection) ++counts[valueType(entry.p<0>())];
     ZuUnroll::all<ZuMkSeq<SeriesValue::N>>([this, &counts](auto i) {
@@ -115,6 +115,8 @@ public:
   }
 
 private:
+  void initCursors(unsigned n) { m_cursors.length(n); }
+
   using Buffers = ZuTuple<
     Values<ZuDecimal>, Values<double>, Values<int128_t>, Values<ZuCSpan>>;
   Buffers		m_values;
@@ -124,10 +126,11 @@ private:
 using TupleFn = ZmFn<
   void(FollowCtrl &, Offset, const ZfVTuple &), ZmFnHeapID<"Zdf.TupleFn">>;
 
+using BatchFn = ZmFn<void(FollowCtrl &, ReadRange), ZmFnHeapID<"Zdf.BatchFn">>;
+
 // Control operations and callbacks execute on the dataframe's shard.
 class ZdfAPI FollowCtrl : public ZmHeap<FollowCtrl>, public ZmPolymorph {
 friend DataFrame;
-friend class TupleBinding;
 friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
   using Selection = ZtArray<ReadSeries, ZtArrayHeapID<"Zdf.Follow.Selection">>;
@@ -135,9 +138,8 @@ friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
   using DeliverFn = ZmFn<void(FollowCtrl &, Offset, unsigned, ZuSpan<const SeriesValue>)>;
   static DeliverFn project(DataFrame *, ZuSpan<const SeriesIndex>, TupleFn);
 
-  FollowCtrl(
-    DataFrame *, Offset, ZuSpan<const SeriesIndex>, DeliverFn, CaughtUpFn, ErrorFn,
-    SeriesIndex index = SeriesIndex(-1), SeriesValue key = {}, bool impossible = false);
+  FollowCtrl(DataFrame *, ZuSpan<const SeriesIndex>, DeliverFn);
+  FollowCtrl(DataFrame *, ZuSpan<const ReadSeries>, BatchFn);
 
 public:
   ~FollowCtrl() override;
@@ -158,11 +160,12 @@ private:
   void pump();
   Offset end() const;
   void locate();
-  void located(Offset, LookupResult);
+  void located(Offset, LocateResult);
   void load(Offset, Offset);
   void loaded(ReadResult);
   void onTuple(Offset, ZuSpan<const SeriesValue>);
   void deliver(Offset, unsigned, ZuSpan<const SeriesValue> = {});
+  void append(Offset, ZuSpan<const SeriesValue>);
   void caughtUp();
 
   ZmRef<DataFrame>	m_frame;
@@ -171,18 +174,20 @@ private:
   Selection		m_selection;
   ReadBatch		m_buffers;
   DeliverFn		m_deliver;
+  BatchFn		m_batch;
   CaughtUpFn		m_caughtUpFn;
   ErrorFn		m_error;
   StopFn		m_stopFn;
   SeriesValue		m_key;
-  Offset		m_next;
+  Offset		m_next = 0;
+  Offset		m_capacity = ReadBatch::Size;
   Offset		m_replayEnd = 0;
   Offset		m_searchEnd = MaxOffset;
   Offset		m_base = 0;
   Offset		m_buffered = 0;
   Offset		m_limit = 0;
-  SeriesIndex		m_index;
-  bool			m_impossible;
+  SeriesIndex		m_index = NoSeries;
+  bool			m_impossible = false;
   bool			m_valid = false;
   bool			m_started = false;
   bool			m_matched = false;
@@ -194,6 +199,7 @@ private:
   bool			m_pumping = false;
   bool			m_delivering = false;
   bool			m_notified = false;
+  bool			m_flushPosted = false;
   bool			m_repositioned = false;
 };
 

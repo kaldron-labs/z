@@ -264,18 +264,6 @@ inline bool Series<Decoder>::opened() const
 }
 
 template <typename Decoder>
-inline bool Series<Decoder>::frameEditing() const
-{
-  return m_frameOwner && m_frameOwner->m_editMutating;
-}
-
-template <typename Decoder>
-inline bool Series<Decoder>::frameEditPending() const
-{
-  return m_frameOwner && m_frameOwner->m_editEnd != MaxOffset;
-}
-
-template <typename Decoder>
 inline void Series<Decoder>::saveFailed(BlkOffset blkOffset)
 {
   saveFailed(error("save block failed", blkOffset));

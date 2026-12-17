@@ -333,13 +333,8 @@ public:
     }
     m_frame = ZuMv(frame);
     if (auto event = schema(); !!event) { finish(ZuMv(event)); return; }
-    auto binding = m_frame->bind(static_cast<ZfVSchema *>(m_frame->factory()));
-    if (!binding) {
-      finish(ZeEXCEPT(Error, "ZdfPq", "could not bind native dataframe schema"));
-      return;
-    }
     if (auto event = open(); !!event) { finish(ZuMv(event)); return; }
-    binding->scan(0, m_frame->count(), [
+    m_frame->scan(m_frame->factory(), 0, m_frame->count(), [
       self = ZmRef{this}
     ](Zdf::Offset offset, ZuTime, const void *row) {
       return self->append(offset, row);
@@ -379,7 +374,7 @@ private:
       }
       bool ok;
       if (field == key) {
-	auto name = ZuCSpan{m_frame->frameKey().name};
+	auto name = ZuCSpan{m_frame->key().name};
 	ok = stringValue(column, name, bool(name));
 	column.constantPresent = true;
       } else {

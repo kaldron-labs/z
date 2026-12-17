@@ -188,14 +188,6 @@ ZfStruct(, VenueTick,
   (market,	(Series),	String),
   (quantity,	(Series),	UInt128));
 
-struct VenueView {
-  ZuCSpan	venue;
-  ZuCSpan	market;
-};
-ZfStruct(, VenueView,
-  (venue,	(Series),	String),
-  (market,	(Series),	String));
-
 struct VenueGetters {
   unsigned	venueCalls = 0;
   unsigned	marketCalls = 0;
@@ -344,10 +336,10 @@ static bool append(
   return onShard<bool>(frame->shard(), [
     frame, schema, write = ZuMv(write), expectedErrors, failure, &acquired, &errors
   ](auto done) mutable {
-    auto binding = frame->bind(schema);
-    if (!binding.write([
-      write = ZuMv(write), done, expectedErrors, &acquired, &errors
-    ](auto writer) mutable {
+    if (!frame->write(schema, [
+      schema, write = ZuMv(write), done, expectedErrors, &acquired, &errors
+    ](ZmRef<Zdf::DFWriter> w) mutable {
+      Zdf::FrameWriter<typename Schema::Object> writer{ZuMv(w), schema};
       acquired = true;
       auto ok = write(writer);
       writer.stop([done, ok, expectedErrors, &errors] {
@@ -458,7 +450,7 @@ static void frameConstants()
   ZuCheck(!openValues(changed));
   frame = {};
   frame = open(key);
-  ZuCheck(frame && frame->constants() && frame->frameKey().name == "AAPL");
+  ZuCheck(frame && frame->constants() && frame->key().name == "AAPL");
   if (!frame || !frame->constants()) return;
   const auto &layout = *frame->schema();
   auto tuple = frame->constants();
@@ -531,7 +523,7 @@ static void nativeAndRuntime()
   unsigned seen = 0;
   bool ok = true;
   ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &ok](auto done) {
-    frame->bind(ZfSchema<Native>::instance()).read(0, 2,
+    frame->read<Native>(0, 2,
       [&seen, &ok](Offset offset, const Native &tuple) {
 	ok = ok && offset == seen && tuple.foo == 1. + 2*seen &&
 	  tuple.bar == 2. + 2*seen && tuple.ignored == 17;
@@ -543,8 +535,7 @@ static void nativeAndRuntime()
   bool acquired = false;
   ZuCheck(onShard<bool>(frame->shard(), [frame, &acquired](auto done) {
     ZfVSchema *schema = ZfSchema<Native>::instance();
-    auto binding = frame->bind(schema);
-    if (!binding->write({}, [frame, done, &acquired](ZmRef<DFWriter> writer) {
+    if (!frame->write(schema, [frame, done, &acquired](ZmRef<DFWriter> writer) {
       acquired = true;
       Native tuple{5., 0, 6.};
       const bool rejected = !writer->write(frame->schema(), &tuple);
@@ -661,14 +652,14 @@ static void stringBindings()
     return matches && seen == 6 && result.is<ReadRange>() && result.p<ReadRange>().next == 6;
   };
   ZuCheck(onShard<bool>(frame->shard(), [frame, &check, &complete](auto done) {
-    frame->bind(ZfSchema<VenueTick>::instance()).read(0, 6,
+    frame->read<VenueTick>(0, 6,
       [&check](Offset offset, const VenueTick &tuple) {
 	check(offset, tuple.price, tuple.venue, tuple.market, tuple.quantity);
       }, [done, &complete](ReadResult result) { done(complete(ZuMv(result))); });
   }));
   seen = 0;
   ZuCheck(onShard<bool>(frame->shard(), [frame, factory, &check, &complete](auto done) {
-    frame->bind(factory).read(0, 6, [factory, &check](Offset offset, const ZfVTuple &tuple) {
+    frame->read(0, 6, [factory, &check](Offset offset, const ZfVTuple &tuple) {
       auto &fields = factory->fields;
       check(offset, fields[0]->get.get<TC::Float>(&tuple, 0),
 	fields[1]->get.get<TC::String>(&tuple, 1), fields[2]->get.get<TC::String>(&tuple, 2),
@@ -676,31 +667,17 @@ static void stringBindings()
     }, [done, &complete](ReadResult result) { done(complete(ZuMv(result))); });
   }));
 
-  OwnedTuple<VenueView> retained;
-  ZuCheck(onShard<bool>(frame->shard(), [frame, &retained](auto done) {
-    frame->project(ZfSchema<VenueView>::instance()).readOwned(1, 1,
-      [&retained](Offset, OwnedTuple<VenueView> tuple) { retained = ZuMv(tuple); },
-      [done](ReadResult result) { done(result.is<ReadRange>()); });
-  }));
-  const auto shard = frame->shard();
+  auto component = frame->series<StringSeries>(1);
   frame = {};
-  // Quiesce the read callback before using the borrowed fields.
-  auto owner = open(key);
-  ZuCheck(retained && retained->venue == "XNAS" && retained->market == "US");
-  if (!owner || !retained) return;
-  auto component = owner->series<StringSeries>(1);
   ZuCheck(component);
   if (!component) return;
-  auto first = retained->venue;
-  owner = {};
-  retained = {};
   ZuCSpan contents[3];
-  auto result = onShard<ReadResult>(shard, [component, &contents](auto done) {
-    component->read(0, contents, [done](ReadResult result) { done(ZuMv(result)); });
-  });
-  ZuCheck(result.is<ReadRange>() && result.p<ReadRange>().filled == 3 &&
-    contents[0].data() == first.data() && contents[0] == "XNAS" &&
-    !contents[1].length() && contents[2] == ZuCSpan("A\0BC", 4));
+  ZuCheck(onShard<bool>(component->shard(), [component, &contents](auto done) {
+    component->read(0, contents, [&contents, done](ReadResult result) {
+      done(result.is<ReadRange>() && result.p<ReadRange>().filled == 3 &&
+	contents[0] == "XNAS" && !contents[1].length() && contents[2] == ZuCSpan("A\0BC", 4));
+    });
+  }));
 }
 
 static void externalTime()
@@ -712,15 +689,21 @@ static void externalTime()
     {"test", "external"}, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
   ZuCheck(frame);
   if (!frame) return;
-  ZuCheck(!frame->bindTime(ZfSchema<HistoricalTuple>::instance(), NoSeries));
-  ZuCheck(!frame->bindTime(ZfSchema<HistoricalTuple>::instance(), 0));
-  ZuCheck(!frame->bindTime(ZfSchema<SourceTuple>::instance(), 1));
-  ZuCheck(!frame->bindTime(ZfSchema<GetterOnly>::instance(), 0));
+  auto rejected = [frame](ZfVSchema *schema, SeriesIndex time) {
+    return onShard<bool>(frame->shard(), [frame, schema, time](auto done) {
+      if (!frame->write(schema, time, [](const void *) { return ns(1); },
+	[done](ZmRef<DFWriter> writer) { writer->stop([done] { done(false); }); },
+	[done](Event) { done(true); })) done(false);
+    });
+  };
+  ZuCheck(rejected(ZfSchema<HistoricalTuple>::instance(), NoSeries));
+  ZuCheck(rejected(ZfSchema<HistoricalTuple>::instance(), 0));
+  ZuCheck(rejected(ZfSchema<SourceTuple>::instance(), 1));
+  ZuCheck(rejected(ZfSchema<GetterOnly>::instance(), 0));
   unsigned providerCalls = 0;
   auto ok = onShard<bool>(frame->shard(), [frame, &providerCalls](auto done) {
     auto index = frame->seriesIndex("primary");
-    auto binding = frame->bindTime(ZfSchema<SourceTuple>::instance(), index);
-    bool acquired = binding.write([&providerCalls](const SourceTuple &) {
+    bool acquired = frame->write<SourceTuple>(index, [&providerCalls](const SourceTuple &) {
       return ns(++providerCalls * 100);
     }, [done](auto writer) {
       bool written = writer.write({ns(80)}) && writer.write({ns(70)});
@@ -735,8 +718,9 @@ static void externalTime()
   unsigned seen = 0;
   bool matches = true;
   ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &matches](auto done) {
-    auto binding = frame->bindTime(ZfSchema<SourceTuple>::instance(), 0);
-    binding.read(0, 2, [&seen, &matches](Offset offset, ZuTime event, const SourceTuple &tuple) {
+    frame->read<SourceTuple>(0, 0, 2, [&seen, &matches](
+      Offset offset, ZuTime event, const SourceTuple &tuple
+    ) {
       matches = matches && offset == seen && event == ns((seen + 1) * 100) &&
 	tuple.source == ns(80 - seen * 10);
       ++seen;
@@ -752,14 +736,13 @@ static void externalTime()
   if (!reverse) return;
   bool matched = false;
   ZuCheck(onShard<bool>(reverse->shard(), [reverse, &matched](auto done) {
-    auto binding = reverse->bindTime(ZfSchema<SourceTuple>::instance(), 1);
-    if (!binding.write(
+    if (!reverse->write<SourceTuple>(1,
       [](const SourceTuple &) { return ns(10); },
-      [binding, done, &matched](FrameWriter<SourceTuple> writer) mutable {
+      [reverse, done, &matched](FrameWriter<SourceTuple> writer) mutable {
 	auto ok = writer.write({ns(7)});
-	writer.stop([binding, done, ok, &matched]() mutable {
+	writer.stop([reverse, done, ok, &matched]() mutable {
 	  if (!ok) { done(false); return; }
-	  binding.readTime(ns(10), 1,
+	  reverse->readTime<SourceTuple>(1, ns(10), 1,
 	    [&matched](Offset offset, ZuTime event, const SourceTuple &tuple) {
 	      matched = offset == 0 && event == ns(10) && tuple.source == ns(7);
 	    }, [done, &matched](ReadResult result) {
@@ -778,7 +761,7 @@ static void getterOnly()
   ZuCheck(append<GetterOnly>(frame, [](auto &writer) { return writer.write({42.}); }));
   if (!frame) return;
   ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
-    frame->bind(ZfSchema<GetterOnly>::instance()).read(0, 1,
+    frame->read<GetterOnly>(0, 1,
       [](Offset, const GetterOnly &) { }, [done](ReadResult result) {
 	done(result.is<ZeException>());
       });
@@ -786,7 +769,7 @@ static void getterOnly()
   bool matched = false;
   auto factory = frame->factory();
   ZuCheck(onShard<bool>(frame->shard(), [frame, factory, &matched](auto done) {
-    frame->bind(factory).read(0, 1,
+    frame->read(0, 1,
       [factory, &matched](Offset offset, const ZfVTuple &tuple) {
 	matched = offset == 0 && factory->fields[0]->get.get<ZfFieldTC::Float>(&tuple, 0) == 42.;
       }, [&matched, done](ReadResult result) {
@@ -861,7 +844,7 @@ static void prefixNulls()
       result.p<ReadRange>().next == 102;
   };
   ZuCheck(onShard<bool>(frame->shard(), [frame, &check, &finite](auto done) {
-    frame->bind(ZfSchema<TickSize>::instance()).read(99, 3,
+    frame->read<TickSize>(99, 3,
       [&check](Offset offset, const TickSize &tuple) {
 	check(offset, tuple.signedSize, tuple.unsignedSize);
       }, [&finite, done](ReadResult result) { done(finite(ZuMv(result))); });
@@ -872,7 +855,7 @@ static void prefixNulls()
     auto factory = frame->factory();
     auto signedSlot = factory->lookup("signedSize");
     auto unsignedSlot = factory->lookup("unsignedSize");
-    frame->bind(factory).read(99, 3, [factory, signedSlot, unsignedSlot, &check](
+    frame->read(99, 3, [factory, signedSlot, unsignedSlot, &check](
       Offset offset, const ZfVTuple &tuple
     ) {
       check(offset,
@@ -904,47 +887,17 @@ static void insertAligned()
   });
   ZuCheck(seeded);
   if (!seeded) return;
-  ZmRef<FollowCtrl> follower;
-  ZmFn<void(bool)> ready;
-  ZmSemaphore replayed;
-  unsigned delivered = 0;
-  bool replayOK = true;
-  auto following = onShard<bool>(frame->shard(), [
-    frame, &follower, &ready, &replayed, &delivered, &replayOK
-  ](auto done) {
-    ready = done;
-    const SeriesIndex selection[]{1};
-    follower = frame->followBy(1, int128_t(7), selection, [
-      &replayed, &delivered, &replayOK
-    ](FollowCtrl &, Offset rank, const ZfVTuple &tuple) {
-      replayOK &= rank == OriginalCount + 1 + delivered &&
-	tuple.schema->fields[0]->get.get<ZfFieldTC::Int64>(&tuple, 0) == 7;
-      if (++delivered == 2) replayed.post();
-    }, [&ready] {
-      auto complete = ZuMv(ready);
-      if (complete) complete(true);
-    }, [&ready, &replayed, &replayOK](Event) {
-      replayOK = false;
-      auto complete = ZuMv(ready);
-      if (complete) complete(false);
-      else replayed.post();
-    });
-  });
-  ZuCheck(following);
-  if (!following) return;
-
   FrameWriter<InsertTickSize> writer;
   bool acquired = false;
   auto inserted = onShard<bool>(frame->shard(), [frame, &writer, &acquired](auto done) {
-    auto binding = frame->bind(ZfSchema<InsertTickSize>::instance());
-    if (!binding.write([&writer, &acquired, done](FrameWriter<InsertTickSize> ready) {
+    if (!frame->write<InsertTickSize>([&writer, &acquired, done](auto ready) {
       acquired = true;
       writer = ZuMv(ready);
-      writer.insertAt(Rank, {-1., -98, 99}, [&writer, done](LookupResult rejected) {
+      writer.insertAt(Rank, {-1., -98, 99}, [&writer, done](LocateResult rejected) {
 	if (!rejected.is<Event>()) { writer.stop([done] { done(false); }); return; }
 	writer.insertAt(Rank, {-1., ZuCmp<int64_t>::null(), 99}, [
 	  &writer, done
-	](LookupResult result) {
+	](LocateResult result) {
 	  auto ok = result.is<Offset>() && result.p<Offset>() == Rank + 1;
 	  writer.stop([done, ok] { done(ok); });
 	});
@@ -954,21 +907,12 @@ static void insertAligned()
     })) done(false);
   });
   ZuCheck(inserted);
-  auto replay = inserted && !replayed.timedwait(Zm::now(5));
-  auto followed = onShard<bool>(frame->shard(), [
-    &follower, &delivered, &replayOK
-  ](auto done) {
-    auto ok = replayOK && delivered == 2;
-    follower->stop([done, ok] { done(ok); });
-  });
-  ZuCheck(replay && followed);
   if (!inserted) return;
 
   unsigned seen = 0;
   bool valid = true;
   ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &valid](auto done) {
-    auto binding = frame->bind(ZfSchema<InsertTickSize>::instance());
-    binding.read(Rank - 1, OriginalCount + 4 - Rank, [
+    frame->read<InsertTickSize>(Rank - 1, OriginalCount + 4 - Rank, [
       &seen, &valid
     ](Offset rank, const InsertTickSize &tuple) {
       valid &= rank == Rank - 1 + seen;
@@ -1033,8 +977,11 @@ static void componentNames()
     auto x = a->series<Series<FloatDecoder>>(0);
     auto y = b->series<Series<FloatDecoder>>(0);
     ZuCheck(x && y && x->id() != y->id());
+    ZuCheck(a->key().ns == "n:a" && a->key().name == "b/c");
+    ZuCheck(b->key().ns == "n" && b->key().name == "a:b/c");
+    ZuCheck(x && x->name() == "@df/3:n:a3:b/c/0");
+    ZuCheck(y && y->name() == "@df/1:n5:a:b/c/0");
     constexpr char canonical[] = "@df/3:n:a3:b/c";
-    ZuCheck(a->key() == canonical && b->key() == "@df/1:n5:a:b/c");
     ZuCheck(a->shard() == (ZuCharSpanHash::hash(canonical, sizeof(canonical) - 1) & 1));
   }
   FrameKey longKey{"n", "123456789012345678901234567890123456"};
@@ -1351,7 +1298,7 @@ static void integerBindings()
   unsigned next = 0;
   bool matches = true;
   ZuCheck(onShard<bool>(frame->shard(), [frame, &next, &matches](auto done) {
-    frame->bind(ZfSchema<IntegerTuple>::instance()).read(0, 6,
+    frame->read<IntegerTuple>(0, 6,
       [&next, &matches](Offset offset, const IntegerTuple &tuple) {
 	matches = matches && offset == next++;
 	ZuUnroll::all<Fields>([&tuple, offset, &matches]<typename F> {
@@ -1364,7 +1311,7 @@ static void integerBindings()
   next = 0;
   matches = true;
   ZuCheck(onShard<bool>(frame->shard(), [frame, factory, &next, &matches](auto done) {
-    frame->bind(factory).read(0, 6, [factory, &next, &matches](
+    frame->read(0, 6, [factory, &next, &matches](
       Offset offset, const ZfVTuple &tuple
     ) {
       matches = matches && offset == next++;
@@ -1455,14 +1402,16 @@ static bool checkedAppend(
 	frame->run([
 	  frame, schema, before, &state, done, ready = ZuMv(ready), error = ZuMv(error)
 	]() mutable {
-	  static_cast<void>(before); // Only external time bindings use this offset.
+	  static_cast<void>(before); // Only the external time provider uses this offset.
+	  auto acquired = [schema, ready = ZuMv(ready)](ZmRef<DFWriter> w) {
+	    ready(FrameWriter<typename Schema::Object>{ZuMv(w), schema});
+	  };
 	  bool started;
 	  if constexpr (External) {
-	    auto binding = frame->bindTime(schema, 0);
-	    started = binding.write([before](const auto &) { return ns(before + 10); },
-	      ZuMv(ready), ZuMv(error));
+	    started = frame->write(schema, 0, [before](const void *) { return ns(before + 10); },
+	      ZuMv(acquired), ZuMv(error));
 	  } else {
-	    started = frame->bind(schema).write(ZuMv(ready), ZuMv(error));
+	    started = frame->write(schema, ZuMv(acquired), ZuMv(error));
 	  }
 	  if (!started) state.reader->stop([done] { done(false); });
 	});
@@ -1561,7 +1510,7 @@ static void projectionRange()
   for (Offset i = 0; i < 3; ++i) {
     bool delivered = false;
     ZuCheck(onShard<bool>(frame->shard(), [frame, i, &delivered](auto done) {
-      frame->project(ZfSchema<ProjectionQuantity>::instance()).read(i, 1,
+      frame->read<ProjectionQuantity>(i, 1,
         [&delivered](Offset, const ProjectionQuantity &) { delivered = true; },
         [done](ReadResult result) { done(result.is<Event>()); });
     }));
@@ -1570,7 +1519,7 @@ static void projectionRange()
   bool delivered = false;
   ZmRef<FollowCtrl> reader;
   ZuCheck(onShard<bool>(frame->shard(), [frame, &reader, &delivered](auto done) {
-    reader = frame->project(ZfSchema<ProjectionQuantity>::instance()).follow(0,
+    reader = frame->follow<ProjectionQuantity>(0,
       [&delivered](Offset, const ProjectionQuantity &) { delivered = true; },
       [&reader, done] { reader->stop([done] { done(false); }); },
       [&reader, done](Event) { done(reader->stopped()); });

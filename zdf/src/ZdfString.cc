@@ -227,7 +227,7 @@ bool StringSeries::Writer::write(ZuCSpan text)
   return commit(pending) && m_writer->write(pending.code);
 }
 
-bool StringSeries::Writer::insertAt(Offset rank, ZuCSpan text, LookupFn fn)
+bool StringSeries::Writer::insertAt(Offset rank, ZuCSpan text, LocateFn fn)
 {
   if (!m_writer->ready()) return false;
   ZmRef<Writer> hold{this};
@@ -246,7 +246,7 @@ bool StringSeries::Writer::insertAt(Offset rank, ZuCSpan text, LookupFn fn)
     fn(m_series->m_codes->error("save dictionary entry failed", rank));
     return true;
   }
-  return insertCode(rank, pending.code, ZuMv(fn), 0, true);
+  return insertCode(rank, pending.code, ZuMv(fn), 0);
 }
 
 StringSeries::Reader::Reader(const StringSeries *series, Offset first) :
@@ -371,10 +371,6 @@ void StringSeries::read(
 {
   ZmAssert(invoked());
   if (!opened()) { done(m_codes->reopenError()); return; }
-  if (m_codes->editing() || m_codes->frameEditing()) {
-    done(m_codes->error("series edit in progress", first));
-    return;
-  }
   auto end = count();
   if (first == MaxOffset) first = end;
   if (!dest.length() || first >= end) { done(ReadRange{0, first}); return; }

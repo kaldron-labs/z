@@ -114,6 +114,12 @@ struct Test {
   unsigned		projected = 0, nativeCount = 0, tupleCount = 0;
   unsigned		handoffs = 0, unchanged = 0;
 
+  enum { Capacity = 64 };
+  int128_t		quantities[Capacity + 1];
+  double		bids[Capacity];
+  Offset		next = 0, replayEnd = 0;
+  unsigned		batches = 0, caught = 0;
+
   static double price(Offset offset) { return double(offset) * 0.125; }
 
   static void error(ZeException error) {
@@ -130,7 +136,7 @@ struct Test {
 	seqID = frame->seriesIndex("seqNo");
 	priceID = frame->seriesIndex("price");
 	qtyID = frame->seriesIndex("quantity");
-	auto accepted = frame->bind(ZfSchema<Frame>::instance()).write(
+	auto accepted = frame->write<Frame>(
 	  [this](TradeWriter w) {
 	    writer = ZuMv(w);
 	    auto end = frame->count();
@@ -169,10 +175,105 @@ struct Test {
 	const ReadSeries bad[]{{qtyID, ZuSpan<double>{prices}}};
 	frame->read(0, bad, [this](ReadResult invalid) {
 	  ZdfTestCheck(invalid.is<ZeException>());
-	  follow();
+	  bulk();
 	});
       });
     });
+  }
+
+  void bulk() {
+    const ReadSeries empty[]{{priceID, ZuSpan<double>{}}};
+    frame->follow(0, empty, [](FollowCtrl &, ReadRange) { ZdfTestCheck(false); },
+      {}, [this](Event) { followBatches(); });
+  }
+
+  void followBatches() {
+    replayEnd = frame->count();
+    next = (replayEnd - 2 * Capacity - 4) & ~Offset{1};
+    quantities[Capacity] = -1;
+    const ReadSeries inputs[]{
+      {qtyID, ZuSpan<int128_t>{quantities}},
+      {priceID, ZuSpan<double>{bids}}
+    };
+    selection = frame->followBy(seqID, int128_t(next / 2), inputs,
+      {this, ZmFnPtr<&Test::batch>{}}, [this] {
+	ZdfTestCheck(++caught == 1 && batches == 3 && next == replayEnd);
+      }, ZmFnPtr<&Test::error>{});
+  }
+
+  void append(unsigned count) {
+    auto i = frame->count();
+    while (count--) {
+      ZdfTestCheck(writer.write({i / 2, price(i), i + 10}));
+      ++i;
+    }
+  }
+
+  void batch(FollowCtrl &ctrl, ReadRange range) {
+    ZdfTestCheck(range.filled && range.filled <= Capacity && range.next == ctrl.offset());
+    ZdfTestCheck(range.next == next + range.filled && quantities[Capacity] == -1);
+    for (unsigned i = 0; i < range.filled; ++i, ++next)
+      ZdfTestCheck(quantities[i] == next + 10 && bids[i] == price(next));
+    switch (++batches) {
+      case 1:
+	ctrl.pause();
+	append(3);
+	frame->run([this] {
+	  ZdfTestCheck(selection->paused() && batches == 1 && !caught);
+	  selection->resume();
+	});
+	[[fallthrough]];
+      case 2:
+	ZdfTestCheck(range.filled == Capacity && !caught);
+	break;
+      case 3:
+	ZdfTestCheck(next == replayEnd && !caught);
+	break;
+      case 4:
+	ZdfTestCheck(caught == 1 && range.filled == 3);
+	frame->run([this] {
+	  append(Capacity + 1);
+	  ZdfTestCheck(batches == 5);
+	});
+	break;
+      case 5:
+	ZdfTestCheck(range.filled == Capacity);
+	break;
+      case 6: {
+	ZdfTestCheck(range.filled == 1);
+	auto first = bids[0];
+	append(2);
+	ZdfTestCheck(batches == 6 && bids[0] == first);
+	break;
+      }
+      case 7:
+	ZdfTestCheck(range.filled == 2 && caught == 1 && next == frame->count());
+	ctrl.stop([this] { cancelPartial(); });
+	break;
+      default:
+	ZdfTestCheck(false);
+    }
+  }
+
+  void cancelPartial() {
+    const ReadSeries inputs[]{{priceID, ZuSpan<double>{bids}}};
+    selection = frame->follow(MaxOffset, inputs,
+      [](FollowCtrl &, ReadRange) { ZdfTestCheck(false); },
+      [this] {
+	frame->run([this] {
+	  auto first = frame->count();
+	  append(1);
+	  auto stopped = selection->stop([this] {
+	    selection = {};
+	    bids[0] = -1;
+	    frame->run([this] {
+	      ZdfTestCheck(bids[0] == -1);
+	      follow();
+	    });
+	  });
+	  ZdfTestCheck(stopped == first);
+	});
+      }, ZmFnPtr<&Test::error>{});
   }
 
   void follow() {
@@ -190,7 +291,7 @@ struct Test {
       }, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
     auto factory = frame->factory();
     auto priceSlot = factory->lookup("price"), qtySlot = factory->lookup("quantity");
-    runtime = frame->bind(factory).follow(first,
+    runtime = frame->follow(first,
       [this, first, factory, priceSlot, qtySlot](Offset offset, const ZfVTuple &tuple) {
 	ZdfTestCheck(offset == first + tupleCount++);
 	ZdfTestCheck(factory->fields[priceSlot]->get.get<ZfFieldTC::Float>(&tuple, priceSlot)
@@ -198,7 +299,7 @@ struct Test {
 	ZdfTestCheck(factory->fields[qtySlot]->get.get<ZfFieldTC::UInt64>(&tuple, qtySlot)
 	  == offset + 10);
       }, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
-    native = frame->bind(ZfSchema<Frame>::instance()).follow(first,
+    native = frame->follow<Frame>(first,
       [this, first](Offset offset, const Frame &tuple) {
 	ZdfTestCheck(offset == first + nativeCount++);
 	ZdfTestCheck(tuple.price == price(offset) && tuple.quantity == offset + 10);
@@ -236,7 +337,7 @@ struct Test {
       OpenMode::CreateIfMissing, [this](FrameRef df) {
 	if (!df) { failure = "short index fixture open failed"; finish(); return; }
 	frame = ZuMv(df);
-	ZdfTestCheck(frame->bind(ZfSchema<Frame>::instance()).write([this](TradeWriter writer) {
+	ZdfTestCheck(frame->write<Frame>([this](TradeWriter writer) {
 	  for (Offset i = 0; i < 100; ++i)
 	    if (!writer.write({i, price(i), i + 10})) return;
 	  writer.stop([this] { lengthenPrice(); });

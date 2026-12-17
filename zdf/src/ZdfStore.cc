@@ -238,8 +238,8 @@ void Store::publishDF(DataFrame *frame)
   frame->indexSeries();
   auto &frames = m_dfActive[frame->shard()];
   if (!frames) frames = new DFActiveMap{ZmHashParams{}.bits(2)};
-  else frames->del(frame->key());
-  frames->add(frame->key(), frame);
+  else frames->del(frame->m_encodedKey);
+  frames->add(frame->m_encodedKey, frame);
 }
 
 void Store::retireDF(DataFrame *frame)
@@ -248,7 +248,7 @@ void Store::retireDF(DataFrame *frame)
   // its weak entry on the owner. withRef() refuses to revive a zero count.
   invoke(frame->shard(), [this, frame] {
     if (auto &frames = m_dfActive[frame->shard()])
-      if (frames->findVal(frame->key()) == frame) frames->del(frame->key());
+      if (frames->findVal(frame->m_encodedKey) == frame) frames->del(frame->m_encodedKey);
     delete frame;
   });
 }

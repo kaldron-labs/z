@@ -241,7 +241,7 @@ static void rejectVaryingText(Zdf::Store &store, const Zi::Path &path)
   ZuCheckRT(frame);
   if (!frame) return;
   auto saved = ZmBlock<ZdfPq::SaveResult>{}([&store, &path, &frame](auto done) {
-    ZdfPq::save(path, store, frame->frameKey(), done);
+    ZdfPq::save(path, store, frame->key(), done);
   });
   ZuCheckRT(saved.is<ZeException>());
   if (saved.is<ZeException>()) {

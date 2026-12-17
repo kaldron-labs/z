@@ -259,13 +259,13 @@ public:
     return on<bool>(frame.shard(), [
       &frame, schema, appender = ZuMv(appender), &acquired
     ](auto complete) mutable {
-      auto binding = frame.bind(schema);
-      if (!binding) { complete(false); return; }
-      auto accepted = binding.write(
-	[appender = ZuMv(appender), complete, &acquired](FrameWriter<Object> writer) mutable {
+      auto accepted = frame.write(schema,
+	[schema, appender = ZuMv(appender), complete, &acquired](ZmRef<DFWriter> writer) mutable {
 	  acquired = true;
-	  bool ok = appender([&writer](const Object &tuple) { return writer.write(tuple); });
-	  writer.stop([complete, ok] { complete(ok); });
+	  bool ok = appender([&writer, schema](const Object &tuple) {
+	    return writer->write(schema, &tuple);
+	  });
+	  writer->stop([complete, ok] { complete(ok); });
 	},
 	[complete, &acquired](ZeException event) {
 	  ZiLogEvent(ZuMv(event));
@@ -277,14 +277,15 @@ public:
 
   template <typename Schema, typename Fn>
   bool read(DataFrame &frame, Schema *schema, Offset first, Offset count, Fn check) {
+    using Object = typename Schema::Object;
     Offset next = first;
     bool ok = true;
     auto result = on<ReadResult>(frame.shard(), [
       &frame, schema, first, count, &next, &ok, check = ZuMv(check)
     ](auto complete) mutable {
-      frame.bind(schema).read(first, count,
-	[&next, &ok, check = ZuMv(check)](Offset offset, const auto &tuple) mutable {
-	  ok = offset == next++ && check(offset, tuple) && ok;
+      frame.read(schema, first, count,
+	[&next, &ok, check = ZuMv(check)](Offset offset, ZuTime, const void *tuple) mutable {
+	  ok = offset == next++ && check(offset, *static_cast<const Object *>(tuple)) && ok;
 	}, ZuMv(complete));
     });
     return ok && !result.type() && result.template p<0>().filled == count &&
@@ -950,7 +951,8 @@ static void catalogKeys(Fixture &fixture)
   auto schema = ZfSchema<Sample>::instance();
   auto a = create(fixture, FrameKey{"a:b", "c/d"}, schema);
   auto b = create(fixture, FrameKey{"a", "b:c/d"}, schema);
-  require(a->key() != b->key(), "component encoding distinguishes separators");
+  require(a.ptr() != b.ptr() && fixture.open(a->key()).ptr() == a.ptr() &&
+    fixture.open(b->key()).ptr() == b.ptr(), "frame keys distinguish separators on reopen");
   const FrameKey limit{"x", "012345678901234567890123456789012345"};
   const FrameKey over{"x", "0123456789012345678901234567890123456"};
   require(frameInfo(create(fixture, limit, schema), V10, 0), "48-byte component name rejected");
@@ -1007,7 +1009,7 @@ static void seriesMetadataInspect(Fixture &fixture, bool highestFloat)
       complete(false);
       return;
     }
-    retained->lookup(0, ZuDecimal{1}, [complete](LookupResult result) {
+    retained->locate(0, ZuDecimal{1}, [complete](LocateResult result) {
       complete(result.is<Offset>() && result.p<Offset>() == RetainedOffset);
     });
   }), "recover retained block and logical offset");
@@ -1249,10 +1251,10 @@ static void mixedResume(Fixture &fixture)
     "reopen catalog with both duplicate tuples");
   auto key = frame->series<Series<IntDecoder>>(0);
   require(key && fixture.on<bool>(frame->shard(), [&key](auto complete) {
-    key->lookup(DuplicateKey, [complete](LookupResult result) {
+    key->locate(DuplicateKey, [complete](LocateResult result) {
       complete(result.is<Offset>() && result.p<Offset>() == FirstDuplicate);
     });
-  }), "integer lookup locates the first duplicate across blocks");
+  }), "locate returns the first duplicate offset across integer blocks");
 
   unsigned caughtUp = 0;
   Offset next = FirstDuplicate;
@@ -1331,13 +1333,12 @@ static void mixedInsert(Fixture &fixture)
   ZfVSchema *schema = ZfSchema<Mixed>::instance();
   bool acquired = false;
   require(fixture.on<bool>(frame->shard(), [frame, schema, &acquired](auto complete) {
-    auto binding = frame->bind(schema);
-    if (!binding->write({}, [schema, complete, &acquired](ZmRef<DFWriter> writer) {
+    if (!frame->write(schema, [schema, complete, &acquired](ZmRef<DFWriter> writer) {
       acquired = true;
       auto tuple = mixedTuple(InsertRank);
       tuple.measurement = InsertedMeasurement;
       tuple.venue = "late";
-      writer->insertAt(InsertRank, schema, &tuple, [writer, complete](LookupResult result) {
+      writer->insertAt(InsertRank, schema, &tuple, [writer, complete](LocateResult result) {
 	auto ok = result.is<Offset>() && result.p<Offset>() == InsertRank + 1;
 	writer->stop([complete, ok] { complete(ok); });
       });
@@ -1354,10 +1355,10 @@ static void mixedInsertResume(Fixture &fixture)
   require(frameInfo(frame, V10, MixedSeedCount + 1), "reopen the expanded frame");
   auto key = frame->series<Series<IntDecoder>>(0);
   require(key && fixture.on<bool>(frame->shard(), [key](auto complete) {
-    key->lookup(DuplicateKey, [complete](LookupResult result) {
+    key->locate(DuplicateKey, [complete](LocateResult result) {
       complete(result.is<Offset>() && result.p<Offset>() == InsertRank);
     });
-  }), "lookup finds the inserted tuple before the old duplicates");
+  }), "locate returns the inserted tuple offset before the old duplicates");
   auto schema = ZfSchema<Mixed>::instance();
   require(fixture.append(*frame, schema, [](auto append) {
     return append(mixedTuple(MixedSeedCount));

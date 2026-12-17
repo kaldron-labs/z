@@ -135,14 +135,11 @@ static void evict(const auto &series, Zdf::BlkOffset blk)
 }
 
 struct Test {
-  using Owned = Zdf::OwnedTuple<ZfVTuple>;
-
   ZfFactory			faultFactory;
   ZmRef<TestSeries>		series;
   ZmRef<TestSeries>		followSeries;
   ZmRef<TestSeries::Reader>	reader;
   ZmRef<IntSeries::Reader>	coldReader;
-  ZuUnion<void, Owned>		ownedTuple;
   ZuDecimal			values[320];
   unsigned			errors = 0;
   unsigned			deliveries = 0;
@@ -212,7 +209,7 @@ struct Test {
 	  finish();
 	  return;
 	}
-	ZdfTestCheck(frame->bind(frame->factory()).write(
+	ZdfTestCheck(frame->write(
 	    [this, frame](Zdf::FrameWriter<ZfVTuple> writer) {
 	  ZdfTestCheck(writeFaultTuple(frame, writer, 1, 2));
 	  writer.stop([this, frame] {
@@ -233,7 +230,7 @@ struct Test {
     FaultTbl::hold([frame] {
       frame->run([] { FaultTbl::release(true); });
     });
-    ZdfTestCheck(frame->bind(frame->factory()).write([](Zdf::FrameWriter<ZfVTuple>) {
+    ZdfTestCheck(frame->write([](Zdf::FrameWriter<ZfVTuple>) {
       failure = "writerLoadFailure ready callback";
       finish();
     }, [this, frame](ZeException error) {
@@ -242,33 +239,17 @@ struct Test {
       ZdfTestCheck(ZuCSpan{msg}.find("writer_fault") >= 0);
       ZdfTestCheck(ZuCSpan{msg}.find("writer block lookup failed at offset 0") >= 0);
       frame->run([this, frame] {
-	ZdfTestCheck(frame->bind(frame->factory()).write(
+	ZdfTestCheck(frame->write(
 	    [this, frame](Zdf::FrameWriter<ZfVTuple> writer) {
 	  ZdfTestCheck(writerErrors == 1);
 	  ZdfTestCheck(writeFaultTuple(frame, writer, 3, 4));
 	  ZdfTestCheck(frame->count() == 2);
 	  writer.stop([this, frame] {
-	    afterStore([this, frame] { ownRuntimeTuple(frame); });
+	    afterStore([this, frame] { frameColdCancel(frame); });
 	  });
 	}, failTest()));
       });
     }));
-  }
-
-  void ownRuntimeTuple(ZmRef<Zdf::DataFrame> frame) {
-    frame->bind(frame->factory()).readOwned(0, 1,
-      [this](Zdf::Offset offset, Owned tuple) {
-	ZdfTestCheck(offset == 0 && bool(tuple.ptr()));
-	ownedTuple = ZuMv(tuple);
-      }, [this, frame](Zdf::ReadResult result) {
-	checkRead(result, 1, 1);
-	if (!ownedTuple.is<Owned>()) {
-	  failure = "own runtime tuple";
-	  finish();
-	  return;
-	}
-	frame->run([this, frame]() mutable { frameColdCancel(ZuMv(frame)); });
-      });
   }
 
   void frameColdCancel(ZmRef<Zdf::DataFrame> frame) {
@@ -279,19 +260,12 @@ struct Test {
       return;
     }
     evict(component, 0);
-    FaultTbl::hold([this, original = frame.ptr()] {
+    FaultTbl::hold([this] {
       ZdfTestCheck(coldReader && coldReader->offset() == 0);
-      coldReader->stop([this, original] {
+      coldReader->stop([this] {
 	ZdfTestCheck(coldReader->stopped());
 	coldReader = nullptr;
-	store->openDF({"", "writer_fault"}, [this, original](auto reopened) {
-	  auto &tuple = ownedTuple.p<Owned>();
-	  auto tupleSchema = tuple->schema;
-	  ZdfTestCheck(reopened.ptr() == original && tupleSchema == original->factory());
-	  ZdfTestCheck(tupleSchema->fields[0]->get.get<ZfFieldTC::UInt64>(tuple.ptr(), 0) == 1);
-	  ownedTuple.null();
-	  finishedTests();
-	});
+	finishedTests();
       });
       FaultTbl::release(false);
     });
@@ -434,7 +408,7 @@ struct Test {
   }
   void run_read5() {
     ZdfTestCheck(series->blkCount() == 1);
-    series->lookup(1, ZuDecimal{42}, [this](Zdf::LookupResult result) {
+    series->locate(1, ZuDecimal{42}, [this](Zdf::LocateResult result) {
       ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == 1);
       boundedRead();
     });
@@ -486,7 +460,7 @@ struct Test {
     constexpr auto last = Zdf::Offset(2) * Zdf::MaxBlkCount;
     const ZuDecimal target{"43.09"};
     series->write([this, target](auto writer) {
-      series->lookup(0, target, [this, writer](Zdf::LookupResult result) {
+      series->locate(0, target, [this, writer](Zdf::LocateResult result) {
 	ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == last);
 	writer->stop([this] { readLaterBlock(); });
       });
@@ -495,7 +469,7 @@ struct Test {
   void readLaterBlock() {
     constexpr auto last = Zdf::Offset(2) * Zdf::MaxBlkCount;
     const ZuDecimal target{"43.09"};
-    series->lookup(0, target, [this, target](Zdf::LookupResult result) {
+    series->locate(0, target, [this, target](Zdf::LocateResult result) {
       ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == last);
       series->read(last, values, [this, target](Zdf::ReadResult tail) {
 	checkRead(tail, 1, last + 1);
@@ -539,7 +513,7 @@ struct Test {
 	finish();
 	return;
       }
-      opened->lookup(0, rolloverValue(count), [this, opened](Zdf::LookupResult result) {
+      opened->locate(0, rolloverValue(count), [this, opened](Zdf::LocateResult result) {
 	ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == count - 1);
 	opened->read(count - 1, {values, 2}, [this](Zdf::ReadResult tail) {
 	  checkRead(tail, 2, count + 1);
@@ -891,7 +865,7 @@ static void purgeBoundary()
   if (!series) return;
   ZuCheck(ZmBlock<bool>{}([&series](auto done) {
     series->run([&series, done = ZmFn<void(bool)>{ZuMv(done)}] {
-      series->lookup(0, ZuDecimal{1}, [&series, done](LookupResult result) {
+      series->locate(0, ZuDecimal{1}, [&series, done](LocateResult result) {
 	if (!result.is<Offset>() || result.p<Offset>() != PurgeOffset) {
 	  done(false);
 	  return;
@@ -1082,7 +1056,7 @@ static bool insertString(
     ZuCArray<16> input{text};
     if (!writer->insertAt(rank, input, [
       series, writer, rank, reject, count, entries, done
-    ](LookupResult result) {
+    ](LocateResult result) {
       bool ok = reject ?
 	result.type() && series->count() == count && series->dictEntries() == entries :
 	!result.type() && result.p<Offset>() == rank + 1 && series->count() == count + 1;
@@ -1369,7 +1343,7 @@ static void integerOrdered(Zdf::IDString name)
       writer->stop([done] { done(false); });
       return;
     }
-    series->lookup(IntegerKey, [writer, done](LookupResult result) {
+    series->locate(IntegerKey, [writer, done](LocateResult result) {
       bool ok = result.is<Offset>() && result.p<Offset>() == PurgeOffset - 1;
       writer->stop([ok, done] { done(ok); });
     });
@@ -1378,7 +1352,7 @@ static void integerOrdered(Zdf::IDString name)
   if (!seeded) return;
   ZuCheck(onSeries(series.ptr(), [&series](auto done) {
     evict(series, IndexBlkSize - 1);
-    series->lookup(IntegerKey, [done](LookupResult result) {
+    series->locate(IntegerKey, [done](LocateResult result) {
       done(result.is<Offset>() && result.p<Offset>() == PurgeOffset - 1);
     });
   }));
@@ -1402,7 +1376,7 @@ static void integerOrdered(Zdf::IDString name)
       writer->stop([done] { done(false); });
       return;
     }
-    series->lookup(IntegerKey + 1, [writer, done](LookupResult result) {
+    series->locate(IntegerKey + 1, [writer, done](LocateResult result) {
       bool ok = result.is<Offset>() && result.p<Offset>() == PurgeOffset + 1;
       writer->stop([ok, done] { done(ok); });
     });
@@ -1414,7 +1388,7 @@ static void integerOrdered(Zdf::IDString name)
     const auto offset = offsets[i];
     ZuCheck(onSeries(series.ptr(), [&series, key, offset](auto done) {
       evict(series, IndexBlkSize);
-      series->lookup(key, [offset, done](LookupResult result) {
+      series->locate(key, [offset, done](LocateResult result) {
 	done(result.is<Offset>() && result.p<Offset>() == offset);
       });
     }));
@@ -1663,7 +1637,7 @@ static bool storedSplice(Zdf::IDString name, SpliceCase input, bool reloaded, un
       seedSplice(series.ptr(), writer, input);
     if (!ready || !writer->insertAt(input.rank, seriesValue<Decoder>(input.added<PValue>()), [
       series, writer, input, blocks, values, done
-    ](LookupResult result) {
+    ](LocateResult result) {
       auto ok = !result.type() && result.p<Offset>() == input.rank + 1 &&
 	series->blkCount() == blocks;
       if (!ok) { writer->stop([done] { done(false); }); return; }
@@ -1774,12 +1748,12 @@ static void insertBoundaries()
   ZuCheck(series);
   if (!series) return;
   auto inserted = withWriter(series.ptr(), [series](auto writer, auto done) {
-    writer->insertAt(PurgeOffset - 1, ZuDecimal{0}, [series, writer, done](LookupResult result) {
+    writer->insertAt(PurgeOffset - 1, ZuDecimal{0}, [series, writer, done](LocateResult result) {
       if (!result.type() || series->count() != PurgeOffset + 2) {
 	writer->stop([done] { done(false); });
 	return;
       }
-      writer->insertAt(PurgeOffset, ZuDecimal{1}, [writer, done](LookupResult result) {
+      writer->insertAt(PurgeOffset, ZuDecimal{1}, [writer, done](LocateResult result) {
 	bool ok = !result.type() && result.p<Offset>() == PurgeOffset + 1;
 	writer->stop([done, ok] { done(ok); });
       });
@@ -1799,7 +1773,7 @@ static void insertBoundaries()
       if (result.type() || result.p<ReadRange>().filled != 3 ||
 	  retained[0] != ZuDecimal{1} || retained[1] != ZuDecimal{2} ||
 	  retained[2] != ZuDecimal{3}) { done(false); return; }
-      series->lookup(ZuDecimal{2}, [done](LookupResult result) {
+      series->locate(ZuDecimal{2}, [done](LocateResult result) {
 	done(!result.type() && result.p<Offset>() == PurgeOffset + 1);
       });
     });
@@ -1860,7 +1834,7 @@ static bool timedInserts(
       if (cold) evict(series, 0);
       auto reads = FaultTbl::payloadReads();
       auto start = Zm::monotonicNS();
-      if (!writer->insertAt(rank, 7, [writer, done, start, reads, &sample](LookupResult result) {
+      if (!writer->insertAt(rank, 7, [writer, done, start, reads, &sample](LocateResult result) {
 	sample.ns += Zm::monotonicNS() - start;
 	sample.reads += FaultTbl::payloadReads() - reads;
 	bool ok = result.is<Offset>() && result.p<Offset>() == rank + 1;
@@ -1874,7 +1848,7 @@ static bool timedInserts(
     if (!writer->write(8)) { writer->stop([done] { done(false); }); return; }
     writer->stop([series, count, done] {
       int128_t expected = 8;
-      series->lookup(expected, [count, done](LookupResult result) {
+      series->locate(expected, [count, done](LocateResult result) {
 	done(result.is<Offset>() && result.p<Offset>() == count + Repeats + 1);
       });
     });
@@ -2014,7 +1988,6 @@ int main(int argc, char **argv)
       test.reader = nullptr;
       if (test.coldReader) test.coldReader->stop();
       test.coldReader = nullptr;
-      test.ownedTuple.null();
       test.followSeries = nullptr;
       test.series = nullptr;
       drained.post();

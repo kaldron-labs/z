@@ -26,9 +26,9 @@ static int followTrade(Store &store)
   return zdfexample::wait<int>([&store, &writer](auto done) {
     auto schema = ZfSchema<Trade>::instance();
     store.openDF({"market", "trades"}, {1, 0, 0}, schema, OpenMode::CreateIfMissing,
-      [&writer, schema, done](auto frame) {
+      [&writer, done](ZmRef<DataFrame> frame) {
 	if (!frame) { done(1); return; }
-	if (!frame->bind(schema).write([frame, &writer, done](auto ready) {
+	if (!frame->write<Trade>([frame, &writer, done](auto ready) {
 	  writer = ZuMv(ready);
 	  if (!writer.write({10, 101.5, 5}) || !writer.write({20, 102.5, 7})) return;
 	  const SeriesIndex selection[]{

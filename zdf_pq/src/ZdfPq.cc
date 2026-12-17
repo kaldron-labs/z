@@ -317,8 +317,7 @@ private:
     m_frame = ZuMv(frame);
     bindConstants(*m_frame);
     if (!validTime(*m_frame) || !matchConstants(*m_frame)) return;
-    auto binding = m_frame->bind(static_cast<ZfVSchema *>(&m_schema));
-    if (!binding->write({}, [
+    if (!m_frame->write(&m_schema, [
       self = ZmRef{this}
     ](ZmRef<DFWriter> writer) { self->ready(ZuMv(writer)); }, [
       self = ZmRef{this}
@@ -371,7 +370,7 @@ private:
   }
 
   bool sameFrame() {
-    if (m_frame->frameKey().name == m_key.name) return true;
+    if (m_frame->key().name == m_key.name) return true;
     drain([self = ZmRef{this}] {
       if (!!self->m_report.issue.event) self->complete();
       else self->open();
@@ -382,7 +381,7 @@ private:
   void late() {
     m_frame->locateTime(m_timeValue, [
       self = ZmRef{this}
-    ](Offset, LookupResult result) {
+    ](Offset, LocateResult result) {
       if (result.type()) { self->finish(ZuMv(result.p<Event>())); return; }
       if (!!self->m_report.issue.event) { self->finish(); return; }
       ++self->m_report.rowsSubmitted;
@@ -391,7 +390,7 @@ private:
       self->m_sentRow = self->m_row.index;
       self->m_writer->insertAt(result.p<Offset>(), &self->m_schema, self->m_tuple.ptr(), [
 	self
-      ](LookupResult inserted) {
+      ](LocateResult inserted) {
 	if (inserted.type()) { self->finish(ZuMv(inserted.p<Event>())); return; }
 	self->m_report.rowsCompleted += self->m_pending;
 	self->m_pending = 0;
@@ -409,7 +408,7 @@ private:
   void writerError(Event event) {
     if (!m_report.issue.event) {
       if (m_pending)
-	m_report.issue = {ZuMv(event), m_frame->frameKey(), {}, m_sentRow, m_sentGroup};
+	m_report.issue = {ZuMv(event), m_frame->key(), {}, m_sentRow, m_sentGroup};
       else
 	m_report.issue = issue(ZuMv(event), {});
     }

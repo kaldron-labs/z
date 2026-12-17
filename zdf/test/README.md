@@ -9,17 +9,23 @@ make -C zdf test
 | Program | Coverage |
 | --- | --- |
 | `ZdfCompressTest` | Exact prefix and payload bytes for both integer and decimal histograms, signed predictor wrap, short-buffer retry, and resume for each predictor mode |
-| `ZdfStoreTest` | Catalog opens across two shards, native and runtime integer bindings, projection bounds, timestamp providers, epoch defaults, and schema compatibility |
+| `ZdfStoreTest` | Catalog opens across two shards, native and runtime integer conversions, projection bounds, timestamp providers, epoch defaults, and schema compatibility |
 | `ZdfOpenFailureTest` | Startup scan, catalog lookup, integer and decimal block-index failures, block-save failures, and contention for the last usable series ID |
 | `ZdfSeriesTest` | Integer and decimal reads, later-block lookup, resumed append, purge and abort recovery, cold block failures, and reader cancellation |
 | `ZdfTest` | Typed buffers and keys, retention, direct writer notifications, reentrant appends, and repair |
-| `ZdfFloatTest` | Mixed integer and floating-point projections, indexed continuations, and native and runtime subscribers |
+| `ZdfFloatTest` | Mixed integer and floating-point projections, indexed continuations, and native, runtime and bulk subscribers |
 | `ZdfStatsTest` | Incremental statistics, including count and extrema |
+
+`ZdfFloatTest` follows an index into unequal buffers, pauses during
+replay and checks consecutive offsets across the captured replay end.
+It covers full and partial live batches, nested writes, zero-capacity
+rejection and cancellation with a pending flush. `ZdfTest` follows a
+timestamp into label and integer buffers across an implicit null prefix.
 
 The integer series tests cover nulls, both usable signed 128-bit limits,
 wrapping predictor differences and a difference with the null bit pattern.
 For plain, delta and delta-of-delta encoding they force byte-limited and
-4,096-value rollover independently, then check resumed writes and lookup
+4,096-value rollover independently, then check resumed writes and `locate()`
 across block boundaries. Duplicate keys return the earliest retained match
 after payload eviction, purge and writer reacquisition.
 
@@ -33,7 +39,7 @@ byte-limited splits, saturated physical repeat codes, an empty series, an
 exact block seam, a historical split ahead of a live tail, and insertion on
 both sides of the retained boundary after purge.
 
-The binding tests round-trip nulls and usable limits for every signed and
+The dataframe tests round-trip nulls and usable limits for every signed and
 unsigned integer field through native objects and runtime tuples. A non-null
 `UInt128` above the signed 128-bit maximum reports the field and logical
 offset before any series advances or subscriber receives a tuple. The tests
@@ -50,7 +56,7 @@ that shutdown drains the remaining work.
 Block-save tests abort a pinned payload and remove a resumed block's header
 before final save or rollover. They check that the dataframe writer reports
 the error before stop completes and the application receives the Zdb failure
-callback. Retained handles to a sibling series reject reads, lookups and
+callback. Retained handles to a sibling series reject reads, `locate()` calls and
 writes. Paused subscriptions report closure on the frame and the sibling.
 A separate backing-store fault exercises the Zdb callback after local commit
 acceptance. The interrupted-extension SQLite fixtures verify that same-minor
@@ -81,7 +87,7 @@ verify ID recovery across value families, ID exhaustion and retained
 offsets after purge.
 
 A mixed dataframe scenario stores an indexed `Int128` sequence, a decimal,
-a timestamp and a floating-point value. After restart, lookup finds the
+a timestamp and a floating-point value. After restart, `locate()` finds the
 first of two identical keys spanning the 4,096-value boundary. The
 follower replays both tuples and delivers one subsequent live append at
 offset 4,097. A final process verifies that all 4,098 tuples persist and
@@ -98,10 +104,13 @@ and reuse an early code after purging its original block. Run the
 memory-backed string cases alone with `ZDF_TEST_STRINGS=1`.
 
 `ZdfStoreTest` checks independent application limits and per-series
-budgets. It compares native owning and borrowed fields with runtime
+budgets. It compares native owning fields with runtime
 tuples, including a frame ID and constant. `ZdfTest` checks time and
 offset projections, label addresses through dictionary growth, historical
-and live subscriptions, reentrancy, late insertion and cancellation.
+and live subscriptions, reentrancy and cancellation. A tail `insertAt()`
+delivers a live tuple whose callback appends another tuple. The test stops
+all followers before inserting historical tuples and checks the result
+with a new reader.
 
 `ZdfPersistenceTest` reopens each disposable SQLite store in fresh
 processes. The string scenarios check a resumed partial tail, a dictionary

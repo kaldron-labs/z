@@ -76,7 +76,7 @@ static int import(
   bool ready = false;
   auto writer = zdfexample::wait<FrameWriter<ZfVTuple>>([frame, &ready](auto done) {
     frame->run([frame, &ready, done] {
-      if (!frame->bind(frame->factory()).write([&ready, done](auto writer) {
+      if (!frame->write([&ready, done](auto writer) {
 	ready = true;
 	done(ZuMv(writer));
       }, [&ready, done](ZeException error) {

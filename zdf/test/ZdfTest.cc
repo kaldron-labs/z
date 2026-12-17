@@ -199,7 +199,6 @@ struct Test {
     void error(ZeException e) { projectionError(ZuMv(e)); }
   };
 
-  auto binding() { return df->bind(ZfSchema<Frame>::instance()); }
 
   template <typename L>
   static void open(ZuCSpan name, L fn) {
@@ -235,7 +234,7 @@ struct Test {
   void frameBusyPrefix(Next next) {
     auto series = df->series<ZuIf<I == First, IntSeries, DecimalSeries>>(I);
     ZdfTestCheck(series->write([this, next](auto held) {
-      ZdfTestCheck(!binding().write(
+      ZdfTestCheck(!df->write<Frame>(
 	[](auto) { failure = "frameBusyPrefix ready callback"; },
 	[](ZeException) { failure = "frameBusyPrefix error callback"; }));
       ZdfTestCheck(!held->failed() && held->series());
@@ -257,7 +256,7 @@ struct Test {
   }
 
   void acquire() {
-    binding().write({this, ZmFnPtr<&Test::run_write>{}}, [](ZeException error) {
+    df->write<Frame>({this, ZmFnPtr<&Test::run_write>{}}, [](ZeException error) {
       ZiLogEvent(ZuMv(error));
       failure = "data frame write failed";
       finish();
@@ -336,7 +335,7 @@ struct Test {
       }, {}, ZmFnPtr<&Test::projectionError>{});
     scalar = df->series<IntSeries>(First)->follow(Zdf::MaxOffset, ScalarRx{this});
     df->run([this] {
-      ZdfTestCheck(binding().write([this](DFWriter w) {
+      ZdfTestCheck(df->write<Frame>([this](DFWriter w) {
 	tupleWriter = ZuMv(w);
 	auto first = df->series<IntSeries>(First);
 	auto next = df->series<DecimalSeries>(Second);
@@ -415,7 +414,7 @@ struct Test {
   }
 
   void tupleNotifyFailure() {
-    ZdfTestCheck(binding().write([this](DFWriter w) {
+    ZdfTestCheck(df->write<Frame>([this](DFWriter w) {
       auto series = df->series<DecimalSeries>(Second);
       tupleWriter = ZuMv(w);
       series->stopWriting([this, series] {
@@ -427,7 +426,7 @@ struct Test {
 	wide->stop();
 	tupleWriter.stop([this, series, offset] {
 	  tupleWriter = {};
-	  ZdfTestCheck(binding().write([](auto) {
+	  ZdfTestCheck(df->write<Frame>([](auto) {
 	    failure = "unaligned writer unexpectedly ready";
 	  }, [this](ZeException error) {
 	    ZdfTestCheck(!!error);
@@ -453,7 +452,7 @@ struct Test {
     wide = followWide();
     forwarding = df->series<DecimalSeries>(Second)->follow(Zdf::MaxOffset, StopWriterRx{this});
     df->run([this, offset, calls] {
-      ZdfTestCheck(binding().write([this, offset, calls](DFWriter w) {
+      ZdfTestCheck(df->write<Frame>([this, offset, calls](DFWriter w) {
 	tupleWriter = ZuMv(w);
 	tupleWriter.write(Frame{offset, second(offset)});
 	ZdfTestCheck(wideCalls == calls + 1 && wide->offset() == offset + 1);
@@ -468,10 +467,10 @@ struct Test {
     Zdf::FrameKey key{"unit", "retained_frame"};
     auto schema = ZfSchema<RetainedSeed>::instance();
     store->openDF(key, Version, schema, Zdf::OpenMode::CreateIfMissing,
-      [this, key, schema](ZmRef<DF> frame) {
+      [this, key](ZmRef<DF> frame) {
 	if (!frame) { failure = "retention seed open"; finish(); return; }
 	auto shard = frame->shard();
-	ZdfTestCheck(frame->bind(schema).write([this, key, shard](auto writer) {
+	ZdfTestCheck(frame->write<RetainedSeed>([this, key, shard](auto writer) {
 	  for (uint64_t i = 0; i < 100; ++i)
 	    if (!writer.write({i})) return;
 	  writer.stop([this, key, shard] {
@@ -496,7 +495,7 @@ struct Test {
       projectionRetention();
       return;
     }
-    ZdfTestCheck(binding().write([this](DFWriter writer) {
+    ZdfTestCheck(df->write<Frame>([this](DFWriter writer) {
       auto series = df->series<DecimalSeries>(Second);
       for (auto offset = df->count(); series->blkCount() <= Zdf::IndexBlkSize; ++offset) {
 	if (!writer.write({offset, second(offset)})) return;
@@ -518,7 +517,7 @@ struct Test {
 
   void appendRetained() {
     auto offset = df->count();
-    ZdfTestCheck(binding().write([this, offset](auto writer) {
+    ZdfTestCheck(df->write<Frame>([this, offset](auto writer) {
       ZdfTestCheck(writer.write({offset, second(offset)}));
       ZdfTestCheck(df->count() == offset + 1);
       writer.stop([this] { projectionRetention(); });
@@ -614,7 +613,7 @@ struct VenueTest {
   int128_t			seq[Batch];
   Offset			next = 0, bound = History - 2, runtimeNext = History - 2;
   unsigned			handoffs = 0, errors = 0, stops = 0;
-  bool				guarding = false, edited = false;
+  bool				guarding = false;
 
   static ZuTime stamp(Offset key) { return ZuTime{0, int64_t(key)}; }
 
@@ -636,8 +635,7 @@ struct VenueTest {
   }
 
   void guard(bool stop) {
-    auto binding = frame->bind(ZfSchema<GuardedTrade>::instance());
-    auto accepted = binding.write([this, stop](auto w) {
+    auto accepted = frame->write<GuardedTrade>([this, stop](auto w) {
       GuardedTrade tuple{stop ? stamp(10) : ZuTime{}, {}};
       if (stop) tuple.stop = {&w, [](auto w) { w->stop(); }};
       guarding = true;
@@ -665,8 +663,7 @@ struct VenueTest {
     store->openDF(key, Version, ZfSchema<TradeSeed>::instance(),
       OpenMode::CreateIfMissing, ZuTime{0}, [this, key](ZmRef<DF> df) {
 	if (!df) { failure = "trade seed open"; finish(); return; }
-	auto binding = df->bind(ZfSchema<TradeSeed>::instance());
-	if (!binding.write([this, key](auto w) {
+	if (!df->write<TradeSeed>([this, key](auto w) {
 	  for (unsigned i = 0; i < Prefix; ++i)
 	    if (!w.write({stamp(i<<1), i<<1})) return;
 	  w.stop([this, key] {
@@ -688,8 +685,7 @@ struct VenueTest {
     if (!df) { failure = "trade frame open"; finish(); return; }
     frame = ZuMv(df);
     ZdfTestCheck(frame->start(Venue) == Prefix);
-    auto binding = frame->bind(ZfSchema<Trade>::instance());
-    if (!binding.write({this, [](VenueTest *self, Writer w) {
+    if (!frame->write<Trade>({this, [](VenueTest *self, Writer w) {
       self->writer = ZuMv(w);
       if (!self->append(Prefix)) return;
       const Zdf::ReadSeries selection[]{{Venue, ZuSpan<ZuCSpan>{&self->first, 1}}};
@@ -738,7 +734,7 @@ struct VenueTest {
 	ZdfTestCheck(labels[i] == label(rank) && seq[i] == int128_t(rank<<1));
 	if (rank == Prefix) ZdfTestCheck(labels[i].data() == first.data());
       }
-      if (query == 2) replay();
+      if (query == 2) bulkReplay();
       else project(query + 1);
     };
     switch (query) {
@@ -746,6 +742,25 @@ struct VenueTest {
       case 1: frame->readBy(Sequence, int128_t(0), inputs, ZuMv(done)); break;
       case 2: frame->readTime(stamp((firstRank<<1) - 1), inputs, ZuMv(done)); break;
     }
+  }
+
+  void bulkReplay() {
+    const Zdf::ReadSeries inputs[]{
+      {Venue, ZuSpan<ZuCSpan>{labels}}, {Sequence, ZuSpan<int128_t>{seq}}
+    };
+    follower = frame->followTime(stamp(0), inputs,
+      [this](Zdf::FollowCtrl &, Zdf::ReadRange range) {
+	ZdfTestCheck(range.next == next + range.filled && labels[Batch] == "guard");
+	ZdfTestCheck(range.filled == Batch || range.next == History);
+	for (unsigned i = 0; i < range.filled; ++i, ++next)
+	  ZdfTestCheck(labels[i] == label(next) && seq[i] == int128_t(next<<1));
+      }, [this] {
+	ZdfTestCheck(next == History);
+	follower->stop([this] {
+	  next = 0;
+	  replay();
+	});
+      }, Error{});
   }
 
   void replay() {
@@ -759,7 +774,6 @@ struct VenueTest {
   }
 
   void value(Zdf::FollowCtrl &ctrl, Offset rank, const ZfVTuple &tuple) {
-    if (edited) { replayEdit(ctrl, rank, tuple); return; }
     auto view = tuple.schema->fields[0]->get.get<ZfFieldTC::String>(&tuple, 0);
     auto seq = tuple.schema->fields[1]->get.get<ZfFieldTC::UInt64>(&tuple, 1);
     ZdfTestCheck(rank == next++ && view == label(rank) && seq == (rank<<1));
@@ -782,13 +796,13 @@ struct VenueTest {
       if (++self->handoffs == 3)
 	self->frame->run({self, ZmFnPtr<&VenueTest::live>{}});
     }};
-    native = frame->bind(ZfSchema<Trade>::instance()).follow(bound,
+    native = frame->follow<Trade>(bound,
       {this, [](VenueTest *self, Offset rank, const Trade &tuple) {
 	ZdfTestCheck(rank == self->bound++ && tuple.venue == label(rank));
 	ZdfTestCheck(tuple.seq == rank<<1 && tuple.time == stamp(rank<<1));
       }}, caughtUp, Error{});
     auto factory = frame->factory();
-    runtime = frame->bind(factory).follow(runtimeNext,
+    runtime = frame->follow(runtimeNext,
       [this, factory](Offset rank, const ZfVTuple &tuple) {
 	auto venue = factory->fields[Venue]->get.get<ZfFieldTC::String>(&tuple, Venue);
 	ZdfTestCheck(rank == runtimeNext++ && venue == label(rank));
@@ -799,8 +813,13 @@ struct VenueTest {
 
   void live() {
     ZdfTestCheck(bound == History && runtimeNext == History);
-    if (!append(History)) return;
-    ZdfTestCheck(next == History + 2);
+    writer.insertAt(History, {stamp(History<<1), History<<1, "X"},
+      {this, ZmFnPtr<&VenueTest::appended>{}});
+  }
+
+  void appended(Zdf::LocateResult result) {
+    if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
+    ZdfTestCheck(result.p<0>() == History + 1 && next == History + 2);
     follower->pause();
     if (!append(History + 2)) return;
     ZdfTestCheck(next == History + 2);
@@ -810,44 +829,44 @@ struct VenueTest {
     runtime->stop();
     native = {};
     runtime = {};
-    follower->pause();
+    follower->stop();
+    follower = {};
     writer.insertAt(2, {stamp(20), 20, "discard"}, {this, ZmFnPtr<&VenueTest::rejected>{}});
   }
 
-  void rejected(Zdf::LookupResult result) {
+  void rejected(Zdf::LocateResult result) {
     ZdfTestCheck(result.type() && frame->count() == History + 3);
     auto series = frame->series<Zdf::StringSeries>(Venue);
     ZdfTestCheck(series->dictEntries() == History - Prefix + 1);
     writer.insertAt(2, {stamp(3), 3, {}}, {this, ZmFnPtr<&VenueTest::implicit>{}});
   }
 
-  void implicit(Zdf::LookupResult result) {
+  void implicit(Zdf::LocateResult result) {
     if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
     ZdfTestCheck(result.p<0>() == 3 && frame->start(Venue) == Prefix + 1);
-    ZdfTestCheck(follower->paused() && follower->offset() == 2);
     Label text{"XNYS"};
     writer.insertAt(1, {stamp(1), 1, text}, {this, ZmFnPtr<&VenueTest::materialized>{}});
     text[0] = '?';
   }
 
-  void materialized(Zdf::LookupResult result) {
+  void materialized(Zdf::LocateResult result) {
     if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
     ZdfTestCheck(result.p<0>() == 2 && frame->start(Venue) == 1);
-    ZdfTestCheck(follower->paused() && follower->offset() == 1);
     // The time and sequence blocks rolled over at the count limit.
     constexpr Offset key = ((Zdf::MaxBlkCount - 2)<<1) - 1;
     writer.insertAt(Zdf::MaxBlkCount, {stamp(key), key, "BATS"},
       {this, ZmFnPtr<&VenueTest::seam>{}});
   }
 
-  void seam(Zdf::LookupResult result) {
+  void seam(Zdf::LocateResult result) {
     if (result.type()) { Test::projectionError(ZuMv(result.p<1>())); return; }
     ZdfTestCheck(result.p<0>() == Zdf::MaxBlkCount + 1);
     ZdfTestCheck(frame->count() == History + 6 && next == History + 3);
     if (!append(History + 3)) return;
     next = 1;
-    edited = true;
-    follower->resume();
+    const Zdf::SeriesIndex inputs[]{Venue, Sequence};
+    follower = frame->follow(next, inputs,
+      {this, ZmFnPtr<&VenueTest::replayEdit>{}}, {}, Error{});
   }
 
   void replayEdit(Zdf::FollowCtrl &ctrl, Offset rank, const ZfVTuple &tuple) {
