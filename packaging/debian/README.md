@@ -22,6 +22,9 @@ cpack --config build-deb/CPackConfig.cmake -B packages
 Each selected library has a runtime package. `zof-dev` contains the
 selected headers and build metadata and depends on the corresponding runtime
 packages at the same release. Tools and packet plugins have their own packages.
+Select `comp_snappy`, `comp_lz4`, or `comp_zstd` to build the corresponding
+`zof-comp-snappy`, `zof-comp-lz4`, or `zof-comp-zstd` runtime package.
+Each depends on the same release of `libzof-comp` and includes its codec notices.
 A fully selected bundle has a metapackage. The corresponding `.ddeb` files
 contain debug symbols. Install the desired packages with APT so it resolves their
 system and Z dependencies. Use the package manager to remove them.
