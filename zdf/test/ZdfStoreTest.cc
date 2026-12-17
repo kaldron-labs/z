@@ -88,13 +88,13 @@ struct ConstantTuple {
   ZuCSpan		venue;
 };
 ZfStruct(, ConstantTuple,
-  (symbol,	(Keys<0>),	String),
-  (currency,,			String),
-  (tick,,			Decimal),
-  (maximum,,			Int128),
-  (multiplier,,			Float),
-  (close,	(Series),	Float),
-  (venue,	(Series),	String));
+  (symbol,	(Keys<0>),		String),
+  (currency,,				String),
+  (tick,,				Decimal),
+  (maximum,,				Int128),
+  (multiplier,,				Float),
+  (close,	(Series),		Float),
+  (venue,	(Series, Keys<1>),	String));
 
 struct IDTuple {
   Zdf::FrameString	symbol;
@@ -183,10 +183,10 @@ struct VenueTick {
   double		price;
 };
 ZfStruct(, VenueTick,
-  (price,	(Series),	Float),
-  (venue,	(Series),	String),
-  (market,	(Series),	String),
-  (quantity,	(Series),	UInt128));
+  (price,	(Series),		Float),
+  (venue,	(Series, Keys<1>),	String),
+  (market,	(Series, Keys<1>),	String),
+  (quantity,	(Series),		UInt128));
 
 struct VenueGetters {
   unsigned	venueCalls = 0;
@@ -204,10 +204,10 @@ struct VenueInput {
   ZuCSpan market() const { ++calls->marketCalls; return code; }
 };
 ZfStruct(, VenueInput,
-  (price,		(Series),	Float),
-  ((venue, RdFn),	(Series),	String),
-  ((market, RdFn),	(Series),	String),
-  (quantity,		(Series),	UInt128));
+  (price,		(Series),		Float),
+  ((venue, RdFn),	(Series, Keys<1>),	String),
+  ((market, RdFn),	(Series, Keys<1>),	String),
+  (quantity,		(Series),		UInt128));
 
 struct TickSize {
   double	price;
@@ -471,7 +471,7 @@ static void frameConstants()
     done(frame->count() == 2 && frame->seriesList().length() == 2 &&
       frame->seriesList()[0].field->id == "close" &&
       frame->seriesList()[1].field->id == "venue" &&
-      frame->series<StringSeries>(1) && frame->series<StringSeries>(1)->dictEntries() == 2);
+      frame->series<SymSeries>(1) && frame->series<SymSeries>(1)->dictEntries() == 2);
   }));
 
   auto idOnly = open<IDTuple>({"const", "MSFT"}, {1, 0, 0});
@@ -567,7 +567,10 @@ static void stringProperties()
   ZuCheck(unsupported(TC::String, Prop::Delta2()));
   ZuCheck(unsupported(TC::CString));
   ZuCheck(unsupported(TC::StringVec));
-  ZuCheck(unsupported(TC::Bytes));
+  ZuCheck(!unsupported(TC::Bytes));
+  ZuCheck(unsupported(TC::Bytes, Prop::Index()));
+  ZuCheck(unsupported(TC::Bytes, Prop::Delta()));
+  ZuCheck(unsupported(TC::Bytes, Prop::Delta2()));
 }
 
 static void stringBindings()
@@ -583,7 +586,7 @@ static void stringBindings()
   auto frame = open<VenueTick>(key, {1, 1, 0}, OpenMode::FindOnly);
   ZuCheck(frame && frame->start(1) == 1 && frame->start(2) == 1);
   if (!frame) return;
-  ZuCheck(frame->series<StringSeries>(1) && !frame->series<Series<IntDecoder>>(1));
+  ZuCheck(frame->series<SymSeries>(1) && !frame->series<Series<IntDecoder>>(1));
   ZuCheck(append<VenueTick>(frame, [](auto &writer) {
     return writer.write({"XNAS", "US", 10, 2.}) && writer.write({"", "CA", 20, 3.});
   }));
@@ -605,8 +608,8 @@ static void stringBindings()
   ZuCheck(reject("MX", 30, "market", "dictEntries"));
   ZuCheck(reject("CA", uint128_t(ZuCmp<int128_t>::maximum()) + 1, "quantity", "UInt128"));
   ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
-    auto venue = frame->series<StringSeries>(1);
-    auto market = frame->series<StringSeries>(2);
+    auto venue = frame->series<SymSeries>(1);
+    auto market = frame->series<SymSeries>(2);
     bool aligned = frame->count() == 3;
     for (const auto &info : frame->seriesList()) aligned &= info.end() == 3;
     done(aligned && venue && market &&
@@ -667,7 +670,7 @@ static void stringBindings()
     }, [done, &complete](ReadResult result) { done(complete(ZuMv(result))); });
   }));
 
-  auto component = frame->series<StringSeries>(1);
+  auto component = frame->series<SymSeries>(1);
   frame = {};
   ZuCheck(component);
   if (!component) return;
@@ -1068,8 +1071,8 @@ static void standaloneNames()
   ZuCheck(!ZmBlock<ZmRef<TimeSeries>>{}([&name](auto done) {
     store->openTimeSeries<true>(shard, name, ZuTime{0}, ZuMv(done));
   }));
-  ZuCheck(!ZmBlock<ZmRef<StringSeries>>{}([&name](auto done) {
-    store->openStringSeries<true>(shard, name, ZuMv(done));
+  ZuCheck(!ZmBlock<ZmRef<SymSeries>>{}([&name](auto done) {
+    store->openSymSeries<true>(shard, name, ZuMv(done));
   }));
   ZuCheck(store->seriesTbl()->count() == rows);
 }
@@ -1117,15 +1120,15 @@ static void dictionaries()
   ZuTestScope(dictionaries);
   using namespace Zdf;
   auto labels = [](IDString name) {
-    return ZmBlock<ZmRef<StringSeries>>{}([&name](auto done) {
-      store->openStringSeries<true>(0, name, ZuMv(done));
+    return ZmBlock<ZmRef<SymSeries>>{}([&name](auto done) {
+      store->openSymSeries<true>(0, name, ZuMv(done));
     });
   };
   ZuCheck(!labels("@df/1:n1:k/0"));
   auto venue = labels("venue"), market = labels("market");
   ZuCheck(venue && market && venue->id() != market->id());
   if (!venue || !market) return;
-  auto fill = [](const ZmRef<StringSeries> &series) {
+  auto fill = [](const ZmRef<SymSeries> &series) {
     bool acquired = false, failed = false;
     return onShard<bool>(0, [series, &acquired, &failed](auto done) {
       if (!series->write([series, done, &acquired, &failed](auto writer) {
@@ -1148,6 +1151,77 @@ static void dictionaries()
   ZuCheck(!ZmBlock<ZmRef<Series<IntDecoder>>>{}([](auto done) {
     store->openSeries<IntDecoder, true>(0, "venue", ZuMv(done));
   }));
+}
+
+template <bool Create>
+static ZmRef<Zdf::StrSeries> openText(
+  Zdf::Shard shard, Zdf::IDString name, Zdf::Compression::T policy = Zdf::Compression::Raw)
+{
+  return ZmBlock<ZmRef<Zdf::StrSeries>>{}([&name, shard, policy](auto done) {
+    store->openStrSeries<Create>(shard, name, ZuMv(done), policy);
+  });
+}
+
+static void directPolicies()
+{
+  ZuTestScope(directPolicies);
+  using namespace Zdf;
+  auto rows = store->seriesTbl()->count();
+  auto dictRows = store->dictTbl()->count();
+  ZuCheck(!openText<true>(0, "invalid-policy", Compression::T(255)));
+  ZuCheck(rows == store->seriesTbl()->count());
+  ZuCheck(openText<true>(0, "invalid-policy"));
+
+  bool havePlugins = bool(ZuCSpan{getenv("ZDF_LIBDIR")});
+  if (!havePlugins) {
+    ZuCheck(!openText<true>(1, "missing-plugin", Compression::Lz4));
+    ZuCheck(openText<true>(1, "missing-plugin"));
+  }
+  const unsigned policies = havePlugins ? Compression::N : 1;
+  for (unsigned from = 0; from < policies; ++from) {
+    for (unsigned to = 0; to < policies; ++to) {
+      IDString name;
+      name << "open-direct-" << ZuBoxed(from) << '-' << ZuBoxed(to);
+      auto shard = Shard((from + to) & 1);
+      auto a = openText<true>(shard, name, Compression::T(from));
+      ZuCheck(a);
+      if (!a) continue;
+      auto id = a->id();
+      a = nullptr;
+      auto b = openText<false>(shard, name, Compression::T(to));
+      ZuCheck(b && b->id() == id && onShard<bool>(shard, [b](auto done) {
+	done(!b->count());
+      }));
+      if (!b) continue;
+      const char input[]{'x', 0, 'y'};
+      bool acquired = false;
+      ZuCheck(onShard<bool>(shard, [b, &input, &acquired](auto done) {
+	if (!b->write([&input, &acquired, done](auto writer) {
+	  acquired = true;
+	  bool ok = writer->write(ZuCSpan{input, sizeof(input)});
+	  writer->stop([done, ok] { done(ok); });
+	}, [&acquired, done](Event) { if (!acquired) done(false); })) done(false);
+      }));
+      b = nullptr;
+      auto c = openText<false>(shard, name);
+      ZuCheck(c && c->id() == id && onShard<bool>(shard, [c](auto done) {
+	done(c->count() == 1);
+      }));
+      if (!c) continue;
+      CArray saved[1];
+      ZuCheck(onShard<bool>(shard, [c, &saved](auto done) {
+	c->read(0, saved, [&saved, done](ReadResult result) {
+	  if (!result.is<ReadRange>()) { done(false); return; }
+	  auto [filled, next] = result.p<ReadRange>();
+	  auto *shadow = saved[0].data();
+	  saved[0].own();
+	  done(filled == 1 && next == 1 && saved[0].data() != shadow);
+	});
+      }));
+      ZuCheck(ZuCSpan{saved[0]} == (ZuCSpan{input, sizeof(input)}));
+    }
+  }
+  ZuCheck(store->dictTbl()->count() == dictRows);
 }
 
 static void closedStore()
@@ -1527,6 +1601,213 @@ static void projectionRange()
   ZuCheck(!delivered);
 }
 
+struct DirectFields {
+  Zdf::FrameString	id;
+  Zdf::FrameString	region;
+  uint64_t		seq;
+  ZuCSpan		venue;
+  ZuCSpan		message;
+  ZuBSpan		attachment;
+};
+ZfStruct(, DirectFields,
+  (id,		(Keys<0>),			String),
+  (region,	(Keys<1>),			String),
+  (seq,		(Series, Index, Keys<0>),	UInt64),
+  (venue,	(Series, Keys<1>),		String),
+  (message,	(Series),			String),
+  (attachment,	(Series, Keys<1>),		Bytes));
+
+struct DirectProjection {
+  Zdf::BArray		attachment;
+  Zdf::FrameString	message;
+  Zdf::FrameString	venue;
+};
+ZfStruct(, DirectProjection,
+  (attachment,	(Series),	Bytes),
+  (message,	(Series),	String),
+  (venue,	(Series),	String));
+
+struct BytesOnly {
+  ZuBSpan attachment;
+};
+ZfStruct(, BytesOnly, (attachment, (Series), Bytes));
+
+static void directFields()
+{
+  ZuTestScope(directFields);
+  using namespace Zdf;
+  namespace TC = ZfFieldTC;
+  const FrameKey key{"direct", "capture"};
+  auto schema = ZfSchema<DirectFields>::instance();
+  const DirectFields constants{"capture", "US", 0, {}, {}, {}};
+  auto frame = ZmBlock<FrameRef>{}([&key, schema, &constants](auto done) {
+    store->openDF(key, {1, 0, 0}, schema, OpenMode::CreateIfMissing,
+      {}, &constants, ZuMv(done));
+  });
+  ZuCheck(frame && frame->idField() && frame->idField()->id == "id");
+  if (!frame) return;
+  constexpr unsigned Rows = 6;
+  const uint8_t binary[]{0, 0xff};
+  const uint8_t tooLarge[4094]{};
+  Event event;
+  ZuCheck(append(frame, schema, [&tooLarge](auto &writer) {
+    return writer.write({"capture", "US", 0, "ARCA", "reject", tooLarge});
+  }, 1, &event));
+  auto message = ZeString{} << event;
+  ZuCheck(ZuCSpan{message}.find("attachment") >= 0, log_(message));
+  ZuCheck(ZuCSpan{message}.find("offset 0") >= 0, log_(message));
+  auto symbols = frame->series<SymSeries>(1);
+  ZuCheck(symbols && frame->series<StrSeries>(2) && frame->series<ByteSeries>(3));
+  if (!symbols) return;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, symbols](auto done) {
+    done(!frame->count() && !symbols->dictEntries() && !symbols->dictBytes());
+  }));
+  ZuCheck(append(frame, schema, [&binary](auto &writer) {
+    for (unsigned i = 0; i < Rows; ++i) {
+      char message[]{'m', '\0', char('0' + i)};
+      const auto bytes = i == 1 ? ZuBSpan{} : ZuBSpan{binary, i == 2 ? 1U : 2U};
+      if (!writer.write({"capture", "US", i, "XNAS", {message, 3}, bytes})) return false;
+    }
+    return true;
+  }));
+  ZuCheck(onShard<bool>(frame->shard(), [frame, symbols](auto done) {
+    done(frame->count() == Rows && symbols->dictEntries() == 1 && symbols->dictBytes() == 4);
+  }));
+
+  auto changed = [schema](bool duplicateID) {
+    ZfFactory candidate;
+    for (auto source : schema->fields) {
+      auto type = candidate.addType(source->type->code);
+      auto field = candidate.addField(type, source->id, source->props);
+      field->keys = source->keys;
+      if (duplicateID && source->id == "region") field->keys |= 1;
+      if (!duplicateID && source->id == "venue") field->keys = 0;
+    }
+    candidate.finish();
+    return candidate;
+  };
+  auto unkeyed = changed(false);
+  ZuCheck(!ZmBlock<FrameRef>{}([&key, &unkeyed](auto done) {
+    store->openDF(key, {1, 0, 0}, &unkeyed, OpenMode::FindOnly, ZuMv(done));
+  }));
+  auto duplicateID = changed(true);
+  ZuCheck(!ZmBlock<FrameRef>{}([&duplicateID](auto done) {
+    store->openDF({"direct", "duplicateID"}, {1, 0, 0}, &duplicateID,
+      OpenMode::CreateIfMissing, ZuMv(done));
+  }));
+  frame = {};
+  frame = open(key);
+  ZuCheck(frame && frame->idField() && frame->idField()->id == "id");
+  if (!frame) return;
+  auto factory = frame->factory();
+  auto region = factory->lookup("region");
+  auto position = factory->lookup("seq");
+  auto venue = factory->lookup("venue");
+  ZuCheck(region >= 0 && position >= 0 && venue >= 0);
+  if (region < 0 || position < 0 || venue < 0) return;
+  ZuCheck(factory->fields[region]->get.get<TC::String>(frame->constants(), region) == "US");
+  ZuCheck(factory->fields[position]->keys == 1 && factory->fields[venue]->keys == 2);
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &unkeyed](auto done) {
+    if (!frame->write(&unkeyed, [done](auto) { done(false); },
+	[done](Event error) { done(!!error); })) done(false);
+  }));
+  ZfFactory wrong;
+  wrong.addField(wrong.addType(TC::String), "attachment", ZfVFieldProp::Series());
+  wrong.finish();
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &wrong](auto done) {
+    frame->read(&wrong, 0, 1, [](Offset, ZuTime, const void *) {},
+      [done](ReadResult result) { done(result.is<Event>()); });
+  }));
+
+  unsigned copied = 0;
+  DirectProjection saved[Rows];
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &saved, &copied](auto done) {
+    frame->read<DirectProjection>(0, Rows,
+      [&saved, &copied](Offset offset, const DirectProjection &tuple) {
+	if (offset >= Rows) return;
+	saved[offset] = tuple;
+	++copied;
+      }, [done](ReadResult result) {
+	done(result.is<ReadRange>() && result.p<ReadRange>().filled == Rows &&
+	  result.p<ReadRange>().next == Rows);
+      });
+  }));
+  ZuCheck(copied == Rows);
+  for (unsigned i = 0; i < Rows; ++i) {
+    const char message[]{'m', '\0', char('0' + i)};
+    const auto bytes = i == 1 ? ZuBSpan{} : ZuBSpan{binary, i == 2 ? 1U : 2U};
+    ZuCheck(saved[i].message == ZuCSpan(message, 3) && saved[i].venue == "XNAS");
+    ZuCheck(ZuBSpan{saved[i].attachment} == bytes);
+  }
+
+  auto bytesFrame = open<BytesOnly>({"direct", "bytesOnly"}, {1, 0, 0});
+  ZuCheck(append<BytesOnly>(bytesFrame, [&tooLarge](auto &writer) {
+    return writer.write({tooLarge});
+  }, 1));
+  ZuCheck(append<BytesOnly>(bytesFrame, [&binary](auto &writer) {
+    return writer.write({binary});
+  }));
+  if (!bytesFrame) return;
+  auto binaryFactory = bytesFrame->factory();
+  ZuCheck(append(bytesFrame, binaryFactory, [binaryFactory, &tooLarge](auto &writer) {
+    auto tuple = ZfLocal(binaryFactory);
+    binaryFactory->fields[0]->set.set<TC::Bytes>(tuple.ptr(), 0, tooLarge);
+    return writer.write(*tuple);
+  }, 1));
+  ZuCheck(onShard<bool>(bytesFrame->shard(), [bytesFrame](auto done) {
+    done(bytesFrame->count() == 1);
+  }));
+}
+
+struct DirectGetters {
+  mutable uint8_t	scratch[3];
+  mutable ZuBSpan	bytes;
+  mutable unsigned	textCalls = 0;
+  mutable unsigned	binaryCalls = 0;
+
+  ZuCSpan message() const {
+    ++textCalls;
+    scratch[0] = 'X';
+    scratch[1] = 0;
+    scratch[2] = 'Z';
+    return {reinterpret_cast<const char *>(scratch), 3};
+  }
+  const ZuBSpan &attachment() const {
+    ++binaryCalls;
+    scratch[0] = 0;
+    scratch[1] = 0xff;
+    bytes = {scratch, 2};
+    return bytes;
+  }
+};
+ZfStruct(, DirectGetters,
+  ((message, RdFn),	(Series),	String),
+  ((attachment, RdFn),	(Series),	Bytes));
+
+static void directGetters()
+{
+  ZuTestScope(directGetters);
+  using namespace Zdf;
+  auto frame = open<DirectGetters>({"direct", "scratch"}, {1, 0, 0});
+  ZuCheck(append<DirectGetters>(frame, [](auto &writer) {
+    DirectGetters tuple{};
+    return writer.write(tuple) && tuple.textCalls == 1 && tuple.binaryCalls == 1;
+  }));
+  if (!frame) return;
+  ZuCSpan messages[1];
+  ZuBSpan attachments[1];
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &messages, &attachments](auto done) {
+    const ReadSeries selection[]{
+      {0, ZuSpan<ZuCSpan>{messages}}, {1, ZuSpan<ZuBSpan>{attachments}}
+    };
+    frame->read(0, selection, [&messages, &attachments, done](ReadResult result) {
+      const uint8_t bytes[]{0, 0xff};
+      done(result.is<ReadRange>() && result.p<ReadRange>().filled == 1 &&
+	messages[0] == ZuCSpan{"X\0Z", 3} && attachments[0] == ZuBSpan{bytes});
+    });
+  }));
+}
+
 static void catalog()
 {
   ZuTestScope(catalog);
@@ -1536,6 +1817,8 @@ static void catalog()
   ZuTestCall(nativeAndRuntime);
   ZuTestCall(compatibility);
   ZuTestCall(stringProperties);
+  ZuTestCall(directFields);
+  ZuTestCall(directGetters);
   ZuTestCall(stringBindings);
   ZuTestCall(externalTime);
   ZuTestCall(getterOnly);
@@ -1555,6 +1838,7 @@ static void catalog()
     Zdf::SeriesType::DecimalDelta, ZuTime{"1980/01/01"});
   ZuTestCall(standaloneNames);
   ZuTestCall(dictionaries);
+  ZuTestCall(directPolicies);
   ZuTestCall(closedStore);
 }
 
@@ -1597,7 +1881,7 @@ int main(int argc, char **argv)
     }, zdftest::testStore(module));
 
     store = new Zdf::Store{};
-    store->init(db, limits);
+    store->init(db, limits, Zi::Path{ZuCSpan{getenv("ZDF_LIBDIR")}});
     ZuTestCall(dictionaryConfig);
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfStoreTest", "multiplexer start failed");

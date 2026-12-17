@@ -8,6 +8,7 @@
 
 #include <zof/ZmLock.hh>
 
+#include <zof/ZiFile.hh>
 #include <zof/ZiModule.hh>
 
 namespace Zcomp {
@@ -26,6 +27,16 @@ struct Bindings {
 
 static Bindings bindings;
 
+#ifdef _WIN32
+static constexpr const wchar_t *Plugins[]{
+  L"Zcomp_snappy.dll", L"Zcomp_lz4.dll", L"Zcomp_zstd.dll"
+};
+#else
+static constexpr const char *Plugins[]{
+  "libZcomp_snappy.so", "libZcomp_lz4.so", "libZcomp_zstd.so"
+};
+#endif
+
 static int pluginKind(const Zi::Path &path)
 {
   auto base = path.cspan();
@@ -39,15 +50,8 @@ static int pluginKind(const Zi::Path &path)
   });
   if (sep < 0) return -1;
   base.offset(sep + 1);
-#ifdef _WIN32
-  if (base.equals(L"Zcomp_snappy.dll")) return Kind::Snappy;
-  if (base.equals(L"Zcomp_lz4.dll")) return Kind::Lz4;
-  if (base.equals(L"Zcomp_zstd.dll")) return Kind::Zstd;
-#else
-  if (base.equals("libZcomp_snappy.so")) return Kind::Snappy;
-  if (base.equals("libZcomp_lz4.so")) return Kind::Lz4;
-  if (base.equals("libZcomp_zstd.so")) return Kind::Zstd;
-#endif
+  for (unsigned i = 0; i < sizeof(Plugins)/sizeof(*Plugins); ++i)
+    if (base.equals(Plugins[i])) return i;
   return -1;
 }
 
@@ -58,6 +62,14 @@ static ZeException loadError(const Zi::Path &path, const char *msg, ZeString err
     s << '"' << name << "\": " << msg;
     if (error) s << ": " << error;
   }));
+}
+
+ZuUnion<ZmRef<Codec>, ZeException> Codec::load(Kind::T kind, const Zi::Path &dir)
+{
+  if (unsigned(kind) >= sizeof(Plugins)/sizeof(*Plugins))
+    return ZeEXCEPT(Error, "Zcomp", "invalid codec kind");
+  if (!dir) return ZeEXCEPT(Error, "Zcomp", "codec directory is not configured");
+  return load(ZiFile::append(dir, Plugins[kind]));
 }
 
 ZuUnion<ZmRef<Codec>, ZeException> Codec::load(const Zi::Path &name)

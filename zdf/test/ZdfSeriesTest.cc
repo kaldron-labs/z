@@ -89,7 +89,11 @@ public:
     StoreTbl::write(ZuMv(buf), ZuMv(fn));
   }
 
-  static void hold(Zdf::StopFn fn) { m_heldFn = ZuMv(fn); }
+  static void hold(Zdf::StopFn fn, ZuCSpan table = "zdf.blk_data") {
+    m_heldTable = table;
+    m_heldFn = ZuMv(fn);
+  }
+  static bool hasHeld() { return bool(m_resultFn); }
 
   static void release(bool missing) {
     if (missing) {
@@ -105,7 +109,7 @@ public:
     override
   {
     if (id() == "zdf.blk_data") ++m_payloadReads;
-    if (id() == "zdf.blk_data" && m_heldFn) {
+    if (id() == m_heldTable && m_heldFn) {
       m_tbl = this;
       m_key = key;
       m_request = ZuMv(request);
@@ -125,6 +129,7 @@ private:
   static inline ZmRef<Zdb_::IOBuf>	m_request;
   static inline Zdb_::RowFn		m_resultFn;
   static inline Zdf::StopFn		m_heldFn;
+  static inline ZuCSpan		m_heldTable;
 };
 
 static void evict(const auto &series, Zdf::BlkOffset blk)
@@ -914,14 +919,181 @@ static bool withWriter(Series *series, Fn fn)
 }
 
 template <bool Create>
-static ZmRef<Zdf::StringSeries> openStrings(Zdf::IDString name)
+static ZmRef<Zdf::SymSeries> openStrings(Zdf::IDString name)
 {
-  return ZmBlock<ZmRef<Zdf::StringSeries>>{}([&name](auto done) {
-    store->openStringSeries<Create>(0, name, ZuMv(done));
+  return ZmBlock<ZmRef<Zdf::SymSeries>>{}([&name](auto done) {
+    store->openSymSeries<Create>(0, name, ZuMv(done));
   });
 }
 
-static bool dictRow(Zdf::StringSeries *series, uint32_t code, ZuCSpan text)
+template <typename S, typename = void> struct HasDirectFind : ZuFalse { };
+template <typename S>
+struct HasDirectFind<S, decltype(ZuDeclVal<S &>().find({}, {}), void())> : ZuTrue { };
+template <typename S, typename = void> struct HasDirectLocate : ZuFalse { };
+template <typename S>
+struct HasDirectLocate<S, decltype(ZuDeclVal<S &>().locate({}, {}), void())> : ZuTrue { };
+template <typename S, typename = void> struct HasDirectFindFwd : ZuFalse { };
+template <typename S>
+struct HasDirectFindFwd<S, decltype(
+  ZuDeclVal<typename S::Reader::Ctrl &>().findFwd({}), void())> : ZuTrue { };
+template <typename S, typename = void> struct HasDirectFindRev : ZuFalse { };
+template <typename S>
+struct HasDirectFindRev<S, decltype(
+  ZuDeclVal<typename S::Reader::Ctrl &>().findRev({}), void())> : ZuTrue { };
+template <typename S, typename = void> struct HasDirectReadVec : ZuFalse { };
+template <typename S>
+struct HasDirectReadVec<S, decltype(
+  ZuDeclVal<S &>().readVec((typename S::Value *)nullptr, 1, [](auto) {}), void())> : ZuTrue { };
+
+static_assert(!HasDirectFind<Zdf::StrSeries>{} &&
+  !HasDirectLocate<Zdf::StrSeries>{} &&
+  !HasDirectFindFwd<Zdf::StrSeries>{} &&
+  !HasDirectFindRev<Zdf::StrSeries>{} &&
+  !HasDirectReadVec<Zdf::StrSeries>{});
+
+static_assert(!HasDirectFind<Zdf::ByteSeries>{} &&
+  !HasDirectLocate<Zdf::ByteSeries>{} &&
+  !HasDirectFindFwd<Zdf::ByteSeries>{} &&
+  !HasDirectFindRev<Zdf::ByteSeries>{} &&
+  !HasDirectReadVec<Zdf::ByteSeries>{});
+
+template <bool Create>
+static ZmRef<Zdf::ByteSeries> openBytes(Zdf::IDString name)
+{
+  return ZmBlock<ZmRef<Zdf::ByteSeries>>{}([&name](auto done) {
+    store->openByteSeries<Create>(0, name, ZuMv(done));
+  });
+}
+
+static void directSeries()
+{
+  ZuTestScopeRT(directSeries);
+  using namespace Zdf;
+  auto series = openBytes<true>("bytes");
+  ZuCheckRT(series);
+  if (!series) return;
+  ZuCheckRT(!ZmBlock<ZmRef<StrSeries>>{}([](auto done) {
+    store->openStrSeries<true>(0, "bytes", ZuMv(done));
+  }));
+  constexpr unsigned Half = 2045, MaxInput = 4093;
+  uint8_t first[Half], second[Half], inserted[MaxInput + 1];
+  memset(first, 0xff, sizeof(first));
+  memset(second, 0x80, sizeof(second));
+  memset(inserted, 0xa7, sizeof(inserted));
+  const uint8_t zero[]{0};
+
+  ZuCheckRT(withWriter(series.ptr(), [&series, &first, &second, &zero](auto writer, auto done) {
+    bool ok = writer->write(ZuBSpan{first, Half}) &&
+      writer->write(ZuBSpan{second, Half}) && writer->write({}) &&
+      writer->write(ZuBSpan{zero, 1}) && series->blkCount() == 2;
+    writer->stop([ok, done] { done(ok); });
+  }));
+
+  ZuCheckRT(withWriter(series.ptr(), [&series, &inserted](auto writer, auto done) {
+    auto count = series->count();
+    bool ok = !writer->write(ZuBSpan{inserted, MaxInput + 1}) && series->count() == count;
+    writer->stop([ok, done] { done(ok); });
+  }));
+
+  ZuCheckRT(withWriter(series.ptr(), [&series, &inserted](auto writer, auto done) {
+    if (!writer->insertAt(1, ZuBSpan{inserted, MaxInput}, [
+      writer, s = series.ptr(), done
+    ](LocateResult result) {
+      bool ok = result.is<Offset>() && result.p<Offset>() == 2 &&
+	s->count() == 5 && s->blkCount() == 4;
+      writer->stop([ok, done] { done(ok); });
+    })) writer->stop([done] { done(false); });
+    inserted[0] = 0;
+  }));
+  inserted[0] = 0xa7;
+
+  series = nullptr;
+  series = openBytes<false>("bytes");
+  ZuCheckRT(series);
+  if (!series) return;
+
+  BArray saved[5];
+  ZuCheckRT(onSeries(series.ptr(), [s = series.ptr(), &saved](auto done) {
+    for (BlkOffset block = 0; block < 4; ++block) evict(s, block);
+    s->read(0, saved, [&saved, done](ReadResult result) {
+      if (!result.is<ReadRange>()) { done(false); return; }
+      auto [filled, next] = result.p<ReadRange>();
+      bool shadows = true;
+      for (unsigned i = 0; i < filled; ++i) {
+	auto data = saved[i].data();
+	saved[i].own();
+	if (saved[i].length()) shadows &= data != saved[i].data();
+      }
+      done(shadows && filled == 5 && next == 5);
+    });
+  }));
+  ZuCheckRT(ZuBSpan{saved[0]} == (ZuBSpan{first, Half}));
+  ZuCheckRT(ZuBSpan{saved[1]} == (ZuBSpan{inserted, MaxInput}));
+  ZuCheckRT(ZuBSpan{saved[2]} == (ZuBSpan{second, Half}));
+  ZuCheckRT(!saved[3].length());
+  ZuCheckRT(ZuBSpan{saved[4]} == (ZuBSpan{zero, 1}));
+}
+
+static void pendingDirectSave()
+{
+  ZuTestScopeRT(pendingDirectSave);
+  using namespace Zdf;
+  auto series = openBytes<true>("pending-bytes");
+  ZuCheckRT(series);
+  if (!series) return;
+  const uint8_t old[]{1}, added[]{2};
+  ZuCheckRT(withWriter(series.ptr(), [&old](auto writer, auto done) {
+    bool ok = writer->write(ZuBSpan{old, 1});
+    writer->stop([ok, done] { done(ok); });
+  }));
+
+  uint8_t full[4093];
+  memset(full, 'x', sizeof(full));
+  bool released = false, stoppedEarly = false;
+  BArray before[1], after[1];
+  ZuCheckRT(withWriter(series.ptr(), [
+    s = series.ptr(), &added, &full, &released, &stoppedEarly, &before, &after
+  ](auto writer, auto done) {
+    Test::afterStore([
+      s, &added, &full, &released, &stoppedEarly, &before, &after, writer, done
+    ] {
+      store->blkBytesTbl()->evict<0>(s->shard(), ZuFwdTuple(s->id(), BlkOffset{0}));
+      FaultTbl::hold([] {}, "zdf.blk_bytes");
+      bool wrote = writer->write(ZuBSpan{added, 1}) &&
+	writer->write(ZuBSpan{full, sizeof(full)}) &&
+	writer->write(ZuBSpan{full, sizeof(full)});
+      Test::afterStore([
+	s, &released, &stoppedEarly, &before, &after, writer, wrote, done
+      ] {
+	if (!FaultTbl::hasHeld()) {
+	  FaultTbl::hold({});
+	  writer->stop([done] { done(false); });
+	  return;
+	}
+	s->read(1, before, [
+	  s, &released, &stoppedEarly, &before, &after, writer, wrote, done
+	](ReadResult result) {
+	  bool pending = wrote && result.is<ReadRange>() &&
+	    before[0].length() == 1 && before[0][0] == 2;
+	  writer->stop([s, &released, &stoppedEarly, &after, done, pending] {
+	    if (!released) { stoppedEarly = true; return; }
+	    s->read(1, after, [&after, done, pending](ReadResult committed) {
+	      done(pending && committed.is<ReadRange>() &&
+		after[0].length() == 1 && after[0][0] == 2);
+	    });
+	  });
+	  released = true;
+	  mx->run([s, early = stoppedEarly, done] {
+	    FaultTbl::release(false);
+	    if (early) s->run([done] { done(false); });
+	  }, mx->sid("zdb_store"));
+	});
+      });
+    });
+  }));
+}
+
+static bool dictRow(Zdf::SymSeries *series, uint32_t code, ZuCSpan text)
 {
   return onSeries(series, [series, code, text](auto done) {
     store->dictTbl()->find<0>(series->shard(), ZuFwdTuple(series->id(), code),
@@ -930,7 +1102,7 @@ static bool dictRow(Zdf::StringSeries *series, uint32_t code, ZuCSpan text)
 }
 
 static bool readStrings(
-  Zdf::StringSeries *series, Zdf::Offset offset, ZuSpan<ZuCSpan> dest, unsigned filled)
+  Zdf::SymSeries *series, Zdf::Offset offset, ZuSpan<ZuCSpan> dest, unsigned filled)
 {
   using namespace Zdf;
   return onSeries(series, [series, offset, dest, filled](auto done) {
@@ -941,7 +1113,7 @@ static bool readStrings(
   });
 }
 
-static bool rejectLabel(Zdf::StringSeries *series, ZuCSpan setting)
+static bool rejectLabel(Zdf::SymSeries *series, ZuCSpan setting)
 {
   using namespace Zdf;
   unsigned errors = 0;
@@ -1047,7 +1219,7 @@ static void stringSeries()
 }
 
 static bool insertString(
-  Zdf::StringSeries *series, Zdf::Offset rank, ZuCSpan text, bool reject = false)
+  Zdf::SymSeries *series, Zdf::Offset rank, ZuCSpan text, bool reject = false)
 {
   using namespace Zdf;
   return withWriter(series, [series, rank, text, reject](auto writer, auto done) {
@@ -1066,10 +1238,10 @@ static bool insertString(
   });
 }
 
-static bool cancelStrings(Zdf::StringSeries *series)
+static bool cancelStrings(Zdf::SymSeries *series)
 {
   using namespace Zdf;
-  ZmRef<StringSeries::Reader> cursor;
+  ZmRef<SymSeries::Reader> cursor;
   ZuCSpan values[2];
   unsigned errors = 0;
   bool cancelling = false;
@@ -1162,7 +1334,7 @@ static void stringInserts()
   ZuCheck(ok);
 }
 
-static bool purgeStrings(Zdf::StringSeries *series, unsigned cycle, Zdf::Offset &first)
+static bool purgeStrings(Zdf::SymSeries *series, unsigned cycle, Zdf::Offset &first)
 {
   using namespace Zdf;
   // Each cycle introduces a new single-byte label. Keep two values in the
@@ -1189,13 +1361,13 @@ static bool purgeStrings(Zdf::StringSeries *series, unsigned cycle, Zdf::Offset 
 }
 
 struct StringReceiver {
-  ZmRef<Zdf::StringSeries::Reader>	&reader;
+  ZmRef<Zdf::SymSeries::Reader>		&reader;
   ZmFn<void(bool)>			done;
   ZuCSpan				view;
   unsigned				count = 0;
   bool					ok = true;
 
-  void value(Zdf::StringSeries::Reader::Ctrl &, ZuCSpan label) {
+  void value(Zdf::SymSeries::Reader::Ctrl &, ZuCSpan label) {
     if (count < 2) ok &= label == "A" && label.data() == view.data();
     else ok &= !label;
     ++count;
@@ -1253,7 +1425,7 @@ static void stringRetention()
     retained[2] == "A" && retained[3] == "A" && !retained[4]);
 
   // Drop the caller's series handle before the first replay callback.
-  ZmRef<StringSeries::Reader> reader;
+  ZmRef<SymSeries::Reader> reader;
   ZuCheckRT(onSeries(series.ptr(), [&series, &reader, first, view = retained[2]](auto done) {
     reader = series->follow(first + 2, StringReceiver{reader, ZuMv(done), view});
     series = nullptr;
@@ -1949,6 +2121,8 @@ int main(int argc, char **argv)
 	using Delta2 = Zdf::DeltaDecoder<Delta>;
 	using Decimal = Zdf::DecimalDecoder;
 	using DecimalDelta = Zdf::DeltaDecoder<Decimal>;
+	ZuTestCallRT(directSeries);
+	ZuTestCallRT(pendingDirectSave);
 	ZuTestCallRT(spliceCases<Plain>);
 	ZuTestCallRT(spliceCases<Delta>);
 	ZuTestCallRT(spliceCases<Delta2>);

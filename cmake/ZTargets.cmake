@@ -135,12 +135,16 @@ function(z_add_comp_plugin codec)
   z_target_build_options("${target}")
   target_link_libraries("${target}" PRIVATE Z::comp)
   if(WIN32)
-    set_target_properties("${target}" PROPERTIES PREFIX "" WINDOWS_EXPORT_ALL_SYMBOLS OFF)
+    set_target_properties("${target}" PROPERTIES
+      PREFIX "" WINDOWS_EXPORT_ALL_SYMBOLS OFF
+      LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     install(TARGETS "${target}" LIBRARY DESTINATION "${CMAKE_INSTALL_BINDIR}"
       COMPONENT "${Z_COMPONENT}")
   else()
     set(map "${PROJECT_SOURCE_DIR}/zcomp/src/plugin.map")
-    set_target_properties("${target}" PROPERTIES INSTALL_RPATH "$ORIGIN")
+    set_target_properties("${target}" PROPERTIES
+      INSTALL_RPATH "$ORIGIN"
+      LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
     target_link_options("${target}" PRIVATE "LINKER:--version-script,${map}")
     # Instrumented modules resolve sanitizer symbols from the host executable.
     if(NOT Z_ASAN)

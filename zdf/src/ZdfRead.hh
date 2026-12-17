@@ -31,11 +31,46 @@ namespace Zdf {
 class DataFrame;
 class FollowCtrl;
 
-using SeriesValue = ZuUnion<ZuDecimal, double, int128_t, ZuCSpan>;
+using SeriesValue = ZuUnion<ZuDecimal, double, int128_t, ZuCSpan, ZuBSpan>;
 using SeriesBuffer = ZuUnion<
-  ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>, ZuSpan<ZuCSpan>>;
+  ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>,
+  ZuSpan<ZuCSpan>, ZuSpan<ZuBSpan>>;
 using ReadSeries = ZuTuple<SeriesIndex, SeriesBuffer>;
 using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
+
+// Bind repeated destinations to the first selection of their direct series.
+class DirectSelection {
+public:
+  void init(const DataFrame &frame, ZuSpan<const ReadSeries> selection);
+  unsigned runs() const { return m_runs; }
+  bool operator !() const { return !m_runs; }
+  ZuOpBool
+  unsigned primary(unsigned i) const { return m_entries[i].primary; }
+  unsigned slot(unsigned i) const { return m_entries[i].slot; }
+
+private:
+  struct Entry {
+    unsigned		  primary;
+    unsigned		  slot;
+  };
+  using Entries = ZtArray<Entry, ZtArrayHeapID<"Zdf.Read.DirectEntries">>;
+  Entries		m_entries;
+  unsigned		m_runs = 0;
+};
+
+class DeliveryRuns {
+public:
+  void init(unsigned n) { m_runs.length(n); }
+  DeliveryPins &operator [](unsigned i) { return m_runs[i]; }
+  void clear() { for (auto &run : m_runs) run.clear(); }
+  bool valid() const {
+    for (const auto &run : m_runs) if (!run.valid()) return false;
+    return true;
+  }
+
+private:
+  ZtArray<DeliveryPins, ZtArrayHeapID<"Zdf.Read.DeliveryRuns">> m_runs;
+};
 
 // Retains cursors for historical reads. Tuple readers also need scratch buffers.
 class ReadBatch {
@@ -50,7 +85,8 @@ friend class FollowCtrl;
     ZmRef<Reader<IntDecoder>>,
     ZmRef<Reader<DeltaDecoder<IntDecoder>>>,
     ZmRef<Reader<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
-    ZmRef<StringSeries::Reader>>;
+    ZmRef<SymSeries::Reader>,
+    ZmRef<StrSeries::Reader>, ZmRef<ByteSeries::Reader>>;
 
 public:
   enum { Size = 32 };
@@ -118,7 +154,8 @@ private:
   void initCursors(unsigned n) { m_cursors.length(n); }
 
   using Buffers = ZuTuple<
-    Values<ZuDecimal>, Values<double>, Values<int128_t>, Values<ZuCSpan>>;
+    Values<ZuDecimal>, Values<double>, Values<int128_t>,
+    Values<ZuCSpan>, Values<ZuBSpan>>;
   Buffers		m_values;
   Values<Cursor>	m_cursors;
 };
@@ -135,7 +172,9 @@ friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
   using Selection = ZtArray<ReadSeries, ZtArrayHeapID<"Zdf.Follow.Selection">>;
 
-  using DeliverFn = ZmFn<void(FollowCtrl &, Offset, unsigned, ZuSpan<const SeriesValue>)>;
+  using DeliverFn = ZmFn<
+    void(FollowCtrl &, Offset, unsigned, ZuSpan<const SeriesValue>),
+    ZmFnHeapID<"Zdf.DeliverFn">>;
   static DeliverFn project(DataFrame *, ZuSpan<const SeriesIndex>, TupleFn);
 
   FollowCtrl(DataFrame *, ZuSpan<const SeriesIndex>, DeliverFn);
@@ -163,9 +202,10 @@ private:
   void located(Offset, LocateResult);
   void load(Offset, Offset);
   void loaded(ReadResult);
-  void onTuple(Offset, ZuSpan<const SeriesValue>);
+  void onTuple(Offset, ZuSpan<const SeriesValue>, ZuSpan<BlkData *const>);
   void deliver(Offset, unsigned, ZuSpan<const SeriesValue> = {});
-  void append(Offset, ZuSpan<const SeriesValue>);
+  void append(Offset, ZuSpan<const SeriesValue>, ZuSpan<BlkData *const>);
+  void discard();
   void caughtUp();
 
   ZmRef<DataFrame>	m_frame;
@@ -173,6 +213,8 @@ private:
   FollowCtrl		*m_nextReader = nullptr;
   Selection		m_selection;
   ReadBatch		m_buffers;
+  DirectSelection	m_direct;
+  DeliveryRuns		m_pins;
   DeliverFn		m_deliver;
   BatchFn		m_batch;
   CaughtUpFn		m_caughtUpFn;

@@ -31,11 +31,11 @@ namespace Zdf {
 
 // Codes are meaningful only within this series. Keep the integer series and
 // every handle that can write or search its codes private.
-class ZdfAPI StringSeries : public ZmHeap<StringSeries>, public ZmObject {
+class ZdfAPI SymSeries : public ZmHeap<SymSeries>, public ZmObject {
 friend Store;
 friend DataFrame;
 friend DFWriter;
-friend inline ZuStringT<"Zdf.StringSeries"> ZmHeapID(StringSeries *);
+friend inline ZuStringT<"Zdf.SymSeries"> ZmHeapID(SymSeries *);
 
   using Codes = Series<IntDecoder>;
   class Read;
@@ -46,9 +46,10 @@ public:
   using Value = ZuCSpan;
   using ReadDoneFn = Codes::ReadDoneFn;
   using LocateFn = Codes::LocateFn;
-  static constexpr SeriesType::T Type = SeriesType::String;
+  static constexpr SeriesType::T Type = SeriesType::Sym;
+  enum { Direct = Codes::Direct };
 
-  ~StringSeries();
+  ~SymSeries();
 
 private:
   struct Pending {
@@ -59,16 +60,16 @@ private:
 
 public:
   class ZdfAPI Writer : public ZmHeap<Writer>, public ZmObject {
-  friend StringSeries;
+  friend SymSeries;
   friend DFWriter;
-  friend inline ZuStringT<"Zdf.String.Writer"> ZmHeapID(Writer *);
+  friend inline ZuStringT<"Zdf.Sym.Writer"> ZmHeapID(Writer *);
 
-    Writer(StringSeries *series, ZmRef<Codes::Writer> writer) :
+    Writer(SymSeries *series, ZmRef<Codes::Writer> writer) :
       m_series{series}, m_writer{ZuMv(writer)} { }
 
   public:
     using Value = ZuCSpan;
-    StringSeries *series() const { return m_writer->series() ? m_series.ptr() : nullptr; }
+    SymSeries *series() const { return m_writer->series() ? m_series.ptr() : nullptr; }
     Offset offset() const { return m_writer->offset(); }
     bool failed() const { return m_writer->failed(); }
     bool write(ZuCSpan);
@@ -87,23 +88,23 @@ public:
       return m_writer->insertAt_(rank, code, ZuMv(fn), gap);
     }
 
-    ZmRef<StringSeries>		  m_series;
+    ZmRef<SymSeries>		  m_series;
     ZmRef<Codes::Writer>	  m_writer;
   };
-  using WriteFn = ZmFn<void(ZmRef<Writer>), ZmFnHeapID<"Zdf.String.WriteFn">>;
+  using WriteFn = ZmFn<void(ZmRef<Writer>), ZmFnHeapID<"Zdf.Sym.WriteFn">>;
 
   class ZdfAPI Reader : public ZmHeap<Reader>, public ZmObject {
-  friend StringSeries;
+  friend SymSeries;
   friend Read;
-  friend inline ZuStringT<"Zdf.String.Reader"> ZmHeapID(Reader *);
+  friend inline ZuStringT<"Zdf.Sym.Reader"> ZmHeapID(Reader *);
 
-    Reader(const StringSeries *, Offset);
+    Reader(const SymSeries *, Offset);
 
   public:
     using Value = ZuCSpan;
     struct Ctrl {
       Reader			    &reader;
-      using Fn = ZmFn<bool(Ctrl &, ZuCSpan), ZmFnHeapID<"Zdf.String.ReadFn">>;
+      using Fn = ZmFn<bool(Ctrl &, ZuCSpan), ZmFnHeapID<"Zdf.Sym.ReadFn">>;
 
       auto ref() const { return ZmRef<Reader>{&reader}; }
       void fn(Fn);
@@ -116,7 +117,7 @@ public:
     };
     using Fn = Ctrl::Fn;
 
-    const StringSeries *series() const { return m_series; }
+    const SymSeries *series() const { return m_series; }
     bool paused() const { return m_reader->paused(); }
     bool stopped() const { return m_reader->stopped(); }
     bool reading() const { return m_reader->reading(); }
@@ -131,7 +132,7 @@ public:
     Codes::ReadFn translate(Fn);
     Codes::Reader *physical() const { return m_reader; }
 
-    ZmRef<const StringSeries>	  m_series;
+    ZmRef<const SymSeries>	  m_series;
     ZmRef<Codes::Reader>	  m_reader;
   };
   using ReadFn = Reader::Fn;
@@ -142,7 +143,7 @@ public:
   SeriesID id() const { return m_codes->id(); }
   const IDString &name() const { return m_codes->name(); }
   BlkOffset head() const { return m_codes->head(); }
-  unsigned blkCount() const { return m_codes->blkCount(); }
+  BlkOffset blkCount() const { return m_codes->blkCount(); }
   Offset firstOffset() const { return m_codes->firstOffset(); }
   Offset count() const { return m_codes->count(); }
   uint64_t length() const { return m_codes->length(); }
@@ -187,16 +188,16 @@ public:
 private:
   template <typename Receiver>
   struct ReceiverState : public ZmHeap<ReceiverState<Receiver>>, public ZmPolymorph {
-  friend inline ZuStringT<"Zdf.String.Receiver"> ZmHeapID(ReceiverState *);
+  friend inline ZuStringT<"Zdf.Sym.Receiver"> ZmHeapID(ReceiverState *);
 
     Receiver			  receiver;
 
     explicit ReceiverState(Receiver r) : receiver{ZuMv(r)} { }
   };
 
-  using OpenFn = ZmFn<void(ZmRef<StringSeries>), ZmFnHeapID<"Zdf.Store.OpenSeriesFn">>;
+  using OpenFn = ZmFn<void(ZmRef<SymSeries>), ZmFnHeapID<"Zdf.Store.OpenSeriesFn">>;
 
-  StringSeries(Store *, ZdbRowRef<DB::Series>);
+  SymSeries(Store *, ZdbRowRef<DB::Series>);
   void open(OpenFn, bool create = false);
   void load(OpenFn);
   StopFn retain(StopFn) const;

@@ -1,8 +1,12 @@
 # Zdf Parquet
 
 `ZdfPq` loads Parquet observations into a [Zdf store](../zdf/README.md)
-and exports a dataframe by key. The adapter requires Zdf and libzstd.
-It builds [csnappy](src/csnappy/) directly into the library for Snappy pages. Only the interoperability tests need Apache Parquet C++.
+and exports a dataframe by key. The adapter uses [Zcomp](../zcomp/README.md)
+for Snappy, LZ4_RAW and Zstandard pages. The build selects all three
+plugins with `df_pq`. Pass the plugin directory as `libdir` when
+initializing the `Zdf::Store`. Compressed imports and exports use that
+directory. Uncompressed imports and exports can use an empty `libdir`.
+Only the interoperability tests need Apache Parquet C++.
 
 ## Load and save
 
@@ -48,6 +52,7 @@ ZdfPq::save(path, store, key, done); // Snappy
 ZdfPq::save(path, store, key, done, ZdfPq::Compression::Raw);
 ZdfPq::save(path, store, key, done, ZdfPq::Compression::Zstd);
 ZdfPq::save(path, store, key, done, ZdfPq::Compression::Snappy);
+ZdfPq::save(path, store, key, done, ZdfPq::Compression::Lz4);
 ```
 
 The chosen codec applies to every column chunk, even when compression
@@ -60,7 +65,7 @@ intact. The writer replaces it only after syncing and closing the new file.
 
 Load supports flat required and optional columns, multiple row groups,
 PLAIN values, RLE definition levels and RLE_DICTIONARY IDs. Each column
-chunk can use Raw (uncompressed), Snappy or Zstandard for its V1 data
+chunk can use Raw (uncompressed), Snappy, LZ4_RAW or Zstandard for its V1 data
 pages and string dictionary. The codec and dictionary can change between
 row groups. The reader accepts INT32 and INT64 integers, decimals
 on integer or fixed-array carriers, FLOAT and DOUBLE, and UTF-8 ID and
@@ -108,7 +113,7 @@ Use the same selectors with `./zconfig.ps1` on Windows. Add
 Build `zdf_pq-unit-tests`, `zdf_pq-integration-tests` and, when selected,
 `zdf_pq-interop-tests`. Use the matching CTest labels `zdf_pq-unit`,
 `zdf_pq-integration` and `zdf_pq-interop`. The peer writes the late rows
-with Snappy and the other input fixtures with Zstandard. Set `ZDF_PQ_AAPL`
+with Snappy and the other input fixtures with LZ4_RAW. Set `ZDF_PQ_AAPL`
 to the verified local AAPL fixture path to include its 846 rows in the
 integration and interoperability runs.
 [Fixture source and SHA-256](../arc/zdf/006_parquet/mapping.md).

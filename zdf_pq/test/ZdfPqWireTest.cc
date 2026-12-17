@@ -39,7 +39,7 @@ static void decode(const Zi::Path &path, int fixture)
   bool written = writeFixture(path, fixture);
   ZuCheckRT(written);
   if (!written) return;
-  Reader reader;
+  Reader reader{Zi::Path{getenv("ZDF_LIBDIR")}};
   auto error = reader.open(path);
   ZuCheckRT(!error, log_(error));
   if (!!error) return;
@@ -83,7 +83,7 @@ static void dictionaryBudget(const Zi::Path &path)
   auto bytes = unsigned(sizeof(uint32_t) + symbol(0).length() + sizeof(ZuCSpan) +
     values(Symbol, 0, 0, Rows, Good).length());
   auto check = [&path](unsigned budget, ZuCSpan field) {
-    ZdfPq::Reader reader{budget};
+    ZdfPq::Reader reader{Zi::Path{getenv("ZDF_LIBDIR")}, budget};
     auto error = reader.open(path);
     ZuCheckRT(!error, log_(error));
     if (!!error) return;
@@ -102,7 +102,7 @@ static void rejectFooter(const Zi::Path &path, int fault)
   bool written = writeFixture(path, fault);
   ZuCheckRT(written);
   if (!written) return;
-  ZdfPq::Reader reader;
+  ZdfPq::Reader reader{Zi::Path{getenv("ZDF_LIBDIR")}};
   auto error = reader.open(path);
   ZuCheckRT(!!error, log_("footer fault ", fault));
 }
@@ -113,7 +113,7 @@ static void rejectPage(const Zi::Path &path, int fault, ZuCSpan field)
   bool written = writeFixture(path, fault);
   ZuCheckRT(written);
   if (!written) return;
-  ZdfPq::Reader reader;
+  ZdfPq::Reader reader{Zi::Path{getenv("ZDF_LIBDIR")}};
   auto error = reader.open(path);
   ZuCheckRT(!error, log_(error));
   if (!!error) return;
@@ -123,6 +123,25 @@ static void rejectPage(const Zi::Path &path, int fault, ZuCSpan field)
   ZuCheckRT(row.field == field && row.group == 0 && row.index == 0,
     log_("expected page location for ", field, " got ",
       row.field, ' ', row.group, ':', row.index));
+}
+
+static void requireCodecDir(const Zi::Path &path)
+{
+  ZuTestScopeRT(requireCodecDir);
+  bool written = writeFixture(path, Mixed);
+  ZuCheckRT(written);
+  if (!written) return;
+  ZdfPq::Reader reader{Zi::Path{}};
+  auto error = reader.open(path);
+  ZuCheckRT(!error, log_(error));
+  if (error) return;
+  ZdfPq::Row row;
+  auto result = reader.next(row);
+  ZuCheckRT(result.is<ZeException>() && row.field == "symbol" && row.group == 0);
+  if (result.is<ZeException>()) {
+    auto message = ZeString{} << result.p<ZeException>();
+    ZuCheckRT(ZuCSpan{message}.find("codec directory is not configured") >= 0);
+  }
 }
 
 static void exercise()
@@ -137,6 +156,7 @@ static void exercise()
   auto path = ZiFile::append(dir.path(), "observations.parquet");
   ZuTestCallRT(decode, path, Good);
   ZuTestCallRT(decode, path, Mixed);
+  ZuTestCallRT(requireCodecDir, path);
   ZuTestCallRT(dictionaryBudget, path);
   ZuTestCallRT(rejectFooter, path, Repeated);
   ZuTestCallRT(rejectFooter, path, BadCodec);

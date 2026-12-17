@@ -1,8 +1,10 @@
 # 012 · Parquet compression with csnappy
 
+[Phase 018](../018_parquet_zcomp/index.md) replaced this private import with Zcomp.
+
 The [adapter](../../../zdf_pq/README.md) embeds the C codec from
 [zeevt/csnappy](https://github.com/zeevt/csnappy/tree/21b8430e9b22bba68c2e2bb882d45fd80cfe4328).
-The [source subset](../../../zdf_pq/src/csnappy/) contains the two codec
+The original source subset contained the two codec
 translation units, their headers and the BSD license. Only trailing
 whitespace changed. The runtime installation includes the license.
 

@@ -62,12 +62,20 @@ static uint8_t *writeLength(uint8_t *dst, unsigned length) noexcept {
   return dst;
 }
 
-// Return zero when a stored block is smaller. Both forms use the final
-// block payload region in the caller's destination.
-unsigned encodeBlock(
-  Table &table, uint8_t *dst, const uint8_t *src, unsigned size) noexcept
+static unsigned finishBlock(uint8_t *dst, const uint8_t *src, unsigned size) noexcept
 {
-  if (size <= MatchLimit) return 0;
+  *dst++ = uint8_t((size < LengthMask ? size : LengthMask) << 4);
+  auto out = writeLength(dst, size);
+  if (size) memcpy(out, src, size);
+  return 1 + unsigned(out - dst) + size;
+}
+
+template <bool Wrap>
+static unsigned encode(
+  Table &table, uint8_t *dst, unsigned capacity,
+  const uint8_t *src, unsigned size) noexcept
+{
+  if (size <= MatchLimit) return finishBlock(dst, src, size);
   memset(table, 0, sizeof(table));
 
   unsigned anchor = 0, pos = 1, written = 0;
@@ -77,7 +85,13 @@ unsigned encodeBlock(
     unsigned hash = hashPosition(src + pos);
     unsigned match = table[hash];
     table[hash] = uint16_t(pos);
-    if (readLE<uint32_t>(src + match) != readLE<uint32_t>(src + pos)) {
+    if constexpr (Wrap) {
+      // Reconstruct the nearest preceding position represented by the low bits.
+      match |= pos & ~unsigned(UINT16_MAX);
+      if (match >= pos) match -= BlockSize;
+    }
+    if ((Wrap && pos - match > UINT16_MAX) ||
+	readLE<uint32_t>(src + match) != readLE<uint32_t>(src + pos)) {
       pos += skip++ >> 6;
       continue;
     }
@@ -93,7 +107,7 @@ unsigned encodeBlock(
       size - LastLiterals - pos - MinMatch);
     unsigned seqSize =
       1 + extensionSize(literals) + literals + 2 + extensionSize(extraMatch);
-    if (seqSize >= size - written) return 0;
+    if (seqSize > capacity - written) return 0;
 
     auto out = dst + written;
     *out++ = uint8_t(
@@ -114,11 +128,23 @@ unsigned encodeBlock(
 
   unsigned literals = size - anchor;
   unsigned tailSize = 1 + extensionSize(literals) + literals;
-  if (tailSize >= size - written) return 0;
-  auto out = dst + written;
-  *out++ = uint8_t((literals < LengthMask ? literals : LengthMask) << 4);
-  memcpy(writeLength(out, literals), src + anchor, literals);
-  return written + tailSize;
+  if (tailSize > capacity - written) return 0;
+  return written + finishBlock(dst + written, src + anchor, literals);
+}
+
+unsigned encodeBlock(
+  Table &table, uint8_t *dst, const uint8_t *src, unsigned size) noexcept
+{
+  // The frame falls back to stored bytes if compression cannot shrink this block.
+  return size > MatchLimit ? encode<false>(table, dst, size - 1, src, size) : 0;
+}
+
+unsigned encodeRawBlock(
+  Table &table, uint8_t *dst, unsigned capacity,
+  const uint8_t *src, unsigned size) noexcept
+{
+  if (auto written = encode<true>(table, dst, capacity, src, size)) return written;
+  return finishBlock(dst, src, size);
 }
 
 static bool readLength(
@@ -129,6 +155,7 @@ static bool readLength(
     do {
       if (src == end) return false;
       extension = *src++;
+      if (length > UINT32_MAX - extension) return false;
       length += extension;
     } while (extension == 255);
   }
@@ -159,13 +186,14 @@ int64_t decodeBlock(
 	return Error::Invalid;
       matchLength = token & LengthMask;
       if (!readLength(src, end, matchLength) || src == end) return Error::Invalid;
+      if (matchLength > UINT32_MAX - MinMatch) return Error::Invalid;
       matchLength += MinMatch;
     } else if (matched &&
 	       (literals < LastLiterals || written - lastMatch + literals < MatchLimit)) {
       return Error::Invalid;
     }
 
-    unsigned seqSize = literals + matchLength;
+    uint64_t seqSize = uint64_t(literals) + matchLength;
     if (seqSize > capacity - written)
       return seqSize > maxBlock - written ? Error::Invalid : limitError;
     if (literals) memcpy(dst + written, literalSrc, literals);

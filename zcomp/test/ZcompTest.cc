@@ -91,6 +91,33 @@ static void testZstd(Codec &codec)
   ZuCHECK(codec.decompress(dst, frame) == Error::Invalid);
 }
 
+#if Zcomp_TEST_KIND == 1
+static void rawLz4(Codec &codec, unsigned length, bool random)
+{
+  ZuTestScopeRT(rawLz4);
+  Bytes input(length, length);
+  ZcompTest::fill(input, random);
+  auto bound = codec.compressBlockLen(length);
+  ZuCheckRT(bound > 0);
+  if (bound <= 0) return;
+  Bytes encoded(bound, bound);
+  auto count = codec.compressBlock(encoded, input);
+  ZuCheckRT(count > 0 && count <= bound);
+  if (count <= 0 || count > bound) return;
+  encoded.length(count);
+  Bytes output(length + 2, length + 2);
+  memset(output.data(), 0xaa, output.length());
+  auto got = codec.decompressBlock({output.data() + 1, length}, encoded);
+  ZuCheckRT(got == length && output[0] == 0xaa && output[length + 1] == 0xaa);
+  ZuCheckRT((ZuBSpan{output.data() + 1, length} == ZuBSpan{input}));
+  if (length)
+    ZuCheckRT(codec.decompressBlock({output.data() + 1, length - 1}, encoded) ==
+      Error::Capacity);
+  ZuCheckRT(codec.decompressBlock(output, {encoded.data(), uint64_t(count - 1)}) ==
+    Error::Invalid);
+}
+#endif
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -125,6 +152,10 @@ int main(int argc, char **argv)
   }
 #if Zcomp_TEST_KIND == 0
   ZuTestCall(testSnappy, *codec);
+#elif Zcomp_TEST_KIND == 1
+  ZuTestCall(rawLz4, *codec, 0, false);
+  ZuTestCall(rawLz4, *codec, 262145, false);
+  ZuTestCall(rawLz4, *codec, 262145, true);
 #elif Zcomp_TEST_KIND == 2
   ZuTestCall(testZstd, *codec);
 #endif

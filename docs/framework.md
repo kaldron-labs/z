@@ -418,19 +418,28 @@ For example, the timestamp, price and size at offset `i` describe one tick.
 Individual series deliver values. Dataframes read and write tuples
 with the declared field types. Bulk reads and
 [subscriptions](../zdf/README.md#following-batches) use aligned
-`int128_t`, `ZuDecimal`, `double` and `ZuCSpan` buffers.
+`int128_t`, `ZuDecimal`, `double`, `ZuCSpan` and `ZuBSpan` buffers.
 Integer fields retain their width and sign
 in the schema and use `int128_t` for searches. Time series store decimal
 seconds relative to an epoch and expose `ZuTime` in tuples.
 
-For repeated labels, open a [`StringSeries`](../zdf/src/ZdfString.hh) with
-`Store::openStringSeries` or mark a reflected `String` field as `Series`.
-The application supplies UTF-8 without a BOM. Zdf compares bytes exactly
-and treats empty text as null. Use `ZuCSpan` for a view and a heap-identified
-`ZtString` to keep a copy beyond the callback. For a bulk read, copy
-the text inside the completion callback.
-Select tuples by time or a numeric index. Each open series keeps all its
-distinct labels, including those from purged tuples. Set `dictEntries` and
+For repeated labels, open a [`SymSeries`](../zdf/src/ZdfString.hh) with
+`Store::openSymSeries` or declare a reflected `String` series field in
+any key. Use `Store::openStrSeries` or an unkeyed `String` series field
+for direct text, and `Store::openByteSeries` or a `Bytes` series field
+for arbitrary bytes. Supply UTF-8 without a BOM for text. Zdf compares
+labels byte for byte and treats zero length as null.
+
+Direct values have a 4,093-byte input limit. Standalone direct writes can
+use LZ4, Snappy or Zstandard through the plugins in the optional
+`Store::init` library directory. The stored tag determines whether the
+`CArray` or `BArray` delivered to the standalone callback shadows a
+pinned block or owns decoded data. Call `own()` before retaining a
+shadow. Dataframe callbacks borrow spans for text and binary. Copy
+retained payloads before the tuple or bulk callback returns.
+
+Select tuples by time or a numeric index. Each open symbol series keeps
+all its distinct labels, including those from purged tuples. Set `dictEntries` and
 `dictBytes` on the node passed to `Store::dbCf` and pass its return value
 to `Store::init` with the database. Size these limits for the lifetime
 of the series.

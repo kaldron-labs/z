@@ -19,16 +19,23 @@ readers, and statistics over Zdb storage.
   name identifies one series on its owning shard across all types and
   predictors. Wait for creation before reopening the name.
   [src/ZdfStore.cc:Store::Open] [src/ZdfStore.hh:Store::openSeries]
-- `Store::dbCf` registers seven tables and returns the `DictLimits` passed
-  to `Store::init`. Open standalone labels with `openStringSeries` or declare
-  a `String` field marked `Series`. Applications supply UTF-8 without a BOM.
-  Empty means null. Other labels compare byte for byte. String series
-  reject `Index`, `Delta` and `Delta2`. [src/ZdfString.hh:StringSeries]
-- Each series retains one dictionary through prefix purge. Exceeding its
+- `Store::dbCf` registers eight tables and returns the `DictLimits` passed
+  to `Store::init`. Open standalone labels with `openSymSeries` or declare
+  a `String` series field in any key. An unkeyed `String` series stores
+  direct text. A `Bytes` series stores direct binary. All three reject
+  `Index`, `Delta` and `Delta2`. [src/ZdfString.hh:StringSeries]
+- `openStrSeries` and `openByteSeries` accept `Compression::T` for future
+  writes. `Store::init` accepts a plugin directory. Direct values up to
+  4,093 bytes use per-value tags and fall back to raw on ties or expansion.
+  Dataframe direct fields use raw. Zero length means null for all three
+  representations. [src/ZdfStore.hh:Store] [src/ZdfBytes.hh]
+- Each symbol series retains one dictionary through prefix purge. Exceeding its
   entry or text budget rejects a new label before any series advances.
   Reopening under a smaller budget than stored usage fails. Copy borrowed
-  text before the callback returns, including the completion callback
-  for bulk reads. [src/ZdfString.cc:StringSeries::load] [src/ZdfRead.hh:TupleFn]
+  text and binary data before the dataframe callback returns, including
+  bulk completion. For standalone direct readers, call `own()` before
+  retaining a shadow array.
+  [src/ZdfString.cc:StringSeries::load] [src/ZdfRead.hh:TupleFn]
 - Followers selecting series indexes receive a callback-scoped `ZfVTuple`.
   Followers supplying `ReadSeries` buffers receive a `ReadRange` for each
   aligned batch. Series readers receive individual values.

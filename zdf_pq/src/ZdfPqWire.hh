@@ -24,6 +24,8 @@
 
 #include <zof/ZiPlatform.hh>
 
+#include <zof/Zcomp.hh>
+
 namespace ZdfPq {
 
 namespace Compact {
@@ -39,7 +41,25 @@ namespace Logical {
 }
 
 namespace Codec {
-  enum { Raw = 0, Snappy = 1, Zstd = 6 };
+  enum { Raw = 0, Snappy = 1, Zstd = 6, Lz4 = 7 };
+
+  constexpr Zcomp::Kind::T kind(int codec) {
+    switch (codec) {
+      case Snappy: return Zcomp::Kind::Snappy;
+      case Lz4: return Zcomp::Kind::Lz4;
+      case Zstd: return Zcomp::Kind::Zstd;
+      default: return Zcomp::Kind::T(-1);
+    }
+  }
+
+  constexpr const char *name(int codec) {
+    switch (codec) {
+      case Snappy: return "Snappy";
+      case Lz4: return "LZ4_RAW";
+      case Zstd: return "Zstandard";
+      default: return "Raw";
+    }
+  }
 }
 
 // Bound both stored and expanded page bodies, excluding the compact header.
@@ -72,7 +92,7 @@ struct Row {
 class Reader {
 public:
   // Combined capacity of expanded pages, dictionary bytes and entry spans.
-  explicit Reader(unsigned maxResident = 256U<<20);
+  explicit Reader(Zi::Path codecDir, unsigned maxResident = 256U<<20);
   ~Reader();
 
   ZeException open(const Zi::Path &);

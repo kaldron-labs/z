@@ -25,11 +25,12 @@ Include `<zof/Zcomp.hh>` and link `Z::comp` (CMake) or `Zcomp`
 library directory alongside the common library. On Windows it places
 them under `bin`. Install the plugins from the same release as the
 common library and use a compatible compiler ABI and C++ runtime.
+Pass a full module path or a codec kind and an explicit plugin directory.
 
 | Component | Linux filename | Windows filename | Representation |
 | --- | --- | --- | --- |
 | `comp_snappy` | `libZcomp_snappy.so` | `Zcomp_snappy.dll` | One raw Snappy block with a length varint |
-| `comp_lz4` | `libZcomp_lz4.so` | `Zcomp_lz4.dll` | One complete LZ4 frame |
+| `comp_lz4` | `libZcomp_lz4.so` | `Zcomp_lz4.dll` | One complete LZ4 frame or a raw LZ4 block |
 | `comp_zstd` | `libZcomp_zstd.so` | `Zcomp_zstd.dll` | One complete Zstandard frame |
 
 Each plugin installs its license, attribution, and upstream source
@@ -68,6 +69,11 @@ with a separate destination. With an unknown output size, query
 `decompressLen()` and apply your own allocation limit before reserving
 space. The query can overestimate. A destination sized for the actual
 output works, and a caller that knows its capacity can skip the query.
+
+Use `compressBlockLen`, `compressBlock` and `decompressBlock` for
+unframed LZ4 blocks, such as Parquet LZ4_RAW pages. The surrounding format
+supplies the expected decoded length. The framed methods continue to
+produce and consume complete LZ4 frames.
 
 A nonnegative conversion result is the number of bytes written, including
 zero for a decoded empty payload. A successful decode consumes the

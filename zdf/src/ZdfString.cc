@@ -22,24 +22,24 @@ ZmHashDerive(DictHash, DictEntry,
   (ZmHashKey<DictEntry::KeyAxor,
     ZmHashID<"Zdf.Dict", ZmHashHeapID<"Zdf.Dict.Node">>>));
 
-struct StringSeries::Dictionary : public ZmHeap<Dictionary>, public DictHash {
+struct SymSeries::Dictionary : public ZmHeap<Dictionary>, public DictHash {
 friend inline ZuStringT<"Zdf.Dict"> ZmHeapID(Dictionary *);
 };
 
-struct StringSeries::Physical : public ZmHeap<Physical>, public Codes {
-friend inline ZuStringT<"Zdf.String.Codes"> ZmHeapID(Physical *);
+struct SymSeries::Physical : public ZmHeap<Physical>, public Codes {
+friend inline ZuStringT<"Zdf.Sym.Codes"> ZmHeapID(Physical *);
 
   Physical(Store *store, ZdbRowRef<DB::Series> row) : Codes{store, ZuMv(row)} { }
 };
 
-StringSeries::StringSeries(Store *store, ZdbRowRef<DB::Series> row) :
+SymSeries::SymSeries(Store *store, ZdbRowRef<DB::Series> row) :
   m_codes{new Physical{store, ZuMv(row)}}, m_entries{new Dictionary} { }
 
-StringSeries::~StringSeries() = default;
+SymSeries::~SymSeries() = default;
 
-bool StringSeries::invoked() const { return m_codes->invoked(); }
+bool SymSeries::invoked() const { return m_codes->invoked(); }
 
-void StringSeries::open(OpenFn fn, bool create)
+void SymSeries::open(OpenFn fn, bool create)
 {
   m_codes->open([self = ZmRef(this), create, fn = ZuMv(fn)](ZmRef<Codes> codes) mutable {
     if (!codes) { fn(nullptr); return; }
@@ -48,7 +48,7 @@ void StringSeries::open(OpenFn fn, bool create)
   });
 }
 
-void StringSeries::load(OpenFn fn)
+void SymSeries::load(OpenFn fn)
 {
   // The series is private to this scan until openEnd hands it back on its
   // shard. Copy text while the tuple still borrows the query buffer.
@@ -86,7 +86,7 @@ void StringSeries::load(OpenFn fn)
     }});
 }
 
-Event StringSeries::check(uint64_t length, Offset offset) const
+Event SymSeries::check(uint64_t length, Offset offset) const
 {
   const auto limits = store()->dictLimits();
   auto entries = m_views.length();
@@ -104,7 +104,7 @@ Event StringSeries::check(uint64_t length, Offset offset) const
   }));
 }
 
-bool StringSeries::loadEntry(uint32_t code, ZuCSpan text)
+bool SymSeries::loadEntry(uint32_t code, ZuCSpan text)
 {
   if (code != m_views.length() || !text.length() || m_entries->findPtr(text)) {
     ZiLogEvent(m_codes->error("invalid dictionary entry", code));
@@ -118,7 +118,7 @@ bool StringSeries::loadEntry(uint32_t code, ZuCSpan text)
   return true;
 }
 
-ZuCSpan StringSeries::publish(DictString text)
+ZuCSpan SymSeries::publish(DictString text)
 {
   auto entry = m_entries->add(DictEntry{uint32_t(m_views.length()), ZuMv(text)});
   ZuCSpan view = entry->key();
@@ -127,7 +127,7 @@ ZuCSpan StringSeries::publish(DictString text)
   return view;
 }
 
-bool StringSeries::decode(int128_t code, ZuCSpan &text) const
+bool SymSeries::decode(int128_t code, ZuCSpan &text) const
 {
   if (code == ZuCmp<int128_t>::null()) text = {};
   else if (ZuUnlikely(code < 0 || code >= m_views.length())) return false;
@@ -135,7 +135,7 @@ bool StringSeries::decode(int128_t code, ZuCSpan &text) const
   return true;
 }
 
-ZmRef<StringSeries::Writer> StringSeries::claimWriter(ErrorFn fn)
+ZmRef<SymSeries::Writer> SymSeries::claimWriter(ErrorFn fn)
 {
   auto writer = m_codes->claimWriter([self = ZmRef(this), fn = ZuMv(fn)](Event event) {
     fn(ZuMv(event));
@@ -144,7 +144,7 @@ ZmRef<StringSeries::Writer> StringSeries::claimWriter(ErrorFn fn)
   return new Writer{this, ZuMv(writer)};
 }
 
-void StringSeries::prepareWriter(ZmRef<Writer> writer, WriteFn fn, ErrorFn error)
+void SymSeries::prepareWriter(ZmRef<Writer> writer, WriteFn fn, ErrorFn error)
 {
   ZmRef<Codes::Writer> physical = writer->physical();
   m_codes->prepareWriter(ZuMv(physical), [
@@ -155,7 +155,7 @@ void StringSeries::prepareWriter(ZmRef<Writer> writer, WriteFn fn, ErrorFn error
   }, ZuMv(error));
 }
 
-bool StringSeries::write(WriteFn fn, ErrorFn error)
+bool SymSeries::write(WriteFn fn, ErrorFn error)
 {
   return m_codes->write([self = ZmRef(this), fn = ZuMv(fn)](ZmRef<Codes::Writer> ready) {
     fn(new Writer{self, ZuMv(ready)});
@@ -164,13 +164,13 @@ bool StringSeries::write(WriteFn fn, ErrorFn error)
   });
 }
 
-StopFn StringSeries::retain(StopFn fn) const
+StopFn SymSeries::retain(StopFn fn) const
 {
   if (!fn) return {};
   return [self = ZmRef(this), fn = ZuMv(fn)] { fn(); };
 }
 
-Event StringSeries::Writer::prepare(ZuCSpan text, Pending &pending, Offset offset)
+Event SymSeries::Writer::prepare(ZuCSpan text, Pending &pending, Offset offset)
 {
   ZmAssert(m_series->invoked());
   if (!m_series->opened()) return m_series->m_codes->reopenError();
@@ -191,7 +191,7 @@ Event StringSeries::Writer::prepare(ZuCSpan text, Pending &pending, Offset offse
   return {};
 }
 
-bool StringSeries::Writer::commit(Pending &pending)
+bool SymSeries::Writer::commit(Pending &pending)
 {
   if (!pending.owned.length()) return true;
   ZmRef<Writer> hold{this};
@@ -215,7 +215,7 @@ bool StringSeries::Writer::commit(Pending &pending)
   return true;
 }
 
-bool StringSeries::Writer::write(ZuCSpan text)
+bool SymSeries::Writer::write(ZuCSpan text)
 {
   if (ZuUnlikely(!m_writer->ready())) return false;
   ZmRef<Writer> hold{this};
@@ -227,7 +227,7 @@ bool StringSeries::Writer::write(ZuCSpan text)
   return commit(pending) && m_writer->write(pending.code);
 }
 
-bool StringSeries::Writer::insertAt(Offset rank, ZuCSpan text, LocateFn fn)
+bool SymSeries::Writer::insertAt(Offset rank, ZuCSpan text, LocateFn fn)
 {
   if (!m_writer->ready()) return false;
   ZmRef<Writer> hold{this};
@@ -249,10 +249,10 @@ bool StringSeries::Writer::insertAt(Offset rank, ZuCSpan text, LocateFn fn)
   return insertCode(rank, pending.code, ZuMv(fn), 0);
 }
 
-StringSeries::Reader::Reader(const StringSeries *series, Offset first) :
+SymSeries::Reader::Reader(const SymSeries *series, Offset first) :
   m_series{series}, m_reader{new Codes::RdrNode{series->m_codes.ptr(), first}} { }
 
-StringSeries::Codes::ReadFn StringSeries::Reader::translate(Fn fn)
+SymSeries::Codes::ReadFn SymSeries::Reader::translate(Fn fn)
 {
   return [self = ZmRef(this), fn = ZuMv(fn)](Codes::Reader::Ctrl &, int128_t code) {
     ZuCSpan text;
@@ -266,32 +266,32 @@ StringSeries::Codes::ReadFn StringSeries::Reader::translate(Fn fn)
   };
 }
 
-void StringSeries::Reader::Ctrl::fn(Fn fn)
+void SymSeries::Reader::Ctrl::fn(Fn fn)
 {
   Codes::Reader::Ctrl{*reader.physical()}.fn(reader.translate(ZuMv(fn)));
 }
 
-void StringSeries::Reader::Ctrl::errorFn(ErrorFn fn)
+void SymSeries::Reader::Ctrl::errorFn(ErrorFn fn)
 {
   Codes::Reader::Ctrl{*reader.physical()}.errorFn(ZuMv(fn));
 }
 
-void StringSeries::Reader::Ctrl::seekFwd(Offset offset)
+void SymSeries::Reader::Ctrl::seekFwd(Offset offset)
 {
   Codes::Reader::Ctrl{*reader.physical()}.seekFwd(offset);
 }
 
-void StringSeries::Reader::Ctrl::seekRev(Offset offset)
+void SymSeries::Reader::Ctrl::seekRev(Offset offset)
 {
   Codes::Reader::Ctrl{*reader.physical()}.seekRev(offset);
 }
 
-void StringSeries::Reader::Ctrl::purge()
+void SymSeries::Reader::Ctrl::purge()
 {
   Codes::Reader::Ctrl{*reader.physical()}.purge();
 }
 
-ZmRef<StringSeries::Reader> StringSeries::subscribe(
+ZmRef<SymSeries::Reader> SymSeries::subscribe(
   Offset first, ReadFn fn, ErrorFn error, CaughtUpFn caughtUp, bool paused) const
 {
   ZmAssert(invoked());
@@ -305,8 +305,8 @@ ZmRef<StringSeries::Reader> StringSeries::subscribe(
 
 // A single bounded buffer follows the physical cursor across cold loads.
 // Inline completions return to pump() instead of recursively issuing reads.
-class StringSeries::Read : public ZmHeap<Read>, public ZmPolymorph {
-friend inline ZuStringT<"Zdf.String.Read"> ZmHeapID(Read *);
+class SymSeries::Read : public ZmHeap<Read>, public ZmPolymorph {
+friend inline ZuStringT<"Zdf.Sym.Read"> ZmHeapID(Read *);
 
 public:
   Read(ZmRef<Reader> reader, Offset end, ZuSpan<ZuCSpan> dest, ReadDoneFn fn, bool keep) :
@@ -366,7 +366,7 @@ private:
   int128_t		m_codes[ReadBatch::Size];
 };
 
-void StringSeries::read(
+void SymSeries::read(
   Offset first, ZuSpan<ZuCSpan> dest, ReadDoneFn done, ZmRef<Reader> *cursor) const
 {
   ZmAssert(invoked());

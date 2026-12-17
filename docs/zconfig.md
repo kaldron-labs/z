@@ -23,14 +23,12 @@ Both `zconfig` frontends accept `comp` for the common Zcomp library and
 selects the common library and builds its codec from the checkout.
 [Zcomp build and installation](../zcomp/README.md#build-and-install)
 
-The `df_pq` component requires the external `libzstd` development package.
-Windows setup also provisions Zstandard for the MinGW BFD tools. Linux uses
-the selected package scope for application dependencies. Windows reuses an
-installed UCRT SDK or provisions the pinned package.
+The `df_pq` component selects the in-tree Zcomp Snappy, LZ4 and Zstandard plugins.
 
-The Parquet adapter builds the bundled csnappy C sources on Linux and
-Windows. Zstandard is the only external compression library required.
-To build the adapter and run its unit tests on Linux, use these commands.
+### Test the Parquet adapter
+
+Use the existing ZdfPq unit suite to exercise Snappy, LZ4 and Zstandard pages
+with the memory backend on Linux and Windows.
 
 ```sh
 ./zconfig.sh --non-interactive --components df_pq --test-modules zdf_pq --build-dir build/snappy

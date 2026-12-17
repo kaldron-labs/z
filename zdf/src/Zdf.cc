@@ -47,7 +47,7 @@ void DataFrame::invalidate()
     info.series.cdispatch([](auto, const auto &series) { series->invalidate(); });
 }
 
-void DataFrame::saveStarts(Starts starts, ZmFn<void(bool)> fn)
+void DataFrame::saveStarts(Starts starts, SaveStartsFn fn)
 {
   auto table = m_store->frameTbl();
   table->find<0>(m_shard, ZuFwdTuple(m_key.ns, m_key.name), [
@@ -96,8 +96,10 @@ unsigned DataFrame::SeriesInfo::valueType() const
   switch (codec) {
     case Codec::Int: case Codec::IntDelta: case Codec::IntDelta2:
       return SeriesValue::Index<int128_t>{};
-    case Codec::String:
+    case Codec::Sym: case Codec::Str:
       return SeriesValue::Index<ZuCSpan>{};
+    case Codec::Bytes:
+      return SeriesValue::Index<ZuBSpan>{};
     case Codec::Float:
       return SeriesValue::Index<double>{};
     default:
@@ -154,7 +156,12 @@ Event DataFrame::describe(const ZfVSchema *schema, SeriesList &list)
       case TC::String:
 	if (delta || delta2 || (props & Prop::Index()))
 	  return fieldError(field->id, "strings cannot use Index, Delta or Delta2");
-	info.codec = Codec::String;
+	info.codec = field->keys ? Codec::Sym : Codec::Str;
+	break;
+      case TC::Bytes:
+	if (delta || delta2 || (props & Prop::Index()))
+	  return fieldError(field->id, "bytes cannot use Index, Delta or Delta2");
+	info.codec = Codec::Bytes;
 	break;
       case TC::Float:
 	if (delta || delta2) return fieldError(field->id, "invalid floating-point codec");
@@ -212,7 +219,7 @@ bool DataFrame::compatible(const SeriesInfo &a, const SeriesInfo &b)
 template <unsigned Code> void DataFrame::Mapping::bindField(Field &entry)
 {
   if constexpr (Code == TC::Time || Code == TC::Float ||
-      Code == TC::Decimal || Code == TC::String ||
+      Code == TC::Decimal || Code == TC::String || Code == TC::Bytes ||
       Code == TC::Int8 || Code == TC::UInt8 ||
       Code == TC::Int16 || Code == TC::UInt16 ||
       Code == TC::Int32 || Code == TC::UInt32 ||
@@ -222,7 +229,8 @@ template <unsigned Code> void DataFrame::Mapping::bindField(Field &entry)
     if constexpr (Code == TC::code) entry.readable = bool(entry.field->get.get_.fn);
     ZfVField_Codes(ZdfFieldGetter)
 #undef ZdfFieldGetter
-    if constexpr (Code != TC::Time && Code != TC::UInt128 && Code != TC::String)
+    if constexpr (Code != TC::Time && Code != TC::UInt128 &&
+	Code != TC::String && Code != TC::Bytes)
       entry.get = [](const Field &f, const void *o) -> SeriesValue {
 	auto value = f.field->get.get<Code>(o, f.slot);
 	if constexpr (Code == TC::Decimal || Code == TC::Float)
@@ -235,6 +243,8 @@ template <unsigned Code> void DataFrame::Mapping::bindField(Field &entry)
 	f.field->set.set<Code>(o, f.slot, time);
       } else if constexpr (Code == TC::String) {
 	f.field->set.set<Code>(o, f.slot, v.p<ZuCSpan>());
+      } else if constexpr (Code == TC::Bytes) {
+	f.field->set.set<Code>(o, f.slot, v.p<ZuBSpan>());
       } else if constexpr (Code == TC::Float) {
 	f.field->set.set<Code>(o, f.slot, v.p<double>());
       } else if constexpr (Code == TC::Decimal) {
@@ -274,9 +284,11 @@ DataFrame::Mapping::Mapping(DataFrame *df, ZfVSchema *schema, bool writing, Seri
     return;
   }
   for (unsigned i = 0; i < candidate.length(); ++i) {
-    const auto &c = candidate[i];
+    auto &c = candidate[i];
     auto index = project ? df->seriesIndex(c.field->id) :
       i + unsigned(time != NoSeries && i >= time);
+    if (!writing && index < list.length() && c.field->type->code == TC::String &&
+	list[index].field->type->code == TC::String) c.codec = list[index].codec;
     if (index >= list.length() || !DataFrame::compatible(list[index], c)) {
       m_error = fieldError(c.field->id, "incompatible tuple field");
       return;
@@ -360,10 +372,18 @@ bool DFWriter::start()
       if (!w) return false;
       using Ref = decltype(w);
       using Value = typename Ref::T::Value;
-      if constexpr (ZuIsSame<Value, ZuCSpan>{}) m_labels.push(Label{{}, j});
+      if constexpr (ZuIsSame<typename Ref::T, SymSeries::Writer>{})
+	m_labels.push(Label{{}, j});
+      else if constexpr (Ref::T::Direct) {
+	m_direct.push(DirectField{j, [](
+	  const WriterRef &writer, DeliveryPins &pins, BlkData *&row) -> SeriesValue
+	{
+	  return writer.p<Ref>()->written(pins, row);
+	}});
+      }
       m_writers.push(BoundWriter{WriterRef{ZuMv(w)},
 	[](const WriterRef &writer, const SeriesValue &value) {
-	  if constexpr (ZuIsSame<Value, ZuCSpan>{})
+	  if constexpr (ZuIsSame<typename Ref::T, SymSeries::Writer>{})
 	    return writer.p<Ref>()->writeCode(value.p<int128_t>());
 	  else
 	    return writer.p<Ref>()->write(value.p<Value>());
@@ -375,7 +395,8 @@ bool DFWriter::start()
       return false;
     }
   }
-  if (!m_labels) m_checkedValues.length(m_map.checkedFields().length(), false);
+  if (m_direct) m_staging.length(m_direct.length());
+  else if (!m_labels) m_checkedValues.length(m_map.checkedFields().length(), false);
   m_pending = m_writers.length();
   for (unsigned j = 0; j < list.length() && !m_stopped; ++j) {
     const auto &info = list[j];
@@ -477,18 +498,22 @@ bool DFWriter::write(const ZfVSchema *schema, const void *tuple)
   if (!df->opened()) { fail(df->reopenError()); return false; }
   if (df->m_writing) return false;
   const auto offset = df->count();
-  if (m_labels) {
+  if (m_labels || m_direct) {
     df->m_writing = true;
     auto values = ZtScratch(Values, m_writers.length());
-    auto error = appendTuple(tuple, offset, values);
+    auto error = prepare(tuple, offset, values, m_staging);
+    if (!error) error = appendTuple(offset, values);
     const bool notify = !error && df->following();
+    DeliveryPins pins;
+    auto data = ZtScratch(DirectSlots, notify && m_direct ? m_writers.length() : 0);
+    if (notify && m_direct) bindDirect(values, pins, data, offset);
     clearLabels(notify ? &values : nullptr);
     df->m_writing = false;
     if (error) {
       if (!m_stopped) fail(ZuMv(error));
       return false;
     }
-    if (notify) df->notify(offset, values);
+    if (notify) df->notify(offset, values, data);
     return true;
   }
   auto external = m_timeFn ? m_timeFn(tuple) : ZuTime{};
@@ -559,15 +584,14 @@ bool DFWriter::write(const ZfVSchema *schema, const void *tuple)
   return true;
 }
 
-// Stage physical values for inserts and string-bearing appends. The label
-// candidate must own a getter's temporary before evaluating the next field.
-Event DFWriter::prepare(const void *tuple, Offset offset, Values &values)
+// Reflected getters can reuse scratch on the next call.
+Event DFWriter::prepare(const void *tuple, Offset offset, Values &values, DirectInputs &direct)
 {
   const auto &df = m_map.frame();
   const auto &list = df.seriesList();
   const auto external = m_timeFn ? m_timeFn(tuple) : ZuTime{};
   auto cancelled = [this] { return m_stopped || m_stopRequested || m_failed; };
-  unsigned next = 0;
+  unsigned next = 0, nextDirect = 0;
   for (unsigned i = 0, n = list.length(); i < n && !cancelled(); ++i) {
     const auto &info = list[i];
     const auto &f = m_map.field(i);
@@ -587,11 +611,11 @@ Event DFWriter::prepare(const void *tuple, Offset offset, Values &values)
       ](auto &s) {
 	s << field << ": UInt128 exceeds the integer series range at offset " << offset;
       }));
-    } else if (info.codec == DataFrame::Codec::String) {
+    } else if (info.codec == DataFrame::Codec::Sym) {
       auto text = f.field->get.get<TC::String>(tuple, f.slot);
       if (cancelled()) break;
       auto &label = m_labels[next++].pending;
-      const auto &writer = m_writers[i].ref.p<ZmRef<StringSeries::Writer>>();
+      const auto &writer = m_writers[i].ref.p<ZmRef<SymSeries::Writer>>();
       if (auto error = writer->prepare(text, label, offset))
 	return ZeEXCEPT(Error, "Zdf", ([
 	  field = FrameString{info.field->id}, error = ZuMv(error)
@@ -599,7 +623,38 @@ Event DFWriter::prepare(const void *tuple, Offset offset, Values &values)
 	  s << field << ": " << error;
 	}));
       value = label.code;
-    } else if (m_inserting) {
+    } else if (info.codec == DataFrame::Codec::Str || info.codec == DataFrame::Codec::Bytes) {
+      const bool text = info.codec == DataFrame::Codec::Str;
+      ZuBSpan bytes;
+      if (text) {
+	auto span = f.field->get.get<TC::String>(tuple, f.slot);
+	bytes = {reinterpret_cast<const uint8_t *>(span.data()), span.length()};
+      } else {
+	bytes = f.field->get.get<TC::Bytes>(tuple, f.slot);
+      }
+      if (cancelled()) break;
+      if (bytes.length() > DirectMaxLength)
+	return ZeEXCEPT(Error, "Zdf", ([
+	  field = FrameString{info.field->id}, offset
+	](auto &s) {
+	  s << field << ": direct value exceeds " << unsigned(DirectMaxLength)
+	    << " bytes at offset " << ZuBoxed(offset);
+	}));
+      auto &copy = direct[nextDirect++];
+      if (bytes) {
+#ifdef Zdf_TEST
+	if (auto test = testState()) {
+	  ++test->counts.stageCopies;
+	  test->counts.stageBytes += bytes.length();
+	  if (bytes.length() > copy.size()) ++test->counts.stageGrowth;
+	}
+#endif
+	memcpy(copy.ensure(bytes.length()), bytes.data(), bytes.length());
+      }
+      copy.length(bytes.length(), false);
+      if (text) value = ZuCSpan{reinterpret_cast<const char *>(copy.data()), copy.length()};
+      else value = ZuBSpan{copy};
+    } else {
       value = f.get(f, tuple);
       if (value.is<ZuDecimal>()) {
 	auto decimal = value.p<ZuDecimal>();
@@ -617,7 +672,7 @@ Event DFWriter::prepare(const void *tuple, Offset offset, Values &values)
 Event DFWriter::commitLabels()
 {
   for (auto &label : m_labels) {
-    const auto &writer = m_writers[label.index].ref.p<ZmRef<StringSeries::Writer>>();
+    const auto &writer = m_writers[label.index].ref.p<ZmRef<SymSeries::Writer>>();
     if (!writer->commit(label.pending)) {
       auto field = m_map.frame().seriesList()[label.index].field;
       return fieldError(field->id, "dictionary insertion failed");
@@ -636,26 +691,33 @@ void DFWriter::clearLabels(Values *values)
   }
 }
 
-Event DFWriter::appendTuple(const void *tuple, Offset offset, Values &values)
+Event DFWriter::appendTuple(Offset offset, const Values &values)
 {
-  if (auto error = prepare(tuple, offset, values)) return error;
   if (auto error = commitLabels()) return error;
   for (unsigned i = 0, n = values.length(); i < n; ++i) {
     if (m_stopped) return ZeEXCEPT(Error, "Zdf", "writer closed during append");
-    // Unchecked numeric fields keep their ordinary getter and failure order.
-    const auto &f = m_map.field(i);
-    auto &value = values[i];
-    if (f.get) {
-      value = f.get(f, tuple);
-      if (m_stopped) return ZeEXCEPT(Error, "Zdf", "writer closed during append");
-    }
     const auto &writer = m_writers[i];
-    if (!writer.write(writer.ref, value)) {
-      auto field = m_map.frame().seriesList()[i].field;
-      return fieldError(field->id, "tuple append failed");
+    if (!writer.write(writer.ref, values[i])) {
+      const auto field = m_map.frame().seriesList()[i].field;
+      return ZeEXCEPT(Error, "Zdf", ([id = FrameString{field->id}, offset](auto &s) {
+	s << id << ": tuple append failed at offset " << offset;
+      }));
     }
   }
+  if (m_stopped) return ZeEXCEPT(Error, "Zdf", "writer closed during append");
   return {};
+}
+
+void DFWriter::bindDirect(Values &values, DeliveryPins &pins, DirectSlots &data, Offset offset)
+{
+  const auto &list = m_map.frame().seriesList();
+  data.length(values.length(), false);
+  for (auto &row : data) row = nullptr;
+  for (const auto &field : m_direct) {
+    auto i = field.index;
+    if (offset >= list[i].start)
+      values[i] = field.bind(m_writers[i].ref, pins, data[i]);
+  }
 }
 
 bool DFWriter::appendTime(unsigned i, ZuTime time, SeriesValue *value)
@@ -692,7 +754,8 @@ public:
 
   void start(const void *tuple) {
     m_values.size(frame().seriesList().length());
-    if (auto error = m_writer->prepare(tuple, m_rank, m_values)) {
+    m_direct.length(m_writer->m_direct.length());
+    if (auto error = m_writer->prepare(tuple, m_rank, m_values, m_direct)) {
       finish(ZuMv(error));
       return;
     }
@@ -762,7 +825,7 @@ private:
 	}
       }
       using Value = typename ZuDecay<decltype(series)>::T::Value;
-      if constexpr (ZuIsSame<Value, ZuCSpan>{}) {
+      if constexpr (ZuIsSame<Value, ZuCSpan>{} || ZuIsSame<Value, ZuBSpan>{}) {
 	++m_index;
       } else if (!ordered) {
 	++m_index;
@@ -809,10 +872,11 @@ private:
     auto writer = m_writer->m_writers[m_index].ref;
     m_pending = true;
     writer.cdispatch([this, &info, &value, inPrefix](auto, const auto &w) {
-      using Value = typename ZuDecay<decltype(w)>::T::Value;
+      using W = typename ZuDecay<decltype(w)>::T;
+      using Value = typename W::Value;
       auto physical = inPrefix ? Offset{0} : m_rank - info.start;
       auto gap = inPrefix ? info.start - m_rank : Offset{0};
-      using LocateFn = StringSeries::LocateFn;
+      using LocateFn = SymSeries::LocateFn;
       auto done = LocateFn{ZmRef{this}, [](Insert *self, LocateResult result) {
 	self->m_pending = false;
 	if (result.type()) { self->fail(ZuMv(result.p<1>())); return; }
@@ -821,7 +885,7 @@ private:
 	self->pump();
       }};
       bool started;
-      if constexpr (ZuIsSame<Value, ZuCSpan>{})
+      if constexpr (ZuIsSame<W, SymSeries::Writer>{})
 	started = w->insertCode(physical, value.p<int128_t>(), ZuMv(done), gap);
       else
 	started = w->insertAt_(physical, value.p<Value>(), ZuMv(done), gap);
@@ -843,9 +907,12 @@ private:
     if (!result.type() && m_starts)
       for (unsigned i = 0; i < m_starts.length(); ++i)
 	df.editSeries()[i].start = m_starts[i];
+    DeliveryPins pins;
+    auto data = ZtScratch(DirectSlots, notify && m_writer->m_direct ? m_values.length() : 0);
+    if (notify && m_writer->m_direct) m_writer->bindDirect(m_values, pins, data, m_rank);
     df.m_writing = false;
     m_writer->m_inserting = false;
-    if (notify) df.notify(m_rank, m_values);
+    if (notify) df.notify(m_rank, m_values, data);
     auto fn = ZuMv(m_fn);
     fn(ZuMv(result));
     if (m_writer->m_stopRequested) {
@@ -858,6 +925,7 @@ private:
   Offset		m_rank;
   InsertFn		m_fn;
   Values		m_values;
+  DirectInputs		m_direct;
   Starts		m_starts;
   Adjacent		m_neighbors;
   unsigned		m_index = 0;

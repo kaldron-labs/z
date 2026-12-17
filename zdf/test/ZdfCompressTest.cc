@@ -4,9 +4,17 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <stdlib.h>
 #include <string.h>
 
 #include <zof/ZuTestUtil.hh>
+
+#include <zof/ZiFile.hh>
+
+#include <zof/Zcomp.hh>
+
+#include <zof/Zdf.hh>
+#include <zof/ZdfBytes.hh>
 
 #include <zof/ZdfCompress.hh>
 #include <zof/ZdfScale.hh>
@@ -263,11 +271,253 @@ static bool scaledBlocks() {
   return !reader.read(found);
 }
 
+static bool directFraming()
+{
+  using namespace Zdf;
+  static_assert(Compression::Raw == 0 && Compression::Lz4 == 1 &&
+    Compression::Snappy == 2 && Compression::Zstd == DirectMaxTag);
+  static_assert(DirectMaxLength == 4093 && DirectMaxCount == 1365);
+
+  uint8_t storage[BlkSize + 1];
+  auto data = storage + 1;
+  ZuSpan<uint8_t> output{data, BlkSize};
+  uint8_t input[DirectMaxLength + 1];
+  memset(input, 0x9a, sizeof(input));
+  input[0] = 0;
+  auto n = encodeDirect(0, nullptr, {input, DirectMaxLength}, output);
+  if (n != BlkSize || data[0] || data[1] != 0xfd || data[2] != 0x0f ||
+      memcmp(data + 3, input, DirectMaxLength) ||
+      !ByteDecoder::validate(output, 1) || ByteDecoder::validate(output, 2)) return false;
+  BArray oversized(65536, 65536, false);
+  if (encodeDirect(0, nullptr, input, output) ||
+      encodeDirect(0, nullptr, oversized, output)) return false;
+
+  uint8_t nullFrame[DirectPrefix];
+  if (encodeDirect(Compression::Lz4, nullptr, {}, nullFrame) != DirectPrefix ||
+      nullFrame[0] || nullFrame[1] || nullFrame[2]) return false;
+  DirectEncoder encoder{data, data + BlkSize};
+  for (unsigned i = 0; i < DirectMaxCount; ++i)
+    if (!encoder.write(nullFrame)) return false;
+  if (encoder.write(nullFrame) || encoder.offset() != DirectMaxCount ||
+      encoder.pos() != data + BlkSize - 1) return false;
+
+  auto used = ZuBSpan{data, BlkSize - 1};
+  if (!ByteDecoder::validate(used, DirectMaxCount) ||
+      ByteDecoder::validate(used, DirectMaxCount - 1) ||
+      ByteDecoder::validate(output, DirectMaxCount)) return false;
+  ByteDecoder decoder{data, encoder.pos()};
+  DirectEntry entry;
+  if (!decoder.seek(DirectMaxCount - 1) || !decoder.read(entry) ||
+      entry.tag || entry.payload || decoder.read(entry)) return false;
+
+  constexpr unsigned Last = DirectMaxCount - 1;
+  ByteDecoder cursor;
+  if (ByteDecoder::check(used, DirectMaxCount, Last, cursor) != MaxBlkCount ||
+      cursor.offset() != Last || cursor.pos() != data + Last * DirectPrefix ||
+      cursor.next().payload || cursor.pos() != encoder.pos()) return false;
+  if (ByteDecoder::check(output, DirectMaxCount, Last, cursor) != DirectMaxCount)
+    return false;
+  data[Last * DirectPrefix] = DirectMaxTag + 1;
+  if (ByteDecoder::check(used, DirectMaxCount, 0, cursor) != Last) return false;
+  data[Last * DirectPrefix] = Compression::Snappy;
+  if (ByteDecoder::check(used, DirectMaxCount, 0, cursor) != Last) return false;
+  data[Last * DirectPrefix] = 0;
+  if (ByteDecoder::check({data, used.length() - 1}, DirectMaxCount, 0, cursor) != Last)
+    return false;
+
+  data[0] = DirectMaxTag + 1;
+  if (ByteDecoder::validate(used, DirectMaxCount)) return false;
+  data[0] = Compression::Snappy;
+  if (ByteDecoder::validate(used, DirectMaxCount)) return false;
+  data[0] = 0;
+  data[1] = 0xff;
+  data[2] = 0xff;
+  if (ByteDecoder::validate(used, DirectMaxCount) ||
+      ByteDecoder::validate({data, 2}, 1)) return false;
+
+  memcpy(data, nullFrame, DirectPrefix);
+  ByteDecoder head{data, data + DirectPrefix};
+  if (!head.read(entry) || entry.payload) return false;
+  DirectEncoder resume{head, data + BlkSize};
+  uint8_t zeroFrame[DirectPrefix + 1];
+  if (encodeDirect(0, nullptr, {input, 1}, zeroFrame) != sizeof(zeroFrame) ||
+      !resume.write(zeroFrame) || resume.offset() != 2 ||
+      resume.pos() != data + DirectPrefix + sizeof(zeroFrame)) return false;
+  head.extend(resume.pos());
+  return head.read(entry) && !entry.tag && entry.payload.length() == 1 &&
+    !entry.payload[0] && !head.read(entry) &&
+    ByteDecoder::validate({data, uint64_t(resume.pos() - data)}, 2);
+}
+
+struct DirectTestCodec : Zcomp::Codec {
+  int64_t	encodeBound = 8;
+  int64_t	encoded = 0;
+  int64_t	decodeBound = 8;
+  int64_t	decoded = 0;
+  unsigned	encodeCalls = 0;
+  uint8_t	*decodeDst = nullptr;
+  uint64_t	decodeCapacity = 0;
+
+  Zcomp::Kind::T kind() const noexcept override { return Zcomp::Kind::Lz4; }
+  ZeException init() override { return {}; }
+  void final() override { }
+
+  int64_t compressLen(uint64_t) const noexcept override { return encodeBound; }
+  int64_t decompressLen(ZuBSpan) const noexcept override { return decodeBound; }
+
+  int64_t compress(ZuSpan<uint8_t> dst, ZuBSpan src) noexcept override {
+    ++encodeCalls;
+    if (dst.data() == src.data()) return Zcomp::Error::Invalid;
+    if (encoded > 0 && uint64_t(encoded) <= dst.length())
+      memset(dst.data(), 0x41, encoded);
+    return encoded;
+  }
+
+  int64_t decompress(ZuSpan<uint8_t> dst, ZuBSpan src) noexcept override {
+    decodeDst = dst.data();
+    decodeCapacity = dst.length();
+    if (dst.data() == src.data()) return Zcomp::Error::Invalid;
+    if (decoded > 0 && uint64_t(decoded) <= dst.length())
+      memset(dst.data(), 0x42, decoded);
+    return decoded;
+  }
+};
+
+static bool directConversion()
+{
+  using namespace Zdf;
+  DirectTestCodec codec;
+  constexpr uint8_t input[] = {0, 0x81, 0x82, 0x83};
+  uint8_t wire[BlkSize];
+  DirectEntry entry;
+  constexpr auto tag = Compression::Lz4;
+  for (auto length : {0, -1, 9, 4, 5, 3}) {
+    codec.encoded = length;
+    auto n = encodeDirect(tag, &codec, input, wire);
+    if (length <= 0 || length > codec.encodeBound) {
+      if (n) return false;
+      continue;
+    }
+    ByteDecoder decoder{wire, wire + n};
+    if (!decoder.read(entry) || decoder.pos() != wire + n) return false;
+    if (length < sizeof(input)) {
+      if (entry.tag != tag || entry.payload.length() != unsigned(length) ||
+	  entry.payload[0] != 0x41) return false;
+    } else {
+      if (entry.tag || entry.payload != ZuBSpan{input}) return false;
+      BArray raw;
+      if (!decodeDirect(nullptr, entry, raw) || raw.data() != entry.payload.data())
+	return false;
+    }
+  }
+
+  codec.encodeBound = 0;
+  if (encodeDirect(tag, &codec, input, wire) ||
+      encodeDirect(DirectMaxTag + 1, &codec, input, wire) || codec.encodeCalls != 6)
+    return false;
+
+  DirectEncoder shortBlock{wire + 12, wire + 13};
+  DirectEncoder emptyBlock{wire + 12, wire + BlkSize};
+  ZuBSpan framed{wire, DirectPrefix + entry.payload.length()};
+  if (shortBlock.write(framed) || !emptyBlock.write(framed) || codec.encodeCalls != 6)
+    return false;
+
+  CArray decoded;
+  if (decodeDirect(nullptr, entry, decoded) ||
+      decodeDirect(&codec, {tag, {}}, decoded) ||
+      decodeDirect(&codec, {DirectMaxTag + 1, entry.payload}, decoded))
+    return false;
+  for (auto length : {0, -1, 3, 4094}) {
+    codec.decoded = length;
+    if (decodeDirect(&codec, entry, decoded) || decoded) return false;
+  }
+  codec.decodeBound = 16384;
+  codec.decoded = DirectMaxLength;
+  if (!decodeDirect(&codec, entry, decoded) || decoded.length() != DirectMaxLength ||
+      codec.decodeCapacity != DirectMaxLength ||
+      codec.decodeDst != reinterpret_cast<uint8_t *>(decoded.data())) return false;
+  decoded.own();
+  if (codec.decodeDst != reinterpret_cast<uint8_t *>(decoded.data()) ||
+      decoded[0] != 'B') return false;
+  codec.decodeBound = Zcomp::Error::Invalid;
+  if (decodeDirect(&codec, entry, decoded)) return false;
+  codec.decodeBound = 0;
+  return !decodeDirect(&codec, entry, decoded);
+}
+
+static bool directPlugin(uint8_t tag, Zcomp::Codec &codec)
+{
+  using namespace Zdf;
+  uint8_t input[DirectMaxLength];
+  uint8_t wire[BlkSize];
+  memset(input, 0xa5, sizeof(input));
+  auto n = encodeDirect(tag, &codec, input, wire);
+  if (n <= DirectPrefix || n >= BlkSize) return false;
+
+  ByteDecoder decoder{wire, wire + n};
+  DirectEntry entry;
+  if (!decoder.read(entry) || entry.tag != tag || decoder.pos() != wire + n)
+    return false;
+  for (auto c : input) if (c != 0xa5) return false;
+  BArray decoded;
+  if (!decodeDirect(&codec, entry, decoded) || ZuBSpan{decoded} != ZuBSpan{input})
+    return false;
+
+  auto payload = entry.payload;
+  wire[n] = 0;
+  if (decodeDirect(&codec, {tag, {payload.data(), payload.length() + 1}}, decoded) ||
+      decodeDirect(&codec, {tag, {payload.data(), payload.length() - 1}}, decoded))
+    return false;
+
+  uint32_t x = 0xbecaf629;
+  for (auto &c : input) {
+    x ^= x<<13;
+    x ^= x>>17;
+    x ^= x<<5;
+    c = uint8_t(x);
+  }
+  for (unsigned len : {1u, 4u, unsigned(DirectMaxLength)}) {
+    auto value = ZuBSpan{input, len};
+    n = encodeDirect(tag, &codec, value, wire);
+    if (n != DirectPrefix + len) return false;
+    ByteDecoder raw{wire, wire + n};
+    if (!raw.read(entry) || entry.tag || entry.payload != value) return false;
+  }
+  return true;
+}
+
+static bool directPlugins()
+{
+  using namespace Zdf;
+  auto libdir = getenv("ZDF_LIBDIR");
+  if (!libdir || !*libdir) return false;
+#ifdef _WIN32
+  constexpr const wchar_t *files[] = {
+    L"Zcomp_lz4.dll", L"Zcomp_snappy.dll", L"Zcomp_zstd.dll"};
+#else
+  constexpr const char *files[] = {
+    "libZcomp_lz4.so", "libZcomp_snappy.so", "libZcomp_zstd.so"};
+#endif
+  using Ref = ZmRef<Zcomp::Codec>;
+  for (unsigned i = 0; i < DirectMaxTag; ++i) {
+    auto loaded = Zcomp::Codec::load(ZiFile::append(Zi::Path{libdir}, files[i]));
+    if (!loaded.is<Ref>()) return false;
+    auto &codec = loaded.p<Ref>();
+    bool ok = directPlugin(i + 1, *codec);
+    codec->final();
+    if (!ok) return false;
+  }
+  return true;
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
   using namespace Zdf;
+  ZuCHECK(directFraming(), "direct entry framing and block limits");
+  ZuCHECK(directConversion(), "direct conversion sizing, fallback and decoded ownership");
+  ZuCHECK(directPlugins(), "direct compression with LZ4, Snappy and Zstandard");
   ZuCHECK(shortForms<IntEncoder>({5, 12, 19, 34, 57, 88}, {0, 1, 2, 4, 7, 11}),
     "integer prefixes and payloads");
   ZuCHECK(shortForms<DecimalEncoder>({5, 36, 51, 58, 65, 88}, {0, 4, 6, 7, 8, 11}),

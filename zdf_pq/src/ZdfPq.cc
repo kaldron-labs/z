@@ -35,7 +35,8 @@ friend inline ZuStringT<"ZdfPq.Import"> ZmHeapID(Import *);
 
 public:
   Import(Store &store, LoadOptions options, LoadFn done) :
-    m_store{store}, m_options{ZuMv(options)}, m_done{ZuMv(done)} { }
+    m_store{store}, m_options{ZuMv(options)}, m_done{ZuMv(done)},
+    m_reader{store.codecDir()} { }
 
   void start(const Zi::Path &path) {
     if (auto e = m_reader.open(path); !!e) { finish(ZuMv(e)); return; }

@@ -294,6 +294,26 @@ public:
     return Error::Invalid;
   }
 
+  int64_t compressBlockLen(uint64_t n) const noexcept override {
+    if (n > 0x7e000000U) return Error::Overflow;
+    return n + n/255 + 16;
+  }
+
+  int64_t compressBlock(ZuSpan<uint8_t> dst, ZuBSpan src) noexcept override {
+    if (dst.length() > UINT32_MAX) return Error::Overflow;
+    auto bound = compressBlockLen(src.length());
+    if (bound < 0) return bound;
+    if (dst.length() < uint64_t(bound)) return Error::Capacity;
+    return encodeRawBlock(m_work->table, dst.data(), dst.length(), src.data(), src.length());
+  }
+
+  int64_t decompressBlock(ZuSpan<uint8_t> dst, ZuBSpan src) noexcept override {
+    if (dst.length() > UINT32_MAX || src.length() > UINT32_MAX) return Error::Overflow;
+    if (!src) return Error::Invalid;
+    return decodeBlock(dst.data(), dst.length(), UINT32_MAX, 0,
+      Error::Capacity, src.data(), src.length());
+  }
+
 private:
   Lz4Work	*m_work = nullptr;
 };

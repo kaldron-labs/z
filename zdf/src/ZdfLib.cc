@@ -9,3 +9,13 @@
 #include <zof/ZdfLib.hh>
 
 ZdfExtern const char ZdfLib[] = "@(#) Z DataFrame Library v" Z_VERNAME;
+
+#ifdef Zdf_TEST
+#include <zof/ZmSpecific.hh>
+#include <zof/ZdfTest.hh>
+
+Zdf::TestState *&Zdf::testState()
+{
+  return ZmTLS<TestState *>();
+}
+#endif

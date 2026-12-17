@@ -35,6 +35,7 @@ namespace Error {
 
 struct ZcompAPI Codec : public ZmPolymorph {
   static ZuUnion<ZmRef<Codec>, ZeException> load(const Zi::Path &name);
+  static ZuUnion<ZmRef<Codec>, ZeException> load(Kind::T kind, const Zi::Path &dir);
 
   virtual Kind::T kind() const noexcept = 0;
   virtual ZeException init() = 0;
@@ -46,6 +47,12 @@ struct ZcompAPI Codec : public ZmPolymorph {
   virtual int64_t decompressLen(ZuBSpan src) const noexcept = 0;
   virtual int64_t compress(ZuSpan<uint8_t> dst, ZuBSpan src) noexcept = 0;
   virtual int64_t decompress(ZuSpan<uint8_t> dst, ZuBSpan src) noexcept = 0;
+  // Unframed LZ4 blocks use caller-provided decoded lengths.
+  virtual int64_t compressBlockLen(uint64_t) const noexcept { return Error::Unsupported; }
+  virtual int64_t compressBlock(ZuSpan<uint8_t>, ZuBSpan) noexcept { return Error::Unsupported; }
+  virtual int64_t decompressBlock(ZuSpan<uint8_t>, ZuBSpan) noexcept {
+    return Error::Unsupported;
+  }
 };
 
 using PluginFn = Codec *(*)();

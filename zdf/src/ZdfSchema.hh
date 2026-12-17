@@ -128,6 +128,22 @@ ZfStruct(ZdfAPI, (BlkFloat, FB),
   (last,	(Ctor<2>, Mutable),		Float),
   (count,	(Ctor<4>, Mutable),		UInt16));
 
+struct BlkBytes {
+friend ZfStructPrint ZuPrintType(BlkBytes *);
+friend Zfb::AsTable<"Zdf.DB.fbs.BlkBytes"> ZfbFmt(BlkBytes *);
+
+  BlkOffset	blkOffset;
+  Offset	offset;
+  SeriesID	seriesID;
+  BlkCount	count;
+};
+
+ZfStruct(ZdfAPI, (BlkBytes, FB),
+  (seriesID,	(Ctor<2>, Keys<0>, Group<0>),	UInt32),
+  (blkOffset,	(Ctor<0>, Keys<0>),		UInt64),
+  (offset,	(Ctor<1>, Mutable),		UInt64),
+  (count,	(Ctor<3>, Mutable),		UInt16));
+
 using BlkDataBuf = ZuArray<uint8_t, BlkSize>;
 
 struct BlkData {
@@ -150,6 +166,7 @@ ZdbTableDerive(DictTable, Dict);
 ZdbTableDerive(BlkIntTable, BlkInt);
 ZdbTableDerive(BlkDecimalTable, BlkDecimal);
 ZdbTableDerive(BlkFloatTable, BlkFloat);
+ZdbTableDerive(BlkBytesTable, BlkBytes);
 ZdbTableDerive(BlkDataTable, BlkData);
 
 } // Zdf::DB

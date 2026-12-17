@@ -6,9 +6,6 @@
 
 #include <string.h>
 
-#include "csnappy/csnappy.h"
-#include <zstd.h>
-
 #include <zof/ZuByteSwap.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuUTF.hh>
@@ -18,6 +15,8 @@
 #include <zof/ZtArray.hh>
 
 #include <zof/ZiFile.hh>
+
+#include <zof/Zcomp.hh>
 
 #include "ZdfPqWire.hh"
 
@@ -546,8 +545,8 @@ class Reader::Impl : public ZmHeap<Reader::Impl> {
 friend inline ZuStringT<"ZdfPq.Reader"> ZmHeapID(Impl *);
 
 public:
-  explicit Impl(unsigned maxResident) : m_maxResident{maxResident} { }
-  ~Impl() { if (m_zstd) ZSTD_freeDCtx(m_zstd); }
+  Impl(unsigned maxResident, Zi::Path codecDir) :
+    m_codecDir{ZuMv(codecDir)}, m_maxResident{maxResident} { }
 
   ZeException open(const Zi::Path &path) {
     m_path = path;
@@ -639,12 +638,17 @@ private:
     }));
   }
 
-  ZeException rowError(const char *message, ZuCSpan field) const {
+  ZeException rowError(
+    const char *message, ZuCSpan field, ZeException cause = {}, const char *codec = nullptr
+  ) const {
     return ZeEXCEPT(Error, "ZdfPq", ([
-      path = m_path, message, field = FieldName{field}, group = m_group, row = m_row
+      path = m_path, message, field = FieldName{field}, group = m_group, row = m_row,
+      cause = ZuMv(cause), codec
     ](auto &s) {
       s << '"' << path << "\" row group " << group << " row " << row
 	<< " field " << field << ": " << message;
+      if (codec) s << ' ' << codec << " page";
+      if (cause) s << ": " << cause;
     }));
   }
 
@@ -716,7 +720,7 @@ private:
 	const auto &field = m_fields[i];
 	if (!chunk.valid) return error("external or encrypted column chunk", field.name);
 	if (chunk.codec != Codec::Raw && chunk.codec != Codec::Snappy &&
-	    chunk.codec != Codec::Zstd)
+	    chunk.codec != Codec::Zstd && chunk.codec != Codec::Lz4)
 	  return error("unsupported column compression codec", field.name);
 	if (chunk.badEncoding ||
 	    ((chunk.dictEncoding || chunk.dict >= 0) && field.logical != Logical::String))
@@ -797,27 +801,23 @@ private:
       src = m_compressed.data();
       if (auto err = read(offset, {src, unsigned(page.compressed)})) return err;
     }
-    if (codec == Codec::Snappy) {
-      uint32_t declared;
-      uint32_t got = column.page.length();
-      char empty; // An empty dictionary still needs a valid destination.
-      ZuCSpan input{src, unsigned(page.compressed)};
-      auto dest = page.uncompressed ? ZuSpan<char>{column.page}.data() : &empty;
-      // Check both the block prefix and the number of bytes actually produced.
-      auto prefix = csnappy_get_uncompressed_length(input.data(), input.length(), &declared);
-      if (prefix < 0 || declared != got ||
-	  csnappy_decompress_noheader(
-	    input.data() + prefix, input.length() - prefix, dest, &got) != CSNAPPY_E_OK ||
-	  got != declared)
-	return rowError("invalid Snappy page", field.name);
-      return {};
+    auto kind = Codec::kind(codec);
+    auto &decoder = m_decoders[kind];
+    if (!decoder) {
+      auto result = Zcomp::Codec::load(kind, m_codecDir);
+      if (result.type())
+	return rowError("cannot load page codec", field.name, ZuMv(result.p<1>()));
+      decoder = ZuMv(result.p<0>());
     }
-    if (!m_zstd) m_zstd = ZSTD_createDCtx();
-    if (!m_zstd) return rowError("could not initialize Zstandard decoder", field.name);
-    auto got = ZSTD_decompressDCtx(
-      m_zstd, column.page.data(), page.uncompressed, src, page.compressed);
-    if (ZSTD_isError(got) || got != unsigned(page.uncompressed))
-      return rowError("invalid Zstandard page", field.name);
+    const auto length = unsigned(page.uncompressed);
+    uint8_t empty;
+    auto dest = length ? column.page.data() : &empty;
+    ZuSpan<uint8_t> output{dest, length};
+    ZuBSpan input{src, unsigned(page.compressed)};
+    auto got = codec == Codec::Lz4 ? decoder->decompressBlock(output, input) :
+      decoder->decompress(output, input);
+    if (got != length)
+      return rowError("invalid", field.name, {}, Codec::name(codec));
     return {};
   }
 
@@ -902,7 +902,8 @@ private:
   Bytes			m_header;
   Bytes			m_compressed;
   ZeException		m_failure;
-  ZSTD_DCtx		*m_zstd = nullptr;
+  Zi::Path		m_codecDir;
+  ZmRef<Zcomp::Codec>	m_decoders[Zcomp::Kind::Zstd + 1];
   int64_t		m_footer = 0;
   uint64_t		m_row = 0;
   unsigned		m_maxResident;
@@ -910,7 +911,8 @@ private:
   unsigned		m_group = 0;
 };
 
-Reader::Reader(unsigned maxResident) : m_impl{new Impl{maxResident}} { }
+Reader::Reader(Zi::Path codecDir, unsigned maxResident) :
+  m_impl{new Impl{maxResident, ZuMv(codecDir)}} { }
 
 Reader::~Reader() = default;
 

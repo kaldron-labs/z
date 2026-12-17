@@ -113,7 +113,7 @@ static void write(const char *kind, const char *path)
       arrow::field("price", arrow::float64())
     }), {s, c, t, n, p});
   PARQUET_ASSIGN_OR_THROW(auto sink, arrow::io::FileOutputStream::Open(path));
-  auto codec = isLate ? parquet::Compression::SNAPPY : parquet::Compression::ZSTD;
+  auto codec = isLate ? parquet::Compression::SNAPPY : parquet::Compression::LZ4;
   auto props = parquet::WriterProperties::Builder()
     .compression(codec)
     ->data_page_version(parquet::ParquetDataPageVersion::V1)
@@ -339,6 +339,7 @@ static bool verifyCodec(const char *path, std::string_view name)
   if (name == "Raw") codec = Codec::UNCOMPRESSED;
   else if (name == "Snappy") codec = Codec::SNAPPY;
   else if (name == "Zstd") codec = Codec::ZSTD;
+  else if (name == "Lz4") codec = Codec::LZ4;
   else return false;
   int64_t size;
   auto [data, meta] = table(path, &size);

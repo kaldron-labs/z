@@ -35,7 +35,7 @@
 using namespace ZuTestUtil;
 using namespace Zdf;
 using FrameRef = ZmRef<DataFrame>;
-namespace Compression = ZdfPq::Compression;
+namespace PqCompression = ZdfPq::Compression;
 
 struct Config {
   ZfCf::Union<>	mx;
@@ -83,14 +83,15 @@ enum { CodecRows = 2049, Omitted = -1 };
 struct CodecCase {
   const char		*file;
   const char		*ns;
-  Compression::T	codec;
+  PqCompression::T	codec;
 };
 
 static constexpr CodecCase Cases[]{
   {"default.pq", "default", Omitted},
-  {"raw.pq", "raw", Compression::Raw},
-  {"zstd.pq", "zstd", Compression::Zstd},
-  {"snappy.pq", "snappy", Compression::Snappy}
+  {"raw.pq", "raw", PqCompression::Raw},
+  {"zstd.pq", "zstd", PqCompression::Zstd},
+  {"snappy.pq", "snappy", PqCompression::Snappy},
+  {"lz4.pq", "lz4", PqCompression::Lz4}
 };
 
 static void require(bool ok, const char *message)
@@ -151,7 +152,7 @@ public:
 	session.m_active.post();
       }
     }, {});
-    m_store.init(m_db, limits);
+    m_store.init(m_db, limits, Zi::Path{getenv("ZDF_LIBDIR")});
     m_inited = true;
     require((m_mxStarted = m_mx->start()), "multiplexer start");
     require((m_dbStarted = m_db->start()), "database start");
@@ -245,7 +246,7 @@ static void seed(
 
 static void save(
   Store &store, const FrameKey &key, const Zi::Path &path,
-  Offset expected, bool reject = false, Compression::T codec = Omitted)
+  Offset expected, bool reject = false, PqCompression::T codec = Omitted)
 {
   auto [result, elapsed] = wait<ZdfPq::SaveResult, uint64_t>([
     &store, &key, &path, codec
@@ -267,7 +268,7 @@ static void save(
   if (codec != Omitted) {
     auto size = ZiStat{path}.size();
     require(size > 0, "missing Parquet output");
-    log_(Compression::name(codec), " save ", expected, " rows, ", elapsed, " ns, ", size,
+    log_(PqCompression::name(codec), " save ", expected, " rows, ", elapsed, " ns, ", size,
       " bytes");
   }
 }
@@ -293,7 +294,7 @@ static void rejectCodec(
       &store, shard = store.shard(key), &calls, done
     ](ZdfPq::SaveResult result) {
       if (++calls == 1) done(store.invoked(shard) && result.is<Event>());
-    }, Compression::N);
+    }, PqCompression::N);
   }), "expected invalid compression error on the frame shard");
   require(snapshot(path) == before, "invalid compression changed the previous output");
 }
@@ -531,8 +532,8 @@ static void native(const char *self, const char *peer)
     ZuCheckRT(spawn(peer, "verify-native", aapl.data(), msft.data()));
     for (const auto &test : Cases) {
       ZtString<> file = ZtString<>{dir} << '/' << test.file;
-      auto codec = test.codec == Omitted ? Compression::Snappy : test.codec;
-      ZtString<> name{Compression::name(codec)};
+      auto codec = test.codec == Omitted ? PqCompression::Snappy : test.codec;
+      ZtString<> name{PqCompression::name(codec)};
       ZuCheckRT(spawn(peer, "verify-codec", file.data(), name.data()), log_(test.file));
     }
   }

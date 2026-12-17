@@ -7,14 +7,14 @@
 #ifndef ZdfPqTestData_HH
 #define ZdfPqTestData_HH
 
-#include "../src/csnappy/csnappy.h"
-#include <zstd.h>
+#include <stdlib.h>
 
 #include <zof/ZuBox.hh>
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZtArray.hh>
 #include <zof/ZiFile.hh>
+#include <zof/Zcomp.hh>
 
 #include "../src/ZdfPqWire.hh"
 
@@ -231,26 +231,26 @@ inline bool appendPage(
 {
   Bytes compressed;
   const Bytes *data = &payload;
-  if (chunk.codec == 1) {
-    uint16_t work[256];
-    uint32_t size;
-    compressed.length(csnappy_max_compressed_length(payload.length()));
-    csnappy_compress(
-      ZuCSpan{payload}.data(), payload.length(), ZuSpan<char>{compressed}.data(),
-      &size, work, 9);
-    // The dictionary length fits in one byte. Keep just that prefix for
-    // a valid empty instruction stream, or change it without touching the body.
-    if (fault == ShortSnappy) size = 1;
-    if (fault == WrongPrefix) ++compressed[0];
-    compressed.length(corrupt ? size - 1 : size);
-    data = &compressed;
-  } else if (chunk.codec == 6) {
-    compressed.length(ZSTD_compressBound(payload.length()));
-    auto size = ZSTD_compress(
-      compressed.data(), compressed.length(), payload.data(), payload.length(), 1);
-    if (ZSTD_isError(size)) return false;
+  if (chunk.codec == ZdfPq::Codec::Snappy || chunk.codec == ZdfPq::Codec::Zstd) {
+    const bool snappy = chunk.codec == ZdfPq::Codec::Snappy;
+    auto kind = snappy ? Zcomp::Kind::Snappy : Zcomp::Kind::Zstd;
+    auto loaded = Zcomp::Codec::load(kind, Zi::Path{getenv("ZDF_LIBDIR")});
+    if (loaded.type()) return false;
+    auto encoder = ZuMv(loaded.p<0>());
+    auto bound = encoder->compressLen(payload.length());
+    if (bound <= 0) return false;
+    compressed.length(bound);
+    auto size = encoder->compress({compressed.data(), uint64_t(bound)}, payload);
+    if (size <= 0 || size > bound) return false;
+    if (snappy) {
+      // Keep just the dictionary length, or change it without touching the body.
+      if (fault == ShortSnappy) size = 1;
+      if (fault == WrongPrefix) ++compressed[0];
+      if (corrupt) --size;
+    } else if (corrupt) {
+      compressed[0] ^= 1;
+    }
     compressed.length(size);
-    if (corrupt) compressed[0] ^= 1;
     data = &compressed;
   }
 

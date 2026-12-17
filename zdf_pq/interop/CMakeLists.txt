@@ -11,4 +11,4 @@ z_register_tap_test(ZdfPqInteropTest)
 target_link_libraries(ZdfPqInteropTest PRIVATE ZdfPq ZiTest)
 add_dependencies(ZdfPqInteropTest ZdbSL ZdfPqPeer)
 z_set_tap_properties(ZdfPqInteropTest PROPERTIES TIMEOUT 180 ENVIRONMENT
-  "ZDB_MODULE=$<TARGET_FILE:ZdbSL>;ZDF_PQ_PEER=$<TARGET_FILE:ZdfPqPeer>")
+  "ZDB_MODULE=$<TARGET_FILE:ZdbSL>;ZDF_LIBDIR=$<TARGET_FILE_DIR:Zcomp_lz4>;ZDF_PQ_PEER=$<TARGET_FILE:ZdfPqPeer>")

@@ -56,7 +56,7 @@ struct LoadReport {
 
 using LoadFn = ZmFn<void(LoadReport)>;
 
-ZtEnumNS(ZdfPqAPI, Compression, int8_t, Raw, Zstd, Snappy);
+ZtEnumNS(ZdfPqAPI, Compression, int8_t, Raw, Zstd, Snappy, Lz4);
 
 using SaveResult = ZuUnion<Zdf::Offset, ZeException>;
 using SaveFn = ZmFn<void(SaveResult)>;

@@ -13,6 +13,8 @@
 - [010 · Snappy support and Parquet writer compression](010_snappy/index.md) · 2026-12-16
 - [011 · Dictionary-compressed string series](011_strings/index.md) · 2026-12-16
 - [012 · Parquet compression with csnappy](012_csnappy/index.md) · 2026-12-16
+- [014 · Direct String and Bytes series with optional compression](014_bytes/index.md) · 2026-12-16
 - [015 · Projected dataframe tuples](015_projected_tuples/index.md) · 2026-12-16
 - [016 · Zdf terminology audit](016_terminology/index.md) · 2026-12-16
 - [017 · Zdf public API review](017_api_review/index.md) · 2026-12-17
+- [018 · Parquet compression through Zcomp](018_parquet_zcomp/index.md) · 2026-12-17

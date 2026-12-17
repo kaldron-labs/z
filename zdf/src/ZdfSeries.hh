@@ -19,6 +19,7 @@
 #include <zof/ZdfLib.hh>
 #endif
 
+#include <zof/ZuPtr.hh>
 #include <zof/ZuDerive.hh>
 #include <zof/ZuAssert.hh>
 #include <zof/ZuUnion.hh>
@@ -27,7 +28,9 @@
 #include <zof/ZuSort.hh>
 #include <zof/ZuSearch.hh>
 
+#include <zof/ZmAlloc.hh>
 #include <zof/ZmRef.hh>
+#include <zof/ZmLHash.hh>
 #include <zof/ZmPQueue.hh>
 
 #include <zof/ZtEnum.hh>
@@ -42,7 +45,8 @@ namespace Zdf {
 template <typename> class Series;
 class DataFrame;
 class DFWriter;
-class StringSeries;
+class SymSeries;
+struct ReadJoin;
 
 // DataFrame supplies its own reference retirement. Keep the exact type
 // while deferring construction and destruction until DataFrame is defined.
@@ -75,25 +79,31 @@ using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
 using StopFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.StopFn">>;
 using CaughtUpFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.CaughtUpFn">>;
 
+template <typename Value_, typename DBBlk_, SeriesType::T Type_>
+struct SeriesTraits_ {
+  using Value = Value_;
+  using DBBlk = DBBlk_;
+  static constexpr SeriesType::T Type = Type_;
+  enum { Direct = ZuIsSame<DBBlk, DB::BlkBytes>{} };
+};
+
 template <typename Decoder> struct SeriesTraits;
 
-template <> struct SeriesTraits<IntDecoder> {
-  using Value = int128_t;
-  using DBBlk = DB::BlkInt;
-  static constexpr SeriesType::T Type = SeriesType::Int;
-};
+template <> struct SeriesTraits<IntDecoder> :
+  SeriesTraits_<int128_t, DB::BlkInt, SeriesType::Int> { };
+template <> struct SeriesTraits<DecimalDecoder> :
+  SeriesTraits_<ZuDecimal, DB::BlkDecimal, SeriesType::Decimal> { };
+template <> struct SeriesTraits<FloatDecoder> :
+  SeriesTraits_<double, DB::BlkFloat, SeriesType::Float> { };
+template <> struct SeriesTraits<StrDecoder> :
+  SeriesTraits_<ZuCSpan, DB::BlkBytes, SeriesType::Str> { };
+template <> struct SeriesTraits<ByteDecoder> :
+  SeriesTraits_<ZuBSpan, DB::BlkBytes, SeriesType::Bytes> { };
 
-template <> struct SeriesTraits<DecimalDecoder> {
-  using Value = ZuDecimal;
-  using DBBlk = DB::BlkDecimal;
-  static constexpr SeriesType::T Type = SeriesType::Decimal;
-};
+using CArrayFn = ZmFn<void(CArray), ZmFnHeapID<"Zdf.CArrayFn">>;
+using BArrayFn = ZmFn<void(BArray), ZmFnHeapID<"Zdf.BArrayFn">>;
 
-template <> struct SeriesTraits<FloatDecoder> {
-  using Value = double;
-  using DBBlk = DB::BlkFloat;
-  static constexpr SeriesType::T Type = SeriesType::Float;
-};
+struct NoDirectData { };
 
 template <typename Base>
 struct SeriesTraits<DeltaDecoder<Base>> : SeriesTraits<Base> {
@@ -117,10 +127,13 @@ public:
   using Series = Zdf::Series<Decoder>;
   using PValue = Decoder::Value; // primitive value
   using Value = SeriesTraits<Decoder>::Value;
+  static constexpr bool Direct = SeriesTraits<Decoder>::Direct;
+  using ReadValue = ZuIf<Direct,
+    ZuIf<ZuIsSame<Decoder, StrDecoder>{}, CArray, BArray>, Value>;
 
 private:
 friend Series;
-friend StringSeries;
+friend SymSeries;
 
   ZuAssert((!ZuIsSame<Offset, Value>{})); // ensure distinct
   using Target = ZuUnion<void, Offset, Value>;
@@ -147,7 +160,7 @@ public:
 friend Ctrl;
   class Ctrl {
   friend Reader;
-  friend StringSeries;
+  friend SymSeries;
 
     Ctrl(Reader &reader_) : reader{reader_} { }
 
@@ -158,7 +171,8 @@ friend Ctrl;
     auto ref() const { return ZmRef<Reader>{&reader}; }
 
     // app's read callback
-    using Fn = ZmFn<bool(Ctrl &, Value), ZmFnHeapID<"Zdf.Series.ReadFn">>;
+    using Fn = ZuIf<Direct, ZuIf<ZuIsSame<Decoder, StrDecoder>{}, CArrayFn, BArrayFn>,
+      ZmFn<bool(Ctrl &, Value), ZmFnHeapID<"Zdf.Series.ReadFn">>>;
 
     // update callback
     void fn(Fn fn) { reader.fn(ZuMv(fn)); }
@@ -172,9 +186,15 @@ friend Ctrl;
     // series must monotonically increase for find*() (e.g. time field of time series)
 
     // seek forward to >= value
-    void findFwd(Value value);
+    template <bool Enabled = !Direct, ZuIfT<Enabled && !Direct, int> = 0>
+    void findFwd(Value value) {
+      reader.series()->findFwd(&reader, reader.m_blkOffset, value);
+    }
     // seek backwards to >= value
-    void findRev(Value value);
+    template <bool Enabled = !Direct, ZuIfT<Enabled && !Direct, int> = 0>
+    void findRev(Value value) {
+      reader.series()->findRev(&reader, reader.m_blkOffset, value);
+    }
 
     // pause reading
     void pause();
@@ -188,6 +208,14 @@ friend Ctrl;
 
   using Fn = Ctrl::Fn;
 
+  void seekFwd(Offset offset) { m_series->seekFwd(this, m_blkOffset, offset); }
+  void seekRev(Offset offset) { m_series->seekRev(this, m_blkOffset, offset); }
+  void purge() {
+    if (m_blkOffset != MaxOffset) const_cast<Series *>(m_series.ptr())->purge(m_blkOffset);
+  }
+  void fn(Fn fn) { m_fn = ZuMv(fn); }
+  void errorFn(ErrorFn fn) { m_errorFn = ZuMv(fn); }
+
   // Pause or resume on the owning shard.
   void pause() {
     ZmAssert(m_series->invoked());
@@ -197,7 +225,7 @@ friend Ctrl;
   void resume();
 
   using ReadDoneFn = ZmFn<void(ReadResult), ZmFnHeapID<"Zdf.Series.ReadDoneFn">>;
-  using FollowEvent = ZuUnion<void, Value, ZeException>;
+  using FollowEvent = ZuUnion<void, ReadValue, ZeException>;
   using FollowFn = ZmFn<void(Ctrl &, FollowEvent),
     ZmFnHeapID<"Zdf.Series.FollowFn">>;
 
@@ -210,9 +238,6 @@ protected:
 
 private:
   void seek(BlkOffset, Offset, Target = {});
-  void fn(Fn fn) { m_fn = ZuMv(fn); }
-  void errorFn(ErrorFn fn) { m_errorFn = ZuMv(fn); }
-
   void schedule();
   void start() { m_state = RdrState::Reading; m_series->addHistReader(this); }
   void goLive();
@@ -221,14 +246,16 @@ private:
   void unpin();
 
   bool loadBlk();
-  void loaded(ZmRef<BlkData> data);
+  void loaded(ZmRef<BlkData> data, BlkCount expected = 0);
   void nextValue();
   void drain();
   void finishStop();
   void fail(ZeException e);
   void complete(ReadResult result);
+  bool readDirect(DirectEntry entry, ReadValue &value);
+  bool drainDirect(Ctrl &ctrl);
 
-  void read(ZuSpan<Value> dest, Offset end, ReadDoneFn doneFn, bool keep = false) {
+  void read(ZuSpan<ReadValue> dest, Offset end, ReadDoneFn doneFn, bool keep = false) {
     m_dest = dest;
     m_end = end;
     m_filled = 0;
@@ -237,6 +264,13 @@ private:
     if (m_state == RdrState::Stopped) start();
     if (m_running) schedule();
     else nextValue();
+  }
+  void readSpans(
+    ZuSpan<Value> dest, Offset end, ReadDoneFn fn, bool keep, DeliveryPins &pins
+  ) {
+    m_direct.spanDest = dest;
+    m_direct.externalPins = &pins;
+    read({}, end, ZuMv(fn), keep);
   }
   void locate(BlkOffset blkOffset, Value value, Offset end, ReadDoneFn doneFn) {
     m_blkOffset = blkOffset;
@@ -289,7 +323,15 @@ private:
   FollowFn		m_followFn;
   StopFn		m_stopFn;
   ReadDoneFn		m_doneFn;
-  ZuSpan<Value>		m_dest;
+  struct DirectRead {
+    ZuSpan<Value>	  spanDest;
+    DeliveryPins	  pins;
+    DeliveryPins	  *externalPins = nullptr;
+  };
+  using DirectState = ZuIf<Direct, DirectRead, NoDirectData>;
+  [[no_unique_address]]
+  DirectState		m_direct;
+  ZuSpan<ReadValue>	m_dest;
   Offset		m_filled = 0;
   bool			m_paused = false;
   bool			m_failed = false;
@@ -317,12 +359,13 @@ inline auto node(Reader<Decoder> *ptr) {
 template <typename Decoder, typename PValue_ = Decoder::Value>
 class Writer__ : public ZmObject {
 friend class DFWriter;
-friend StringSeries;
+friend SymSeries;
 public:
   using Encoder = typename BlockDecoder<Decoder>::Encoder;
   using Series = Zdf::Series<Decoder>;
   using PValue = PValue_;
   using Value = SeriesTraits<Decoder>::Value;
+  static constexpr bool Direct = SeriesTraits<Decoder>::Direct;
 
 private:
   friend Series;
@@ -357,6 +400,13 @@ protected:
   }
 
 private:
+  template <bool Enabled = Direct, ZuIfT<Enabled && Direct, int> = 0>
+  Value written(DeliveryPins &pins, BlkData *&data) const {
+    data = m_written.row;
+    if (data) pins.pushOrdered(data);
+    return Decoder::span({0, m_written.payload});
+  }
+
   bool insertAt_(Offset rank, Value value, typename Series::LocateFn fn, Offset nullGap);
   bool ready() const { return m_ready && !m_failed && !m_stopping && !m_inserting; }
   void stopped();
@@ -387,6 +437,13 @@ private:
   bool		m_failed = false;
   bool		m_stopping = false;
   bool		m_ready = false;
+  struct DirectWritten {
+    ZuBSpan	  payload;
+    BlkData	  *row = nullptr;
+  };
+  using Written = ZuIf<Direct, DirectWritten, NoDirectData>;
+  [[no_unique_address]]
+  Written	m_written;
 };
 template <typename Decoder,
   typename PValue = Decoder::Value>
@@ -410,7 +467,7 @@ class Store;
 // each IndexBlk contains Blk[512]
 constexpr unsigned IndexBlkShift = 9;
 constexpr unsigned IndexBlkSize = 1<<IndexBlkShift;
-constexpr unsigned IndexBlkMask = ~((~0U)<<IndexBlkShift);
+constexpr BlkOffset IndexBlkMask = IndexBlkSize - 1;
 
 // the series index is a skiplist (ZmPQueue) of IndexBlks
 struct IndexBlk_ : public ZuObject {
@@ -441,6 +498,7 @@ public:
   using Encoder = typename BlockDecoder<Decoder>::Encoder;
   using Reader = Zdf::Reader<Decoder>;
   using ReadFn = Reader::Fn;
+  using ReadValue = Reader::ReadValue;
   using ReadDoneFn = Reader::ReadDoneFn;
   using LocateFn = ZmFn<void(LocateResult), ZmFnHeapID<"Zdf.Series.LocateFn">>;
   using Writer = Zdf::Writer<Decoder>;
@@ -450,7 +508,8 @@ public:
   using Value = SeriesTraits<Decoder>::Value;
   enum {
     Decimal = ZuIsSame<Value, ZuDecimal>{},
-    Float = ZuIsSame<Value, double>{}
+    Float = ZuIsSame<Value, double>{},
+    Direct = SeriesTraits<Decoder>::Direct
   };
 
 private:
@@ -474,19 +533,24 @@ protected:
 
 private:
 friend Store;
-friend StringSeries;
+friend SymSeries;
 friend DataFrame;
 friend DFWriter;
+friend ReadJoin;
 template <typename> friend class Zdf::Reader;
 template <typename, typename> friend class Writer__;
 
   void invalidate() { m_generation = 0; }
   DataFrame *frameOwner() const { return m_frameOwner; }
+  bool following() const;
   void frameOwner(DataFrame *owner) { m_frameOwner = owner; }
 
 protected:
-  Series(Store *store, ZdbRowRef<DB::Series> dbSeries, bool timeSeries = false) :
-    m_store{store}, m_dbSeries{ZuMv(dbSeries)}, m_timeSeries{timeSeries}
+  Series(
+    Store *store, ZdbRowRef<DB::Series> dbSeries,
+    bool timeSeries = false, uint8_t compression = 0
+  ) : m_store{store}, m_dbSeries{ZuMv(dbSeries)}, m_compression{compression},
+    m_timeSeries{timeSeries}
   {
     m_dbSeries->pin();
     // these are immutable and frequently accessed, so cache them
@@ -529,7 +593,7 @@ public:
   }
 
   // number of blocks in index
-  unsigned blkCount() const {
+  BlkOffset blkCount() const {
     ZmAssert(invoked());
 
     return (m_lastBlkOffset + 1) - head();
@@ -567,7 +631,7 @@ public:
     ZmAssert(invoked());
 
     if (ZuUnlikely(!opened())) return MaxOffset;
-    unsigned n = blkCount();
+    auto n = blkCount();
     if (ZuUnlikely(!n)) return 0;
     auto blk = m_lastBlk;
     if (ZuUnlikely(!blk)) return 0;
@@ -579,9 +643,26 @@ public:
 
   // The writable destination remains borrowed until completion.
   void read(
-    Offset first, ZuSpan<Value> dest, ReadDoneFn doneFn,
+    Offset first, ZuSpan<ReadValue> dest, ReadDoneFn doneFn,
     ZmRef<Reader> *cursor = nullptr) const
   {
+    read_(first, dest, ZuMv(doneFn), cursor, nullptr);
+  }
+
+private:
+  template <bool Enabled = Direct, ZuIfT<Enabled && Direct, int> = 0>
+  void readSpans(
+    Offset first, ZuSpan<Value> dest, ReadDoneFn doneFn,
+    ZmRef<Reader> *cursor, DeliveryPins &pins
+  ) const {
+    read_(first, dest, ZuMv(doneFn), cursor, &pins);
+  }
+
+  template <typename T>
+  void read_(
+    Offset first, ZuSpan<T> dest, ReadDoneFn doneFn,
+    ZmRef<Reader> *cursor, DeliveryPins *pins
+  ) const {
     ZmAssert(invoked());
     if (!opened()) { doneFn(reopenError()); return; }
     const auto end = count();
@@ -592,24 +673,35 @@ public:
     }
     ZmRef<Reader> reader;
     if (cursor) {
-      if (*cursor && !(*cursor)->stopped() && (*cursor)->offset() == first)
+      if (*cursor && (*cursor)->series() == this &&
+	  !(*cursor)->stopped() && (*cursor)->offset() == first)
 	reader = *cursor;
       else {
-	if (*cursor) (*cursor)->stop();
+	if (*cursor) {
+	  auto prior = ZuMv(*cursor);
+	  auto series = prior->series();
+	  series->invoke([prior = ZuMv(prior)] { prior->stop(); });
+	}
 	*cursor = reader = new RdrNode{this, first};
       }
     } else {
       reader = new RdrNode{this, first};
     }
-    reader->read(dest, end, ZuMv(doneFn), cursor);
+    if constexpr (Direct && ZuIsSame<Value, T>{})
+      reader->readSpans(dest, end, ZuMv(doneFn), cursor, *pins);
+    else
+      reader->read(dest, end, ZuMv(doneFn), cursor);
   }
 
+public:
   // Locate the first value >= target in a monotonic series.
   // An absent match returns the captured end.
+  template <bool Enabled = !Direct, ZuIfT<Enabled && !Direct, int> = 0>
   void locate(Value value, LocateFn fn) const {
     locate(0, value, ZuMv(fn));
   }
 
+  template <bool Enabled = !Direct, ZuIfT<Enabled && !Direct, int> = 0>
   void locate(Offset first, Value value, LocateFn fn) const {
     ZmAssert(invoked());
     if (!opened()) { fn(reopenError()); return; }
@@ -651,8 +743,9 @@ public:
     reader->follow([receiver = ZuMv(receiver)](
       typename Reader::Ctrl &ctrl, typename Reader::FollowEvent event
     ) mutable {
-      if (event.template is<Value>()) {
-	receiver.value(ctrl, event.template p<Value>());
+      if (event.template is<ReadValue>()) {
+	if constexpr (Direct) receiver.value(ZuMv(event.template p<ReadValue>()));
+	else receiver.value(ctrl, event.template p<Value>());
       } else if (event.template is<ZeException>()) {
 	receiver.error(ZuMv(event.template p<ZeException>()));
       } else {
@@ -676,7 +769,7 @@ public:
     return reader;
   }
 
-  template <bool Paused = false>
+  template <bool Paused = false, bool Enabled = !Direct, ZuIfT<Enabled && !Direct, int> = 0>
   ZmRef<Reader> find(
     Value value, ReadFn readFn, ErrorFn errorFn = {},
     CaughtUpFn caughtUp = {}
@@ -702,7 +795,7 @@ public:
     return reader;
   }
 
-  template <typename Vec, typename L>
+  template <typename Vec, typename L, bool Enabled = !Direct, ZuIfT<Enabled && !Direct, int> = 0>
   auto readVec(Vec vec, unsigned n, L &&l) {
     return [
       vec = ZuMv(vec), n, l = ZuFwd<L>(l), i = 0
@@ -813,7 +906,13 @@ private:
     BlkOffset blkOffset = row.template p<1>();
     auto blk = setBlk(blkOffset);
     if (!blk) return false;
-    blk->init(row.template p<2>(), row.template p<4>(), row.template p<3>());
+    if constexpr (Direct) {
+      auto count = row.template p<3>();
+      if (!count || count > DirectMaxCount || row.template p<2>() > Blk::OffsetMask)
+	return false;
+      blk->init(row.template p<2>(), count);
+    } else
+      blk->init(row.template p<2>(), row.template p<4>(), row.template p<3>());
     m_lastBlk = blk;
     m_lastBlkOffset = blkOffset;
     return true;
@@ -822,6 +921,7 @@ private:
   ZdbTable<DB::BlkData> *blkDataTbl() const;
   ZdbTable<DB::Series> *seriesTbl() const;
   ZdbTable<DBBlk> *blkTbl() const;
+  ZuUnion<Zcomp::Codec *, ZeException> codec(uint8_t tag) const;
 
   BlkData *newBlkData(BlkOffset blkOffset) const {
     return newBlkData(blkOffset, blkDataTbl());
@@ -953,6 +1053,15 @@ private:
     Blk			right;
     ZmRef<BlkData>	leftData;
     ZmRef<BlkData>	rightData;
+    struct DirectEdit {
+      BArray		  frame;
+      Blk		  third;
+      ZmRef<BlkData>	  thirdData;
+      Offset		  offset = 0;
+    };
+    using DirectState = ZuIf<Direct, DirectEdit, NoDirectData>;
+    [[no_unique_address]]
+    DirectState		direct;
 
     Edit(ZmRef<Writer> writer_, LocateFn fn_, Offset rank_,
       Value value_, Offset gap_) :
@@ -994,6 +1103,17 @@ private:
       return true;
     }
     EditRef edit = new Edit{ZmRef<Writer>{writer}, ZuMv(fn), rank, value, nullGap};
+    if constexpr (Direct) {
+      auto &frame = edit->direct.frame;
+      frame.size(BlkSize);
+      auto error = withDirect(value, rank, [&frame](DirectEntry entry) {
+	frame.length(frameDirect(entry, {frame.data(), BlkSize}), false);
+      });
+      if (error) {
+	edit->fn(ZuMv(error));
+	return true;
+      }
+    }
     edit->empty = !end;
     writer->m_inserting = true;
     run([this_ = ZmRef(this), edit = ZuMv(edit)]() mutable {
@@ -1010,11 +1130,20 @@ private:
     stop(writer.m_encoder);
   }
 
+  BlkOffset editPrefixBlocks(const Edit &edit) const {
+    if constexpr (Direct) {
+      Offset first = (BlkSize - edit.direct.frame.length())/DirectPrefix;
+      if (edit.gap <= first) return 1;
+      return 1 + (edit.gap - first + DirectMaxCount - 1)/DirectMaxCount;
+    } else
+      return edit.gap/MaxBlkCount + 1;
+  }
+
   void editSealed(EditRef edit) {
     if (!opened()) { editDone(edit, reopenError()); return; }
     if (edit->empty) {
       // Only materializing an implicit null prefix can reach an empty series.
-      edit->shift = edit->gap / MaxBlkCount + 1;
+      edit->shift = editPrefixBlocks(*edit);
       m_lastBlkData = nullptr;
       editReplace(edit);
       return;
@@ -1037,7 +1166,7 @@ private:
     if (edit->gap) {
       // Each prefix block contains at most one present value and a null run.
       // Even delta-of-delta has at most three literals before the run.
-      edit->shift = edit->gap / MaxBlkCount + 1;
+      edit->shift = editPrefixBlocks(*edit);
       editMove(edit);
       return;
     }
@@ -1054,10 +1183,14 @@ private:
       edit->rightData = newBlkData(edit->target + 1);
       const auto &buf = data->data().buf;
       data->pin();
-      auto blocks = Blk::splice<BlockDecoder<Decoder>>(
-	{buf.data(), buf.length()}, blk->count(), edit->rank - blk->offset(),
-	raw(edit->value), edit->left, edit->leftData->data().buf,
-	edit->right, edit->rightData->data().buf);
+      unsigned blocks;
+      if constexpr (Direct) {
+	blocks = editSplice(*edit, {buf.data(), buf.length()}, blk->count());
+      } else
+	blocks = Blk::splice<BlockDecoder<Decoder>>(
+	  {buf.data(), buf.length()}, blk->count(), edit->rank - blk->offset(),
+	  raw(edit->value), edit->left, edit->leftData->data().buf,
+	  edit->right, edit->rightData->data().buf);
       data->unpin();
       if (!blocks) {
 	editResume(edit, error("repack insertion block failed", edit->rank));
@@ -1066,6 +1199,39 @@ private:
       edit->shift = blocks - 1;
       editMove(edit);
     });
+  }
+
+  unsigned editSplice(Edit &edit, ZuBSpan bytes, unsigned count) {
+    if (!bytes.length() || bytes.length() > BlkSize) return 0;
+    Decoder decoder{bytes.data(), bytes.data() + bytes.length()};
+    Blk *headers[3] = {&edit.left, &edit.right, &edit.direct.third};
+    BlkData *rows[3] = {edit.leftData, edit.rightData, nullptr};
+    auto rank = edit.rank - edit.left.offset();
+    unsigned out = 0;
+    auto encoder = Blk::encoder<Decoder>(*rows[0]);
+    for (unsigned i = 0; i <= count; ++i) {
+      ZuBSpan framed;
+      if (i == rank) {
+	framed = edit.direct.frame;
+      } else {
+	auto start = decoder.pos();
+	DirectEntry entry;
+	if (!decoder.read(entry)) return 0;
+	framed = {start, uint64_t(decoder.pos() - start)};
+      }
+      if (encoder.write(framed)) continue;
+      headers[out]->sync(encoder, *rows[out]);
+      if (out == 2) return 0;
+      auto offset = headers[out]->offset() + encoder.offset();
+      if (++out == 2)
+	rows[out] = edit.direct.thirdData = newBlkData(edit.target + 2);
+      headers[out]->offset(offset);
+      encoder = Blk::encoder<Decoder>(*rows[out]);
+      if (!encoder.write(framed)) return 0;
+    }
+    if (decoder.pos() != decoder.end()) return 0;
+    headers[out]->sync(encoder, *rows[out]);
+    return out + 1;
   }
 
   // Iterate tail-first so a dense destination key can safely replace its old row.
@@ -1103,16 +1269,25 @@ private:
     if (!opened()) { editDone(edit, reopenError()); return; }
     if (edit->gap) {
       auto offset = edit->prefix * MaxBlkCount;
+      if constexpr (Direct) offset = edit->direct.offset;
       auto remaining = edit->gap + 1 - offset;
-      unsigned count = remaining < MaxBlkCount ? remaining : MaxBlkCount;
       auto dst = edit->target + edit->prefix;
       ZmRef<BlkData> data = newBlkData(dst);
       Blk blk;
       blk.offset(offset);
       auto encoder = Blk::encoder<BlockDecoder<Decoder>>(*data, Scale::Auto);
-      bool ok = encoder.write(offset ? ZuCmp<PValue>::null() : raw(edit->value));
-      for (unsigned i = 1; ok && i < count; ++i)
-	ok = encoder.write(ZuCmp<PValue>::null());
+      bool ok;
+      if constexpr (Direct) {
+	const uint8_t null[DirectPrefix]{};
+	ok = offset ? encoder.write(null) : encoder.write(edit->direct.frame);
+	while (ok && encoder.offset() < remaining && encoder.write(null)) { }
+	edit->direct.offset += encoder.offset();
+      } else {
+	unsigned count = remaining < MaxBlkCount ? remaining : MaxBlkCount;
+	ok = encoder.write(offset ? ZuCmp<PValue>::null() : raw(edit->value));
+	for (unsigned i = 1; ok && i < count; ++i)
+	  ok = encoder.write(ZuCmp<PValue>::null());
+      }
       if (!ok) { editSaveFailed(edit, dst); return; }
       encoder.finish();
       blk.sync(encoder, *data);
@@ -1136,6 +1311,17 @@ private:
 	this, edit, right
       ](bool ok) {
 	if (!ok) { editSaveFailed(edit, right); return; }
+	if constexpr (Direct) {
+	  if (edit->shift == 2) {
+	    auto third = right + 1;
+	    editSave(third, third > edit->oldLast, edit->direct.third,
+	      edit->direct.thirdData, [this, edit, third](bool ok) {
+		if (!ok) { editSaveFailed(edit, third); return; }
+		editPublish(edit);
+	      });
+	    return;
+	  }
+	}
 	editPublish(edit);
       });
     });
@@ -1181,26 +1367,33 @@ private:
 	  });
       }
     };
-    auto last = fromRaw(header.template last<PValue>());
+    saveHeader(dst, insert, header, ZuMv(payload));
+  }
+
+  template <typename Fn>
+  void saveHeader(BlkOffset dst, bool insert, const Blk &header, Fn fn) {
+    const auto update = [header](DBBlk &data) {
+      data.offset = header.offset();
+      data.count = header.count();
+      if constexpr (!Direct) data.last = fromRaw(header.template last<PValue>());
+    };
     if (insert) {
-      ZdbRowRef<DBBlk> dbBlk = new ZdbRow<DBBlk>{blkTbl(), m_shard};
-      new (dbBlk->ptr_()) DBBlk{
-	.blkOffset = dst, .offset = header.offset(), .last = last,
-	.seriesID = id(), .count = header.count(),
-      };
-      blkTbl()->insert(ZuMv(dbBlk), [payload = ZuMv(payload)](ZdbRow<DBBlk> *row) mutable {
-	payload(row && row->commit());
+      ZdbRowRef<DBBlk> row = new ZdbRow<DBBlk>{blkTbl(), m_shard};
+      new (row->ptr_()) DBBlk{};
+      row->data().blkOffset = dst;
+      row->data().seriesID = id();
+      update(row->data());
+      blkTbl()->insert(ZuMv(row), [fn = ZuMv(fn)](ZdbRow<DBBlk> *row) mutable {
+	fn(row && row->commit());
       });
     } else {
       blkTbl()->template findUpd<0>(
 	shard(), ZuFwdTuple(id(), dst), [
-	  this, offset = header.offset(), count = header.count(), last, payload = ZuMv(payload)
+	  this, update, fn = ZuMv(fn)
 	](ZdbRow<DBBlk> *row) mutable {
-	  if (!opened() || !row) { payload(false); return; }
-	  row->data().offset = offset;
-	  row->data().count = count;
-	  row->data().last = last;
-	  payload(bool(row->commit()));
+	  if (!opened() || !row) { fn(false); return; }
+	  update(row->data());
+	  fn(bool(row->commit()));
 	});
     }
   }
@@ -1267,9 +1460,17 @@ private:
       write_rollover(ZuMv(fn));
       return;
     }
-    // continue writing to partially-full last block
+    // Continue writing to a validated partial tail.
     auto decoder = Blk::decoder<BlockDecoder<Decoder>>(*m_lastBlkData);
-    if (!decoder.seek(m_lastBlk->count())) {
+    const auto count = m_lastBlk->count();
+    bool valid;
+    if constexpr (Direct) {
+      const auto &buf = m_lastBlkData->data().buf;
+      valid = Decoder::check({buf.data(), buf.length()}, count, count, decoder) == MaxBlkCount;
+    } else {
+      valid = decoder.seek(count);
+    }
+    if (!valid) {
       auto data = ZuMv(m_lastBlkData);
       data->unpin();
       errorFn(error("writer block decode failed", m_lastBlkOffset));
@@ -1346,11 +1547,47 @@ private:
 
   // main write function
   bool write_(Writer *writer, Value value) {
-    auto raw = [value] {
-      if constexpr (Decimal) return value.value;
-      else return value;
-    }();
-    return writeBlock(writer, [raw](Encoder &encoder) { return encoder.write(raw); });
+    if constexpr (Direct) {
+      bool appended = false;
+      auto error = withDirect(value, count(), [this, writer, &appended](DirectEntry entry) {
+	appended = writeBlock(writer, [this, writer, entry](Encoder &encoder) {
+	  ZuBSpan payload;
+	  if (!encoder.write(entry, payload)) return false;
+	  if (following())
+	    writer->m_written = {payload, !entry.tag && payload ? m_lastBlkData.ptr() : nullptr};
+	  return true;
+	});
+      });
+      if (!error) return appended;
+      ZmRef<Writer> hold{writer};
+      hold->fail(ZuMv(error));
+      return false;
+    } else {
+      auto value_ = raw(value);
+      return writeBlock(writer, [value_](Encoder &encoder) { return encoder.write(value_); });
+    }
+  }
+
+  template <typename Use>
+  Event withDirect(Value input, Offset offset, Use use) const {
+    auto bytes = ZuBSpan{input};
+    if (bytes.length() > DirectMaxLength)
+      return error("direct value exceeds 4093 bytes", offset);
+    DirectEntry entry{0, bytes};
+    if (!m_compression || !bytes) {
+      use(entry);
+      return {};
+    }
+    auto result = codec(m_compression);
+    if (result.type()) return codecError(offset, ZuMv(result.template p<1>()));
+    auto compressor = result.template p<0>();
+    auto bound = directBound(*compressor, bytes);
+    if (!bound) return error("encode direct value failed", offset);
+    auto scratch = ZmAlloc(uint8_t, bound, typename BArray::VHeap);
+    if (!compressDirect(*compressor, entry, m_compression, {scratch.data, bound}))
+      return error("encode direct value failed", offset);
+    use(entry);
+    return {};
   }
   template <typename Emit>
   bool writeBlock(Writer *writer, Emit emit) {
@@ -1477,6 +1714,64 @@ private:
     eachReader([&event](auto &reader) { reader->fail(event); });
   }
 
+  using PendingParams = ZmLHashLocal<ZmLHashID<[] { return "Zdf.Series.Pending"; }>>;
+#ifdef Zdf_TEST
+  template <typename T>
+  struct PendingCmp : ZuCmp<T> {
+    static bool equals(const T &left, const T &right) {
+      if (auto test = testState()) ++test->counts.pendingCompares;
+      return ZuCmp<T>::equals(left, right);
+    }
+  };
+  using PendingMap = ZmLHashKV<BlkOffset, BlkData *, ZmLHashCmp<PendingCmp, PendingParams>>;
+#else
+  using PendingMap = ZmLHashKV<BlkOffset, BlkData *, PendingParams>;
+#endif
+  struct PendingIndex : public ZmHeap<PendingIndex>, public PendingMap {
+  friend inline ZuStringT<"Zdf.Series.PendingIndex"> ZmHeapID(PendingIndex *);
+    using PendingMap::PendingMap;
+  };
+
+  struct PendingRows {
+    ZuPtr<PendingIndex>		  index;
+    BlkData			  *row = nullptr;
+
+    BlkData *find(BlkOffset offset) const {
+#ifdef Zdf_TEST
+      if (auto test = testState()) {
+	++test->counts.pendingFinds;
+	if (!index && row) ++test->counts.pendingCompares;
+      }
+#endif
+      if (index) return index->findVal(offset);
+      return row && row->data().blkOffset == offset ? row : nullptr;
+    }
+    void add(BlkOffset offset, BlkData *data) {
+#ifdef Zdf_TEST
+      if (auto test = testState()) ++test->counts.pendingAdds;
+#endif
+      if (!index) {
+	if (!row) { row = data; return; }
+	index = new PendingIndex{ZmHashParams{}.bits(2)};
+#ifdef Zdf_TEST
+	if (auto test = testState()) ++test->counts.pendingIndices;
+#endif
+	index->add(row->data().blkOffset, row);
+	row = nullptr;
+      }
+      index->add(offset, data);
+    }
+    void del(BlkOffset offset) {
+#ifdef Zdf_TEST
+      if (auto test = testState()) ++test->counts.pendingErases;
+#endif
+      if (index) index->del(offset);
+      else row = nullptr;
+    }
+  };
+
+  BlkData *pendingBlk(BlkOffset offset) const { return m_pendingRows.find(offset); }
+
   // Save the captured block. A rollover can change m_lastBlk before callbacks finish.
   void saveBlk() {
     auto *blk = m_lastBlk;
@@ -1484,47 +1779,52 @@ private:
     auto blkData = ZuMv(m_lastBlkData);
     m_lastBlkBytes = blkData->data().buf.length();
     ++m_pendingSaves;
+    if constexpr (Direct) m_pendingRows.add(blkOffset, blkData);
     auto done = [this_ = ZmRef(this), blkData, blkOffset](BlkData *row) {
       bool open = this_->opened();
       bool ok = open && row && row->commit();
-      if (blkData->state() != ZdbRowState::Aborted) blkData->unpin();
+      if constexpr (Direct) this_->m_pendingRows.del(blkOffset);
+      if (blkData->state() != ZdbRowState::Aborted) {
+	blkData->unpin();
+#ifdef Zdf_TEST
+	if constexpr (Direct)
+	  if (auto test = testState()) ++test->counts.saveUnpins;
+#endif
+      }
       if (!open) this_->failUsers(this_->reopenError());
       else if (!ok) this_->saveFailed(blkOffset);
       --this_->m_pendingSaves;
       this_->savedBlk();
     };
-    auto last = fromRaw(blk->template last<PValue>());
-
-    if (blkData->state() == ZdbRowState::Undefined) {
-      ZdbRowRef<DBBlk> dbBlk = new ZdbRow<DBBlk>{blkTbl(), m_shard};
-      new (dbBlk->ptr_()) DBBlk{
-	.blkOffset = blkOffset,
-	.offset = blk->offset(),
-	.last = last,
-	.seriesID = id(),
-	.count = blk->count(),
-      };
-      blkTbl()->insert(ZuMv(dbBlk), [
-	this, tbl = blkDataTbl(), blkData = ZuMv(blkData), done = ZuMv(done)
-      ](ZdbRow<DBBlk> *row) mutable {
-	if (!opened() || !row || !row->commit()) { done(nullptr); return; }
-	tbl->insert(ZuMv(blkData), ZuMv(done));
-      });
-    } else {
-      blkTbl()->template findUpd<0>(
-	shard(), ZuFwdTuple(id(), blkOffset), [
-	  this, tbl = blkDataTbl(), blkData = ZuMv(blkData), done = ZuMv(done),
-	  offset = blk->offset(), count = blk->count(), last
-	](ZdbRow<DBBlk> *row) mutable {
-	  if (!opened() || !row) { done(nullptr); return; }
-	  auto &data = row->data();
-	  data.offset = offset;
-	  data.last = last;
-	  data.count = count;
-	  if (!row->commit()) { done(nullptr); return; }
-	  tbl->template update<>(blkData, ZuMv(done));
+    bool insert = blkData->state() == ZdbRowState::Undefined;
+    auto payload = [
+      this, insert, blkData = ZuMv(blkData), done = ZuMv(done)
+    ](bool ok) mutable {
+      if (!opened() || !ok) { done(nullptr); return; }
+      if (insert)
+	blkDataTbl()->insert(ZuMv(blkData), ZuMv(done));
+      else
+	blkDataTbl()->template update<>(ZuMv(blkData), ZuMv(done));
+    };
+#ifdef Zdf_TEST
+    if constexpr (Direct) {
+      if (auto test = testState(); test && test->save) {
+	test->save(blkOffset, TestSaveStage::Header, [
+	  this, test, blkOffset, insert, header = *blk, payload = ZuMv(payload)
+	](bool ok) mutable {
+	  if (!opened() || !ok) { payload(false); return; }
+	  saveHeader(blkOffset, insert, header, [
+	    test, blkOffset, payload = ZuMv(payload)
+	  ](bool ok) mutable {
+	    if (!ok) { payload(false); return; }
+	    test->save(blkOffset, TestSaveStage::Payload, ZuMv(payload));
+	  });
 	});
+	return;
+      }
     }
+#endif
+    saveHeader(blkOffset, insert, *blk, ZuMv(payload));
   }
   void savedBlk() {
     if (m_pendingSaves || !m_writer) return;
@@ -1533,6 +1833,12 @@ private:
       return;
     }
     if (m_writer->m_stopping && !m_writer->m_inserting) {
+      if constexpr (Direct) {
+#ifdef Zdf_TEST
+	if (auto test = testState(); test && m_pendingRows.index) ++test->counts.indexReleases;
+#endif
+	m_pendingRows.index = nullptr;
+      }
       auto writer = ZuMv(m_writer);
       writer->stopped();
     }
@@ -1579,7 +1885,8 @@ private:
   }
 
   const uint8_t *blockEnd(const Blk *blk, const BlkData *data) const {
-    if (blk == m_lastBlk && m_writer && m_writer->encoder()) {
+    if (blk == m_lastBlk && m_writer && m_writer->encoder() &&
+	(!Direct || data == m_lastBlkData.ptr())) {
       const auto &encoder = m_writer->encoder();
       if constexpr (Float)
 	return encoder.pos() + bool(encoder.outBits());
@@ -1588,6 +1895,15 @@ private:
     }
     const auto &buf = data->data().buf;
     return buf.data() + buf.length();
+  }
+
+  ZeException codecError(Offset offset, ZeException cause) const {
+    return ZeEXCEPT(Error, "Zdf", ([
+      name = IDString{name()}, id = id(), offset, cause = ZuMv(cause)
+    ](auto &s) {
+      s << name << " (series " << id << "): codec failed at offset " << offset << ": ";
+      cause.fn()(s, cause);
+    }));
   }
 
   ZeException readError(const char *operation, Offset offset) const {
@@ -1662,6 +1978,9 @@ private:
   BlkOffset		m_lastBlkOffset = 0;
   unsigned		m_lastBlkBytes = BlkSize;
   unsigned		m_pendingSaves = 0;
+  using PendingState = ZuIf<Direct, PendingRows, NoDirectData>;
+  [[no_unique_address]]
+  PendingState		m_pendingRows;
   mutable ReaderList	m_liveReaders;
   mutable ReaderList	m_histReaders;
   mutable RdrNode	*m_notifyNext = nullptr;
@@ -1669,9 +1988,13 @@ private:
   bool			m_notifyAgain = false;
   ZmRef<Writer>		m_writer;
   bool			m_lastBlkEmpty = false;
+  uint8_t		m_compression;
   uint64_t		m_generation = 0;
   bool			m_timeSeries;
 };
+
+using StrSeries = Series<StrDecoder>;
+using ByteSeries = Series<ByteDecoder>;
 
 class TimeSeries : public Series<DeltaDecoder<DecimalDecoder>> {
   using Base = Series<DeltaDecoder<DecimalDecoder>>;
@@ -1731,18 +2054,6 @@ template <typename Decoder>
 inline void Reader<Decoder>::Ctrl::seekRev(Offset offset)
 {
   reader.series()->seekRev(&reader, reader.m_blkOffset, offset);
-}
-
-template <typename Decoder>
-inline void Reader<Decoder>::Ctrl::findFwd(Value value)
-{
-  reader.series()->findFwd(&reader, reader.m_blkOffset, value);
-}
-
-template <typename Decoder>
-inline void Reader<Decoder>::Ctrl::findRev(Value value)
-{
-  reader.series()->findRev(&reader, reader.m_blkOffset, value);
 }
 
 template <typename Decoder>
@@ -1842,6 +2153,11 @@ inline Offset Reader<Decoder>::stop(StopFn fn)
   m_caughtUpFn = {};
   m_followFn = {};
   m_dest = {};
+  if constexpr (Direct) {
+    m_direct.spanDest = {};
+    m_direct.externalPins = nullptr;
+    m_direct.pins.clear();
+  }
   if (!m_pending) schedule();
   return offset;
 }
@@ -1879,19 +2195,25 @@ inline bool Reader<Decoder>::loadBlk()
     loaded(m_series->m_lastBlkData);
     return bool(m_blkData);
   }
+  if constexpr (Direct) {
+    if (auto data = m_series->pendingBlk(m_blkOffset)) {
+      loaded(ZmRef<BlkData>{data});
+      return bool(m_blkData);
+    }
+  }
 
   if (m_state == Live) goHist();
   m_pending = true;
   m_state = Loading;
   m_series->loadBlk(m_blkOffset,
-    [reader = ZmRef(node(this))](ZmRef<BlkData> data) {
-      reader->loaded(ZuMv(data));
+    [reader = ZmRef(node(this)), expected = m_series->blockCount(blk)](ZmRef<BlkData> data) {
+      reader->loaded(ZuMv(data), expected);
     });
   return bool(m_blkData);
 }
 
 template <typename Decoder>
-inline void Reader<Decoder>::loaded(ZmRef<BlkData> data)
+inline void Reader<Decoder>::loaded(ZmRef<BlkData> data, BlkCount expected)
 {
   using namespace RdrState;
   m_pending = false;
@@ -1903,17 +2225,46 @@ inline void Reader<Decoder>::loaded(ZmRef<BlkData> data)
   if (m_state == Loading) m_state = Reading;
   auto blk = m_series->block(m_blkOffset);
   if (!m_series->opened()) { fail(m_series->reopenError()); return; }
+  if constexpr (Direct) {
+    if (expected && blk) {
+      if (m_blkOffset == m_series->m_lastBlkOffset && m_series->m_lastBlkData) {
+	data = m_series->m_lastBlkData;
+	expected = 0;
+      } else if (auto pending = m_series->pendingBlk(m_blkOffset)) {
+	data = pending;
+	expected = 0;
+      } else if (expected != m_series->blockCount(blk)) {
+	// A save might have committed while a cold lookup held the old tail.
+	loadBlk();
+	return;
+      }
+    }
+  }
   if (!blk || !data || data->state() == ZdbRowState::Aborted) {
     fail(m_series->readError("load block", m_next));
     return;
   }
+  const auto *start = data->data().buf.data();
+  const auto *end = m_series->blockEnd(blk, data);
+  const auto first = blk->offset();
+  const auto count = m_series->blockCount(blk);
+  m_decoder = {start, end};
+  if constexpr (Direct) {
+    if (expected) {
+      auto requested = m_next > first ? m_next - first : 0;
+      auto failed = Decoder::check(
+	{start, uint64_t(end - start)}, count, requested < count ? requested : count, m_decoder);
+      if (failed != MaxBlkCount) {
+	fail(m_series->readError("validate direct block", first + failed));
+	return;
+      }
+    }
+  }
   m_blkData = ZuMv(data);
   m_blkData->pin();
-  m_blkFirst = blk->offset();
-  m_blkEnd = m_blkFirst + m_series->blockCount(blk);
+  m_blkFirst = first;
+  m_blkEnd = first + count;
   m_sealed = m_blkOffset != m_series->m_lastBlkOffset;
-  m_decoder = {
-    m_blkData->data().buf.data(), m_series->blockEnd(blk, m_blkData)};
   nextValue();
 }
 
@@ -1936,13 +2287,18 @@ inline void Reader<Decoder>::drain()
   using namespace RdrState;
 
   const bool finite = m_end != MaxOffset;
+  const auto capacity = [this] {
+    if constexpr (Direct)
+      if (m_direct.externalPins) return m_direct.spanDest.length();
+    return m_dest.length();
+  }();
   Ctrl ctrl{*this};
   while ((m_state == Reading || m_state == Live) &&
       !m_paused && !m_scheduled) {
     if (!m_series->opened()) { fail(m_series->reopenError()); return; }
     auto end = m_series->count();
     if (m_end < end) end = m_end;
-    if (finite && m_dest.length() && m_filled == m_dest.length()) {
+    if (finite && capacity && m_filled == capacity) {
       complete(ReadRange{m_filled, m_next});
       return;
     }
@@ -1982,6 +2338,13 @@ inline void Reader<Decoder>::drain()
       fail(m_series->readError("load block", m_next));
       return;
     }
+    if constexpr (Direct) {
+      if (!m_sealed && m_blkOffset == m_series->m_lastBlkOffset &&
+	  m_series->m_lastBlkData && m_series->m_lastBlkData != m_blkData) {
+	unpin();
+	if (!loadBlk()) return;
+      }
+    }
     if (!m_sealed) {
       auto blk = m_series->block(m_blkOffset);
       if (ZuUnlikely(!blk)) { fail(m_series->readError("locate block", m_next)); return; }
@@ -1998,68 +2361,123 @@ inline void Reader<Decoder>::drain()
     }
     if (m_next < m_blkFirst) m_next = m_blkFirst;
     auto offset = m_blkFirst + m_decoder.offset();
-    if (m_next > offset && !m_decoder.seek(m_next - offset)) {
-      fail(m_series->readError("seek within block", m_next));
-      return;
-    }
+    if constexpr (Direct) {
+      for (; offset < m_next; ++offset) m_decoder.next();
+      if (!drainDirect(ctrl)) return;
+    } else {
+      if (m_next > offset && !m_decoder.seek(m_next - offset)) {
+	fail(m_series->readError("seek within block", m_next));
+	return;
+      }
+      if (m_target.template is<Value>()) {
+	auto value = m_target.template p<Value>();
+	bool found = m_decoder.search(
+	  [value](PValue skip, unsigned rle) {
+	    return Series::fromRaw(skip) < value ? rle : 0;
+	  });
+	m_next = m_blkFirst + m_decoder.offset();
+	if (found && m_next < blockEnd) {
+	  m_target = {};
+	  if (finite) {
+	    complete(ReadRange{0, m_next < end ? m_next : end});
+	    return;
+	  }
+	} else {
+	  if (m_next < blockEnd) {
+	    fail(m_series->readError("decode block", m_next));
+	    return;
+	  }
+	  m_next = blockEnd;
+	  // Keep the lower bound pending across the transition to live.
+	  if (m_next < end) {
+	    unpin();
+	    ++m_blkOffset;
+	  }
+	  continue;
+	}
+      }
 
-    if (m_target.template is<Value>()) {
-      auto value = m_target.template p<Value>();
-      bool found = m_decoder.search(
-	[value](PValue skip, unsigned rle) {
-	  return Series::fromRaw(skip) < value ? rle : 0;
-	});
-      m_next = m_blkFirst + m_decoder.offset();
-      if (found && m_next < blockEnd) {
-	m_target = {};
-	if (finite) {
-	  complete(ReadRange{0, m_next < end ? m_next : end});
-	  return;
-	}
-      } else {
-	if (m_next < blockEnd) {
-	  fail(m_series->readError("decode block", m_next));
-	  return;
-	}
-	m_next = blockEnd;
-	// Keep the lower bound pending across the transition to live.
-	if (m_next < end) {
-	  unpin();
-	  ++m_blkOffset;
+      if (m_dest.length()) {
+	auto limit = blockEnd < end ? blockEnd : end;
+	auto capacity = m_dest.length() - m_filled;
+	if (limit - m_next > capacity) limit = m_next + capacity;
+	while (m_next < limit) {
+	  PValue raw;
+	  if (ZuUnlikely(!m_decoder.read(raw))) {
+	    fail(m_series->readError("decode block", m_next));
+	    return;
+	  }
+	  m_dest[m_filled++] = Series::fromRaw(raw);
+	  ++m_next;
 	}
 	continue;
       }
-    }
 
-    if (m_dest.length()) {
-      auto limit = blockEnd < end ? blockEnd : end;
-      auto capacity = m_dest.length() - m_filled;
-      if (limit - m_next > capacity) limit = m_next + capacity;
-      while (m_next < limit) {
-	PValue raw;
-	if (ZuUnlikely(!m_decoder.read(raw))) {
-	  fail(m_series->readError("decode block", m_next));
-	  return;
-	}
-	m_dest[m_filled++] = Series::fromRaw(raw);
-	++m_next;
+      PValue raw;
+      if (!m_decoder.read(raw)) {
+	fail(m_series->readError("decode block", m_next));
+	return;
       }
-      continue;
-    }
+      auto value = Series::fromRaw(raw);
 
-    PValue raw;
-    if (!m_decoder.read(raw)) {
-      fail(m_series->readError("decode block", m_next));
-      return;
+      ++m_next;
+      if (auto fn = m_followFn)
+	fn(ctrl, value);
+      else if (auto fn = m_fn)
+	if (!fn(ctrl, value)) return;
     }
-    auto value = Series::fromRaw(raw);
-
-    ++m_next;
-    if (auto fn = m_followFn)
-      fn(ctrl, value);
-    else if (auto fn = m_fn)
-      if (!fn(ctrl, value)) return;
   }
+}
+
+template <typename Decoder>
+inline bool Reader<Decoder>::readDirect(DirectEntry entry, ReadValue &value)
+{
+  if (!entry.tag) {
+    value -= Decoder::span(entry);
+    return true;
+  }
+  auto result = m_series->codec(entry.tag);
+  if (result.type()) {
+    fail(m_series->codecError(m_next, ZuMv(result.template p<1>())));
+    return false;
+  }
+  if (!decodeDirect(result.template p<0>(), entry, value)) {
+    fail(m_series->readError("decode direct value", m_next));
+    return false;
+  }
+  return true;
+}
+
+template <typename Decoder>
+inline bool Reader<Decoder>::drainDirect(Ctrl &ctrl)
+{
+  auto entry = m_decoder.next();
+  if (m_direct.externalPins) {
+    if (entry.tag) {
+      fail(m_series->readError("encoded dataframe value", m_next));
+      return false;
+    }
+    if (entry.payload.length()) m_direct.pins.pushOrdered(m_blkData);
+    m_direct.spanDest[m_filled++] = Decoder::span(entry);
+    ++m_next;
+    return true;
+  }
+  ReadValue value;
+  if (m_dest.length()) {
+    if (!entry.tag && entry.payload.length()) m_direct.pins.pushOrdered(m_blkData);
+    if (!readDirect(entry, value)) return false;
+    m_dest[m_filled++] = ZuMv(value);
+    ++m_next;
+    return true;
+  }
+  DeliveryPin pin{!entry.tag && entry.payload.length() ? m_blkData.ptr() : nullptr};
+  if (!readDirect(entry, value)) return false;
+  ++m_next;
+  if (auto fn = m_followFn)
+    fn(ctrl, ZuMv(value));
+  else if (auto fn = m_fn)
+    fn(ZuMv(value));
+  return true;
 }
 
 template <typename Decoder>
@@ -2101,19 +2519,34 @@ template <typename Decoder>
 inline void Reader<Decoder>::complete(ReadResult result)
 {
   auto self = ZmRef(node(this));
-  if (!m_keep || result.type()) {
-    detach();
-    m_state = RdrState::Stopped;
-  }
   m_dest = {};
   auto fn = ZuMv(m_doneFn);
-  fn(ZuMv(result));
+  if constexpr (Direct) {
+    auto pins = ZuMv(m_direct.pins);
+    if (!m_direct.externalPins && !result.type() && !pins.valid())
+      result = m_series->readError("aborted delivery block", m_next);
+    auto external = ZuMv(m_direct.externalPins);
+    m_direct.externalPins = nullptr;
+    m_direct.spanDest = {};
+    if (external && !result.type()) *external = ZuMv(pins);
+    if (!m_keep || result.type()) {
+      detach();
+      m_state = RdrState::Stopped;
+    }
+    fn(ZuMv(result));
+  } else {
+    if (!m_keep || result.type()) {
+      detach();
+      m_state = RdrState::Stopped;
+    }
+    fn(ZuMv(result));
+  }
 }
 
 template <typename Decoder>
 inline void Reader<Decoder>::Ctrl::purge()
 {
-  const_cast<Series *>(reader.series())->purge(reader.m_blkOffset);
+  reader.purge();
 }
 
 // Writer implementation

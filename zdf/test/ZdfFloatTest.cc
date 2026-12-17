@@ -75,11 +75,17 @@ struct Frame {
   uint64_t	seqNo;
   double	price;
   uint64_t	quantity;
+  ZuCSpan	venue = {};
+  ZuCSpan	message = {};
+  ZuBSpan	attachment = {};
 };
 ZfStruct(, Frame,
   (seqNo,	(Ctor<0>, Series, Index, Delta),	UInt64),
   (price,	(Ctor<1>, Series),			Float),
-  (quantity,	(Ctor<2>, Series, Delta),		UInt64));
+  (quantity,	(Ctor<2>, Series, Delta),		UInt64),
+  (venue,	(Series, Keys<1>),			String),
+  (message,	(Series),				String),
+  (attachment,	(Series),				Bytes));
 
 void usage()
 {
@@ -107,20 +113,56 @@ using TradeWriter = FrameWriter<Frame>;
 struct Test {
   FrameRef		frame;
   TradeWriter		writer;
-  ZmRef<FollowCtrl>	selection, native, runtime;
+  ZmRef<FollowCtrl>	selection, native, runtime, wide;
+  ZuBSpan		shortBytes[3], longBytes[3], dupBytes[2];
+  ZuCSpan		liveText[2];
+  Offset		shortNext = 0, longNext = 0;
+  unsigned		liveReady = 0;
   int128_t		qty[2];
   double		prices[1];
-  SeriesIndex		seqID, priceID, qtyID;
+  SeriesIndex		seqID, priceID, qtyID, venueID, messageID, attachmentID;
   unsigned		projected = 0, nativeCount = 0, tupleCount = 0;
   unsigned		handoffs = 0, unchanged = 0;
 
   enum { Capacity = 64 };
   int128_t		quantities[Capacity + 1];
   double		bids[Capacity];
+  ZuCSpan		venues[Capacity], messages[Capacity];
+  ZuBSpan		attachments[Capacity];
+  BArray		saved;
+  ReadRange		savedRange;
   Offset		next = 0, replayEnd = 0;
   unsigned		batches = 0, caught = 0;
 
   static double price(Offset offset) { return double(offset) * 0.125; }
+  static unsigned attachmentLength(Offset offset) {
+    if (!(offset % 5)) return 0;
+    return offset % 7 < 2 ? 2045 : 2;
+  }
+
+  bool append(Offset offset, TradeWriter &w) {
+    const char message[]{char('0' + offset % 10), '\0', char('0' + offset / 10 % 10)};
+    uint8_t payload[2045];
+    auto length = attachmentLength(offset);
+    memset(payload, uint8_t(offset), length);
+    if (length) payload[0] = 0;
+    const auto written = w.write({
+      offset / 2, price(offset), offset + 10, "XNAS", {message, 3}, {payload, length}
+    });
+    memset(payload, 0xaa, length);
+    return written;
+  }
+
+  static bool matches(Offset offset, ZuCSpan venue, ZuCSpan message, ZuBSpan attachment) {
+    const char text[]{char('0' + offset % 10), '\0', char('0' + offset / 10 % 10)};
+    if (venue != "XNAS" || message != ZuCSpan{text, 3} ||
+	attachment.length() != attachmentLength(offset)) return false;
+    if (!attachment.length()) return true;
+    if (attachment[0]) return false;
+    for (unsigned i = 1; i < attachment.length(); ++i)
+      if (attachment[i] != uint8_t(offset)) return false;
+    return true;
+  }
 
   static void error(ZeException error) {
     ZiLogEvent(ZuMv(error));
@@ -136,6 +178,9 @@ struct Test {
 	seqID = frame->seriesIndex("seqNo");
 	priceID = frame->seriesIndex("price");
 	qtyID = frame->seriesIndex("quantity");
+	venueID = frame->seriesIndex("venue");
+	messageID = frame->seriesIndex("message");
+	attachmentID = frame->seriesIndex("attachment");
 	auto accepted = frame->write<Frame>(
 	  [this](TradeWriter w) {
 	    writer = ZuMv(w);
@@ -143,7 +188,7 @@ struct Test {
 	    if (!end) {
 	      constexpr Offset tuples = MaxBlkCount + 32;
 	      for (Offset i = 0; i < tuples; ++i) {
-		if (!writer.write({i/2, price(i), i + 10})) return;
+		if (!append(i, writer)) return;
 	      }
 	    }
 	    matchedProjection();
@@ -193,7 +238,10 @@ struct Test {
     quantities[Capacity] = -1;
     const ReadSeries inputs[]{
       {qtyID, ZuSpan<int128_t>{quantities}},
-      {priceID, ZuSpan<double>{bids}}
+      {priceID, ZuSpan<double>{bids}},
+      {attachmentID, ZuSpan<ZuBSpan>{attachments}},
+      {venueID, ZuSpan<ZuCSpan>{venues}},
+      {messageID, ZuSpan<ZuCSpan>{messages}}
     };
     selection = frame->followBy(seqID, int128_t(next / 2), inputs,
       {this, ZmFnPtr<&Test::batch>{}}, [this] {
@@ -204,7 +252,7 @@ struct Test {
   void append(unsigned count) {
     auto i = frame->count();
     while (count--) {
-      ZdfTestCheck(writer.write({i / 2, price(i), i + 10}));
+      ZdfTestCheck(append(i, writer));
       ++i;
     }
   }
@@ -212,8 +260,10 @@ struct Test {
   void batch(FollowCtrl &ctrl, ReadRange range) {
     ZdfTestCheck(range.filled && range.filled <= Capacity && range.next == ctrl.offset());
     ZdfTestCheck(range.next == next + range.filled && quantities[Capacity] == -1);
-    for (unsigned i = 0; i < range.filled; ++i, ++next)
+    for (unsigned i = 0; i < range.filled; ++i, ++next) {
       ZdfTestCheck(quantities[i] == next + 10 && bids[i] == price(next));
+      ZdfTestCheck(matches(next, venues[i], messages[i], attachments[i]));
+    }
     switch (++batches) {
       case 1:
 	ctrl.pause();
@@ -241,22 +291,88 @@ struct Test {
 	break;
       case 6: {
 	ZdfTestCheck(range.filled == 1);
-	auto first = bids[0];
+	auto first = next - 1;
+	saved = attachments[0];
+	savedRange = range;
 	append(2);
-	ZdfTestCheck(batches == 6 && bids[0] == first);
+	ZdfTestCheck(batches == 6 && bids[0] == price(first));
+	ZdfTestCheck(matches(first, venues[0], messages[0], attachments[0]));
+	ZdfTestCheck(ZuBSpan{saved} == attachments[0]);
 	break;
       }
       case 7:
 	ZdfTestCheck(range.filled == 2 && caught == 1 && next == frame->count());
-	ctrl.stop([this] { cancelPartial(); });
+	ctrl.stop([this] { livePair(); });
 	break;
       default:
 	ZdfTestCheck(false);
     }
   }
 
+  void livePair() {
+    shortNext = longNext = frame->count();
+    CaughtUpFn caughtUp{this, [](Test *self) {
+      if (++self->liveReady == 2) self->frame->run({self, ZmFnPtr<&Test::writeLivePair>{}});
+    }};
+    const ReadSeries shortSelection[]{
+      {attachmentID, ZuSpan<ZuBSpan>{shortBytes}},
+      {messageID, ZuSpan<ZuCSpan>{liveText}},
+      {attachmentID, ZuSpan<ZuBSpan>{dupBytes}}
+    };
+    const ReadSeries longSelection[]{{attachmentID, ZuSpan<ZuBSpan>{longBytes}}};
+    selection = frame->follow(MaxOffset, shortSelection,
+      {this, [](Test *self, FollowCtrl &, ReadRange range) {
+	for (unsigned i = 0; i < range.filled; ++i) {
+	  ZdfTestCheck(self->dupBytes[i].data() == self->shortBytes[i].data());
+	  ZdfTestCheck(self->dupBytes[i] == self->shortBytes[i]);
+	  ZdfTestCheck(matches(
+		    self->shortNext + i, "XNAS", self->liveText[i], self->dupBytes[i]));
+	}
+	checkLive(range, self->shortNext, self->shortBytes);
+      }}, caughtUp, ZmFnPtr<&Test::error>{});
+    wide = frame->follow(MaxOffset, longSelection,
+      {this, [](Test *self, FollowCtrl &, ReadRange range) {
+	checkLive(range, self->longNext, self->longBytes);
+      }}, caughtUp, ZmFnPtr<&Test::error>{});
+  }
+
+  static void checkLive(ReadRange range, Offset &first, ZuSpan<ZuBSpan> values) {
+    ZdfTestCheck(range.filled && range.filled <= values.length() &&
+      range.next == first + range.filled);
+    for (unsigned i = 0; i < range.filled; ++i, ++first) {
+      auto value = values[i];
+      ZdfTestCheck(value.length() == attachmentLength(first));
+      for (unsigned j = 0; j < value.length(); ++j)
+	ZdfTestCheck(value[j] == (j ? uint8_t(first) : 0));
+    }
+  }
+
+  void writeLivePair() {
+    auto first = frame->count();
+    append(1);
+    ZdfTestCheck(shortNext == first && longNext == first);
+    frame->run([this, first] {
+      ZdfTestCheck(shortNext == first + 1 && longNext == first + 1);
+      append(2);
+      ZdfTestCheck(shortNext == first + 3 && longNext == first + 1);
+      frame->run([this, first] {
+	ZdfTestCheck(shortNext == first + 3 && longNext == first + 3);
+	selection->stop([this] {
+	  wide->stop([this] {
+	    wide = {};
+	    cancelPartial();
+	  });
+	});
+      });
+    });
+  }
+
   void cancelPartial() {
-    const ReadSeries inputs[]{{priceID, ZuSpan<double>{bids}}};
+    auto savedOffset = savedRange.next - 1;
+    ZdfTestCheck(savedRange.filled == 1 && saved.length() == attachmentLength(savedOffset));
+    for (unsigned i = 0; i < saved.length(); ++i)
+      ZdfTestCheck(saved[i] == (i ? uint8_t(savedOffset) : 0));
+    const ReadSeries inputs[]{{attachmentID, ZuSpan<ZuBSpan>{attachments}}};
     selection = frame->follow(MaxOffset, inputs,
       [](FollowCtrl &, ReadRange) { ZdfTestCheck(false); },
       [this] {
@@ -265,9 +381,9 @@ struct Test {
 	  append(1);
 	  auto stopped = selection->stop([this] {
 	    selection = {};
-	    bids[0] = -1;
+	    attachments[0] = {};
 	    frame->run([this] {
-	      ZdfTestCheck(bids[0] == -1);
+	      ZdfTestCheck(!attachments[0].length());
 	      follow();
 	    });
 	  });
@@ -303,17 +419,20 @@ struct Test {
       [this, first](Offset offset, const Frame &tuple) {
 	ZdfTestCheck(offset == first + nativeCount++);
 	ZdfTestCheck(tuple.price == price(offset) && tuple.quantity == offset + 10);
+	ZdfTestCheck(matches(offset, tuple.venue, tuple.message, tuple.attachment));
 	if (offset != first + 2) return;
 	auto copy = tuple;
-	auto nested = offset + 1;
-	ZdfTestCheck(writer.write({nested/2, price(nested), nested + 10}));
+	BArray bytes{tuple.attachment};
+	ZdfTestCheck(append(offset + 1, writer));
 	ZdfTestCheck(copy.price == tuple.price && copy.quantity == tuple.quantity);
+	ZdfTestCheck(matches(offset, tuple.venue, tuple.message, tuple.attachment));
+	ZdfTestCheck(ZuBSpan{bytes} == tuple.attachment);
 	++unchanged;
       }, [this] { ++handoffs; }, ZmFnPtr<&Test::error>{});
     frame->run([this, first] {
       ZdfTestCheck(handoffs == 3);
       auto live = first + 2;
-      if (!writer.write({live/2, price(live), live + 10})) return;
+      if (!append(live, writer)) return;
       ZdfTestCheck(projected == 4 && nativeCount == 4 && tupleCount == 4 && unchanged == 1);
       selection->stop([this] {
 	native->stop([this] {

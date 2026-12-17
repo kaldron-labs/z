@@ -10,9 +10,15 @@
 
 #include <zof/ZuSwitch.hh>
 
+#include <zof/ZmHeap.hh>
+
 #include <zof/ZtScratch.hh>
 
 #include <zof/ZfJSON.hh>
+
+#include <zof/ZiFile.hh>
+
+#include <zof/Zcomp.hh>
 
 #include <zof/ZdfStore.hh>
 
@@ -20,6 +26,7 @@ namespace Zdf {
 
 ZtEnumImplNS(StoreState);
 ZtEnumImplNS(OpenMode);
+ZtEnumImplNS(Compression);
 
 namespace DB {
 
@@ -35,6 +42,8 @@ ZfStructImpl(BlkDecimal);
 ZfStructImpl(BlkDecimal, FB);
 ZfStructImpl(BlkFloat);
 ZfStructImpl(BlkFloat, FB);
+ZfStructImpl(BlkBytes);
+ZfStructImpl(BlkBytes, FB);
 ZfStructImpl(BlkData);
 ZfStructImpl(BlkData, FB);
 
@@ -73,6 +82,7 @@ DictLimits Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
     "zdf.blk_int",
     "zdf.blk_decimal",
     "zdf.blk_float",
+    "zdf.blk_bytes",
     "zdf.blk_data"
   };
 
@@ -83,13 +93,32 @@ DictLimits Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
   return config;
 }
 
-void Store::init(Zdb *db, DictLimits limits)
+struct Store::Codecs : public ZmHeap<Codecs> {
+friend inline ZuStringT<"Zdf.Store.Codecs"> ZmHeapID(Codecs *);
+
+  struct ShardSlots {
+    ZmRef<Zcomp::Codec>	  slots[Compression::N - 1];
+  };
+
+  ZtArray<ShardSlots, ZtArrayHeapID<"Zdf.Store.CodecShards">> shards;
+};
+
+Store::Store() = default;
+Store::~Store() = default;
+
+void Store::init(Zdb *db, DictLimits limits, Zi::Path libdir)
 {
   ZiAssert(m_state == StoreState::Uninitialized, "Zdf",
     (state = m_state), "invalid state=" << state, return);
 
   m_db = db;
   m_dictLimits = limits;
+  m_libdir = ZuMv(libdir);
+  if (m_libdir) {
+    m_libdir.own();
+    m_codecs = new Codecs;
+    m_codecs->shards.length(db->nShards());
+  }
   m_dfActive.length(db->nShards());
   m_frameTbl = db->initTable<DB::Frame>("zdf.frame");
   m_seriesTbl = db->initTable<DB::Series>("zdf.series");
@@ -97,6 +126,7 @@ void Store::init(Zdb *db, DictLimits limits)
   m_blkIntTbl = db->initTable<DB::BlkInt>("zdf.blk_int");
   m_blkDecimalTbl = db->initTable<DB::BlkDecimal>("zdf.blk_decimal");
   m_blkFloatTbl = db->initTable<DB::BlkFloat>("zdf.blk_float");
+  m_blkBytesTbl = db->initTable<DB::BlkBytes>("zdf.blk_bytes");
   m_blkDataTbl = db->initTable<DB::BlkData>("zdf.blk_data");
 
   m_state = StoreState::Initialized;
@@ -107,6 +137,8 @@ void Store::final()
   m_state = StoreState::Uninitialized;
   m_db = nullptr;
   m_dfActive.null();
+  m_codecs = nullptr;
+  m_libdir.null();
   m_major = 0;
   m_frameTbl = nullptr;
 
@@ -115,7 +147,36 @@ void Store::final()
   m_blkIntTbl = nullptr;
   m_blkDecimalTbl = nullptr;
   m_blkFloatTbl = nullptr;
+  m_blkBytesTbl = nullptr;
   m_blkDataTbl = nullptr;
+}
+
+ZuUnion<Zcomp::Codec *, ZeException> Store::codec(Shard shard, uint8_t tag)
+{
+  ZmAssert(invoked(shard));
+
+  if (tag == Compression::Raw) return static_cast<Zcomp::Codec *>(nullptr);
+  if (tag >= Compression::N)
+    return ZeEXCEPT(Error, "Zdf.Store", ([tag](auto &s) {
+      s << "invalid compression tag " << unsigned(tag);
+    }));
+  if (!m_codecs)
+    return ZeEXCEPT(Error, "Zdf.Store", ([tag](auto &s) {
+      s << "no plugin directory for compression " << Compression::name(tag);
+    }));
+  auto &slot = m_codecs->shards[shard].slots[tag - 1];
+  if (slot) return slot.ptr();
+
+  constexpr Zcomp::Kind::T kinds[]{Zcomp::Kind::Lz4, Zcomp::Kind::Snappy, Zcomp::Kind::Zstd};
+  try {
+    auto result = Zcomp::Codec::load(kinds[tag - 1], m_libdir);
+    if (result.type()) return ZuMv(result.p<1>());
+    auto instance = ZuMv(result.p<0>());
+    slot = ZuMv(instance);
+    return slot.ptr();
+  } catch (const ZeException &e) {
+    return e;
+  }
 }
 
 void Store::open(OpenFn fn)
@@ -267,11 +328,11 @@ bool DataFrame::deref() const
 }
 #endif
 
-void DataFrame::run(ZmFn<void()> fn) const
+void DataFrame::run(TaskFn fn) const
 {
   m_store->run(m_shard, [fn = ZuMv(fn)] { fn(); });
 }
-void DataFrame::invoke(ZmFn<void()> fn) const
+void DataFrame::invoke(TaskFn fn) const
 {
   m_store->invoke(m_shard, [fn = ZuMv(fn)] { fn(); });
 }
@@ -901,7 +962,9 @@ void Store::Open::dispatchSeries(Codec::T codec, L fn)
     case Codec::Delta2: fn.template operator()<Series<DeltaDecoder<DecimalDelta>>>(); break;
     case Codec::Float: fn.template operator()<Series<FloatDecoder>>(); break;
     case Codec::Time: fn.template operator()<TimeSeries>(); break;
-    case Codec::String: fn.template operator()<StringSeries>(); break;
+    case Codec::Sym: fn.template operator()<SymSeries>(); break;
+    case Codec::Str: fn.template operator()<StrSeries>(); break;
+    case Codec::Bytes: fn.template operator()<ByteSeries>(); break;
     default: fail("invalid component codec"); break;
   }
 }

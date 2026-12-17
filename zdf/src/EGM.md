@@ -16,14 +16,16 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   compression. `Blk` wraps packed metadata and cached payload rows.
   [ZdfCompress.hh:IntDecoder] [ZdfCompress.hh:DecimalDecoder] [ZdfBlk.hh:Blk]
 - `Stats` supplies count/total/mean/population variance/deviation; `StatsTree` adds duplicate-aware order, rank, median, and extrema. [ZdfStats.hh:Stats] [ZdfStats.hh:StatsTree]
-- Persistence uses seven tables. `zdf.frame` holds the catalog and `zdf.series`
+- Persistence uses eight tables. `zdf.frame` holds the catalog and `zdf.series`
   holds series identity and the retained head. `zdf.dict` holds immutable
   label bytes keyed by series ID and ascending UInt32 code. `zdf.blk_int`,
   `zdf.blk_decimal`, and `zdf.blk_float` hold typed block endpoints.
-  `zdf.blk_data` holds their shared compressed payloads.
+  `zdf.blk_bytes` holds offsets and counts for direct text and binary.
+  `zdf.blk_data` holds the shared payloads.
   [ZdfSchema.hh] [ZdfStore.cc:Store::dbCf]
 - `SeriesValue` and `SeriesBuffer` use matching integer, decimal and
-  floating-point alternatives plus `ZuCSpan` and `ZuSpan<ZuCSpan>`.
+  floating-point alternatives. Text and binary use `ZuCSpan`, `ZuBSpan`
+  and buffers `ZuSpan<ZuCSpan>`, `ZuSpan<ZuBSpan>`.
   Readers validate keys and spans before dispatch. Projected followers
   populate a `ZfVTuple` in selection order
   using the declared field types for historical and live tuples.
@@ -31,7 +33,9 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 - Bulk followers decode directly into caller-supplied spans and report
   one `ReadRange` per batch. Live writes fill those same spans. The
   subscriber keeps them alive through stop completion and copies borrowed
-  text during delivery. [ZdfRead.hh:BatchFn] [ZdfRead.cc:FollowCtrl::append]
+  text and binary data during delivery. Delivery pins hold the backing
+  blocks through synchronous or posted callbacks and release them on
+  delivery or discard. [ZdfRead.hh:BatchFn] [ZdfRead.cc:FollowCtrl::append]
 
 ## Invariants
 
@@ -56,9 +60,17 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 - A standalone shard and name pair selects one series across codecs.
   Opens reject reserved dataframe names and stored types that differ from
   the requested type and predictor. The persistent type codes are 1–3 for
-  integer, 4–6 for decimal, 7 for floating point, 8 for time and 9 for strings. The
-  integer and decimal triplets are plain, delta and delta-of-delta.
+  integer, 4–6 for decimal, 7 for floating point, 8 for time, 9 for symbols,
+  10 for direct text and 11 for direct binary. The integer and decimal
+  triplets are plain, delta and delta-of-delta.
   [ZdfStore.hh:Store::openSeries_] [ZdfTypes.hh:SeriesType]
+- Direct entries store a tag, little-endian UInt16 stored length and
+  payload. Validate framing within the used length and count. Tags
+  0–3 select raw, LZ4, Snappy and Zstandard. Skipping entries requires only
+  their framing. Resolve plugins lazily on the owning shard. Standalone
+  reads move a shadow or an owned array to the consumer. Dataframe
+  readers borrow raw spans. Offline splices preserve existing entries.
+  [ZdfBytes.hh] [ZdfStore.hh:Store] [ZdfSeries.hh:Series]
 - `StringSeries` owns a private integer series. Empty spans become the signed
   integer null. Each nonempty label gets its first-use code on local
   dictionary insert acceptance, before any referencing block can be saved.
@@ -80,9 +92,11 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 
 - Store configuration may replace configured threads and add table configuration. Opening scans series keys, advances the next ID, commits created records, and loads block indexes. [ZdfStore.cc:Store::dbCf] [ZdfStore.cc:Store::Open]
 - Encoding mutates payload buffers and metadata. Appends notify live readers
-  synchronously. Dataframe writers check `UInt128` fields and stage string
-  labels once before any series append. They validate all label budgets
-  before submitting dictionary inserts and use stable views for live tuples.
+  synchronously. Dataframe writers check `UInt128` fields and stage
+  labels and direct inputs once before any series append. They validate
+  all label budgets and direct lengths before submitting dictionary
+  inserts or appending any series. Live direct spans refer to pinned
+  blocks.
   A failure during append stops the writer and leaves earlier series advanced.
   [ZdfCompress.hh:IntEncoder_::write] [ZdfSeries.hh:Series::write_notify] [Zdf.cc:DFWriter::write]
 - Rollover/stop save block header and payload rows in separate nested callbacks, then unpin payload and notify the writer. These callbacks do not establish a cross-row durable transaction guarantee. [ZdfSeries.hh:Series::saveBlk] [ZdfSeries.hh:Series::savedBlk]

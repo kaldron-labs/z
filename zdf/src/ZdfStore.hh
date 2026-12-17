@@ -23,6 +23,9 @@
 #include <zof/ZtArray.hh>
 #include <zof/ZtString.hh>
 
+#include <zof/ZiLog.hh>
+#include <zof/ZiPlatform.hh>
+
 #include <zof/Zdb.hh>
 
 #include <zof/ZdfTypes.hh>
@@ -31,6 +34,8 @@
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfString.hh>
 #include <zof/Zdf.hh>
+
+namespace Zcomp { struct Codec; }
 
 namespace Zdf {
 
@@ -44,11 +49,13 @@ class ZdfAPI Store {
 friend class DataFrame;
 template <typename> friend class Series;
 public:
-  Store() { }
+  Store();
+  ~Store();
 
   static DictLimits dbCf(
     const ZfCf::AnyNode *, ZdbCf &dbCf);	// inject tables into dbCf
-  void init(Zdb *, DictLimits);
+  void init(Zdb *, DictLimits, Zi::Path libdir = {});
+  const Zi::Path &codecDir() const { return m_libdir; }
   void final();
 
   // dataframe threads (may be shared by app workloads)
@@ -117,15 +124,29 @@ private:
 
   SeriesID allocSeriesID();
 
+  struct Codecs;
+  ZuUnion<Zcomp::Codec *, ZeException> codec(Shard, uint8_t tag);
+
+  template <typename Series>
+  ZmRef<Series> makeSeries(ZdbRowRef<DB::Series> row, Compression::T compression)
+  {
+    if constexpr (Series::Direct)
+      return new Series{this, ZuMv(row), false, compression};
+    else
+      return new Series{this, ZuMv(row)};
+  }
+
   template <typename Series>
   void insertSeries(
-    Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn)
+    Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn,
+    Compression::T compression = Compression::Raw)
   {
     auto id = allocSeriesID();
     if (!id) { fn(nullptr); return; }
     ZdbRowRef<DB::Series> row = new ZdbRow<DB::Series>{seriesTbl(), shard};
     seriesTbl()->insert(ZuMv(row), [
-      this, id, generation = uint64_t(m_generation), name = ZuMv(name), epoch, fn = ZuMv(fn)
+      this, id, generation = uint64_t(m_generation), name = ZuMv(name),
+      epoch, compression, fn = ZuMv(fn)
     ](ZdbRow<DB::Series> *row) mutable {
       if (!row) { fn(nullptr); return; }
       new (row->ptr_()) DB::Series{
@@ -136,8 +157,8 @@ private:
 	.blkOffset = 0
       };
       if (!admitting() || generation != m_generation || !row->commit()) { fn(nullptr); return; }
-      ZmRef<Series> series = new Series{this, ZdbRowRef<DB::Series>{row}};
-      if constexpr (ZuIsSame<Series, StringSeries>{})
+      auto series = makeSeries<Series>(ZdbRowRef<DB::Series>{row}, compression);
+      if constexpr (ZuIsSame<Series, SymSeries>{})
 	series->open(ZuMv(fn), true);
       else
 	series->open(ZuMv(fn));
@@ -146,24 +167,35 @@ private:
 
   template <typename Series, bool Create>
   void openSeries_(
-    Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn)
+    Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn,
+    Compression::T compression = Compression::Raw)
   {
     run(shard, [
-      this, shard, name = ZuMv(name), epoch, fn = ZuMv(fn)
+      this, shard, name = ZuMv(name), epoch, compression, fn = ZuMv(fn)
     ]() mutable {
       if (!admitting() || reserved(name)) { fn(nullptr); return; }
+      if constexpr (Series::Direct) {
+	if (compression != Compression::Raw) {
+	  auto result = codec(shard, compression);
+	  if (result.type() == 1) {
+	    ZiLogEvent(ZuMv(result.p<1>()));
+	    fn(nullptr);
+	    return;
+	  }
+	}
+      }
       seriesTbl()->find<1>(shard, ZuFwdTuple(name), [
-	this, shard, generation = uint64_t(m_generation), name, epoch, fn = ZuMv(fn)
+	this, shard, generation = uint64_t(m_generation), name, epoch, compression, fn = ZuMv(fn)
       ](ZdbRowRef<DB::Series> row) mutable {
 	if (!admitting() || generation != m_generation) { fn(nullptr); return; }
 	if (row) {
 	  if (row->data().type != Series::Type) { fn(nullptr); return; }
-	  ZmRef<Series> series = new Series{this, ZuMv(row)};
+	  auto series = makeSeries<Series>(ZuMv(row), compression);
 	  series->open(ZuMv(fn));
 	  return;
 	}
 	if constexpr (Create) {
-	  insertSeries<Series>(shard, ZuMv(name), epoch, ZuMv(fn));
+	  insertSeries<Series>(shard, ZuMv(name), epoch, ZuMv(fn), compression);
 	} else {
 	  (void)shard;
 	  (void)epoch;
@@ -191,11 +223,29 @@ public:
   }
 
   template <bool Create>
-  void openStringSeries(
-    Shard shard, IDString name, OpenSeriesFn<StringSeries> fn)
+  void openSymSeries(
+    Shard shard, IDString name, OpenSeriesFn<SymSeries> fn)
   {
-    openSeries_<StringSeries, Create>(
+    openSeries_<SymSeries, Create>(
       shard, ZuMv(name), ZuTime{0}, ZuMv(fn));
+  }
+
+  template <bool Create>
+  void openStrSeries(
+    Shard shard, IDString name, OpenSeriesFn<StrSeries> fn,
+    Compression::T compression = Compression::Raw)
+  {
+    openSeries_<StrSeries, Create>(
+      shard, ZuMv(name), ZuTime{0}, ZuMv(fn), compression);
+  }
+
+  template <bool Create>
+  void openByteSeries(
+    Shard shard, IDString name, OpenSeriesFn<ByteSeries> fn,
+    Compression::T compression = Compression::Raw)
+  {
+    openSeries_<ByteSeries, Create>(
+      shard, ZuMv(name), ZuTime{0}, ZuMv(fn), compression);
   }
 
   DictLimits dictLimits() const { return m_dictLimits; }
@@ -205,6 +255,7 @@ public:
   ZdbTable<DB::BlkInt> *blkIntTbl() const { return m_blkIntTbl; }
   ZdbTable<DB::BlkDecimal> *blkDecimalTbl() const { return m_blkDecimalTbl; }
   ZdbTable<DB::BlkFloat> *blkFloatTbl() const { return m_blkFloatTbl; }
+  ZdbTable<DB::BlkBytes> *blkBytesTbl() const { return m_blkBytesTbl; }
   ZdbTable<DB::BlkData> *blkDataTbl() const { return m_blkDataTbl; }
 
 private:
@@ -217,12 +268,15 @@ private:
   Zdb				*m_db = nullptr;
   ZmAtomic<int>		m_state = StoreState::Uninitialized;
   DictLimits			m_dictLimits;
+  Zi::Path			m_libdir;
+  ZuPtr<Codecs>			m_codecs;
   ZdbTblRef<DB::Dict>		m_dictTbl;
   ZdbTblRef<DB::Frame>		m_frameTbl;
   ZdbTblRef<DB::Series>		m_seriesTbl;
   ZdbTblRef<DB::BlkInt>		m_blkIntTbl;
   ZdbTblRef<DB::BlkDecimal>	m_blkDecimalTbl;
   ZdbTblRef<DB::BlkFloat>	m_blkFloatTbl;
+  ZdbTblRef<DB::BlkBytes>	m_blkBytesTbl;
   ZdbTblRef<DB::BlkData>	m_blkDataTbl;
   ZmAtomic<uint64_t>		m_generation = 1;
   ZmAtomic<SeriesID>		m_lastSeriesID = 0;
@@ -250,6 +304,18 @@ template <typename Decoder>
 inline bool Series<Decoder>::invoked() const
 {
   return m_store->invoked(m_shard);
+}
+
+template <typename Decoder>
+inline bool Series<Decoder>::following() const
+{
+  return m_frameOwner && m_frameOwner->following();
+}
+
+template <typename Decoder>
+inline ZuUnion<Zcomp::Codec *, ZeException> Series<Decoder>::codec(uint8_t tag) const
+{
+  return m_store->codec(m_shard, tag);
 }
 template <typename Decoder>
 inline uint64_t Series<Decoder>::generation() const
@@ -325,6 +391,8 @@ auto Series<Decoder>::blkTbl() const -> ZdbTable<DBBlk> *
     return m_store->blkIntTbl();
   else if constexpr (ZuIsSame<DBBlk, DB::BlkDecimal>{})
     return m_store->blkDecimalTbl();
+  else if constexpr (ZuIsSame<DBBlk, DB::BlkBytes>{})
+    return m_store->blkBytesTbl();
   else
     return m_store->blkFloatTbl();
 }

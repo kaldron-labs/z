@@ -95,7 +95,9 @@ checks the last three through the restored runtime schema.
 
 See [ZdbSL](../../zdb_sl/README.md) for backend configuration.
 
-## String series
+<a id="string-series"></a>
+
+## Symbol series
 
 `ZdfSeriesTest` checks exact byte identity, empty text, first-use codes,
 writer exclusion, partial tails and rollover. Its edit and retention
@@ -118,7 +120,9 @@ larger than a query page, a new series's null prefix, late insertion,
 purge and append. A low byte or entry limit must fail the open. A later
 worker restores the budget and checks the original codes and labels.
 
-### Measuring compression
+<a id="measuring-compression"></a>
+
+### Measuring symbol compression
 
 Run the in-memory fault fixture directly to see its diagnostics, or
 inspect `logs/ZdfOpenFailureTest.log` after CTest.
@@ -142,3 +146,49 @@ Compare node bytes, hash slots and occupied span bytes separately from
 serialized storage. Heap telemetry reports high-water marks for tracked
 size classes. Large arrays can bypass those classes. See the
 [phase report](../../arc/zdf/011_strings/index.md) for measurements.
+
+## Direct text and bytes
+
+The Zdf unit and integration suite targets build the three Zcomp plugins.
+CTest passes their shared directory as `ZDF_LIBDIR`. For direct execution
+of a suite binary with codec coverage, set `ZDF_LIBDIR` to the directory
+containing the LZ4, Snappy and Zstandard plugins. Preserve the existing
+`ZDB_MODULE` value for SQLite-backed tests. Run alternate plugin-directory
+scenarios in separate processes because Zcomp binds a codec kind to its
+first successful path in the process.
+CTest also provides `ZDF_FAILING_CODEC_DIR` for a subprocess that injects
+a write codec failure before an offline insertion. The fixture uses its
+own test-only LZ4 module.
+
+Build the `df` target in [the installed storage consumer](../../packaging/tests/storage)
+against a fresh SDK prefix. Run `ctest -R '^installed-df$'` first with
+`ZDF_LIBDIR` unset and again with it set to the installed plugin
+directory. Repeat with `Z_CONSUMER_PKG_CONFIG=ON` and the prefix's
+pkg-config directory on `PKG_CONFIG_PATH`.
+
+Inspect final headers in `zdf.blk_bytes` and match them to the latest
+committed `zdf.blk_data` rows by series ID and block number. Count each
+key once. Report the used framed payload bytes and block count separately
+from serialized series, header and payload record sizes. Measure any
+backing-file growth against an empty initialized store with the same
+settings, checkpoint and close procedure. For comparison with the symbol
+workloads below, 8,192 four-byte values stored raw occupy 57,344 framed
+bytes in 15 blocks.
+
+### Instrumented direct-series tests
+
+Enable the test-only save mock and shard-local operation counters in the
+configured Debug build. The `Zdf_TEST` definition is confined to the
+build tree and is disabled by default.
+
+```sh
+cmake -S . -B build/clang-debug -DZ_DF_TEST=ON
+cmake --build build/clang-debug --target zdf-unit-tests
+ctest --test-dir build/clang-debug -L '^zdf-unit$' --output-on-failure
+```
+
+`ZdfOpenFailureTest` holds header and payload commits before local
+acceptance, reads outstanding blocks in reverse, and retires them in mixed
+order. The test also checks copy, capacity growth, frame visits and
+delivery pins for standalone writes and repeated dataframe selections.
+The test log records counts at each queue depth and batch size.

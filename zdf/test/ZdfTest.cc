@@ -574,8 +574,8 @@ struct GuardedTrade {
   }
 };
 ZfStruct(, GuardedTrade,
-  ((venue, RdFn), (Series),		String),
-  (time,	  (Series, Index),	Time));
+  ((venue, RdFn), (Series, Keys<1>),		String),
+  (time,	  (Series, Index),		Time));
 
 struct TradeSeed {
   ZuTime	time;
@@ -589,11 +589,15 @@ struct Trade {
   ZuTime	time;
   uint64_t	seq;
   ZuCSpan	venue;
+  ZuCSpan	message = {};
+  ZuBSpan	payload = {};
 };
 ZfStruct(, Trade,
   (time,	(Series, Index),	Time),
   (seq,		(Series, Index, Delta),	UInt64),
-  (venue,	(Series),		String));
+  (venue,	(Series, Keys<1>),	String),
+  (message,	(Series),		String),
+  (payload,	(Series),		Bytes));
 
 struct VenueTest {
   using Offset = Zdf::Offset;
@@ -603,13 +607,16 @@ struct VenueTest {
   enum {
     Prefix = 6, History = Prefix + Zdf::MaxBlkCount + 1,
     Batch = (Zdf::ReadBatch::Size<<1) + 3,
-    Sequence = 1, Venue = 2
+    Sequence = 1, Venue = 2, Message = 3, Payload = 4
   };
 
   ZmRef<DF>			frame;
   ZmRef<Zdf::FollowCtrl>	follower, native, runtime;
   Writer			writer;
-  ZuCSpan			labels[Batch + 1], first;
+  ZuCSpan			labels[Batch + 1], messages[Batch];
+  ZuBSpan			payloads[Batch], repeat[Batch];
+  Zdf::FrameString		first;
+  ZuCSpan			slot;
   int128_t			seq[Batch];
   Offset			next = 0, bound = History - 2, runtimeNext = History - 2;
   unsigned			handoffs = 0, errors = 0, stops = 0;
@@ -643,7 +650,7 @@ struct VenueTest {
       guarding = false;
       ZdfTestCheck(w.stopped() && w.failed() == !stop && errors == unsigned(!stop));
       for (const auto &info : frame->seriesList()) ZdfTestCheck(!info.end());
-      ZdfTestCheck(!frame->series<Zdf::StringSeries>(0)->dictEntries());
+      ZdfTestCheck(!frame->series<Zdf::SymSeries>(0)->dictEntries());
       frame->run([this, stop] {
 	if (stop) guard(false);
 	else seed();
@@ -676,9 +683,25 @@ struct VenueTest {
       });
   }
 
+  static Label message(Offset rank) {
+    Label text;
+    if (rank >= Prefix) text << "M" << ZuBoxed(rank);
+    return text;
+  }
+
+  static uint8_t payloadByte(Offset rank) { return uint8_t(rank << 3); }
+
+  static bool matches(Offset rank, ZuCSpan text, ZuBSpan bytes) {
+    if (text != message(rank)) return false;
+    if (rank < Prefix) return !bytes.length();
+    return bytes.length() == 1 && bytes[0] == payloadByte(rank);
+  }
+
   bool append(Offset rank) {
     auto text = label(rank);
-    return writer.write({stamp(rank<<1), rank<<1, text});
+    auto msg = message(rank);
+    auto byte = payloadByte(rank);
+    return writer.write({stamp(rank<<1), rank<<1, text, msg, {&byte, 1}});
   }
 
   void opened(ZmRef<DF> df) {
@@ -688,18 +711,19 @@ struct VenueTest {
     if (!frame->write<Trade>({this, [](VenueTest *self, Writer w) {
       self->writer = ZuMv(w);
       if (!self->append(Prefix)) return;
-      const Zdf::ReadSeries selection[]{{Venue, ZuSpan<ZuCSpan>{&self->first, 1}}};
+      const Zdf::ReadSeries selection[]{{Venue, ZuSpan<ZuCSpan>{&self->slot, 1}}};
       self->frame->read(Prefix, selection, {self, ZmFnPtr<&VenueTest::grow>{}});
     }}, Error{})) { failure = "trade writer busy"; finish(); }
   }
 
   void grow(Zdf::ReadResult result) {
-    ZdfTestCheck(!result.type() && result.p<0>().filled == 1 && first == "X");
+    ZdfTestCheck(!result.type() && result.p<0>().filled == 1 && slot == "X");
+    first = slot;
     for (unsigned i = Prefix + 1; i < History; ++i)
       if (!append(i)) return;
     ZdfTestCheck(first == "X");
-    ZdfTestCheck(frame->series<Zdf::StringSeries>(Venue)->dictEntries() == History - Prefix - 1);
-    auto id = frame->series<Zdf::StringSeries>(Venue)->id();
+    ZdfTestCheck(frame->series<Zdf::SymSeries>(Venue)->dictEntries() == History - Prefix - 1);
+    auto id = frame->series<Zdf::SymSeries>(Venue)->id();
     store->dictTbl()->find<0>(frame->shard(), ZuFwdTuple(id, uint32_t(0)),
       [this](ZdbRowRef<Zdf::DB::Dict> row) {
 	ZdfTestCheck(row && row->data().code == 0 && row->data().text == first);
@@ -710,7 +734,10 @@ struct VenueTest {
   void project(unsigned query) {
     using namespace Zdf;
     const ReadSeries inputs[]{
-      {Venue, ZuSpan<ZuCSpan>{labels}}, {Sequence, ZuSpan<int128_t>{seq}}
+      {Venue, ZuSpan<ZuCSpan>{labels}}, {Sequence, ZuSpan<int128_t>{seq}},
+      {Payload, ZuSpan<ZuBSpan>{payloads}},
+      {Message, ZuSpan<ZuCSpan>{messages}},
+      {Payload, ZuSpan<ZuBSpan>{repeat}}
     };
     if (!query) {
       const ReadSeries wrong[]{{Venue, ZuSpan<int128_t>{seq}}};
@@ -720,7 +747,10 @@ struct VenueTest {
       }};
       frame->read(0, wrong, rejected);
       frame->readBy(Venue, ZuCSpan{"X"}, inputs, rejected);
-      ZdfTestCheck(errors == 3);
+      const ReadSeries wrongBytes[]{{Payload, ZuSpan<ZuCSpan>{messages}}};
+      frame->read(0, wrongBytes, rejected);
+      frame->readBy(Payload, ZuBSpan{}, inputs, rejected);
+      ZdfTestCheck(errors == 5);
     }
     labels[Batch] = labels[Batch - 1] = "guard";
     Offset firstRank = query == 2 ? History - Batch + 1 : 0;
@@ -732,7 +762,8 @@ struct VenueTest {
       for (unsigned i = 0; i < n; ++i) {
 	auto rank = firstRank + i;
 	ZdfTestCheck(labels[i] == label(rank) && seq[i] == int128_t(rank<<1));
-	if (rank == Prefix) ZdfTestCheck(labels[i].data() == first.data());
+	ZdfTestCheck(matches(rank, messages[i], payloads[i]));
+	ZdfTestCheck(payloads[i] == repeat[i] && payloads[i].data() == repeat[i].data());
       }
       if (query == 2) bulkReplay();
       else project(query + 1);
@@ -746,14 +777,20 @@ struct VenueTest {
 
   void bulkReplay() {
     const Zdf::ReadSeries inputs[]{
-      {Venue, ZuSpan<ZuCSpan>{labels}}, {Sequence, ZuSpan<int128_t>{seq}}
+      {Venue, ZuSpan<ZuCSpan>{labels}}, {Sequence, ZuSpan<int128_t>{seq}},
+      {Payload, ZuSpan<ZuBSpan>{payloads}},
+      {Message, ZuSpan<ZuCSpan>{messages}},
+      {Payload, ZuSpan<ZuBSpan>{repeat}}
     };
     follower = frame->followTime(stamp(0), inputs,
       [this](Zdf::FollowCtrl &, Zdf::ReadRange range) {
 	ZdfTestCheck(range.next == next + range.filled && labels[Batch] == "guard");
 	ZdfTestCheck(range.filled == Batch || range.next == History);
-	for (unsigned i = 0; i < range.filled; ++i, ++next)
+	for (unsigned i = 0; i < range.filled; ++i, ++next) {
 	  ZdfTestCheck(labels[i] == label(next) && seq[i] == int128_t(next<<1));
+	  ZdfTestCheck(matches(next, messages[i], payloads[i]));
+	  ZdfTestCheck(payloads[i] == repeat[i] && payloads[i].data() == repeat[i].data());
+	}
       }, [this] {
 	ZdfTestCheck(next == History);
 	follower->stop([this] {
@@ -800,6 +837,7 @@ struct VenueTest {
       {this, [](VenueTest *self, Offset rank, const Trade &tuple) {
 	ZdfTestCheck(rank == self->bound++ && tuple.venue == label(rank));
 	ZdfTestCheck(tuple.seq == rank<<1 && tuple.time == stamp(rank<<1));
+	ZdfTestCheck(matches(rank, tuple.message, tuple.payload));
       }}, caughtUp, Error{});
     auto factory = frame->factory();
     runtime = frame->follow(runtimeNext,
@@ -813,7 +851,9 @@ struct VenueTest {
 
   void live() {
     ZdfTestCheck(bound == History && runtimeNext == History);
-    writer.insertAt(History, {stamp(History<<1), History<<1, "X"},
+    auto msg = message(History);
+    auto byte = payloadByte(History);
+    writer.insertAt(History, {stamp(History<<1), History<<1, "X", msg, {&byte, 1}},
       {this, ZmFnPtr<&VenueTest::appended>{}});
   }
 
@@ -836,7 +876,7 @@ struct VenueTest {
 
   void rejected(Zdf::LocateResult result) {
     ZdfTestCheck(result.type() && frame->count() == History + 3);
-    auto series = frame->series<Zdf::StringSeries>(Venue);
+    auto series = frame->series<Zdf::SymSeries>(Venue);
     ZdfTestCheck(series->dictEntries() == History - Prefix + 1);
     writer.insertAt(2, {stamp(3), 3, {}}, {this, ZmFnPtr<&VenueTest::implicit>{}});
   }
@@ -898,7 +938,7 @@ struct VenueTest {
   }
 
   void cancel() {
-    auto id = frame->series<Zdf::StringSeries>(Venue)->id();
+    auto id = frame->series<Zdf::SymSeries>(Venue)->id();
     store->blkDataTbl()->evict<0>(frame->shard(), ZuFwdTuple(id, Zdf::BlkOffset(0)));
     const Zdf::SeriesIndex inputs[]{Venue};
     follower = frame->follow(Prefix, inputs, [](Zdf::FollowCtrl &, Offset, const ZfVTuple &) {

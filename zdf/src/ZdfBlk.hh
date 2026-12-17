@@ -17,12 +17,86 @@
 
 #include <zof/ZdfTypes.hh>
 #include <zof/ZdfCompress.hh>
+#include <zof/ZdfBytes.hh>
 #include <zof/ZdfScale.hh>
 #include <zof/ZdfSchema.hh>
 
 namespace Zdf {
 
 using BlkData = ZdbRow<DB::BlkData>;
+
+// Shard-owned delivery pin. Aborted rows invalidate their pins in Zdb.
+class DeliveryPin {
+public:
+  DeliveryPin() = default;
+  explicit DeliveryPin(BlkData *row) : m_row{row} {
+    if (m_row && m_row->state() != ZdbRowState::Aborted) {
+      m_row->pin();
+#ifdef Zdf_TEST
+      if (auto test = testState()) ++test->counts.pins;
+#endif
+    }
+  }
+  DeliveryPin(const DeliveryPin &) = delete;
+  DeliveryPin(DeliveryPin &&) = default;
+  DeliveryPin &operator =(DeliveryPin &&pin) {
+    release();
+    m_row = ZuMv(pin.m_row);
+    return *this;
+  }
+  ~DeliveryPin() { release(); }
+
+  BlkData *row() const { return m_row; }
+
+private:
+  void release() {
+    if (!m_row) return;
+    auto aborted = m_row->state() == ZdbRowState::Aborted;
+#ifdef Zdf_TEST
+    if (auto test = testState()) {
+      if (aborted) ++test->counts.abortedReleases;
+      else ++test->counts.unpins;
+    }
+#endif
+    if (!aborted) m_row->unpin();
+  }
+
+  ZmRef<BlkData>	m_row;
+};
+
+class DeliveryPins {
+public:
+  DeliveryPins() = default;
+  DeliveryPins(const DeliveryPins &) = delete;
+  DeliveryPins(DeliveryPins &&pins) : m_pins{ZuMv(pins.m_pins)} {
+    pins.m_pins.null();
+  }
+  DeliveryPins &operator =(DeliveryPins &&pins) {
+    m_pins = ZuMv(pins.m_pins);
+    pins.m_pins.null();
+    return *this;
+  }
+
+  void clear() { m_pins.clear(); }
+
+  bool valid() const {
+    for (const auto &pin : m_pins)
+      if (pin.row()->state() == ZdbRowState::Aborted) return false;
+    return true;
+  }
+
+  // A reader fills in block order. A different row starts a new block.
+  void pushOrdered(BlkData *row) {
+    auto n = m_pins.length();
+#ifdef Zdf_TEST
+    if (auto test = testState(); test && n) ++test->counts.pinCompares;
+#endif
+    if (!n || m_pins[n - 1].row() != row) new (m_pins.push()) DeliveryPin{row};
+  }
+
+private:
+  ZtArray<DeliveryPin, ZtArrayHeapID<"Zdf.DeliveryPins">> m_pins;
+};
 
 // A 47-bit offset can address about 140 trillion values per series.
 
@@ -47,11 +121,15 @@ struct Blk {
 
   ZuAssert(CountMask + 1 >= MaxBlkCount);
 
-  template <typename Value>
-  void init(uint64_t offset_, uint64_t count_, Value last_) {
+  void init(uint64_t offset_, uint64_t count_) {
     ZmAssert(offset_ <= OffsetMask);
     ZmAssert(count_ > 0 && count_ <= MaxBlkCount);
     oc = offset_ | ((count_ - 1)<<CountShift);
+  }
+
+  template <typename Value>
+  void init(uint64_t offset_, uint64_t count_, Value last_) {
+    init(offset_, count_);
     if constexpr (ZuIsSame<Value, ZuDecimal>{})
       endpoint.set(last_.value);
     else if constexpr (ZuIsSame<Value, int128_t>{})
@@ -95,7 +173,10 @@ struct Blk {
 
   template <typename Encoder>
   void sync(const Encoder &encoder, BlkData &data) {
-    init(offset(), encoder.offset(), encoder.last());
+    if constexpr (ZuIsSame<Encoder, DirectEncoder>{})
+      init(offset(), encoder.offset());
+    else
+      init(offset(), encoder.offset(), encoder.last());
     auto &buf = data.data().buf;
     buf.length(encoder.pos() - buf.data());
   }

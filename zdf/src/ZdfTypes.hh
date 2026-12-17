@@ -45,7 +45,7 @@ namespace SeriesType {
   enum {
     Int = 1, IntDelta = 2, IntDelta2 = 3,
     Decimal = 4, DecimalDelta = 5, DecimalDelta2 = 6,
-    Float = 7, Time = 8, String = 9
+    Float = 7, Time = 8, Sym = 9, Str = 10, Bytes = 11
   };
 }
 
@@ -55,6 +55,8 @@ struct DictLimits {
 };
 
 ZuDerive(DictString, (ZtString<ZtStringHeapID<"Zdf.Dict.String">>));
+using CArray = ZtArray<char, ZtArrayHeapID<"Zdf.CArray">>;
+using BArray = ZtArray<uint8_t, ZtArrayHeapID<"Zdf.BArray">>;
 
 using BlkOffset = uint64_t;		// block offset
 using Offset = uint64_t;		// value offset

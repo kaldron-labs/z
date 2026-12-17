@@ -27,6 +27,10 @@ inline void writeLE(uint8_t *p, T v) noexcept {
 unsigned encodeBlock(
   Table &table, uint8_t *dst, const uint8_t *src, unsigned size) noexcept;
 
+unsigned encodeRawBlock(
+  Table &table, uint8_t *dst, unsigned capacity,
+  const uint8_t *src, unsigned size) noexcept;
+
 int64_t decodeBlock(
   uint8_t *dst, unsigned capacity, unsigned maxBlock,
   unsigned history, int limitError,

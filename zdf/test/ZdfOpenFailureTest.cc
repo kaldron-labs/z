@@ -43,7 +43,7 @@ ZfStruct(, DecimalFrame, (value, (Series), Decimal));
 struct Fault {
   enum {
     None, Startup, Catalog, IntIndex, DecimalIndex, FirstPayload, BlockWrite,
-    Measure, DictScan, DictWrite
+    Measure, DictScan, DictWrite, ByteIndex, DirectMeasure
   };
 };
 
@@ -108,6 +108,75 @@ struct DictWrites {
   }
 };
 
+struct DirectWrites {
+  static constexpr unsigned Values = 8192, Blocks = 15;
+
+  struct Block {
+    Zdf::SeriesID	id = 0;
+    Zdf::SeriesID	payloadID = 0;
+    Zdf::Offset		offset = 0;
+    unsigned		count = 0;
+    unsigned		filled = 0;
+    unsigned		used = 0;
+    unsigned		indexBytes = 0;
+    unsigned		payloadBytes = 0;
+  };
+
+  Block			blocks[Blocks];
+  Zdf::SeriesID		id = 0;
+  unsigned		seriesBytes = 0;
+  unsigned		period = 0;
+  unsigned		dictRows = 0;
+  bool			valid = true;
+
+  static auto expected(unsigned period, unsigned i) {
+    ZuCArray<Zu_ulen<unsigned>() + 1> label;
+    if (period <= 2) label = i % period ? "ARCX" : "XNAS";
+    else label << ZuBoxed(1000 + i);
+    return label;
+  }
+
+  void record(const Zdb_::IOBuf *buf) {
+    using namespace Zdb_;
+    using namespace Zdf;
+    auto record = record_(msg_(buf->hdr()));
+    auto table = record.get<Msg::ZfField(Record, table)>();
+    auto data = record.get<Msg::ZfField(Record, data)>();
+    if (table == "zdf.series") {
+      id = Zfb::view<Zdf::DB::Series>(data).get<Zdf::DB::ZfField(Series, id)>();
+      seriesBytes = data.length();
+    } else if (table == "zdf.dict") {
+      ++dictRows;
+    } else if (table == "zdf.blk_bytes") {
+      auto row = Zfb::view<Zdf::DB::BlkBytes>(data);
+      auto key = row.get<Zdf::DB::ZfField(BlkBytes, blkOffset)>();
+      if (key >= Blocks) { valid = false; return; }
+      auto &block = blocks[key];
+      block.id = row.get<Zdf::DB::ZfField(BlkBytes, seriesID)>();
+      block.offset = row.get<Zdf::DB::ZfField(BlkBytes, offset)>();
+      block.count = row.get<Zdf::DB::ZfField(BlkBytes, count)>();
+      block.indexBytes = data.length();
+    } else if (table == "zdf.blk_data") {
+      auto row = Zfb::view<Zdf::DB::BlkData>(data);
+      auto key = row.get<Zdf::DB::ZfField(BlkData, blkOffset)>();
+      if (key >= Blocks) { valid = false; return; }
+      auto &block = blocks[key];
+      block.payloadID = row.get<Zdf::DB::ZfField(BlkData, seriesID)>();
+      auto payload = row.get<Zdf::DB::ZfField(BlkData, buf)>();
+      block.used = payload.length();
+      block.payloadBytes = data.length();
+      valid &= !(block.used % 7);
+      block.filled = block.used/7;
+      for (unsigned i = 0; i < block.filled; ++i) {
+	auto entry = payload.data() + i * 7;
+	auto label = expected(period, key * 585 + i);
+	valid &= entry[0] == 0 && entry[1] == 4 && entry[2] == 0 &&
+	  !memcmp(entry + 3, label.data(), 4);
+      }
+    }
+  }
+};
+
 class FaultTable : public ZdbMem::StoreTbl {
 public:
   using ZdbMem::StoreTbl::StoreTbl;
@@ -122,6 +191,12 @@ public:
     arm(Fault::Measure);
   }
   static const DictWrites &writes() { return m_writes; }
+  static void measureDirect(unsigned period) {
+    m_direct = DirectWrites{};
+    m_direct.period = period;
+    arm(Fault::DirectMeasure);
+  }
+  static const DirectWrites &directWrites() { return m_direct; }
   static void stale(Zdf::Store *store) { m_stale = store; }
   static bool failWrite() {
     if (auto fail = ZuMv(m_fail)) { fail(); return true; }
@@ -143,6 +218,7 @@ public:
   void write(ZmRef<Zdb_::IOBuf> buf, Zdb_::CommitFn fn) override
   {
     if (m_fault == Fault::Measure) m_writes.record(buf);
+    if (m_fault == Fault::DirectMeasure) m_direct.record(buf);
     if (id() == "zdf.dict" &&
 	m_fault.cmpXch(Fault::None, Fault::DictWrite) == Fault::DictWrite) {
       m_fail = [this, buf = ZuMv(buf), fn = ZuMv(fn)]() mutable {
@@ -186,7 +262,8 @@ public:
     int fault = id() == "zdf.series" ? Fault::Startup :
       id() == "zdf.dict" ? Fault::DictScan :
       id() == "zdf.blk_int" ? Fault::IntIndex :
-      id() == "zdf.blk_decimal" ? Fault::DecimalIndex : Fault::None;
+      id() == "zdf.blk_decimal" ? Fault::DecimalIndex :
+      id() == "zdf.blk_bytes" ? Fault::ByteIndex : Fault::None;
     if (fault != Fault::None && m_fault.cmpXch(Fault::None, fault) == fault) {
       StoreTbl::select(row, next, inclusive, key, ZuMv(request), limit,
 	[fn = ZuMv(fn)](Zdb_::TupleResult result) mutable {
@@ -204,6 +281,7 @@ public:
 
 private:
   static inline DictWrites		m_writes;
+  static inline DirectWrites		m_direct;
   static inline Zdf::Store		*m_stale = nullptr;
   static inline Zdf::StopFn		m_fail;
   static inline ZmAtomic<int>		m_fault = Fault::None;
@@ -239,7 +317,7 @@ public:
     Zdf::SeriesID	seriesID = 0;
   };
 
-  bool start()
+  bool start(Zi::Path libdir = {})
   {
     FaultTable::arm(Fault::None);
     auto cf = zdftest::testCf({}, {}, false, true);
@@ -252,7 +330,7 @@ public:
       .upFn = [](Zdb *db, ZdbHost *) { static_cast<DB *>(db)->up(); },
       .downFn = [](Zdb *db, bool failed) { static_cast<DB *>(db)->down(failed); }
     }, ZmRef<Zdb_::Store>{new ZdbMem::Store_<FaultTable>{}});
-    m_store.init(m_db, limits);
+    m_store.init(m_db, limits, ZuMv(libdir));
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start()))
       return false;
     m_db->wait();
@@ -419,8 +497,8 @@ public:
   bool series() {
     m_writer = nullptr;
     m_series = nullptr;
-    m_series = ZmBlock<ZmRef<Zdf::StringSeries>>{}([this](auto done) {
-      store().openStringSeries<true>(0, "labels", [this, done](auto series) mutable {
+    m_series = ZmBlock<ZmRef<Zdf::SymSeries>>{}([this](auto done) {
+      store().openSymSeries<true>(0, "labels", [this, done](auto series) mutable {
 	++m_opens;
 	done(ZuMv(series));
       });
@@ -530,8 +608,8 @@ public:
   }
 
 private:
-  ZmRef<Zdf::StringSeries>		m_series;
-  ZmRef<Zdf::StringSeries::Writer>	m_writer;
+  ZmRef<Zdf::SymSeries>			m_series;
+  ZmRef<Zdf::SymSeries::Writer>		m_writer;
   ZuCSpan				m_values[2]{{}, "unchanged"};
   unsigned				m_opens = 0;
   unsigned				m_errors = 0;
@@ -657,9 +735,9 @@ struct Venues {
   ZuCSpan	second;
 };
 ZfStruct(, Venues,
-  (venue,	(Series),	String),
-  (other,	(Series),	Int64),
-  (second,	(Series),	String));
+  (venue,	(Series, Keys<1>),	String),
+  (other,	(Series),		Int64),
+  (second,	(Series, Keys<1>),	String));
 
 class BlockSaveTest : public Session {
 public:
@@ -774,7 +852,7 @@ public:
 	static BlockSaveTest *test;
 	test = this;
 	ZmHeapMgr::trace("Zdf.Dict.String", [](ZuCSpan, unsigned) {
-	  auto first = test->m_frame->series<StringSeries>(0);
+	  auto first = test->m_frame->series<SymSeries>(0);
 	  if (!first->dictEntries()) return; // still staging the inputs
 	  auto table = test->store().dictTbl();
 	  ZdbRowRef<Zdf::DB::Dict> row = new ZdbRow<Zdf::DB::Dict>{table, Shard(first->shard())};
@@ -962,6 +1040,789 @@ static void seriesLimit()
   ZuCheck(session.stop());
 }
 
+static void directMeasurement(unsigned period, Zdf::Compression::T policy)
+{
+  ZuTestScope(directMeasurement);
+  using namespace Zdf;
+  Session session;
+  bool started = session.start(Zi::Path{ZuCSpan{getenv("ZDF_LIBDIR")}});
+  ZuCheck(started);
+  if (!started || !session.open().ok) return;
+  FaultTable::measureDirect(period);
+  auto series = ZmBlock<ZmRef<StrSeries>>{}([&session, policy](auto done) {
+    session.store().openStrSeries<true>(0, "messages", ZuMv(done), policy);
+  });
+  ZuCheck(series);
+  if (!series) return;
+  bool acquired = false;
+#ifdef Zdf_TEST
+  TestState metrics;
+#endif
+  bool written = ZmBlock<bool>{}([&series, period, &acquired
+#ifdef Zdf_TEST
+    , &metrics
+#endif
+  ](auto done) {
+    series->run([&series, period, &acquired, done
+#ifdef Zdf_TEST
+      , &metrics
+#endif
+    ]() mutable {
+#ifdef Zdf_TEST
+      testState() = &metrics;
+#endif
+      if (!series->write([period, &acquired, done](auto writer) {
+	acquired = true;
+	bool ok = true;
+	for (unsigned i = 0; i < DirectWrites::Values && ok; ++i)
+	  ok = writer->write(DirectWrites::expected(period, i));
+	writer->stop([writer, done, ok]() mutable {
+#ifdef Zdf_TEST
+	  testState() = nullptr;
+#endif
+	  done(ok && !writer->failed());
+	});
+      }, [&acquired, done](Event) mutable {
+	if (!acquired) {
+#ifdef Zdf_TEST
+	  testState() = nullptr;
+#endif
+	  done(false);
+	}
+      })) {
+#ifdef Zdf_TEST
+	testState() = nullptr;
+#endif
+	done(false);
+      }
+    });
+  });
+  ZuCheck(written);
+#ifdef Zdf_TEST
+  const auto &counts = metrics.counts;
+  ZuCheck(counts.appendCopies == DirectWrites::Values && counts.appendBytes == 32768 &&
+    counts.placementRetries == DirectWrites::Blocks - 1 && !counts.stageCopies &&
+    counts.compressions == (policy ? DirectWrites::Values : 0));
+#endif
+  series = nullptr;
+  ZuCheck(session.stop());
+  auto &sample = FaultTable::directWrites();
+  unsigned used = 0, indexBytes = 0, payloadBytes = 0;
+  Offset next = 0;
+  bool valid = sample.valid && !sample.dictRows && sample.seriesBytes;
+  for (auto &block : sample.blocks) {
+    valid &= block.id == sample.id && block.payloadID == sample.id &&
+      block.offset == next && block.count == block.filled && block.count &&
+      block.used == block.count * 7 && block.indexBytes && block.payloadBytes;
+    used += block.used;
+    indexBytes += block.indexBytes;
+    payloadBytes += block.payloadBytes;
+    next += block.count;
+  }
+  ZuCheck(valid && next == DirectWrites::Values && used == 57344);
+  log_("direct workload distinct=", period, " policy=", unsigned(policy),
+    " used=", used, " series=", sample.seriesBytes, " index=", indexBytes,
+    " payload=", payloadBytes, " total=", sample.seriesBytes + indexBytes + payloadBytes);
+}
+
+static void directMeasurements()
+{
+  ZuTestScopeRT(directMeasurements);
+  auto policies = ZuCSpan{getenv("ZDF_LIBDIR")} ? Zdf::Compression::N : 1;
+  for (unsigned i = 0; i < unsigned(policies); ++i) {
+    auto policy = Zdf::Compression::T(i);
+    ZuTestCallRT(directMeasurement, 1, policy);
+    ZuTestCallRT(directMeasurement, 2, policy);
+    ZuTestCallRT(directMeasurement, DirectWrites::Values, policy);
+  }
+}
+
+static void directIndexFailure()
+{
+  ZuTestScope(directIndexFailure);
+  using namespace Zdf;
+  Session session;
+  bool started = session.start();
+  ZuCheck(started);
+  if (!started || !session.open().ok) return;
+  auto series = ZmBlock<ZmRef<ByteSeries>>{}([&session](auto done) {
+    session.store().openByteSeries<true>(0, "bytes", ZuMv(done));
+  });
+  ZuCheck(series);
+  if (!series) return;
+  auto id = series->id();
+  series = nullptr;
+  ZuCheck(session.insert(Shard{0}, session.store().blkBytesTbl(), DB::BlkBytes{
+    .blkOffset = 0, .offset = 0, .seriesID = id, .count = 1
+  }));
+  FaultTable::arm(Fault::ByteIndex);
+  auto result = ZmBlock<ZmRef<ByteSeries>>{}([&session](auto done) {
+    session.store().openByteSeries<false>(0, "bytes", ZuMv(done));
+  });
+  ZuCheck(!result && FaultTable::rows() == 1);
+  ZuCheck(session.waitDown());
+  ZuCheck(session.stop());
+}
+
+static void directSaveFailure(bool header)
+{
+  ZuTestScope(directSaveFailure);
+  using namespace Zdf;
+  Session session;
+  bool started = session.start();
+  ZuCheck(started);
+  if (!started || !session.open().ok) return;
+  auto &store = session.store();
+  auto series = ZmBlock<ZmRef<ByteSeries>>{}([&store](auto done) {
+    store.openByteSeries<true>(0, "direct-save", ZuMv(done));
+  });
+  ZuCheck(series);
+  if (!series) return;
+
+  bool acquired = false;
+  bool seeded = ZmBlock<bool>{}([&series, &acquired](auto done) {
+    series->run([&series, &acquired, done]() mutable {
+      if (!series->write([&acquired, done](auto writer) {
+	acquired = true;
+	bool ok = writer->write({});
+	writer->stop([ok, done]() mutable { done(ok); });
+      }, [&acquired, done](Event) mutable { if (!acquired) done(false); })) done(false);
+    });
+  });
+  ZuCheck(seeded);
+  if (!seeded) return;
+
+  acquired = false;
+  unsigned errors = 0;
+  ZuCheck(ZmBlock<bool>{}([&store, &series, &acquired, &errors, header](auto done) {
+    series->run([&store, s = series.ptr(), &acquired, &errors, header, done]() mutable {
+      if (!s->write([&store, s, &acquired, &errors, header, done](auto writer) {
+	acquired = true;
+	bool wrote = writer->write({});
+	auto stop = [writer, &errors, wrote, done](bool injected) {
+	  writer->stop([writer, &errors, injected, wrote, done]() mutable {
+	    done(wrote && injected && writer->failed() && errors == 1);
+	  });
+	};
+	auto key = ZuFwdTuple(s->id(), BlkOffset{0});
+	if (header)
+	  store.blkBytesTbl()->findDel<0>(s->shard(), key, [stop](ZdbRow<DB::BlkBytes> *row) {
+	    stop(row && row->commit());
+	  });
+	else
+	  store.blkDataTbl()->findUpd<0>(s->shard(), key, [stop](ZdbRow<DB::BlkData> *row) {
+	    stop(row && row->pinned() && row->abort());
+	  });
+      }, [&acquired, &errors, done](Event) mutable {
+	++errors;
+	if (!acquired) done(false);
+      })) done(false);
+    });
+  }));
+  ZuCheck(session.waitDown());
+  series = nullptr;
+  ZuCheck(session.stop());
+}
+
+#ifdef Zdf_TEST
+struct DelayedSaves {
+  enum { Capacity = 64 };
+
+  Zdf::TestState		state;
+  Zdf::TestSaveDone	headers[Capacity], payloads[Capacity];
+  uint64_t		lookupCompares = 0;
+  unsigned		expected = 0;
+  unsigned		saves = 0;
+  unsigned		stops = 0;
+  unsigned		readErrors = 0;
+  unsigned		writeErrors = 0;
+  bool			valid = true;
+
+  void release(unsigned i, bool payload, bool ok = true) {
+    auto &slot = payload ? payloads[i] : headers[i];
+    if (auto fn = ZuMv(slot)) fn(ok);
+    else valid = false;
+    valid &= stops == unsigned(state.counts.pendingErases == expected);
+  }
+};
+
+static void overlappingSaves(unsigned count, int fault = -1)
+{
+  ZuTestScope(overlappingSaves);
+  using namespace Zdf;
+  Session session;
+  auto ready = session.start() && session.open().ok;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto &store = session.store();
+  auto series = ZmBlock<ZmRef<ByteSeries>>{}([&store](auto done) {
+    store.openByteSeries<true>(0, "delayed-saves", ZuMv(done));
+  });
+  ZuCheck(series);
+  if (!series) return;
+
+  DelayedSaves test;
+  test.expected = count;
+  ZmRef<ByteSeries::Reader> paused;
+  auto seeded = ZmBlock<bool>{}([s = series.ptr(), &test, count](auto done) {
+    s->run([s, &test, count, done]() mutable {
+      testState() = &test.state;
+      test.state.save = [&test](BlkOffset offset, unsigned stage, TestSaveDone resume) {
+	++test.saves;
+	if (offset >= DelayedSaves::Capacity) {
+	  test.valid = false;
+	  resume(false);
+	  return;
+	}
+	auto &slot = stage == TestSaveStage::Header ? test.headers[offset] : test.payloads[offset];
+	test.valid &= !slot;
+	slot = ZuMv(resume);
+      };
+      if (!s->write([&test, count, done](auto writer) mutable {
+	uint8_t bytes[DirectMaxLength]{};
+	bool ok = true;
+	for (unsigned i = 0; i < count && ok; ++i) {
+	  bytes[0] = uint8_t(i);
+	  bytes[DirectMaxLength - 1] = uint8_t(count - i);
+	  ok = writer->write(bytes);
+	}
+	writer->stop([&test] { ++test.stops; });
+	done(ok && test.saves == count && !test.stops);
+      }, [&test](Event) { ++test.writeErrors; })) done(false);
+    });
+  });
+  ZuCheck(seeded);
+
+  if (seeded)
+    for (unsigned i = count; i--;) {
+      BArray value[1];
+      auto read = ZmBlock<bool>{}([s = series.ptr(), &value, i, count](auto done) {
+	s->run([s, &value, i, count, done] {
+	  s->read(i, value, [&value, i, count, done](ReadResult result) mutable {
+	    done(!result.type() && result.p<0>().next == i + 1 &&
+	      value[0].length() == DirectMaxLength && value[0][0] == uint8_t(i) &&
+	      value[0][DirectMaxLength - 1] == uint8_t(count - i));
+	  });
+	});
+      });
+      ZuCheck(read);
+    }
+
+  auto settled = ZmBlock<bool>{}([s = series.ptr(), &test, &paused, count, fault](auto done) {
+    s->run([s, &test, &paused, count, fault, done]() mutable {
+      auto &metrics = test.state.counts;
+      bool ok = metrics.pendingFinds == count && !metrics.checkedFrames &&
+	metrics.trustedFrames == count && metrics.pins == count && metrics.unpins == count &&
+	metrics.appendCopies == count && metrics.appendBytes == count * DirectMaxLength &&
+	metrics.placementRetries == count - 1 && !metrics.compressions &&
+	metrics.pendingIndices == (count > 1);
+      const auto lookupCompares = metrics.pendingCompares;
+      ok &= lookupCompares <= 8 * count;
+      if (fault >= 0)
+	paused = s->seek<true>(0, [&test](BArray) { test.valid = false; },
+	  [&test](Event) { ++test.readErrors; });
+      for (unsigned i = count; i--;)
+	if (test.headers[i] && (i & 1)) test.release(i, false);
+      if (count > 1 && test.payloads[count - 1]) test.release(count - 1, true);
+      if (fault == TestSaveStage::Header && test.headers[0])
+	test.release(0, false, false);
+      for (unsigned i = 0; i < count; ++i)
+	if (test.headers[i]) test.release(i, false);
+      if (fault == TestSaveStage::Payload && test.payloads[0])
+	test.release(0, true, false);
+      for (unsigned i = count; i--;)
+	if (test.payloads[i]) test.release(i, true);
+      if (fault >= 0 && s->opened()) ok = false;
+      else if (fault >= 0) {
+	BArray value[1];
+	bool rejected = false;
+	s->read(0, value, [&rejected](ReadResult result) { rejected = result.type() != 0; });
+	ok &= rejected;
+      }
+      ok &= test.valid && test.stops == 1 &&
+	test.readErrors == unsigned(fault >= 0) && test.writeErrors == unsigned(fault >= 0) &&
+	metrics.pendingAdds == count && metrics.pendingErases == count &&
+	metrics.saveUnpins == count && metrics.indexReleases == metrics.pendingIndices &&
+	metrics.pins == metrics.unpins &&
+	metrics.pendingCompares - lookupCompares <= 8 * count;
+      test.lookupCompares = lookupCompares;
+      testState() = nullptr;
+      done(ok);
+    });
+  });
+  ZuCheck(settled);
+  log_("pending depth=", count, " lookup comparisons=", test.lookupCompares,
+    " retire comparisons=", test.state.counts.pendingCompares - test.lookupCompares,
+    " index allocations=", test.state.counts.pendingIndices);
+  if (settled && fault < 0) {
+    for (unsigned i = count; i--;) {
+      ZuCheck(ZmBlock<bool>{}([s = series.ptr(), i, count, &store](auto done) {
+	s->run([s, i, count, &store, done] {
+	  store.blkDataTbl()->find<0>(s->shard(), ZuFwdTuple(s->id(), BlkOffset(i)),
+	    [i, count, done](ZdbRowRef<DB::BlkData> row) mutable {
+	      done(row && !row->pinned() && row->data().buf.length() == BlkSize &&
+		row->data().buf[DirectPrefix] == uint8_t(i) &&
+		row->data().buf[BlkSize - 1] == uint8_t(count - i));
+	    });
+	});
+      }));
+    }
+  }
+  if (settled && fault >= 0) ZuCheck(session.waitDown());
+  paused = nullptr;
+  series = nullptr;
+  ZuCheck(session.stop());
+}
+#endif
+
+static void directWideIndex()
+{
+  ZuTestScope(directWideIndex);
+  using namespace Zdf;
+  Session session;
+  bool started = session.start();
+  ZuCheck(started);
+  if (!started || !session.open().ok) return;
+  auto &store = session.store();
+  constexpr Shard ShardID = 0;
+  constexpr SeriesID ID = 1;
+  constexpr BlkOffset Boundary = BlkOffset(1)<<32;
+  constexpr Offset First = Offset(1)<<33;
+  constexpr char Name[] = "wide-bytes";
+  ZuCheck(session.insert(ShardID, store.seriesTbl(), DB::Series{
+    .id = ID, .name = Name, .type = SeriesType::Bytes, .blkOffset = Boundary - 1
+  }));
+  ZuCheck(session.insert(ShardID, store.blkBytesTbl(), DB::BlkBytes{
+    .blkOffset = Boundary - 1, .offset = First, .seriesID = ID, .count = 1
+  }));
+  DB::BlkData data{.blkOffset = Boundary - 1, .seriesID = ID};
+  auto bytes = data.buf.data();
+  bytes[0] = 0;
+  bytes[1] = 0xfd;
+  bytes[2] = 0x0f;
+  memset(bytes + 3, 0xee, 4093);
+  data.buf.length(4096);
+  ZuCheck(session.insert(ShardID, store.blkDataTbl(), ZuMv(data)));
+
+  auto open = [&store, &Name] {
+    return ZmBlock<ZmRef<ByteSeries>>{}([&store, &Name](auto done) {
+      store.openByteSeries<false>(ShardID, Name, ZuMv(done));
+    });
+  };
+  auto series = open();
+  ZuCheck(series);
+  if (!series) return;
+  bool acquired = false;
+  ZuCheck(ZmBlock<bool>{}([&series, &acquired](auto done) {
+    series->run([&series, &acquired, done]() mutable {
+      if (!series->write([&series, &acquired, done](auto writer) {
+	acquired = true;
+	const uint8_t zero[1]{};
+	bool ok = writer->write(ZuBSpan{zero, 1}) && series->count() == First + 2 &&
+	  series->head() == Boundary - 1 && series->blkCount() == 2 &&
+	  series->length() == 4100;
+	writer->stop([ok, done]() mutable { done(ok); });
+      }, [&acquired, done](Event) mutable { if (!acquired) done(false); })) done(false);
+    });
+  }));
+  series = nullptr;
+  series = open();
+  ZuCheck(series);
+  if (!series) return;
+  ZmRef<ByteSeries::Reader> reader;
+  ZuCheck(ZmBlock<bool>{}([&series, &reader](auto done) {
+    series->run([&reader, s = series.ptr(), done] {
+      reader = s->seek(First + 1, [&reader, s, done](BArray value) {
+	bool right = value.length() == 1 && !value[0];
+	reader->fn([&reader, s, right, done](BArray prior) {
+	  auto shadow = prior.data();
+	  prior.own();
+	  bool left = prior.length() == 4093 && prior[0] == 0xee &&
+	    prior[4092] == 0xee && shadow != prior.data();
+	  reader->fn([&reader, s, left, right, done](BArray tail) mutable {
+	    auto lastShadow = tail.data();
+	    reader->purge();
+	    reader->stop();
+	    tail.own();
+	    bool kept = tail.length() == 1 && !tail[0] && tail.data() != lastShadow;
+	    done(left && right && kept && s->head() == Boundary &&
+	      s->firstOffset() == First + 1 && s->blkCount() == 1);
+	  });
+	  reader->seekFwd(First + 1);
+	});
+	reader->seekRev(First);
+      }, [done](Event) mutable { done(false); });
+    });
+  }));
+  reader = nullptr;
+  series = nullptr;
+  series = open();
+  ZuCheck(series && ZmBlock<bool>{}([&series](auto done) {
+    series->run([s = series.ptr(), done]() mutable {
+      done(s->head() == Boundary && s->firstOffset() == First + 1 && s->blkCount() == 1);
+    });
+  }));
+  series = nullptr;
+  ZuCheck(session.stop());
+}
+
+static void directPausedPurge()
+{
+  ZuTestScope(directPausedPurge);
+  using namespace Zdf;
+  Session session;
+  auto ready = session.start() && session.open().ok;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto &store = session.store();
+  auto open = [&store](bool create) {
+    return ZmBlock<ZmRef<ByteSeries>>{}([&store, create](auto done) {
+      if (create)
+	store.openByteSeries<true>(0, "paused-purge", ZuMv(done));
+      else
+	store.openByteSeries<false>(0, "paused-purge", ZuMv(done));
+    });
+  };
+  auto series = open(true);
+  ZuCheck(series);
+  if (!series) return;
+  auto seeded = ZmBlock<bool>{}([s = series.ptr()](auto done) {
+    s->run([s, done]() mutable {
+      if (!s->write([done](auto writer) {
+	uint8_t bytes[4093]{};
+	bool ok = true;
+	for (unsigned i = 0; i <= IndexBlkSize && ok; ++i) {
+	  bytes[0] = uint8_t(i);
+	  bytes[4092] = uint8_t(i >> 8);
+	  ok = writer->write(ZuBSpan{bytes, sizeof(bytes)});
+	}
+	writer->stop([ok, done]() mutable { done(ok); });
+      }, [](Event) {})) done(false);
+    });
+  });
+  ZuCheck(seeded);
+  if (!seeded) return;
+
+  for (bool purge : {false, true}) {
+    series = nullptr;
+    series = open(false);
+    ZuCheck(series);
+    if (!series) return;
+    ZmRef<ByteSeries::Reader> reader;
+    auto checked = ZmBlock<bool>{}([s = series.ptr(), &store, &reader, purge](auto done) {
+      s->run([s, &store, &reader, purge, done]() mutable {
+	reader = s->seek<true>(0, [
+	  s, &store, &reader, purge, done, i = 0U, ok = true
+	](BArray value) mutable {
+	  ok = ok && value.length() == 4093 && value[0] == uint8_t(i) &&
+	    value[4092] == uint8_t(i >> 8);
+	  if (i++ != IndexBlkSize) return;
+	  if (purge) {
+	    store.seriesTbl()->update(ZmRef{s->dbSeries()},
+	      [s, &reader, &ok](ZdbRow<DB::Series> *row) {
+		reader->purge();
+		const bool kept = row && !s->head() && !s->firstOffset();
+		ok = row && row->commit() && kept && ok;
+	      });
+	    reader->purge();
+	  }
+	  const auto head = purge ? IndexBlkSize : 0;
+	  ok = ok && s->head() == head && s->firstOffset() == head;
+	  reader->stop([ok, done]() mutable { done(ok); });
+	}, [done](Event) mutable { done(false); });
+	reader->purge();
+	if (reader->offset() || s->head() || s->firstOffset()) {
+	  reader->stop([done]() mutable { done(false); });
+	  return;
+	}
+	reader->seekFwd(1);
+	reader->purge();
+	if (reader->offset() != 1 || s->head() || s->firstOffset()) {
+	  reader->stop([done]() mutable { done(false); });
+	  return;
+	}
+	reader->seekFwd(0);
+	reader->resume();
+      });
+    });
+    ZuCheck(checked);
+    if (!checked) return;
+  }
+  series = nullptr;
+  series = open(false);
+  ZuCheck(series && ZmBlock<bool>{}([s = series.ptr()](auto done) {
+    s->run([s, done]() mutable {
+      done(s->head() == IndexBlkSize && s->firstOffset() == IndexBlkSize);
+    });
+  }));
+  series = nullptr;
+  ZuCheck(session.stop());
+}
+
+struct DirectFailure {
+  ZuCSpan		message;
+  ZuBSpan		attachment;
+};
+ZfStruct(, DirectFailure,
+  (message,	(Series),	String),
+  (attachment,	(Series),	Bytes));
+
+#ifdef Zdf_TEST
+static void frameVisits()
+{
+  ZuTestScope(frameVisits);
+  using namespace Zdf;
+  Session session;
+  auto ready = session.start() && session.open().ok;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto &store = session.store();
+  auto series = ZmBlock<ZmRef<ByteSeries>>{}([&store](auto done) {
+    store.openByteSeries<true>(0, "frame-visits", ZuMv(done));
+  });
+  ZuCheck(series);
+  if (!series) return;
+
+  TestState local;
+  BArray activeValue[1];
+  auto seeded = ZmBlock<bool>{}([s = series.ptr(), &local, &activeValue](auto done) {
+    s->run([s, &local, &activeValue, done]() mutable {
+      if (!s->write([s, &local, &activeValue, done](auto writer) {
+	testState() = &local;
+	bool ok = true;
+	for (unsigned i = 0; i < DirectMaxCount && ok; ++i) ok = writer->write({});
+	s->read(0, activeValue, [writer, &local, done, ok](ReadResult result) mutable {
+	  const auto &counts = local.counts;
+	  bool valid = ok && !result.type() && result.p<0>().next == 1 &&
+	    !counts.checkedFrames && counts.trustedFrames == 1 && !counts.appendCopies &&
+	    !counts.stageGrowth && !counts.placementRetries;
+	  testState() = nullptr;
+	  writer->stop([valid, done]() mutable { done(valid); });
+	});
+      }, [](Event) {})) done(false);
+    });
+  });
+  ZuCheck(seeded);
+  if (seeded)
+    for (Offset first : {Offset{0}, Offset{DirectMaxCount - 1}}) {
+      TestState metrics;
+      BArray value[1];
+      auto read = ZmBlock<bool>{}([s = series.ptr(), first, &value, &metrics](auto done) {
+	s->run([s, first, &value, &metrics, done] {
+	  testState() = &metrics;
+	  s->read(first, value, [first, &value, done](ReadResult result) mutable {
+	    testState() = nullptr;
+	    done(!result.type() && result.p<0>().next == first + 1 && !value[0]);
+	  });
+	});
+      });
+      ZuCheck(read && metrics.counts.checkedFrames == DirectMaxCount &&
+	metrics.counts.trustedFrames == 1);
+      log_("stored null block offset=", first, " checked=", metrics.counts.checkedFrames,
+	" delivered=", metrics.counts.trustedFrames);
+    }
+  series = nullptr;
+  ZuCheck(session.stop());
+}
+
+static void pinWorkload(unsigned count)
+{
+  ZuTestScope(pinWorkload);
+  using namespace Zdf;
+  Session session;
+  auto ready = session.start() && session.open().ok;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto &store = session.store();
+  auto frame = ZmBlock<ZmRef<DataFrame>>{}([&store](auto done) {
+    store.openDF({"unit", "pin-work"}, {1, 0, 0}, ZfSchema<DirectFailure>::instance(),
+      OpenMode::CreateIfMissing, ZuMv(done));
+  });
+  ZuCheck(frame);
+  if (!frame) return;
+
+  enum { Capacity = 256 };
+  using Write = FrameWriter<DirectFailure>;
+  using Done = ZmFn<void(bool), ZmFnHeapID<"Zdf.Test.PinWorkDone">>;
+  ZuCSpan text[Capacity + 1];
+  ZuBSpan bytes[Capacity + 1], repeated[Capacity];
+  const ReadSeries select[]{
+    {1, ZuSpan<ZuBSpan>{bytes, count + 1}},
+    {0, ZuSpan<ZuCSpan>{text, count + 1}},
+    {1, ZuSpan<ZuBSpan>{repeated, count}}
+  };
+  auto matches = [count, &text, &bytes, &repeated](ReadRange range) {
+    if (range.filled != count || range.next != count + 1) return false;
+    for (unsigned i = 0; i < count; ++i) {
+      if (bytes[i].length() != DirectMaxLength || bytes[i][0] != uint8_t(i) ||
+	  repeated[i].data() != bytes[i].data() || text[i].length() != DirectMaxLength ||
+	  uint8_t(text[i][0]) != uint8_t(i)) return false;
+    }
+    return true;
+  };
+
+  Write writer;
+  ZmRef<FollowCtrl> follower;
+  TestState metrics;
+  auto primed = ZmBlock<bool>{}([f = frame.ptr(), &writer, &metrics](Done done) {
+    f->run([f, &writer, &metrics, done] {
+      if (!f->write<DirectFailure>([&writer, &metrics, done](Write ready) {
+	writer = ZuMv(ready);
+	uint8_t value[DirectMaxLength]{};
+	testState() = &metrics;
+	bool ok = writer.write({{reinterpret_cast<const char *>(value), sizeof(value)}, value});
+	testState() = nullptr;
+	done(ok);
+      }, [](Event) {})) done(false);
+    });
+  });
+  ZuCheck(primed && metrics.counts.stageGrowth == 2);
+  if (!primed) return;
+
+  unsigned deliveries = 0, errors = 0;
+  bool caughtUp = false;
+  auto followed = ZmBlock<bool>{}([
+    f = frame.ptr(), &select, &follower, &deliveries, &matches, &caughtUp, &errors
+  ](Done done) {
+    f->run([f, &select, &follower, &deliveries, &matches, &caughtUp, &errors, done] {
+      follower = f->follow(MaxOffset, select,
+	[&deliveries, &matches](FollowCtrl &, ReadRange range) {
+	  deliveries += matches(range);
+	}, [&caughtUp] { caughtUp = true; }, [&errors](Event) { ++errors; });
+      f->run([&caughtUp, &errors, done] { done(caughtUp && !errors); });
+    });
+  });
+  ZuCheck(followed);
+  if (!followed) return;
+
+  const auto live = ZmBlock<TestCounts>{}([
+    f = frame.ptr(), &writer, &follower, &metrics, count
+  ](auto done) {
+    f->run([&writer, &follower, &metrics, count, done]() mutable {
+      metrics.counts = {};
+      testState() = &metrics;
+      uint8_t bytes[DirectMaxLength]{};
+      for (unsigned i = 0; i < count; ++i) {
+	bytes[0] = uint8_t(i);
+	if (!writer.write({{reinterpret_cast<const char *>(bytes), sizeof(bytes)}, bytes})) break;
+      }
+      follower->stop([&metrics, done]() mutable {
+	testState() = nullptr;
+	done(metrics.counts);
+      });
+    });
+  });
+  ZuCheck(deliveries == 1 && !errors && live.appendCopies == 2 * count &&
+    live.appendBytes == 2 * count * DirectMaxLength && live.stageCopies == 2 * count &&
+    live.stageBytes == live.appendBytes && !live.stageGrowth && !live.compressions &&
+    live.placementRetries == 2 * count && !live.checkedFrames && !live.trustedFrames);
+  ZuCheck(live.pins == 4 * count && live.unpins == live.pins &&
+    live.pinCompares == 3 * count - 2);
+
+  const auto reread = ZmBlock<bool>{}([
+    f = frame.ptr(), &select, &matches, &metrics
+  ](Done done) {
+    f->run([f, &select, &matches, &metrics, done] {
+      metrics.counts = {};
+      testState() = &metrics;
+      f->read(1, select, [f, &matches, done](ReadResult result) {
+	bool ok = !result.type() && matches(result.p<0>());
+	f->run([ok, done] {
+	  testState() = nullptr;
+	  done(ok);
+	});
+      });
+    });
+  });
+  const auto &replay = metrics.counts;
+  ZuCheck(reread && replay.pins == 2 * count && replay.unpins == replay.pins &&
+    replay.pinCompares == 2 * (count - 1) && replay.checkedFrames == 2 * (count - 1) &&
+    replay.trustedFrames == 2 * count);
+  log_("direct delivery rows=", count, " live comparisons=", live.pinCompares,
+    " replay comparisons=", replay.pinCompares, " live pins=", live.pins,
+    " replay pins=", replay.pins, " staging growth=", live.stageGrowth);
+  ZuCheck(ZmBlock<bool>{}([f = frame.ptr(), &writer](Done done) {
+    f->run([&writer, done] { writer.stop([done] { done(true); }); });
+  }));
+  follower = nullptr;
+  frame = nullptr;
+  ZuCheck(session.stop());
+}
+#endif
+
+static void directReadFailure()
+{
+  ZuTestScope(directReadFailure);
+  using namespace Zdf;
+  Session session;
+  auto ready = session.start() && session.open().ok;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto &store = session.store();
+  const FrameKey key{"unit", "directFailure"};
+  auto frame = ZmBlock<ZmRef<DataFrame>>{}([&store, &key](auto done) {
+    store.openDF(key, {1, 0, 0}, ZfSchema<DirectFailure>::instance(),
+      OpenMode::CreateIfMissing, ZuMv(done));
+  });
+  ZuCheck(frame);
+  if (!frame) return;
+  using Complete = ZmFn<void(bool), ZmFnHeapID<"ZdfOpenFailureTest.DirectRead">>;
+  bool acquired = false;
+  auto seeded = ZmBlock<bool>{}([frame, &acquired](Complete done) {
+    frame->run([frame, &acquired, done] {
+      bool accepted = frame->write<DirectFailure>([&acquired, done](
+	FrameWriter<DirectFailure> writer
+      ) {
+	acquired = true;
+	const uint8_t value[]{0xff};
+	auto ok = writer.write({"readable", value}) && writer.write({"still readable", value});
+	writer.stop([done, ok] { done(ok); });
+      }, [&acquired, done](Event) { if (!acquired) done(false); });
+      if (!accepted) done(false);
+    });
+  });
+  ZuCheck(seeded);
+  if (!seeded) return;
+  auto table = store.blkDataTbl();
+  unsigned completions = 0;
+  ZuCSpan messages[1];
+  ZuBSpan attachments[1];
+  ZuCheck(ZmBlock<bool>{}([frame, table, &messages, &attachments, &completions](Complete done) {
+    frame->run([frame, table, &messages, &attachments, &completions, done] {
+      auto text = frame->series<StrSeries>(0);
+      auto bytes = frame->series<ByteSeries>(1);
+      if (!text || !bytes) { done(false); return; }
+      table->findUpd<0>(frame->shard(), ZuFwdTuple(bytes->id(), BlkOffset(0)),
+	[frame, table, text, &messages, &attachments, &completions, done](
+	  ZdbRow<DB::BlkData> *row
+	) {
+	  if (!row) { done(false); return; }
+	  row->data().buf[DirectPrefix + 1] = 0xff;
+	  if (!row->commit()) { done(false); return; }
+	  table->find<0>(frame->shard(), ZuFwdTuple(text->id(), BlkOffset(0)),
+	    [frame, &messages, &attachments, &completions, done](ZdbRowRef<DB::BlkData> first) {
+	      if (!first || first->pinned()) { done(false); return; }
+	      const ReadSeries selection[]{
+		{0, ZuSpan<ZuCSpan>{messages}}, {1, ZuSpan<ZuBSpan>{attachments}}
+	      };
+	      frame->read(0, selection,
+		[frame, first, &completions, done](ReadResult result) {
+		  ++completions;
+		  bool error = false;
+		  if (result.is<Event>()) {
+		    auto msg = ZeString{} << result.p<Event>();
+		    error = ZuCSpan{msg}.find("validate direct block failed at offset 1") >= 0;
+		  }
+		  frame->run([first, &completions, done, error] {
+		    done(error && completions == 1 && !first->pinned());
+		  });
+		});
+	    });
+	});
+    });
+  }));
+}
+
 int main(int argc, char **argv)
 {
   ZiTest::init("ZdfOpenFailureTest");
@@ -985,12 +1846,29 @@ int main(int argc, char **argv)
   ZuTestCall(catalog);
   ZuTestCall(index<true>);
   ZuTestCall(index<false>);
+  ZuTestCall(directIndexFailure);
+  ZuTestCall(directSaveFailure, true);
+  ZuTestCall(directSaveFailure, false);
+#ifdef Zdf_TEST
+  ZuTestCall(frameVisits);
+  ZuTestCall(pinWorkload, 128);
+  ZuTestCall(pinWorkload, 256);
+  ZuTestCall(overlappingSaves, 1);
+  ZuTestCall(overlappingSaves, 16);
+  ZuTestCall(overlappingSaves, 64);
+  ZuTestCall(overlappingSaves, 16, Zdf::TestSaveStage::Header);
+  ZuTestCall(overlappingSaves, 16, Zdf::TestSaveStage::Payload);
+#endif
+  ZuTestCall(directWideIndex);
+  ZuTestCall(directPausedPurge);
+  ZuTestCall(directMeasurements);
   ZuTestCall(blockSave, SaveFault::AbortedPayload);
   ZuTestCall(blockSave, SaveFault::MissingHeader);
   ZuTestCall(blockSave, SaveFault::Rollover);
   ZuTestCall(blockSave, SaveFault::Backend);
   ZuTestCall(splitSave);
   ZuTestCall(reopenHandles);
+  ZuTestCall(directReadFailure);
   ZuTestCall(seriesLimit);
   ZiLog::stop();
 }

@@ -49,7 +49,7 @@ public:
 	owner.m_ready.post();
       }
     }, zdftest::testStore({}));
-    m_store.init(m_db, limits);
+    m_store.init(m_db, limits, Zi::Path{getenv("ZDF_LIBDIR")});
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start())) return false;
     m_ready.wait();
     return !m_failed && ZmBlock<bool>{}([this](auto done) {
@@ -229,25 +229,36 @@ static void rejectVaryingText(Zdf::Store &store, const Zi::Path &path)
   });
   ZuCheckRT(!frame);
 
-  // The native schema is valid, but the export profile still excludes it.
-  ZfFactory schema;
-  auto text = schema.addType(ZfFieldTC::String);
-  schema.addField(text, "venue", ZfVFieldProp::Series());
-  schema.finish();
-  frame = ZmBlock<ZmRef<DataFrame>>{}([&store, &schema](auto done) {
-    store.openDF({"native_text", "AAPL"}, {1, 0, 0}, &schema,
-      OpenMode::CreateIfMissing, done);
-  });
-  ZuCheckRT(frame);
-  if (!frame) return;
-  auto saved = ZmBlock<ZdfPq::SaveResult>{}([&store, &path, &frame](auto done) {
-    ZdfPq::save(path, store, frame->key(), done);
-  });
-  ZuCheckRT(saved.is<ZeException>());
-  if (saved.is<ZeException>()) {
-    auto message = ZeString{} << saved.p<ZeException>();
-    ZuCheckRT(ZuCSpan{message}.find(
-      "venue at dataframe offset 0: unsupported native field") >= 0);
+  const struct {
+    const char	*field;
+    unsigned	type;
+    uint64_t	keys;
+  } cases[]{
+    {"venue", ZfFieldTC::String, 2},
+    {"message", ZfFieldTC::String, 0},
+    {"attachment", ZfFieldTC::Bytes, 0}
+  };
+  for (const auto &test : cases) {
+    ZfFactory schema;
+    auto type = schema.addType(test.type);
+    schema.addField(type, test.field, ZfVFieldProp::Series())->keys = test.keys;
+    schema.finish();
+    frame = ZmBlock<ZmRef<DataFrame>>{}([&store, &schema, &test](auto done) {
+      store.openDF({"native", test.field}, {1, 0, 0}, &schema,
+	OpenMode::CreateIfMissing, done);
+    });
+    ZuCheckRT(frame);
+    if (!frame) continue;
+    auto saved = ZmBlock<ZdfPq::SaveResult>{}([&store, &path, &frame](auto done) {
+      ZdfPq::save(path, store, frame->key(), done);
+    });
+    ZuCheckRT(saved.is<ZeException>());
+    if (saved.is<ZeException>()) {
+      auto message = ZeString{} << saved.p<ZeException>();
+      auto issue = ZeString{} << test.field << " at dataframe offset 0: unsupported native field";
+      ZuCheckRT(ZuCSpan{message}.find(ZuCSpan{issue}) >= 0);
+    }
+    frame = nullptr;
   }
 }
 

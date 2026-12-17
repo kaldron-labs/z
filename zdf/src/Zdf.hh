@@ -20,6 +20,7 @@
 #include <zof/ZmRef.hh>
 
 #include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
 
 #include <zof/ZfTuple.hh>
 
@@ -28,6 +29,8 @@
 #include <zof/ZdfString.hh>
 
 namespace Zdf {
+
+ZtEnumNS(ZdfAPI, Compression, uint8_t, Raw, Lz4, Snappy, Zstd);
 
 class Store;
 class DFWriter;
@@ -48,7 +51,7 @@ public:
       Plain = SeriesType::Decimal, Delta = SeriesType::DecimalDelta,
       Delta2 = SeriesType::DecimalDelta2, Float = SeriesType::Float, Time = SeriesType::Time,
       Int = SeriesType::Int, IntDelta = SeriesType::IntDelta, IntDelta2 = SeriesType::IntDelta2,
-      String = SeriesType::String
+      Sym = SeriesType::Sym, Str = SeriesType::Str, Bytes = SeriesType::Bytes
     };
   };
 
@@ -61,7 +64,7 @@ public:
     ZmRef<Series<IntDecoder>>,
     ZmRef<Series<DeltaDecoder<IntDecoder>>>,
     ZmRef<Series<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
-    ZmRef<StringSeries>>;
+    ZmRef<SymSeries>, ZmRef<StrSeries>, ZmRef<ByteSeries>>;
 
   struct SeriesInfo {
     const ZfVField	*field = nullptr;
@@ -85,8 +88,9 @@ public:
 #else
   bool deref() const;
 #endif
-  void run(ZmFn<void()> fn) const;
-  void invoke(ZmFn<void()> fn) const;
+  using TaskFn = ZmFn<void(), ZmFnHeapID<"Zdf.Frame.Task">>;
+  void run(TaskFn) const;
+  void invoke(TaskFn) const;
   bool invoked() const;
   bool opened() const;
   Event reopenError() const;
@@ -117,7 +121,7 @@ public:
   void read(Offset first, ZuSpan<const ReadSeries>, ReadDoneFn) const;
   void readBy(SeriesIndex, SeriesValue, ZuSpan<const ReadSeries>, ReadDoneFn) const;
   void readTime(ZuTime, ZuSpan<const ReadSeries>, ReadDoneFn) const;
-  using LocateFn = ZmFn<void(Offset, LocateResult)>;
+  using LocateFn = ZmFn<void(Offset, LocateResult), ZmFnHeapID<"Zdf.Frame.LocateFn">>;
   void locate(SeriesIndex, SeriesValue, LocateFn) const;
   void locateTime(ZuTime, LocateFn) const;
   ZmRef<FollowCtrl> follow(
@@ -137,10 +141,10 @@ public:
     ZuTime, ZuSpan<const ReadSeries>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
 
   // An explicit schema describes the object passed through the void pointer.
-  using ReadyFn = ZmFn<void(ZmRef<DFWriter>)>;
-  using TimeFn = ZmFn<ZuTime(const void *)>;
-  using ObjectFn = ZmFn<void(Offset, ZuTime, const void *)>;
-  using ScanFn = ZmFn<Event(Offset, ZuTime, const void *)>;
+  using ReadyFn = ZmFn<void(ZmRef<DFWriter>), ZmFnHeapID<"Zdf.Frame.ReadyFn">>;
+  using TimeFn = ZmFn<ZuTime(const void *), ZmFnHeapID<"Zdf.Frame.TimeFn">>;
+  using ObjectFn = ZmFn<void(Offset, ZuTime, const void *), ZmFnHeapID<"Zdf.Frame.ObjectFn">>;
+  using ScanFn = ZmFn<Event(Offset, ZuTime, const void *), ZmFnHeapID<"Zdf.Frame.ScanFn">>;
 
   bool write(ZfVSchema *, ReadyFn, ErrorFn = {});
   bool write(ZfVSchema *, SeriesIndex, TimeFn, ReadyFn, ErrorFn);
@@ -148,10 +152,10 @@ public:
 
 private:
   template <typename O> struct Callbacks {
-    using Ready = ZmFn<void(FrameWriter<O>)>;
-    using Tuple = ZmFn<void(Offset, const O &)>;
-    using Timed = ZmFn<void(Offset, ZuTime, const O &)>;
-    using Time = ZmFn<ZuTime(const O &)>;
+    using Ready = ZmFn<void(FrameWriter<O>), ZmFnHeapID<"Zdf.Frame.Ready">>;
+    using Tuple = ZmFn<void(Offset, const O &), ZmFnHeapID<"Zdf.Frame.Tuple">>;
+    using Timed = ZmFn<void(Offset, ZuTime, const O &), ZmFnHeapID<"Zdf.Frame.Timed">>;
+    using Time = ZmFn<ZuTime(const O &), ZmFnHeapID<"Zdf.Frame.Time">>;
   };
 
   template <typename O> ZfVSchema *objectSchema() {
@@ -324,10 +328,6 @@ private:
   static bool compatible(const SeriesInfo &, const SeriesInfo &);
 
   struct Mapping {
-    Mapping(DataFrame *, ZfVSchema *, bool writing, SeriesIndex time);
-    Event populate(
-      ZuSpan<const ReadSeries>, unsigned, ZuSpan<const SeriesValue>, void *, ZuTime &) const;
-
     struct Field {
       using Get = SeriesValue (*)(const Field &, const void *);
       using Set = bool (*)(const Field &, void *, SeriesValue, ZuTime);
@@ -341,17 +341,21 @@ private:
     using Selection = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.Mapping.Selection">>;
     using Positions = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Mapping.UInt128">>;
 
-    const DataFrame &frame() const { return *m_df; }
-    const Field &field(unsigned i) const { return m_fields[i]; }
-    const Positions &checkedFields() const { return m_checkedFields; }
-    template <unsigned Code> static void bindField(Field &);
-
     ZmRef<DataFrame>	m_df;
     ZfVSchema		*m_schema;
     Fields		m_fields;
     Selection		m_selection;
     Positions		m_checkedFields;
     Event		m_error;
+
+    Mapping(DataFrame *, ZfVSchema *, bool writing, SeriesIndex time);
+    Event populate(
+      ZuSpan<const ReadSeries>, unsigned, ZuSpan<const SeriesValue>, void *, ZuTime &) const;
+
+    const DataFrame &frame() const { return *m_df; }
+    const Field &field(unsigned i) const { return m_fields[i]; }
+    const Positions &checkedFields() const { return m_checkedFields; }
+    template <unsigned Code> static void bindField(Field &);
   };
   class ReadContext;
 
@@ -369,17 +373,19 @@ private:
     m_constants = ZuMv(values);
   }
   void invalidate();
-  void saveStarts(Starts, ZmFn<void(bool)>);
+  using SaveStartsFn = ZmFn<void(bool), ZmFnHeapID<"Zdf.Frame.SaveStarts">>;
+  void saveStarts(Starts, SaveStartsFn);
   void editFailed(const Event &);
   void failUsers(const Event &);
   void indexSeries();
-  void notify(Offset, ZuSpan<const SeriesValue>);
+  void notify(Offset, ZuSpan<const SeriesValue>, ZuSpan<BlkData *const> = {});
   bool following() const { return m_readers; }
   struct Dispatch {
     Dispatch			*prev;
     FollowCtrl			*next;
     Offset			offset;
     ZuSpan<const SeriesValue>	tuple;
+    ZuSpan<BlkData *const>	data;
   };
   static void drain(Dispatch *);
 
@@ -425,7 +431,7 @@ private:
     ZmRef<Writer<IntDecoder>>,
     ZmRef<Writer<DeltaDecoder<IntDecoder>>>,
     ZmRef<Writer<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
-    ZmRef<StringSeries::Writer>>;
+    ZmRef<SymSeries::Writer>, ZmRef<StrSeries::Writer>, ZmRef<ByteSeries::Writer>>;
   struct BoundWriter {
     using Write = bool (*)(const WriterRef &, const SeriesValue &);
     WriterRef	ref;
@@ -435,8 +441,15 @@ private:
   using CheckedValues = ZtArray<int128_t, ZtArrayHeapID<"Zdf.Writer.UInt128">>;
 
   using Values = ZtArray<SeriesValue, ZtArrayHeapID<"Zdf.Writer.Values">>;
+  using DirectInputs = ZtArray<BArray, ZtArrayHeapID<"Zdf.Writer.DirectInputs">>;
+  using DirectSlots = ZtArray<BlkData *, ZtArrayHeapID<"Zdf.Writer.DirectSlots">>;
+  struct DirectField {
+    SeriesIndex	  index;
+    SeriesValue	  (*bind)(const WriterRef &, DeliveryPins &, BlkData *&);
+  };
+  using DirectFields = ZtArray<DirectField, ZtArrayHeapID<"Zdf.Writer.DirectFields">>;
   struct Label {
-    using Pending = StringSeries::Pending;
+    using Pending = SymSeries::Pending;
     Pending		  pending;
     unsigned		  index;
   };
@@ -447,10 +460,11 @@ private:
   void ready();
   void fail(Event);
   void fail(SeriesIndex, Event);
-  Event prepare(const void *, Offset, Values &);
+  Event prepare(const void *, Offset, Values &, DirectInputs &);
   Event commitLabels();
   void clearLabels(Values * = nullptr);
-  Event appendTuple(const void *, Offset, Values &);
+  Event appendTuple(Offset, const Values &);
+  void bindDirect(Values &, DeliveryPins &, DirectSlots &, Offset);
   bool appendTime(unsigned, ZuTime, SeriesValue *);
   void appendError(unsigned, Offset);
 
@@ -458,7 +472,8 @@ private:
   using NativeSeries = ZuBool<bool(Field::vprops() & ZfVFieldProp::Series())>;
 
   template <typename Field>
-  using NativeString = ZuBool<Field::Code == ZfFieldTC::String>;
+  using NativeTextOrBytes = ZuBool<
+    Field::Code == ZfFieldTC::String || Field::Code == ZfFieldTC::Bytes>;
 
   template <typename Field>
   static constexpr auto nativeProps() { return Field::vprops() | Field::Type::vprops(); }
@@ -471,7 +486,7 @@ private:
   template <typename O>
   bool writeNative(const ZfVSchema *schema, const O &tuple) {
     using Fields = ZuTypeGrep<NativeSeries, ZuActiveFields<O>>;
-    if constexpr (ZuTypeGrep<NativeString, Fields>::N)
+    if constexpr (ZuTypeGrep<NativeTextOrBytes, Fields>::N)
       return write(schema, &tuple);
     else
       return writeNumeric<Fields>(schema, tuple);
@@ -527,6 +542,8 @@ private:
   Writers		m_writers;
   CheckedValues		m_checkedValues;
   Labels		m_labels;
+  DirectFields		m_direct;
+  DirectInputs		m_staging;
   unsigned		m_pending = 0;
   uint64_t		m_pendingStop = 0;
   StopFn		m_stopFn;

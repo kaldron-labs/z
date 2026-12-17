@@ -9,9 +9,6 @@
 #include <limits.h>
 #include <string.h>
 
-#include "csnappy/csnappy.h"
-#include <zstd.h>
-
 #include <zof/ZuByteSwap.hh>
 #include <zof/ZuCmp.hh>
 #include <zof/ZuSpan.hh>
@@ -25,6 +22,8 @@
 #include <zof/ZtEnum.hh>
 
 #include <zof/ZiFile.hh>
+
+#include <zof/Zcomp.hh>
 
 #include <zof/ZdfStore.hh>
 
@@ -319,12 +318,9 @@ friend inline ZuStringT<"ZdfPq.Export"> ZmHeapID(Export *);
   using Columns = ZtArray<ExportColumn, ZtArrayHeapID<"ZdfPq.ExportColumns">>;
 
 public:
-  Export(Zi::Path path, SaveFn done, int codec) :
-    m_path{ZuMv(path)}, m_done{ZuMv(done)}, m_codec{codec} { }
-  ~Export() {
-    cleanup();
-    ZSTD_freeCCtx(m_zstd);
-  }
+  Export(Zi::Path path, SaveFn done, int codec, Zi::Path codecDir) :
+    m_path{ZuMv(path)}, m_done{ZuMv(done)}, m_codecDir{ZuMv(codecDir)}, m_codec{codec} { }
+  ~Export() { cleanup(); }
 
   void start(ZmRef<Zdf::DataFrame> frame) {
     if (!frame || !frame->opened()) {
@@ -333,6 +329,11 @@ public:
     }
     m_frame = ZuMv(frame);
     if (auto event = schema(); !!event) { finish(ZuMv(event)); return; }
+    if (m_codec != Codec::Raw) {
+      auto result = Zcomp::Codec::load(Codec::kind(m_codec), m_codecDir);
+      if (result.type()) { finish(ZuMv(result.p<1>())); return; }
+      m_encoder = ZuMv(result.p<0>());
+    }
     if (auto event = open(); !!event) { finish(ZuMv(event)); return; }
     m_frame->scan(m_frame->factory(), 0, m_frame->count(), [
       self = ZmRef{this}
@@ -465,13 +466,13 @@ private:
       name = Zdf::FrameString{column.name()}, group = m_groupCount - 1, codec = m_codec, reason
     ](auto &s) {
       s << "row group " << group << " field " << name << " ("
-	<< (codec == Codec::Raw ? "Raw" : codec == Codec::Snappy ? "Snappy" : "Zstd")
+	<< Codec::name(codec)
 	<< "): " << reason;
     }));
   }
 
   Event compress(const ExportColumn &column, uint64_t expanded) {
-    ZuCSpan input{column.values};
+    ZuBSpan input{column.values};
     if (!column.required) {
       // V1 compresses the definition length, levels and values as one block.
       m_body.clear();
@@ -481,28 +482,15 @@ private:
       m_body.append(column.values.data(), column.values.length());
       input = m_body;
     }
-    m_compressed.clear();
-    size_t size;
-    if (m_codec == Codec::Snappy) {
-      // csnappy accepts workspaces up to 2^15 bytes. Reuse one across pages.
-      constexpr unsigned workBits = 15;
-      if (!m_work.length()) m_work.length(1U<<workBits);
-      m_compressed.length(csnappy_max_compressed_length(expanded));
-      uint32_t stored;
-      csnappy_compress(
-	input.data(), expanded, ZuSpan<char>{m_compressed}.data(), &stored,
-	m_work.data(), workBits);
-      size = stored;
-    } else {
-      if (!m_zstd) m_zstd = ZSTD_createCCtx();
-      if (!m_zstd) return pageError(column, "could not initialize compressor");
-      auto bound = ZSTD_compressBound(expanded);
-      if (ZSTD_isError(bound)) return pageError(column, ZSTD_getErrorName(bound));
-      m_compressed.length(bound);
-      size = ZSTD_compressCCtx(
-	m_zstd, m_compressed.data(), bound, input.data(), expanded, ZSTD_CLEVEL_DEFAULT);
-      if (ZSTD_isError(size)) return pageError(column, ZSTD_getErrorName(size));
-    }
+    const auto lz4 = m_codec == Codec::Lz4;
+    auto bound = lz4 ? m_encoder->compressBlockLen(expanded) : m_encoder->compressLen(expanded);
+    if (bound <= 0 || uint64_t(bound) > UINT32_MAX)
+      return pageError(column, "invalid compressor capacity");
+    m_compressed.length(bound);
+    ZuSpan<uint8_t> output{m_compressed};
+    auto size = lz4 ? m_encoder->compressBlock(output, input) :
+      m_encoder->compress(output, input);
+    if (size <= 0 || size > bound) return pageError(column, "compression failed");
     if (!validPageSize(size)) return pageError(column, "stored page body exceeds 64 MiB");
     m_compressed.length(size);
     return {};
@@ -642,9 +630,9 @@ private:
   WriteBytes		m_pageHeader;
   WriteBytes		m_groups;
   WriteBytes		m_body;
-  WriteBytes		m_work;
   WriteBytes		m_compressed;
-  ZSTD_CCtx		*m_zstd = nullptr;
+  Zi::Path		m_codecDir;
+  ZmRef<Zcomp::Codec>	m_encoder;
   uint64_t		m_offset = 0;
   const int		m_codec;
   unsigned		m_pageRows = PageRows;
@@ -661,6 +649,7 @@ void save(
     case Compression::Raw: codec = Codec::Raw; break;
     case Compression::Zstd: codec = Codec::Zstd; break;
     case Compression::Snappy: codec = Codec::Snappy; break;
+    case Compression::Lz4: codec = Codec::Lz4; break;
     default:
       store.run(store.shard(key), [done = ZuMv(done), compression] {
 	done(ZeEXCEPT(Error, "ZdfPq", ([compression](auto &s) {
@@ -669,7 +658,7 @@ void save(
       });
       return;
   }
-  ZmRef<Export> out = new Export{ZuMv(path), ZuMv(done), codec};
+  ZmRef<Export> out = new Export{ZuMv(path), ZuMv(done), codec, store.codecDir()};
   store.openDF(ZuMv(key), [out](ZmRef<Zdf::DataFrame> frame) { out->start(ZuMv(frame)); });
 }
 
