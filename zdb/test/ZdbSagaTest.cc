@@ -203,7 +203,7 @@ static void dispatch()
   Zdb_::SagaPayload again;
   ZuCheck(loaded->save(again) == Zfb::Error::OK && data == again);
   Zdb_::SagaDefs sagas{zdbtest::sagaADef(), zdbtest::sagaBDef()};
-  ZtArray<Zdb_::SagaTypePhase> catalog;
+  ZtArray<Zdb_::SagaTypePhase, ZtArrayHeapID<"Zdb.Test.Saga.Catalog">> catalog;
   for (unsigned i = 0; i < sagas.length(); ++i) {
     Zdb_::SagaTypePhase row;
     for (unsigned j = 0; sagas[i].phaseDef(j, row); ++j)
@@ -688,7 +688,7 @@ static void registration()
   ZmRef<zdbtest::LiveDB> context = db;
   context->orders = orders;
   auto definition = zdbtest::liveSagaDef();
-  ZtArray<ZdbSagaPhase> phases{definition.phases};
+  ZtArray<ZdbSagaPhase, ZtArrayHeapID<"Zdb.Test.Saga.Phases">> phases{definition.phases};
   definition.phases = phases;
   ZuCheck(reject({}));
   ZuCheck(reject({{}}));

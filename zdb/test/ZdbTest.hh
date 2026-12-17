@@ -36,14 +36,17 @@ friend ZuUnsigned<512> ZdbBufSize(Order *);
 friend ZuStringT<"zdbtest.order.buf"> ZdbBufHeapID(Order *);
 friend Zfb::AsTable<"zdbtest.fbs.Order"> ZfbFmt(Order *);
 
+  using Prices = ZtArray<int, ZtArrayHeapID<"Zdb.Test.Order.Prices">>;
+  using Qtys = ZtArray<int, ZtArrayHeapID<"Zdb.Test.Order.Qtys">>;
+
   ZuCArray<32>		symbol;
   ZuNBox<uint64_t>	orderID;
   ZuCArray<32>		link;
   ZuCArray<32>		clOrdID;
   ZuNBox<uint64_t>	seqNo;
   int8_t		side;
-  ZtArray<int>		prices;
-  ZtArray<int>		qtys;
+  Prices		prices;
+  Qtys			qtys;
   ZtBitmap		flags;
 };
 

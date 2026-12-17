@@ -24,6 +24,8 @@ using PauseFn = ZmFn<void(bool), ZmFnHeapID<"Zdb.Saga.Test.Pause">>;
 
 struct LiveDB : public ZdbSagaDB {
   using TraceFn = ZmFn<void(unsigned, unsigned)>;
+  using Dirs = ZtArray<int, ZtArrayHeapID<"Zdb.Test.Saga.Dirs">>;
+  using PauseFns = ZtArray<PauseFn, ZtArrayHeapID<"Zdb.Test.Saga.PauseFns">>;
 
   TraceFn		trace;
   ZdbTable<Order>	*orders = nullptr;
@@ -47,8 +49,8 @@ struct LiveDB : public ZdbSagaDB {
   uint32_t		failStep = UINT32_MAX;
   bool			absentReverse = false;
   bool			failReverse = false;
-  ZtArray<int>		dirs;
-  ZtArray<PauseFn>	pausedCompletes;
+  Dirs			dirs;
+  PauseFns		pausedCompletes;
 
   void pause(PauseFn complete) {
     pausedCompletes.push(ZuMv(complete));

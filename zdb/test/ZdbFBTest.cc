@@ -343,7 +343,7 @@ static void heartbeatPrint()
 {
   ZuTestScope(heartbeatPrint);
   Msg::TableState orders{"orders", 11, 1}, other{"other", 7, 0};
-  ZtArray<const Msg::TableState *> rows{&orders, &other};
+  ZtArray<const Msg::TableState *, ZtArrayHeapID<"Zdb.Test.FB.Rows">> rows{&orders, &other};
   Msg::DBState state{23, rows};
   Zfb::Buffer buf;
   Zfb::ArrayStorage<> storage{buf};

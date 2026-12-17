@@ -225,8 +225,10 @@ inline void repairBindings(Zdb_::Store *store,
 
 
 struct RepairLimit {
+  using Vec = ZtArray<int8_t, ZtArrayHeapID<"Zdb.Test.Repair.Limit">>;
+
   uint64_t		id;
-  ZtArray<int8_t>	vec;
+  Vec			vec;
 };
 ZfStruct(, (RepairLimit, FB),
   (id,		(Ctor<0>, Keys<0>),			UInt64),

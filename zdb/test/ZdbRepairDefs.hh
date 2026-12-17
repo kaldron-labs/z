@@ -18,14 +18,18 @@ friend ZuUnsigned<1024> ZdbBufSize(RepairRow *);
 friend ZuStringT<"Zdb.Test.Repair"> ZdbBufHeapID(RepairRow *);
 friend Zfb::AsTable<"repair.Row"> ZfbFmt(RepairRow *);
 
+  using Reals = ZtArray<float, ZtArrayHeapID<"Zdb.Test.Repair.Reals">>;
+  using Names = ZtArray<ZtString<>, ZtArrayHeapID<"Zdb.Test.Repair.Names">>;
+  using Strings = ZtArray<ZtString<>, ZtArrayHeapID<"Zdb.Test.Repair.Strings">>;
+
   uint64_t		id;
-  ZtArray<float>	reals;
-  ZtArray<ZtString<>>	names;
+  Reals			reals;
+  Names			names;
   ZtString<>		stamp;
   float			real;
   ZiIP			ip;
   double		wide;
-  ZtArray<ZtString<>>	strings;
+  Strings		strings;
 
   const auto &cstrings() const & { return names; }
   auto &cstrings() & { return names; }

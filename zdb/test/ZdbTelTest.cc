@@ -320,7 +320,7 @@ void run()
   ZuCheck(dbData.electionTimeout == 104);
 
   ZuCheck(mx.start());
-  ZtArray<unsigned> shardOK;
+  ZtArray<unsigned, ZtArrayHeapID<"Zdb.Test.Tel.ShardOK">> shardOK;
   shardOK.length(2);
   ZmSemaphore shardDone;
   for (ZdbShard shard = 0; shard < db->nShards(); ++shard)
@@ -342,7 +342,7 @@ void run()
   ZuCheck(db->start());
   active.wait();
 
-  ZtArray<ZtString<>> writes;
+  ZtArray<ZtString<>, ZtArrayHeapID<"Zdb.Test.Tel.Writes">> writes;
   store->writeFn({[&writes](ZuCSpan id) { writes.push(id); }});
   ZmSemaphore commitsDone;
   ZmSemaphore callbackDone;
@@ -690,7 +690,7 @@ void run()
   ZuCheck(dbData.sizeBytes == baseSize);
   ZuCheck(dbData.nRows == baseRows);
 
-  ZtArray<ZtString<>> asyncOrder;
+  ZtArray<ZtString<>, ZtArrayHeapID<"Zdb.Test.Tel.AsyncOrder">> asyncOrder;
   ZmSemaphore lookupStarted;
   ZmSemaphore markerDone;
   ZmSemaphore lookupDone;

@@ -40,6 +40,8 @@ namespace zdbtest {
 namespace Fault { enum { None, NoCommit }; }
 
 struct SagaDB : public ZdbSagaDB {
+  using Dirs = ZtArray<int, ZtArrayHeapID<"ZdbSL.Test.Saga.Dirs">>;
+
   ZdbTable<Order>	*orders = nullptr;
   ZdbTable<Order>	*items = nullptr;
   ZmSemaphore		*paused = nullptr;
@@ -53,7 +55,7 @@ struct SagaDB : public ZdbSagaDB {
   bool			pauseReverse = false;
   uint32_t		pauseAt = UINT32_MAX;
   bool			holdIntent = false;
-  ZtArray<int>		dirs;
+  Dirs			dirs;
   Zdb_::SagaCompleteFn	pausedComplete;
 };
 
@@ -149,8 +151,9 @@ friend Zfb::AsTable<"zdbtest.fbs.BatchSaga"> ZfbFmt(BatchSaga *);
   using Base = ZdbSaga<BatchSaga, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"slBatch1">;
+  using IDs = ZtArray<uint64_t, ZtArrayHeapID<"ZdbSL.Test.Saga.IDs">>;
   static const ZdbSagaPhase	phases[];
-  ZtArray<uint64_t>	ids;
+  IDs			ids;
   uint32_t		failAt = UINT32_MAX;
 
   template <bool Fwd>
@@ -222,7 +225,7 @@ friend Zfb::AsTable<"zdbtest.fbs.BatchSaga"> ZfbFmt(BatchSaga *);
     });
   }
   BatchSaga() = default;
-  BatchSaga(ZtArray<uint64_t> ids_, uint32_t failAt_) :
+  BatchSaga(IDs ids_, uint32_t failAt_) :
     ids{ZuMv(ids_)}, failAt{failAt_} { }
 };
 
@@ -506,7 +509,7 @@ static void batches(
 	});
       });
     }));
-    ZtArray<uint64_t> ids;
+    zdbtest::BatchSaga::IDs ids;
     for (unsigned i = 0; i < count; ++i) ids.push(100 + i);
     // Each crash or recovery cut starts with a fresh saga.
     ZmRef<ZdbAnySaga> saga = new zdbtest::BatchSaga{ // @z{suppress: allocation_in_loop}

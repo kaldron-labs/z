@@ -7,14 +7,16 @@
 #ifndef zdbsltypes_HH
 #define zdbsltypes_HH
 
+#include <zof/ZtArray.hh>
+
 #include <zof/Zdb.hh>
 
 
 namespace zdbsltest {
 
-using TestBytes = ZtArray<uint8_t>;
-using TestStrings = ZtArray<ZtString<>>;
-using TestBytesVec = ZtArray<TestBytes>;
+using TestBytes = ZtArray<uint8_t, ZtArrayHeapID<"ZdbSL.Test.Bytes">>;
+using TestStrings = ZtArray<ZtString<>, ZtArrayHeapID<"ZdbSL.Test.Strings">>;
+using TestBytesVec = ZtArray<TestBytes, ZtArrayHeapID<"ZdbSL.Test.BytesVec">>;
 
 struct MappedTime {
   int64_t sec;
@@ -25,13 +27,27 @@ struct MappedTime {
 ZfStruct(, MappedTime, (sec, (Ctor<0>), Int64));
 
 struct AllTypes {
-  using Decimals = ZtArray<ZuDecimal, ZtArrayHeapID<"ZdbSL.Test.Decimals">>;
-
 friend ZfStructPrint ZuPrintType(AllTypes *);
 friend ZuStringT<"zdbsltest.allTypes"> ZdbHeapID(AllTypes *);
 friend ZuUnsigned<2048> ZdbBufSize(AllTypes *);
 friend ZuStringT<"zdbsltest.allTypes.buf"> ZdbBufHeapID(AllTypes *);
 friend Zfb::AsTable<"zdbsltest.fbs.AllTypes"> ZfbFmt(AllTypes *);
+
+  using Int8s = ZtArray<int8_t, ZtArrayHeapID<"ZdbSL.Test.Int8s">>;
+  using UInt8s = ZtArray<uint8_t, ZtArrayHeapID<"ZdbSL.Test.UInt8s">>;
+  using Int16s = ZtArray<int16_t, ZtArrayHeapID<"ZdbSL.Test.Int16s">>;
+  using UInt16s = ZtArray<uint16_t, ZtArrayHeapID<"ZdbSL.Test.UInt16s">>;
+  using Int32s = ZtArray<int32_t, ZtArrayHeapID<"ZdbSL.Test.Int32s">>;
+  using UInt32s = ZtArray<uint32_t, ZtArrayHeapID<"ZdbSL.Test.UInt32s">>;
+  using Int64s = ZtArray<int64_t, ZtArrayHeapID<"ZdbSL.Test.Int64s">>;
+  using UInt64s = ZtArray<uint64_t, ZtArrayHeapID<"ZdbSL.Test.UInt64s">>;
+  using Int128s = ZtArray<int128_t, ZtArrayHeapID<"ZdbSL.Test.Int128s">>;
+  using UInt128s = ZtArray<uint128_t, ZtArrayHeapID<"ZdbSL.Test.UInt128s">>;
+  using Floats = ZtArray<double, ZtArrayHeapID<"ZdbSL.Test.Floats">>;
+  using Times = ZtArray<ZuTime, ZtArrayHeapID<"ZdbSL.Test.Times">>;
+  using DateTimes = ZtArray<ZuDateTime, ZtArrayHeapID<"ZdbSL.Test.DateTimes">>;
+  using Reals = ZtArray<float, ZtArrayHeapID<"ZdbSL.Test.Reals">>;
+  using Decimals = ZtArray<ZuDecimal, ZtArrayHeapID<"ZdbSL.Test.Decimals">>;
 
   uint64_t		id = 0;
   ZtString<>		stringValue;
@@ -56,25 +72,25 @@ friend Zfb::AsTable<"zdbsltest.fbs.AllTypes"> ZfbFmt(AllTypes *);
   ZiIP			ipValue;
   TestStrings		stringVec;
   TestBytesVec		bytesVec;
-  ZtArray<int8_t>	int8Vec;
-  ZtArray<uint8_t>	uint8Vec;
-  ZtArray<int16_t>	int16Vec;
-  ZtArray<uint16_t>	uint16Vec;
-  ZtArray<int32_t>	int32Vec;
-  ZtArray<uint32_t>	uint32Vec;
-  ZtArray<int64_t>	int64Vec;
-  ZtArray<uint64_t>	uint64Vec;
-  ZtArray<int128_t>	int128Vec;
-  ZtArray<uint128_t>	uint128Vec;
-  ZtArray<double>	floatVec;
+  Int8s			int8Vec;
+  UInt8s		uint8Vec;
+  Int16s		int16Vec;
+  UInt16s		uint16Vec;
+  Int32s		int32Vec;
+  UInt32s		uint32Vec;
+  Int64s		int64Vec;
+  UInt64s		uint64Vec;
+  Int128s		int128Vec;
+  UInt128s		uint128Vec;
+  Floats		floatVec;
   Decimals		signedDecimalVec;
-  ZtArray<ZuDecimal>	decimalVec;
-  ZtArray<ZuTime>	timeVec;
-  ZtArray<ZuDateTime>	dateTimeVec;
+  Decimals		decimalVec;
+  Times			timeVec;
+  DateTimes		dateTimeVec;
 
   float			realValue = 0;
-  ZtArray<float>	realVec;
-  ZtArray<ZtString<>>	names;
+  Reals			realVec;
+  TestStrings		names;
 
   MappedTime		mappedTime{23};
 
