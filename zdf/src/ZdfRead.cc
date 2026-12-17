@@ -605,15 +605,18 @@ void FollowCtrl::caughtUp() {
 
 // Fill the same buffers as replay and retain direct payloads for the posted flush.
 void FollowCtrl::append(
-  Offset offset, ZuSpan<const SeriesValue> tuple, ZuSpan<BlkData *const> data)
+  Offset offset, ZuSpan<const SeriesValue> tuple, ZuSpan<const DirectSlot> data)
 {
   if (m_next >= m_buffered) m_base = m_buffered = m_next;
   auto pos = offset - m_base;
   for (unsigned i = 0; i < m_selection.length(); ++i) {
     auto &entry = m_selection[i];
     auto index = entry.p<0>();
-    if (data && data[index] && m_direct.primary(i) == i)
-      m_pins[m_direct.slot(i)].pushOrdered(data[index]);
+    if (data && data[index].pin.row() && m_direct.primary(i) == i) {
+      // A batch can start partway through a block, even after a null prefix.
+      auto &pins = m_pins[m_direct.slot(i)];
+      if (!pins || data[index].first) pins.pin(data[index].pin.row());
+    }
     const auto &value = tuple[index];
     entry.p<1>().dispatch([pos, &value](auto, auto span) {
       span[pos] = value.p<typename decltype(span)::T>();
@@ -632,7 +635,7 @@ void FollowCtrl::append(
 }
 
 void FollowCtrl::onTuple(
-  Offset offset, ZuSpan<const SeriesValue> tuple, ZuSpan<BlkData *const> data)
+  Offset offset, ZuSpan<const SeriesValue> tuple, ZuSpan<const DirectSlot> data)
 {
   if (m_stopped || m_paused || m_pending) return;
   if (!m_frame->opened()) { fail(m_frame->reopenError()); return; }
@@ -646,7 +649,8 @@ void FollowCtrl::onTuple(
        (m_matched && offset < seriesEnd(m_frame->seriesList()[m_index])))) {
     if (data) {
       for (const auto &entry : m_selection) {
-	if (auto row = data[entry.p<0>()]; row && row->state() == ZdbRowState::Aborted) {
+	auto row = data[entry.p<0>()].pin.row();
+	if (row && row->state() == ZdbRowState::Aborted) {
 	  fail(readError("dataframe follow block save aborted"));
 	  return;
 	}
@@ -724,7 +728,7 @@ void DataFrame::drain(Dispatch *dispatch) {
 }
 
 void DataFrame::notify(
-  Offset offset, ZuSpan<const SeriesValue> tuple, ZuSpan<BlkData *const> data)
+  Offset offset, ZuSpan<const SeriesValue> tuple, ZuSpan<const DirectSlot> data)
 {
   Dispatch dispatch{m_dispatch, m_readers, offset, tuple, data};
   m_dispatch = &dispatch;

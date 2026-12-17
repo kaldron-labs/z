@@ -64,6 +64,12 @@ private:
   ZmRef<BlkData>	m_row;
 };
 
+// One pin per direct field for the lifetime of a writer notification.
+struct DirectSlot {
+  DeliveryPin	pin;
+  bool		first = false;	// first payload published from this block
+};
+
 class DeliveryPins {
 public:
   DeliveryPins() = default;
@@ -85,14 +91,8 @@ public:
     return true;
   }
 
-  // A reader fills in block order. A different row starts a new block.
-  void pushOrdered(BlkData *row) {
-    auto n = m_pins.length();
-#ifdef Zdf_TEST
-    if (auto test = testState(); test && n) ++test->counts.pinCompares;
-#endif
-    if (!n || m_pins[n - 1].row() != row) new (m_pins.push()) DeliveryPin{row};
-  }
+  bool operator !() const { return !m_pins; }
+  void pin(BlkData *row) { new (m_pins.push()) DeliveryPin{row}; }
 
 private:
   ZtArray<DeliveryPin, ZtArrayHeapID<"Zdf.DeliveryPins">> m_pins;

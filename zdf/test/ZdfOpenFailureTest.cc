@@ -1211,7 +1211,12 @@ static void directSaveFailure(bool header)
 	  });
 	else
 	  store.blkDataTbl()->findUpd<0>(s->shard(), key, [stop](ZdbRow<DB::BlkData> *row) {
-	    stop(row && row->pinned() && row->abort());
+	    if (!row || !row->pinned()) { stop(false); return; }
+	    DeliveryPins batch;
+	    batch.pin(row);
+	    bool aborted = row->abort() && !row->pinned() && !batch.valid();
+	    batch.clear();
+	    stop(aborted);
 	  });
       }, [&acquired, &errors, done](Event) mutable {
 	++errors;
@@ -1245,6 +1250,27 @@ struct DelayedSaves {
     valid &= stops == unsigned(state.counts.pendingErases == expected);
   }
 };
+
+// Exercise both release orders on a committed row with no writer or cursor.
+static bool checkDeliveryPins(Zdf::BlkData *row)
+{
+  if (row->pinned()) return false;
+  Zdf::DeliveryPins batch;
+  {
+    Zdf::DeliveryPin notification{row};
+    batch.pin(row);
+  }
+  if (!row->pinned()) return false;
+  batch.clear();
+  if (row->pinned()) return false;
+  {
+    Zdf::DeliveryPin notification{row};
+    batch.pin(row);
+    batch.clear();
+    if (!row->pinned()) return false;
+  }
+  return !row->pinned();
+}
 
 static void overlappingSaves(unsigned count, int fault = -1)
 {
@@ -1360,7 +1386,7 @@ static void overlappingSaves(unsigned count, int fault = -1)
 	s->run([s, i, count, &store, done] {
 	  store.blkDataTbl()->find<0>(s->shard(), ZuFwdTuple(s->id(), BlkOffset(i)),
 	    [i, count, done](ZdbRowRef<DB::BlkData> row) mutable {
-	      done(row && !row->pinned() && row->data().buf.length() == BlkSize &&
+	      done(row && checkDeliveryPins(row) && row->data().buf.length() == BlkSize &&
 		row->data().buf[DirectPrefix] == uint8_t(i) &&
 		row->data().buf[BlkSize - 1] == uint8_t(count - i));
 	    });
@@ -1617,7 +1643,7 @@ static void frameVisits()
 	});
       });
       ZuCheck(read && metrics.counts.checkedFrames == DirectMaxCount &&
-	metrics.counts.trustedFrames == 1);
+	metrics.counts.trustedFrames == 1 && !metrics.counts.pins && !metrics.counts.unpins);
       log_("stored null block offset=", first, " checked=", metrics.counts.checkedFrames,
 	" delivered=", metrics.counts.trustedFrames);
     }
@@ -1625,7 +1651,7 @@ static void frameVisits()
   ZuCheck(session.stop());
 }
 
-static void pinWorkload(unsigned count)
+static void pinWorkload(unsigned count, bool packed)
 {
   ZuTestScope(pinWorkload);
   using namespace Zdf;
@@ -1651,12 +1677,19 @@ static void pinWorkload(unsigned count)
     {0, ZuSpan<ZuCSpan>{text, count + 1}},
     {1, ZuSpan<ZuBSpan>{repeated, count}}
   };
-  auto matches = [count, &text, &bytes, &repeated](ReadRange range) {
+  // A full first block forces rollover on a null. The next block holds
+  // both halves of the shorter subscription's workload.
+  auto length = [count, packed](unsigned i) -> unsigned {
+    if (!packed || !i) return DirectMaxLength;
+    return i == 1 || i == (count>>1) ? 0 : 1;
+  };
+  auto matches = [count, length, &text, &bytes, &repeated](ReadRange range) {
     if (range.filled != count || range.next != count + 1) return false;
     for (unsigned i = 0; i < count; ++i) {
-      if (bytes[i].length() != DirectMaxLength || bytes[i][0] != uint8_t(i) ||
-	  repeated[i].data() != bytes[i].data() || text[i].length() != DirectMaxLength ||
-	  uint8_t(text[i][0]) != uint8_t(i)) return false;
+      auto n = length(i);
+      if (bytes[i].length() != n || text[i].length() != n ||
+	  repeated[i].data() != bytes[i].data() ||
+	  (n && (bytes[i][0] != uint8_t(i) || uint8_t(text[i][0]) != uint8_t(i)))) return false;
     }
     return true;
   };
@@ -1695,29 +1728,60 @@ static void pinWorkload(unsigned count)
   ZuCheck(followed);
   if (!followed) return;
 
+  ZmRef<FollowCtrl> shorter;
+  ZuBSpan half[Capacity>>1];
+  unsigned batches = 0;
+  if (packed) {
+    auto subscribed = ZmBlock<bool>{}([
+      f = frame.ptr(), &shorter, &half, &batches, &errors, count, length
+    ](Done done) {
+      f->run([f, &shorter, &half, &batches, &errors, count, length, done] {
+	const ReadSeries selection[]{{1, ZuSpan<ZuBSpan>{half, count>>1}}};
+	shorter = f->follow(MaxOffset, selection,
+	  [&half, &batches, count, length](FollowCtrl &, ReadRange range) {
+	    auto first = batches * (count>>1);
+	    if (range.filled != (count>>1) || range.next != first + range.filled + 1) return;
+	    for (unsigned i = 0; i < range.filled; ++i) {
+	      auto n = length(first + i);
+	      if (half[i].length() != n || (n && half[i][0] != uint8_t(first + i))) return;
+	    }
+	    ++batches;
+	  }, {}, [&errors](Event) { ++errors; });
+	f->run([&shorter, done] { done(shorter && !shorter->stopped()); });
+      });
+    });
+    ZuCheck(subscribed);
+  }
+
   const auto live = ZmBlock<TestCounts>{}([
-    f = frame.ptr(), &writer, &follower, &metrics, count
+    f = frame.ptr(), &writer, &follower, &shorter, &metrics, count, length
   ](auto done) {
-    f->run([&writer, &follower, &metrics, count, done]() mutable {
+    f->run([&writer, &follower, &shorter, &metrics, count, length, done]() mutable {
       metrics.counts = {};
       testState() = &metrics;
       uint8_t bytes[DirectMaxLength]{};
       for (unsigned i = 0; i < count; ++i) {
 	bytes[0] = uint8_t(i);
-	if (!writer.write({{reinterpret_cast<const char *>(bytes), sizeof(bytes)}, bytes})) break;
+	auto n = length(i);
+	if (!writer.write({{reinterpret_cast<const char *>(bytes), n}, {bytes, n}})) break;
       }
+      if (shorter) shorter->stop();
       follower->stop([&metrics, done]() mutable {
 	testState() = nullptr;
 	done(metrics.counts);
       });
     });
   });
-  ZuCheck(deliveries == 1 && !errors && live.appendCopies == 2 * count &&
-    live.appendBytes == 2 * count * DirectMaxLength && live.stageCopies == 2 * count &&
-    live.stageBytes == live.appendBytes && !live.stageGrowth && !live.compressions &&
-    live.placementRetries == 2 * count && !live.checkedFrames && !live.trustedFrames);
-  ZuCheck(live.pins == 4 * count && live.unpins == live.pins &&
-    live.pinCompares == 3 * count - 2);
+  auto copies = packed ? 2 * (count - 2) : 2 * count;
+  auto size = packed ? 2 * (DirectMaxLength + count - 3) : copies * DirectMaxLength;
+  auto blocks = packed ? 4U : 2 * count;
+  // The shorter subscriber borrows two blocks, then the second block again.
+  auto batchPins = blocks + (packed ? 3 : 0);
+  ZuCheck(deliveries == 1 && batches == (packed ? 2 : 0) && !errors &&
+    live.appendCopies == copies && live.appendBytes == size && live.stageCopies == copies &&
+    live.stageBytes == size && !live.stageGrowth && !live.compressions &&
+    live.placementRetries == blocks && !live.checkedFrames && !live.trustedFrames);
+  ZuCheck(live.pins == copies + batchPins && live.unpins == live.pins);
 
   const auto reread = ZmBlock<bool>{}([
     f = frame.ptr(), &select, &matches, &metrics
@@ -1735,15 +1799,15 @@ static void pinWorkload(unsigned count)
     });
   });
   const auto &replay = metrics.counts;
-  ZuCheck(reread && replay.pins == 2 * count && replay.unpins == replay.pins &&
-    replay.pinCompares == 2 * (count - 1) && replay.checkedFrames == 2 * (count - 1) &&
-    replay.trustedFrames == 2 * count);
-  log_("direct delivery rows=", count, " live comparisons=", live.pinCompares,
-    " replay comparisons=", replay.pinCompares, " live pins=", live.pins,
-    " replay pins=", replay.pins, " staging growth=", live.stageGrowth);
+  ZuCheck(reread && replay.pins == blocks && replay.unpins == replay.pins &&
+    replay.checkedFrames == blocks - 2 && replay.trustedFrames == 2 * count);
+  log_("direct delivery rows=", count, " blocks=", blocks, " live pins=", live.pins,
+    " live unpins=", live.unpins, " replay pins=", replay.pins,
+    " replay unpins=", replay.unpins, " staging growth=", live.stageGrowth);
   ZuCheck(ZmBlock<bool>{}([f = frame.ptr(), &writer](Done done) {
     f->run([&writer, done] { writer.stop([done] { done(true); }); });
   }));
+  shorter = nullptr;
   follower = nullptr;
   frame = nullptr;
   ZuCheck(session.stop());
@@ -1851,8 +1915,10 @@ int main(int argc, char **argv)
   ZuTestCall(directSaveFailure, false);
 #ifdef Zdf_TEST
   ZuTestCall(frameVisits);
-  ZuTestCall(pinWorkload, 128);
-  ZuTestCall(pinWorkload, 256);
+  ZuTestCall(pinWorkload, 128, false);
+  ZuTestCall(pinWorkload, 256, false);
+  ZuTestCall(pinWorkload, 128, true);
+  ZuTestCall(pinWorkload, 256, true);
   ZuTestCall(overlappingSaves, 1);
   ZuTestCall(overlappingSaves, 16);
   ZuTestCall(overlappingSaves, 64);

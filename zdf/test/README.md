@@ -191,4 +191,7 @@ ctest --test-dir build/clang-debug -L '^zdf-unit$' --output-on-failure
 acceptance, reads outstanding blocks in reverse, and retires them in mixed
 order. The test also checks copy, capacity growth, frame visits and
 delivery pins for standalone writes and repeated dataframe selections.
-The test log records counts at each queue depth and batch size.
+The pin workloads include one value per block and densely packed values
+with two overlapping subscribers. They cover nulls at rollover and at the
+start of a batch within a block. The test log records counts at each
+queue depth and batch size.

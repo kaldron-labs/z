@@ -202,9 +202,9 @@ private:
   void located(Offset, LocateResult);
   void load(Offset, Offset);
   void loaded(ReadResult);
-  void onTuple(Offset, ZuSpan<const SeriesValue>, ZuSpan<BlkData *const>);
+  void onTuple(Offset, ZuSpan<const SeriesValue>, ZuSpan<const DirectSlot>);
   void deliver(Offset, unsigned, ZuSpan<const SeriesValue> = {});
-  void append(Offset, ZuSpan<const SeriesValue>, ZuSpan<BlkData *const>);
+  void append(Offset, ZuSpan<const SeriesValue>, ZuSpan<const DirectSlot>);
   void discard();
   void caughtUp();
 

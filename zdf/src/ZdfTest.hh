@@ -26,7 +26,6 @@ using TestSaveDone = ZmFn<void(bool), ZmFnHeapID<"Zdf.Test.SaveDone">>;
 using TestSaveFn = ZmFn<void(BlkOffset, unsigned, TestSaveDone), ZmFnHeapID<"Zdf.Test.Save">>;
 
 struct TestCounts {
-  uint64_t	pinCompares = 0;
   uint64_t	pins = 0;
   uint64_t	unpins = 0;
   uint64_t	abortedReleases = 0;

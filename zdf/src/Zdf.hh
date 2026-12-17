@@ -378,14 +378,14 @@ private:
   void editFailed(const Event &);
   void failUsers(const Event &);
   void indexSeries();
-  void notify(Offset, ZuSpan<const SeriesValue>, ZuSpan<BlkData *const> = {});
+  void notify(Offset, ZuSpan<const SeriesValue>, ZuSpan<const DirectSlot> = {});
   bool following() const { return m_readers; }
   struct Dispatch {
     Dispatch			*prev;
     FollowCtrl			*next;
     Offset			offset;
     ZuSpan<const SeriesValue>	tuple;
-    ZuSpan<BlkData *const>	data;
+    ZuSpan<const DirectSlot>	data;
   };
   static void drain(Dispatch *);
 
@@ -442,10 +442,10 @@ private:
 
   using Values = ZtArray<SeriesValue, ZtArrayHeapID<"Zdf.Writer.Values">>;
   using DirectInputs = ZtArray<BArray, ZtArrayHeapID<"Zdf.Writer.DirectInputs">>;
-  using DirectSlots = ZtArray<BlkData *, ZtArrayHeapID<"Zdf.Writer.DirectSlots">>;
+  using DirectSlots = ZtArray<DirectSlot, ZtArrayHeapID<"Zdf.Writer.DirectSlots">>;
   struct DirectField {
     SeriesIndex	  index;
-    SeriesValue	  (*bind)(const WriterRef &, DeliveryPins &, BlkData *&);
+    SeriesValue	  (*bind)(const WriterRef &, DirectSlot &);
   };
   using DirectFields = ZtArray<DirectField, ZtArrayHeapID<"Zdf.Writer.DirectFields">>;
   struct Label {
@@ -464,7 +464,7 @@ private:
   Event commitLabels();
   void clearLabels(Values * = nullptr);
   Event appendTuple(Offset, const Values &);
-  void bindDirect(Values &, DeliveryPins &, DirectSlots &, Offset);
+  void bindDirect(Values &, DirectSlots &, Offset);
   bool appendTime(unsigned, ZuTime, SeriesValue *);
   void appendError(unsigned, Offset);
 

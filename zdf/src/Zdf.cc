@@ -376,9 +376,9 @@ bool DFWriter::start()
 	m_labels.push(Label{{}, j});
       else if constexpr (Ref::T::Direct) {
 	m_direct.push(DirectField{j, [](
-	  const WriterRef &writer, DeliveryPins &pins, BlkData *&row) -> SeriesValue
+	  const WriterRef &writer, DirectSlot &slot) -> SeriesValue
 	{
-	  return writer.p<Ref>()->written(pins, row);
+	  return writer.p<Ref>()->written(slot);
 	}});
       }
       m_writers.push(BoundWriter{WriterRef{ZuMv(w)},
@@ -504,9 +504,8 @@ bool DFWriter::write(const ZfVSchema *schema, const void *tuple)
     auto error = prepare(tuple, offset, values, m_staging);
     if (!error) error = appendTuple(offset, values);
     const bool notify = !error && df->following();
-    DeliveryPins pins;
     auto data = ZtScratch(DirectSlots, notify && m_direct ? m_writers.length() : 0);
-    if (notify && m_direct) bindDirect(values, pins, data, offset);
+    if (notify && m_direct) bindDirect(values, data, offset);
     clearLabels(notify ? &values : nullptr);
     df->m_writing = false;
     if (error) {
@@ -708,15 +707,14 @@ Event DFWriter::appendTuple(Offset offset, const Values &values)
   return {};
 }
 
-void DFWriter::bindDirect(Values &values, DeliveryPins &pins, DirectSlots &data, Offset offset)
+void DFWriter::bindDirect(Values &values, DirectSlots &data, Offset offset)
 {
   const auto &list = m_map.frame().seriesList();
-  data.length(values.length(), false);
-  for (auto &row : data) row = nullptr;
+  data.length(values.length());
   for (const auto &field : m_direct) {
     auto i = field.index;
     if (offset >= list[i].start)
-      values[i] = field.bind(m_writers[i].ref, pins, data[i]);
+      values[i] = field.bind(m_writers[i].ref, data[i]);
   }
 }
 
@@ -907,9 +905,8 @@ private:
     if (!result.type() && m_starts)
       for (unsigned i = 0; i < m_starts.length(); ++i)
 	df.editSeries()[i].start = m_starts[i];
-    DeliveryPins pins;
     auto data = ZtScratch(DirectSlots, notify && m_writer->m_direct ? m_values.length() : 0);
-    if (notify && m_writer->m_direct) m_writer->bindDirect(m_values, pins, data, m_rank);
+    if (notify && m_writer->m_direct) m_writer->bindDirect(m_values, data, m_rank);
     df.m_writing = false;
     m_writer->m_inserting = false;
     if (notify) df.notify(m_rank, m_values, data);

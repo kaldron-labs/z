@@ -143,3 +143,46 @@ Cold reads of offsets 0 and 1,364 in a 1,365-null block each visited
 1,365 frames in validation and one frame in delivery. A read from the
 active tail at offset zero visited one frame for delivery and zero
 during validation.
+
+## Callback pins
+
+This follow-up supersedes the R2 last-row comparison and its comparison
+counts above. Every delivery owner takes its own [Zdb row pin](../../../zdb/src/Zdb.hh).
+Releasing one owner leaves the row pinned for any others. An aborted update
+[clears the count](../../../zdb/src/Zdb.cc), so holders drop their references
+without calling `unpin()` on that row.
+
+- A [direct reader](../../../zdf/src/ZdfSeries.hh) fills the destination
+  while the cursor holds the block. If any value borrows bytes, the batch
+  takes one pin before the cursor can move. Nulls and owned decodes need none.
+- A [writer notification](../../../zdf/src/Zdf.cc) holds each direct field's
+  pin in its scratch slot through dispatch, including nested writes.
+  Installing an encoder resets the first-payload flag for that block.
+- A [live subscriber](../../../zdf/src/ZdfRead.cc) takes a pin on its first
+  nonempty value per series and again on the first payload published from
+  each subsequent block. A partial batch keeps its pins until delivery or
+  discard. Duplicate selections share the same pins. Abort checks still
+  visit the retained rows before delivery.
+
+[ZdfOpenFailureTest](../../../zdf/test/ZdfOpenFailureTest.cc) counts
+notification and subscriber pins together on the live path. Replay counts
+only batch pins. All acquired delivery pins in these workloads were released.
+
+| Rows | Blocks across two series | Notification pins | Live batch pins | Replay pins |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 256 | 256 | 256 | 256 |
+| 256 | 512 | 512 | 512 | 512 |
+| 128 | 4 | 252 | 7 | 4 |
+| 256 | 4 | 508 | 7 | 4 |
+
+In the four-block cases, a null forces rollover and another null starts the
+second half of the batch. The full subscriber holds four blocks. A second
+subscriber selects one series and takes two pins in its first callback
+and one in its second. This exercises a new batch in the middle of a block.
+
+The Clang 21 Debug run passed all eight configured Zdf, ZdfPq and Zcomp
+suites. Memcheck reported zero errors and zero lost bytes for
+`ZdfOpenFailureTest`. That test checks both release orders on a committed
+row and verifies that aborting an update invalidates a held batch.
+The affected source and test translation units also passed Clang syntax
+checks with `Zdf_TEST` disabled.

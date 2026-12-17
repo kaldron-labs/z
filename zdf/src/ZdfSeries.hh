@@ -253,7 +253,7 @@ private:
   void fail(ZeException e);
   void complete(ReadResult result);
   bool readDirect(DirectEntry entry, ReadValue &value);
-  bool drainDirect(Ctrl &ctrl);
+  bool drainDirect(Ctrl &ctrl, Offset limit, Offset capacity);
 
   void read(ZuSpan<ReadValue> dest, Offset end, ReadDoneFn doneFn, bool keep = false) {
     m_dest = dest;
@@ -401,9 +401,12 @@ protected:
 
 private:
   template <bool Enabled = Direct, ZuIfT<Enabled && Direct, int> = 0>
-  Value written(DeliveryPins &pins, BlkData *&data) const {
-    data = m_written.row;
-    if (data) pins.pushOrdered(data);
+  Value written(DirectSlot &slot) {
+    if (m_written.row) {
+      slot.pin = DeliveryPin{m_written.row};
+      slot.first = !m_written.published;
+      m_written.published = true;
+    }
     return Decoder::span({0, m_written.payload});
   }
 
@@ -421,6 +424,7 @@ private:
 
   void encoder(Encoder encoder) {
     m_encoder = ZuMv(encoder);
+    if constexpr (Direct) m_written = {};
     m_ready = true;
   }
   bool writeTime(int64_t);
@@ -440,6 +444,7 @@ private:
   struct DirectWritten {
     ZuBSpan	  payload;
     BlkData	  *row = nullptr;
+    bool	  published = false;
   };
   using Written = ZuIf<Direct, DirectWritten, NoDirectData>;
   [[no_unique_address]]
@@ -1553,8 +1558,10 @@ private:
 	appended = writeBlock(writer, [this, writer, entry](Encoder &encoder) {
 	  ZuBSpan payload;
 	  if (!encoder.write(entry, payload)) return false;
-	  if (following())
-	    writer->m_written = {payload, !entry.tag && payload ? m_lastBlkData.ptr() : nullptr};
+	  if (following()) {
+	    writer->m_written.payload = payload;
+	    writer->m_written.row = !entry.tag && payload ? m_lastBlkData.ptr() : nullptr;
+	  }
 	  return true;
 	});
       });
@@ -2363,7 +2370,7 @@ inline void Reader<Decoder>::drain()
     auto offset = m_blkFirst + m_decoder.offset();
     if constexpr (Direct) {
       for (; offset < m_next; ++offset) m_decoder.next();
-      if (!drainDirect(ctrl)) return;
+      if (!drainDirect(ctrl, blockEnd < end ? blockEnd : end, capacity)) return;
     } else {
       if (m_next > offset && !m_decoder.seek(m_next - offset)) {
 	fail(m_series->readError("seek within block", m_next));
@@ -2449,27 +2456,38 @@ inline bool Reader<Decoder>::readDirect(DirectEntry entry, ReadValue &value)
 }
 
 template <typename Decoder>
-inline bool Reader<Decoder>::drainDirect(Ctrl &ctrl)
+inline bool Reader<Decoder>::drainDirect(Ctrl &ctrl, Offset limit, Offset capacity)
 {
-  auto entry = m_decoder.next();
-  if (m_direct.externalPins) {
-    if (entry.tag) {
-      fail(m_series->readError("encoded dataframe value", m_next));
-      return false;
+  if (capacity) {
+    auto remaining = capacity - m_filled;
+    if (limit - m_next > remaining) limit = m_next + remaining;
+    // The cursor protects this whole fill. Take one independent batch pin
+    // before advancing the cursor or handing the spans to a callback.
+    bool borrowed = false;
+    if (m_direct.externalPins) {
+      for (; m_next < limit; ++m_next) {
+	auto entry = m_decoder.next();
+	if (ZuUnlikely(entry.tag)) {
+	  fail(m_series->readError("encoded dataframe value", m_next));
+	  return false;
+	}
+	borrowed |= bool(entry.payload);
+	m_direct.spanDest[m_filled++] = Decoder::span(entry);
+      }
+    } else {
+      for (; m_next < limit; ++m_next) {
+	auto entry = m_decoder.next();
+	ReadValue value;
+	if (!readDirect(entry, value)) return false;
+	borrowed |= !entry.tag && entry.payload.length();
+	m_dest[m_filled++] = ZuMv(value);
+      }
     }
-    if (entry.payload.length()) m_direct.pins.pushOrdered(m_blkData);
-    m_direct.spanDest[m_filled++] = Decoder::span(entry);
-    ++m_next;
+    if (borrowed) m_direct.pins.pin(m_blkData);
     return true;
   }
+  auto entry = m_decoder.next();
   ReadValue value;
-  if (m_dest.length()) {
-    if (!entry.tag && entry.payload.length()) m_direct.pins.pushOrdered(m_blkData);
-    if (!readDirect(entry, value)) return false;
-    m_dest[m_filled++] = ZuMv(value);
-    ++m_next;
-    return true;
-  }
   DeliveryPin pin{!entry.tag && entry.payload.length() ? m_blkData.ptr() : nullptr};
   if (!readDirect(entry, value)) return false;
   ++m_next;

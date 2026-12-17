@@ -44,6 +44,8 @@ The subsequent implementation review reproduced a purge that skipped 512
 unread blocks. The [repair plan](repair.md) covers that defect, delivery and
 storage costs, naming, dependency cleanup and false positives in `zverify`.
 The [repair verification](repair-verification.md) records the test results and workload counts.
+The [callback pin follow-up](repair-verification.md#callback-pins) uses Zdb's
+pin count and explicit block boundaries to remove delivery row comparisons.
 
 ## Review against Zdf 02a1046b7
 
