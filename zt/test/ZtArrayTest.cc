@@ -26,7 +26,7 @@
 #include <zof/ZtHexDump.hh>
 #include <zof/ZtCase.hh>
 
-// @z{disable: allocation_in_loop}
+// @z{disable: allocation_in_loop array_heap_id}
 
 #ifdef _MSC_VER
 #pragma warning(disable:4355)
