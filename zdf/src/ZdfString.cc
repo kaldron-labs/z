@@ -375,6 +375,10 @@ void SymSeries::read(
   if (first == MaxOffset) first = end;
   if (!dest.length() || first >= end) { done(ReadRange{0, first}); return; }
   ZmRef<Reader> reader;
+  if (cursor && *cursor && (*cursor)->series() == this && (*cursor)->physical()->m_doneFn) {
+    done(m_codes->readError("overlapping cursor read", first));
+    return;
+  }
   if (cursor && *cursor && (*cursor)->series() == this &&
       (*cursor)->reading() && (*cursor)->offset() == first) {
     reader = *cursor;

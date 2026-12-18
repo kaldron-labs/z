@@ -6,19 +6,36 @@ third process, and reopens the imported frames in a fourth. It needs the
 SQLite store and ZdfPq. AAPL has a USD constant, and MSFT has only its ID
 and series.
 
-The `CODEC` frame has 2,049 rows. The driver saves it four times, once
-with the codec omitted and once each with Raw, Zstd and Snappy. Each file
+The `CODEC` frame has 2,049 rows. The driver saves it five times, once
+with the codec omitted and once each with Raw, Zstd, Snappy and LZ4_RAW. Each file
 loads into its own namespace. After reopening SQLite the test checks the
 schema, ID, USD constant, timestamps, high-entropy trade counts, alternating
 price nulls, negative zero and an entirely null decimal series. The log
 reports submission-to-completion time in nanoseconds and output bytes for
-the three explicit choices. These measurements have no pass threshold.
+the four explicit choices. These measurements have no pass threshold.
 
-The native scenario also attempts to export an integer wider than INT64 to
-an existing output path. It passes `Compression::N` over the default export,
-checks that exactly one error arrives on the frame shard and compares the
-file bytes before and after the call. The next process must still read
-both original outputs.
+The native scenario saves the same signed and unsigned 128-bit columns in
+both `Clamp` and `Null` mode. Three rows exercise the excluded 64-bit
+sentinels, a larger signed value, null and usable endpoints. Another 1,026
+rows repeat this sequence across a group boundary. The suite checks the
+conversion counts and reopens both outputs after importing them into
+separate namespaces. A second frame combines an out-of-range constant,
+a wide value in an Int32 field, and a required timestamp one nanosecond
+above the signed 64-bit Unix limit. Both modes report 1,027 adjustments
+across its 1,025 rows.
+
+The driver rejects an invalid mode and codec. With `Z_DF_TEST` it also
+injects failure after writing a dictionary page and just before publication.
+A separate 64-row fixture inserts at rank zero after the exporter has
+processed the first 32 rows. The save must fail before returning the
+shifted boundary row a second time. The driver checks callback counts,
+shard, processed rows, temporary file cleanup and the previous output bytes. The last four timing samples in this
+configuration use PLAIN encoding as a control. Set `ZDF_PQ_MEASURE=1` to
+log preparation time through encoding selection for each full chunk,
+excluding the file write. Scratch bytes sum live scratch capacities and
+the retained page header and compressed buffers. In the CODEC fixture
+slots 0 and 1 repeat text, slots 2 and 3 are unique, slot 4 has repeated
+and distinct floating values and slot 5 is all null.
 
 Set `ZDF_PQ_AAPL` to the absolute path of the pinned AAPL file to also test
 its 846-row import and export across processes. A typed scan checks the

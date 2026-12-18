@@ -13,7 +13,7 @@
 #include <zof/ZdfLib.hh>
 #endif
 
-#include <zof/ZuDecimal.hh>
+#include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuUnion.hh>
 #include <zof/ZuSemVer.hh>
@@ -52,6 +52,8 @@ namespace SeriesType {
 struct DictLimits {
   uint32_t	dictEntries = 65536;
   uint64_t	dictBytes = 4194304;
+  uint64_t	readBytes = 269297152;
+  uint32_t	readFills = 64;
 };
 
 ZuDerive(DictString, (ZtString<ZtStringHeapID<"Zdf.Dict.String">>));
@@ -73,7 +75,45 @@ struct FrameKey {
 
 ZtEnumNS(ZdfAPI, OpenMode, int8_t, FindOnly, CreateIfMissing);
 
-using OpenEpoch = ZuUnion<void, ZuTime>;
+using OpenEpoch = ZuUnion<void, ZuDateTime>;
+ZtEnumNS(ZdfAPI, ExportMode, int8_t, Clamp, Null);
+
+struct WriteSeries {
+  SeriesIndex	destination;
+  unsigned	sourceSlot;
+};
+
+struct DFIOContext {
+  uint64_t			overflows = 0;
+  uint64_t			underflows = 0;
+  uint64_t			roundings = 0;
+  uint64_t			inRows = 0;
+  uint64_t			outRows = 0;
+  ZuUnion<void, ZeException>	error;
+};
+
+struct DFReaderContext : public DFIOContext {
+  Offset	next = MaxOffset;
+};
+
+struct WriteField {
+  unsigned	sourceSlot;
+  int		element;
+  FrameString	name;
+};
+using WriteLayout = ZtArray<WriteField, ZtArrayHeapID<"Zdf.WriteLayout">>;
+
+struct DFWriteContext : public DFIOContext {
+  Offset	retryOffset = MaxOffset;
+  Offset	rank = MaxOffset;
+  Offset	preRows = MaxOffset;
+  SeriesIndex	series = NoSeries;
+  bool		partial = false;
+  bool		retryable = false;
+  FrameKey	key;
+  ZuSemVer	version;
+  WriteLayout	layout;
+};
 
 struct ReadRange {
   Offset	filled;
@@ -89,7 +129,7 @@ using BlkCount = uint16_t;		// count of values within a block
 
 using Event = ZeException;			// monomorphic ZeEvent
 
-inline ZuTime DefltEpoch() { return {"2020/01/01"}; }	// default epoch
+inline ZuDateTime DefltEpoch() { return {2020, 1, 1}; }	// default epoch
 
 } // namespace Zdf
 

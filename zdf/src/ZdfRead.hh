@@ -36,10 +36,14 @@ using SeriesBuffer = ZuUnion<
   ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>,
   ZuSpan<ZuCSpan>, ZuSpan<ZuBSpan>>;
 using ReadSeries = ZuTuple<SeriesIndex, SeriesBuffer>;
+using DFReadDoneFn = ZmFn<
+  void(const DFReaderContext &), ZmFnHeapID<"Zdf.Frame.ReadDoneFn">>;
 using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 
 // Bind repeated destinations to the first selection of their direct series.
 class DirectSelection {
+friend struct ReadJoin;
+friend class FollowCtrl;
 public:
   void init(const DataFrame &frame, ZuSpan<const ReadSeries> selection);
   unsigned runs() const { return m_runs; }
@@ -182,7 +186,8 @@ friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
 public:
   ~FollowCtrl() override;
-  Offset offset() const { return m_next; }
+  const DFReaderContext &context() const { return m_context; }
+  Offset offset() const { return m_context.next; }
   bool stopped() const { return m_stopped; }
   bool paused() const { return m_paused; }
   void pause();
@@ -192,6 +197,7 @@ public:
   void notify();
 
 private:
+  bool reserve(uint64_t bytes);
   void start();
   void detach();
   void settle();
@@ -201,7 +207,7 @@ private:
   void locate();
   void located(Offset, LocateResult);
   void load(Offset, Offset);
-  void loaded(ReadResult);
+  void loaded(const DFReaderContext &);
   void onTuple(Offset, ZuSpan<const SeriesValue>, ZuSpan<const DirectSlot>);
   void deliver(Offset, unsigned, ZuSpan<const SeriesValue> = {});
   void append(Offset, ZuSpan<const SeriesValue>, ZuSpan<const DirectSlot>);
@@ -221,7 +227,11 @@ private:
   ErrorFn		m_error;
   StopFn		m_stopFn;
   SeriesValue		m_key;
-  Offset		m_next = 0;
+  DFReaderContext	m_context;
+  uint64_t		m_charge = 0;
+  Offset		m_shift = 0;
+  bool			m_live = false;
+  bool			m_liveBatch = false;
   Offset		m_capacity = ReadBatch::Size;
   Offset		m_replayEnd = 0;
   Offset		m_searchEnd = MaxOffset;

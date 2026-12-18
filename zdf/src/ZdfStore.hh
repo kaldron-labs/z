@@ -138,7 +138,7 @@ private:
 
   template <typename Series>
   void insertSeries(
-    Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn,
+    Shard shard, IDString name, ZuDateTime epoch, OpenSeriesFn<Series> fn,
     Compression::T compression = Compression::Raw)
   {
     auto id = allocSeriesID();
@@ -167,7 +167,7 @@ private:
 
   template <typename Series, bool Create>
   void openSeries_(
-    Shard shard, IDString name, ZuTime epoch, OpenSeriesFn<Series> fn,
+    Shard shard, IDString name, ZuDateTime epoch, OpenSeriesFn<Series> fn,
     Compression::T compression = Compression::Raw)
   {
     run(shard, [
@@ -211,11 +211,11 @@ public:
     OpenSeriesFn<Series<Decoder>> fn)
   {
     openSeries_<Series<Decoder>, Create>(
-      shard, ZuMv(name), ZuTime{0}, ZuMv(fn));
+      shard, ZuMv(name), ZuDateTime{0}, ZuMv(fn));
   }
   template <bool Create>
   void openTimeSeries(
-    Shard shard, IDString name, ZuTime epoch,
+    Shard shard, IDString name, ZuDateTime epoch,
     OpenSeriesFn<TimeSeries> fn)
   {
     openSeries_<TimeSeries, Create>(
@@ -227,7 +227,7 @@ public:
     Shard shard, IDString name, OpenSeriesFn<SymSeries> fn)
   {
     openSeries_<SymSeries, Create>(
-      shard, ZuMv(name), ZuTime{0}, ZuMv(fn));
+      shard, ZuMv(name), ZuDateTime{0}, ZuMv(fn));
   }
 
   template <bool Create>
@@ -236,7 +236,7 @@ public:
     Compression::T compression = Compression::Raw)
   {
     openSeries_<StrSeries, Create>(
-      shard, ZuMv(name), ZuTime{0}, ZuMv(fn), compression);
+      shard, ZuMv(name), ZuDateTime{0}, ZuMv(fn), compression);
   }
 
   template <bool Create>
@@ -245,8 +245,11 @@ public:
     Compression::T compression = Compression::Raw)
   {
     openSeries_<ByteSeries, Create>(
-      shard, ZuMv(name), ZuTime{0}, ZuMv(fn), compression);
+      shard, ZuMv(name), ZuDateTime{0}, ZuMv(fn), compression);
   }
+
+  bool reserveRead(Shard, uint64_t bytes, unsigned fills);
+  void releaseRead(Shard, uint64_t bytes, unsigned fills);
 
   DictLimits dictLimits() const { return m_dictLimits; }
   ZdbTable<DB::Dict> *dictTbl() const { return m_dictTbl; }
@@ -267,6 +270,12 @@ private:
 private:
   Zdb				*m_db = nullptr;
   ZmAtomic<int>		m_state = StoreState::Uninitialized;
+  struct ReadUsage {
+    uint64_t	bytes = 0;
+    unsigned	fills = 0;
+  };
+  using ReadShards = ZtArray<ReadUsage, ZtArrayHeapID<"Zdf.Store.ReadShards">>;
+  ReadShards			m_readUsage;
   DictLimits			m_dictLimits;
   Zi::Path			m_libdir;
   ZuPtr<Codecs>			m_codecs;

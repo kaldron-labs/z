@@ -14,6 +14,7 @@ make -C zdf test
 | `ZdfSeriesTest` | Integer and decimal reads, later-block lookup, resumed append, purge and abort recovery, cold block failures, and reader cancellation |
 | `ZdfTest` | Typed buffers and keys, retention, direct writer notifications, reentrant appends, and repair |
 | `ZdfFloatTest` | Mixed integer and floating-point projections, indexed continuations, and native, runtime and bulk subscribers |
+| `ZdfWriteSeriesTest` | Native vector bindings, range coverage, mixed append and insert batches, explicit ranks and retry after per-field failures |
 | `ZdfStatsTest` | Incremental statistics, including count and extrema |
 
 `ZdfFloatTest` follows an index into unequal buffers, pauses during
@@ -21,6 +22,13 @@ replay and checks consecutive offsets across the captured replay end.
 It covers full and partial live batches, nested writes, zero-capacity
 rejection and cancellation with a pending flush. `ZdfTest` follows a
 timestamp into label and integer buffers across an implicit null prefix.
+
+`ZdfWriteSeriesTest` splits 39 observations at every boundary, including
+a 32-row batch followed by seven rows in fresh buffers. The first six
+observations have duplicate keys. Historical reads must return rows
+5, 4, 1, 2, 3 and 6. Instrumented builds also check binding and getter
+counts and interrupt the same append or late insertion twice before
+retrying it to completion.
 
 The integer series tests cover nulls, both usable signed 128-bit limits,
 wrapping predictor differences and a difference with the null bit pattern.
@@ -87,11 +95,13 @@ verify ID recovery across value families, ID exhaustion and retained
 offsets after purge.
 
 A mixed dataframe scenario stores an indexed `Int128` sequence, a decimal,
-a timestamp and a floating-point value. After restart, `locate()` finds the
+a UTC timestamp, a floating-point value, a keyed label, a duration and a
+Boolean. Durations include zero, a negative fraction and null. After
+restart, `locate()` finds the
 first of two identical keys spanning the 4,096-value boundary. The
 follower replays both tuples and delivers one subsequent live append at
 offset 4,097. A final process verifies that all 4,098 tuples persist and
-checks the last three through the restored runtime schema.
+checks all seven fields through the restored runtime schema.
 
 See [ZdbSL](../../zdb_sl/README.md) for backend configuration.
 
@@ -110,9 +120,9 @@ budgets. It compares native owning fields with runtime
 tuples, including a frame ID and constant. `ZdfTest` checks time and
 offset projections, label addresses through dictionary growth, historical
 and live subscriptions, reentrancy and cancellation. A tail `insertAt()`
-delivers a live tuple whose callback appends another tuple. The test stops
-all followers before inserting historical tuples and checks the result
-with a new reader.
+delivers a live tuple whose callback appends another tuple. A native follower stays live across two prefix edits and a block split.
+It skips all three inserts and sees the next append once. A fresh reader
+checks the edited sequence.
 
 `ZdfPersistenceTest` reopens each disposable SQLite store in fresh
 processes. The string scenarios check a resumed partial tail, a dictionary
@@ -195,3 +205,31 @@ The pin workloads include one value per block and densely packed values
 with two overlapping subscribers. They cover nulls at rollover and at the
 start of a batch within a block. The test log records counts at each
 queue depth and batch size.
+
+For focused Valgrind runs, set `ZDF_TEST_DIRECT=1` on the instrumented
+`ZdfOpenFailureTest` process. It runs direct read and save failures,
+delayed joins, overlapping saves, frame visits and pin workloads.
+The full suite also checks large stores and sizing.
+
+The `readLimits` case logs peak shard usage. Two reads each select 1,024 rows from
+one or 32 distinct binary columns. Each payload occupies 4,093 bytes.
+The fixture holds completions until the fills overlap, records peak
+charged bytes and fills, and checks each limit at its peak and one unit
+on either side. It also cancels a follower while a fill is held. Every
+run checks that all charges return to zero. Separate delayed joins cross
+a successful insert and a partial insert that requires repair.
+
+### Measuring bulk writes
+
+With `Z_DF_TEST=ON`, set `ZDF_WRITE_BENCH=1` for `ZdfWriteSeriesTest`.
+It compares a reused tuple, scalar getters over the input columns and
+bound vectors. It reports 100 submissions of 32 rows for each combination
+of width, ordering and follower state. See the
+[measurement notes](../../arc/zdf/020_write_series/writer_measurements.md)
+for the scope of each counter.
+
+For a focused Valgrind run, use `ZDF_TEST_DIRECT=1` with
+`ZdfOpenFailureTest` and the registered plugin directory. Run the full
+CTest suite for the two overlapping 32-column reads and limit checks.
+Set `ZDF_FAIL_CATALOG=1` for a separate `ZdfStoreTest` process to test
+loss of the catalog during a prefix edit.

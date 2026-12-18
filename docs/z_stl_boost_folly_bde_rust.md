@@ -6304,8 +6304,10 @@ logical offset, so a query can select just price and size from a stream of ticks
 buffers of `int128_t`, `ZuDecimal`, `double`, `ZuCSpan` or `ZuBSpan`.
 Dataframes group named series by offset. Text and byte spans borrow
 storage through callback return. Copy the payload to retain it.
-Standalone direct series deliver `Zdf::CArray` or `Zdf::BArray`.
-Call `own()` before keeping a raw shadow. Readers receive individual values from a series or tuples from
+Standalone direct series deliver the same borrowed spans.
+Bind columns once with `Zdf::WriteSeries` and submit successive batches
+through `DFWriter`. Readers receive individual values from a series or tuples from
 a dataframe. Integer and decimal series have separate codecs, each with optional delta or
 delta-of-delta prediction. Doubles use Chimp. Time series store delta-coded
-decimal seconds from an epoch and expose `ZuTime` in timestamp bindings.
+decimal seconds from an epoch and expose `ZuDateTime` in timestamp bindings.
+Use `ZuTime` for signed intervals.

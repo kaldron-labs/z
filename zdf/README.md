@@ -18,6 +18,7 @@ scan history and continue receiving live values after a caught-up signal.
 ## Features
 
 - Dataframe reads and writes for native C++ objects and runtime tuples.
+- Bound column writes with source-ordered inserts and explicit retry.
 - Standalone `int128_t`, `ZuDecimal` and `double` series, plus `TimeSeries` for timestamps.
 - Dictionary-compressed symbols and direct text and binary series.
 - Optional per-value LZ4, Snappy or Zstandard compression for standalone
@@ -60,7 +61,7 @@ The principal types are:
 - `Zdf::Series<Decoder>` and `Zdf::TimeSeries`: independently openable series.
 - `Zdf::StringSeries` exposes symbols as borrowed `ZuCSpan` labels.
 - `Zdf::StrSeries` and `Zdf::ByteSeries` expose direct values as
-  `Zdf::CArray` and `Zdf::BArray`.
+  borrowed `ZuCSpan` and `ZuBSpan` values.
 - `Zdf::Writer<Decoder>`: one append session for one series.
 - `Zdf::Reader<Decoder>` and `Reader::Ctrl`: asynchronous read stream and its
   callback control interface.
@@ -77,7 +78,7 @@ using namespace ZuFieldProp;
 
 struct Tick {
   uint64_t	seqNo;
-  ZuTime	time;
+  ZuDateTime	time;
   double	price;
   int64_t	size;
   ZuCSpan	venue;
@@ -87,7 +88,7 @@ struct Tick {
 
 ZfStruct(, Tick,
   (seqNo,	(Ctor<0>, Series, Index, Delta),			UInt64),
-  (time,	(Ctor<1>, Series, Index, Delta, Deflt<"2020/01/01"_z>),	Time),
+  (time,	(Ctor<1>, Series, Index, Delta, Deflt<"2020/01/01"_z>),	DateTime),
   (price,	(Ctor<2>, Series),					Float),
   (size,	(Ctor<3>, Series, Delta),				Int64),
   (venue,	(Ctor<4>, Series, Keys<1>),				String),
@@ -106,7 +107,9 @@ zero-based position. The same key and shard mapping apply across versions.
 | `Int8` through `Int128`, `UInt8` through `UInt128` | `int128_t` | `IntDecoder` | plain, `Delta`, `Delta2` |
 | `Decimal` | `ZuDecimal` | `DecimalDecoder` | plain, `Delta`, `Delta2` |
 | `Float` | `double` | `FloatDecoder` (Chimp) | built in |
-| `Time` | decimal seconds in bulk reads, `ZuTime` in object callbacks | `DecimalDecoder` | delta |
+| `Bool` | `int128_t` zero or one | `IntDecoder` | plain, `Delta`, `Delta2` |
+| `DateTime` | epoch-relative decimal seconds, `ZuDateTime` in object callbacks | `DecimalDecoder` | delta |
+| `Time` | signed decimal seconds, `ZuTime` in object callbacks | `DecimalDecoder` | plain, `Delta`, `Delta2` |
 | `String` in any key | dictionary code on disk, `ZuCSpan` on read | `IntDecoder` | plain |
 | `String` outside all keys | direct text, `ZuCSpan` on read | direct | plain |
 | `Bytes` | direct binary, `ZuBSpan` on read | direct | plain |
@@ -147,7 +150,12 @@ is `IntDecoder`. Each decoder exposes its matching encoder as `Decoder::Encoder`
 Time series store epoch-relative nanoseconds as scale-18 decimal seconds.
 The mantissa is the nanosecond offset multiplied by 10⁹.
 `TimeSeries::time(ZuDecimal)` recovers the exact nanosecond offset and
-returns the corresponding `ZuTime`.
+returns the corresponding `ZuDateTime`. A missing timestamp or an
+offset outside 0 through `INT64_MAX` nanoseconds fails validation.
+A `Time` field holds a duration independent of the epoch. Negative
+fractions, zero and null remain distinct. Only an indexed `DateTime`
+can serve as the primary timestamp. Existing timestamp declarations
+must change from `Time` to `DateTime`.
 
 Supply UTF-8 without a byte order mark (BOM). The caller is responsible
 for encoding. Zdf neither validates UTF-8 nor handles a BOM. Nonempty
@@ -159,8 +167,9 @@ consume no dictionary entry. Direct text and binary values accept up to
 
 Symbol, direct text and binary series reject `Index`, `Delta` and
 `Delta2`. Codes follow first use. Select tuples by a numeric or time
-index. Boolean, `CString`, `DateTime`, UDT and vector fields remain
-outside the supported series type set. The
+index. Zdf excludes `CString` and `CStringVec`. Convert UDTs to
+supported scalar fields before storage. Vector fields describe batch
+inputs. The
 [Parquet adapter](../zdf_pq/README.md) excludes all three varying
 text and binary representations.
 
@@ -251,6 +260,16 @@ database, call `store->final()` to release table references, finalize `Zdb`,
 and stop the multiplexer. Use `Store::close()` to stop admission on database
 deactivation.
 
+### Reader limits
+
+Set `readBytes` and `readFills` beside `threads` to limit each shard's
+direct read storage and simultaneous fills. Defaults are 269,297,152 bytes and 64 fills. Use positive 64-bit and
+32-bit unsigned counts respectively. Distinct direct selections consume
+payload and descriptor space. A read that exhausts either limit stops
+launching fills and reports an error after outstanding work settles.
+Keep the supplied buffers valid during cancellation and through
+completion. Reservations last through delivery or cancellation drain.
+
 ### String dictionary limits
 
 Set these optional positive counts beside `threads` on the node passed to
@@ -322,7 +341,7 @@ store->openDF({"market", "ticks"}, ZuSemVer{1, 0, 0},
     if (!df) return;
     df->read<Tick>(0, 1, [](Zdf::Offset, const Tick &tick) {
       // Use the first tick here.
-    }, [](Zdf::ReadResult result) {
+    }, [](const Zdf::DFReaderContext &result) {
       // Check for an error or an empty dataframe.
     });
   });
@@ -340,6 +359,7 @@ series. Versions stay fixed during an application run. Major-version
 migration is outside the catalog contract.
 
 Declare a named frame ID with `Keys<0>` on a non-series `String` field.
+Use `String` for text constants too. `CString` is unsupported.
 Its value comes from the name in the frame key. Key 0 may also contain
 series fields. A non-series field outside key 0, including a field in a
 secondary key, is a constant. For additional non-series
@@ -356,7 +376,7 @@ The catalog stores the additional values in a `constants` object inside
 the frame JSON. Existing stores can reopen frames created before that object
 was introduced.
 
-Catalog opens and writers check the exact stored representation of each
+Catalog opens check the exact stored representation of each
 series. An older unkeyed `String` declaration backed by a symbol component
 fails to open. Use the earlier reader to export its values, then import
 them under a new name and the desired key masks. A text read projection
@@ -370,9 +390,12 @@ checks.
 Acquire a writer on the dataframe shard. Use `write<Tick>()` for a native
 object or `write()` for a `ZfVTuple` using the dataframe's schema. The
 writer checks the complete ordered series list once at acquisition.
+Integer bindings can vary in width and sign. All other logical types
+must match. A text binding uses the frame's key membership to choose
+dictionary or direct storage.
 
 ```cpp
-Tick tick{100, ZuTime{"2026/12/16"}, 101.5, 20, "XNAS", "New order", {}};
+Tick tick{100, ZuDateTime{2026, 12, 16}, 101.5, 20, "XNAS", "New order", {}};
 df->write<Tick>(
   [tick](Zdf::FrameWriter<Tick> writer) {
     if (writer.write(tick)) writer.stop([] { /* Writes have settled. */ });
@@ -402,11 +425,12 @@ When an insertion supplies a value inside that prefix, the series starts
 at the insertion rank and reads nulls up to the shifted old start. An ordered
 or time series rejects a present value in its implicit prefix.
 
-Inserting before the current end requires exclusive access during an
-offline load. Stop followers and finish reads on the dataframe and its
-series before starting. Zdf relies on the caller to keep readers away
-until insertion completes. At the current end, the writer checks key
-order and appends the tuple with the usual live notifications.
+Live readers skip historical inserts and receive later appends once.
+A fresh read includes the inserted rows. Historical joins recheck
+positions across edits. A partial insert blocks joined reads, even
+projections omitting the affected series, until the frame is repaired.
+Standalone series reads remain available. Insertion at the current end
+checks key order and sends the usual live notifications.
 
 The `LocateResult` callback can run inline, including on a successful
 append. Its `Offset` alternative gives the next rank after the inserted
@@ -414,6 +438,98 @@ tuple. The event alternative reports validation or save failure. A rejected
 block save closes the open frame and its series and signals Zdb's
 application failure handler. Wait for the writer's stop callback to drain
 local saves.
+
+## Writing batches with WriteSeries
+
+Bind a finished vector schema on the frame shard. Supply exactly one
+`WriteSeries{destination, sourceSlot}` per series. The destination is
+the zero-based index in `seriesList()`. The source slot is the field
+position in the batch schema. For example, a frame with series
+`event, size` can use this batch of columns in a different order.
+
+```cpp
+template <typename T>
+using Values = ZtArray<T, ZtArrayHeapID<"App.Batch">>;
+struct Batch {
+  Values<int64_t>          size;
+  Values<Zdf::FrameString> id;
+  Values<ZuDateTime>       event;
+};
+ZfStruct(, Batch,
+  (size,,  Int64Vec),
+  (id,,    StringVec),
+  (event,, DateTimeVec));
+
+const Zdf::WriteSeries bindings[]{{0, 2}, {1, 0}};
+df->write(ZfSchema<Batch>::instance(), bindings, ZuMv(ready), ZuMv(error));
+```
+
+The caller can route rows by `id` before submission. Zdf ignores the
+unbound slot. A batch can also be a runtime `ZfVTuple`. Use the matching
+vector for each scalar field, such as `BytesVec` for `Bytes`. For
+`Bool`, use `UInt8Vec`. Every nonzero byte, including 255, means true.
+The same byte in a `UInt8` field means null.
+
+Keep the schema alive and unchanged until final stop. Zdf consumes the
+binding list during acquisition. Both `ready` and `error` are required.
+The ready callback receives a retained `ZmRef<Zdf::DFWriter>`.
+
+* Call `writer->submit(&batch, first, count, done)` to supply a range.
+  Zdf fetches each bound view once and checks that it covers the range.
+  A zero count allows a null batch. Keep the object, columns and payloads
+  alive through completion. The next submission can use new addresses
+  and a different row count.
+* Zdf consumes rows in source order. With a primary timestamp, an event
+  at or after the current tail appends. An earlier event goes before
+  the first equal or later timestamp. Without a primary timestamp,
+  `submit` appends every row. Use `writer->insertAt(rank, &batch, row, done)`
+  when supplying a known rank for one row.
+* A busy acquisition or overlapping submission returns false without
+  callbacks or changes to progress. An admitted submission completes
+  once, possibly inline. The caller can release its inputs in `done`
+  and immediately submit again. Call `stop(done)` for final release.
+
+### Completion and retry
+
+A `DFIOContext` reports input rows, accepted or delivered output rows,
+and `overflows`, `underflows` and `roundings` across all fields. An
+empty `error` means success. A conversion count alone does not make an
+operation fail. Adapters report adjustments where the original value
+is available. Exact native transfers add no adjustments. Exporters use
+`ExportMode::Clamp` or `ExportMode::Null` for optional out-of-range
+values. Required values clamp in either mode.
+
+The writer passes its `context()` as a `const DFWriteContext &` to
+`done`. Read it before starting another operation. Copy it to retain
+a snapshot. A new submission sets `inRows` to the requested count
+and resets `outRows`. Each accepted row advances `outRows` once.
+These counts differ from the handle's cumulative `rowsSubmitted()`
+and `rowsCompleted()`, which track mutation dispatch and local save
+completion. A successful submission releases input before pending
+appends necessarily reach local storage. Check the context again in
+the stop callback. Zdb owns durability.
+
+On failure the writer records the first exception and calls `error`
+once. Wait for `done` after component shutdown before inspecting
+`retryable`. The original source position is `retryOffset`. The
+destination `rank`, aligned count before the row (`preRows`) and
+failing `series` may be unknown. The corresponding sentinels are
+`MaxOffset` and `NoSeries`. The `partial` flag indicates that a field
+may already have advanced.
+
+If retryable, supply the same failed row and the remaining suffix to
+`writer->retry(&batch, first, count, done)`. Use the first position
+in the new buffer and a count of `inRows - outRows`. Progress continues
+from the accepted prefix. Keep other writers away from the frame and
+its series during recovery. A completed field has logical end
+`preRows + 1`. Zdf skips it without comparing values. A field still
+at `preRows` receives the missing write at the original rank. An
+inconsistent end or a storage failure prevents repair.
+
+To resume on a fresh handle after final stop, pass the saved context
+to `df->recover(schema, bindings, saved, ready, error)`. The frame key,
+version and binding layout must match. Start with `retry` using the
+unaccepted suffix. The fresh writer counts only this new input.
 
 <a id="reading-and-aligning-columns"></a>
 
@@ -426,7 +542,8 @@ For a bulk read of the tick dataframe, request `seqNo` and `size` as integers,
 | Series | Read buffer | Projected tuple field | Index key |
 | --- | --- | --- | --- |
 | Integer | `ZuSpan<int128_t>` | Declared integer width and sign | `int128_t` |
-| Decimal or time | `ZuSpan<ZuDecimal>` | `ZuDecimal` or `ZuTime` | `ZuDecimal` |
+| Boolean | `ZuSpan<int128_t>` | `bool` | `int128_t` |
+| Decimal, duration or timestamp | `ZuSpan<ZuDecimal>` | `ZuDecimal`, `ZuTime` or `ZuDateTime` | `ZuDecimal` |
 | Floating point | `ZuSpan<double>` | `double` | `double` |
 | Symbol or direct text | `ZuSpan<ZuCSpan>` | `String` | Unsupported |
 | Direct binary | `ZuSpan<ZuBSpan>` | `Bytes` | Unsupported |
@@ -435,8 +552,14 @@ Pass an ordered selection to dataframe `read`. Each `ReadSeries` pairs a
 series index with a `SeriesBuffer` holding a typed span. Search keys use
 `SeriesValue`. Mismatched buffers and null or mistyped search keys are
 rejected. `readBy` looks up an ordered index and `readTime` uses
-the primary timestamp. The finite completion returns either a `ReadRange`
-or a `ZeException`. Keep the buffers alive through completion.
+the primary timestamp. Keep buffers alive through completion.
+
+Dataframe reads and scans complete with a `const DFReaderContext &`
+valid through callback return. The inherited `inRows` counts the
+available range after lookup, retention and capacity limits. `outRows`
+counts complete delivered rows. Check `error` even after partial success.
+Resume at `next`, the first undelivered logical offset or `MaxOffset`
+while the position is unknown. Individual series still use `ReadResult`.
 
 For example, read one projected tuple starting at the first sequence at
 or above 100. Here `sequence`, `price`, `size` and `venue` are caller-owned
@@ -485,6 +608,11 @@ when the transfer finishes, or transfer from a separate owned buffer.
 Copy borrowed text and binary payloads during the callback even when pausing. Seeking or
 stopping discards any undelivered partial batch. The offset returned by
 `stop()` is the next undelivered position.
+
+A follower's `context()` exposes the same reader context with cumulative
+counts. Pausing keeps pending rows. While rows await delivery, `next`
+identifies the first pending offset. An insertion gap separates batches.
+Position changes across edits or explicit seeks do not count as deliveries.
 
 ### Following tuples
 
@@ -540,8 +668,8 @@ of replay. An indexed dataframe follower searches up to the end captured
 for that lookup and resumes there when the index grows. Null and NaN can
 appear in both historical and live values.
 Keep the control to pause, resume or stop. The stop callback runs after
-outstanding reads settle. After direct series repair, use the dataframe
-control's `notify()` to make completed tuples visible to its follower.
+outstanding reads settle. Only a fully accepted dataframe append
+triggers live tuple delivery. Independent series repair sends no tuple.
 
 ## Time series
 
@@ -558,7 +686,7 @@ provider to the writer. The provider runs once per attempted append.
 ```cpp
 auto event = df->seriesIndex("event");
 df->write<Quote>(event,
-  [](const Quote &) { return Zm::now(); },
+  [](const Quote &) { return ZuDateTime{Zm::now()}; },
   [quote](Zdf::FrameWriter<Quote> writer) {
     writer.write(quote);
     writer.stop();
@@ -614,15 +742,15 @@ the end captured at entry if no value qualifies, or a `ZeException`.
 A file or recovery loader can use `df->locate(index, key, done)` to find
 the first logical tuple offset whose indexed value is at least the key.
 Use `df->locateTime(time, done)` to search the primary timestamp with a
-`ZuTime`. Both callbacks receive the captured end followed by a
+`ZuDateTime`. Both callbacks receive the captured end followed by a
 `LocateResult`. If the search succeeds, pass the returned offset to
 `writer.insertAt(rank, tuple, done)`. A loader that already knows the
 rank can skip the search.
 
 Use `Writer::insertAt(rank, value, done)` on a standalone series. Here
 rank is a physical series offset. Inserting at the current end uses the
-append path. Earlier insertions require exclusive access with no readers
-until completion. Numeric inserts re-encode the affected block and split
+append path. Live readers skip earlier insertions. Numeric inserts
+re-encode the affected block and split
 it if the result exceeds the encoded byte or value count limit. Direct
 inserts preserve existing framed bytes and can produce up to three
 replacement blocks.
@@ -727,34 +855,22 @@ store->openByteSeries<false>(shard, "capture/packet", onCapture); // Raw writes
 ```
 
 The last session can read entries written in all sessions. Each entry
-keeps its original tag, including in a resumed tail or after an offline
+keeps its original tag, including in a resumed tail or after an
 insertion. A missing write codec fails the open before changing storage.
 A missing historical codec fails a read of its entry. An offset seek can
 skip that entry by its stored length to reach a later value.
 
-Standalone `seek` and `follow` deliver arrays by value. Bulk reads fill
-`ZuSpan<Zdf::CArray>` or `ZuSpan<Zdf::BArray>`. A raw value shadows
-pinned bytes through callback return. Treat that view as read-only.
-A compressed value decodes into its owned array and transfers that
-allocation to the callback or slot. Call `own()` to retain either kind.
-It copies a shadow and leaves an owned allocation in place.
+Standalone readers deliver borrowed spans for raw and compressed
+values alike. Bulk reads fill `ZuSpan<ZuCSpan>` or `ZuSpan<ZuBSpan>`.
+Copy any retained payload before callback return. Keeping the reader
+or the span slot does not extend the lifetime of the bytes.
 
 ```cpp
-// savedPacket and savedText outlive the readers.
-auto byteReader = bytes->seek(first, [&savedPacket](Zdf::BArray value) {
-  value.own();
-  savedPacket = ZuMv(value);
-});
-auto textReader = text->seek(first, [&savedText](Zdf::CArray value) {
-  value.own();
-  savedText = ZuMv(value);
+// savedText is an application-owned Zdf::FrameString.
+auto textReader = text->seek(first, [&savedText](ZuCSpan value) {
+  savedText.copy(value);
 });
 ```
-
-For bulk reads, call `own()` on each value you intend to keep before the
-completion callback returns. Retaining the `ReadRange` or reader does
-not extend the lifetime of a borrowed value. Direct series support
-positional reads and offline inserts.
 
 ## Retention and purge
 

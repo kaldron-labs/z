@@ -27,6 +27,9 @@
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfStore.hh>
 #include <zof/ZdfStats.hh>
+#ifdef Zdf_TEST
+#include <zof/ZdfTest.hh>
+#endif
 
 #include "ZdfTestCf.hh"
 #include "ZiTest.hh"
@@ -111,6 +114,9 @@ using FrameRef = ZmRef<DataFrame>;
 using TradeWriter = FrameWriter<Frame>;
 
 struct Test {
+#ifdef Zdf_TEST
+  bool			expectWriteError = false;
+#endif
   FrameRef		frame;
   TradeWriter		writer;
   ZmRef<FollowCtrl>	selection, native, runtime, wide;
@@ -131,7 +137,7 @@ struct Test {
   ZuBSpan		attachments[Capacity];
   BArray		saved;
   ReadRange		savedRange;
-  Offset		next = 0, replayEnd = 0;
+  Offset		next = 0, replayEnd = 0, replayStart = 0;
   unsigned		batches = 0, caught = 0;
 
   static double price(Offset offset) { return double(offset) * 0.125; }
@@ -203,10 +209,11 @@ struct Test {
       {qtyID, ZuSpan<int128_t>{qty}},
       {priceID, ZuSpan<double>{prices}}
     };
-    frame->readBy(seqID, int128_t{20}, inputs, [this](ReadResult result) {
-      ZdfTestCheck(result.is<ReadRange>());
-      if (result.is<ReadRange>()) {
-	auto [filled, next] = result.p<ReadRange>();
+    frame->readBy(seqID, int128_t{20}, inputs, [this](const DFReaderContext &result) {
+      ZdfTestCheck(!result.error.type());
+      if (!result.error.type()) {
+	auto filled = result.outRows;
+	auto next = result.next;
 	ZdfTestCheck(filled == 1 && next == 41);
 	ZdfTestCheck(qty[0] == 50 && prices[0] == price(40));
       }
@@ -214,12 +221,12 @@ struct Test {
 	{2, ZuSpan<int128_t>{qty}},
 	{1, ZuSpan<double>{prices}}
       };
-      frame->read(41, known, [this](ReadResult next) {
-	ZdfTestCheck(next.is<ReadRange>() && next.p<ReadRange>().next == 42);
+      frame->read(41, known, [this](const DFReaderContext &next) {
+	ZdfTestCheck(!next.error.type() && next.next == 42);
 	ZdfTestCheck(qty[0] == 51 && prices[0] == price(41));
 	const ReadSeries bad[]{{qtyID, ZuSpan<double>{prices}}};
-	frame->read(0, bad, [this](ReadResult invalid) {
-	  ZdfTestCheck(invalid.is<ZeException>());
+	frame->read(0, bad, [this](const DFReaderContext &invalid) {
+	  ZdfTestCheck(invalid.error.is<ZeException>());
 	  bulk();
 	});
       });
@@ -234,7 +241,7 @@ struct Test {
 
   void followBatches() {
     replayEnd = frame->count();
-    next = (replayEnd - 2 * Capacity - 4) & ~Offset{1};
+    next = replayStart = (replayEnd - 2 * Capacity - 4) & ~Offset{1};
     quantities[Capacity] = -1;
     const ReadSeries inputs[]{
       {qtyID, ZuSpan<int128_t>{quantities}},
@@ -258,6 +265,10 @@ struct Test {
   }
 
   void batch(FollowCtrl &ctrl, ReadRange range) {
+    const auto &progress = ctrl.context();
+    ZdfTestCheck(!progress.error.type() && progress.next == range.next &&
+      progress.inRows == progress.outRows && progress.outRows == range.next - replayStart &&
+      !progress.overflows && !progress.underflows && !progress.roundings);
     ZdfTestCheck(range.filled && range.filled <= Capacity && range.next == ctrl.offset());
     ZdfTestCheck(range.next == next + range.filled && quantities[Capacity] == -1);
     for (unsigned i = 0; i < range.filled; ++i, ++next) {
@@ -468,15 +479,25 @@ struct Test {
     auto info = frame->series<Series<FloatDecoder>>(priceID);
     ZdfTestCheck(info->write([this](auto writer) {
       ZdfTestCheck(writer->write(price(100)) && writer->write(price(101)));
+      writer->stop([this] { lengthenTail(); });
+    }, ZmFnPtr<&Test::error>{}));
+  }
+
+  void lengthenTail() {
+    // Keep the final series at the same end as the projected price.
+    // Only the delayed index should constrain the lookup.
+    auto tail = frame->series<ByteSeries>(attachmentID);
+    ZdfTestCheck(tail->write([this](auto writer) {
+      ZdfTestCheck(writer->write({}) && writer->write({}));
       writer->stop([this] { unmatched(); });
     }, ZmFnPtr<&Test::error>{}));
   }
 
   void unmatched() {
     const ReadSeries inputs[]{{priceID, ZuSpan<double>{prices}}};
-    frame->readBy(seqID, int128_t{100}, inputs, [this](ReadResult result) {
-      ZdfTestCheck(result.is<ReadRange>() && !result.p<ReadRange>().filled &&
-	result.p<ReadRange>().next == 100);
+    frame->readBy(seqID, int128_t{100}, inputs, [this](const DFReaderContext &result) {
+      ZdfTestCheck(!result.error.type() && !result.inRows && !result.outRows &&
+	result.next == 100 && !result.overflows && !result.underflows && !result.roundings);
       projected = handoffs = 0;
       const SeriesIndex ids[]{priceID};
       selection = frame->followBy(seqID, int128_t{100}, ids,
@@ -499,18 +520,135 @@ struct Test {
     });
   }
 
+  void liveEdits() {
+    store->openDF({"unit", "liveEdits"}, {1, 0, 0}, ZfSchema<Frame>::instance(),
+      OpenMode::CreateIfMissing, [this](FrameRef df) {
+	if (!df) { failure = "live edit frame open failed"; finish(); return; }
+	frame = ZuMv(df);
+	ZdfTestCheck(frame->write<Frame>([this](TradeWriter w) {
+	  writer = ZuMv(w);
+	  projected = 0;
+	  const ReadSeries inputs[]{
+	    {qtyID, ZuSpan<int128_t>{quantities, 3}},
+	    {messageID, ZuSpan<ZuCSpan>{messages, 3}}
+	  };
+	  selection = frame->follow(0, inputs,
+	    [this](FollowCtrl &ctrl, ReadRange range) {
+	      const auto &progress = ctrl.context();
+	      ZdfTestCheck(!progress.error.type() && range.next == ctrl.offset());
+	      ZdfTestCheck(range.filled == (projected ? 1 : 3));
+	      for (unsigned i = 0; i < range.filled; ++i, ++projected) {
+		ZdfTestCheck(projected < 4 && quantities[i] == "ABCF"[projected]);
+		ZdfTestCheck(messages[i].length() == 1 && quantities[i] == messages[i][0]);
+	      }
+	      ZdfTestCheck(progress.inRows == projected && progress.outRows == projected);
+	      if (projected == 4) {
+		ZdfTestCheck(ctrl.stop([this] { checkEdits(); }) == 6);
+	      }
+	    }, [this] {
+	      frame->run([this] {
+		ZdfTestCheck(writer.write({3, 3., 'A', {}, "A"}));
+		ZdfTestCheck(writer.write({4, 4., 'B', {}, "B"}));
+		ZdfTestCheck(writer.write({5, 5., 'C', {}, "C"}));
+		ZdfTestCheck(projected == 3 && selection->offset() == 3);
+		writer.insertAt(0, {2, 2., 'D', {}, "D"}, [this](LocateResult d) {
+		  if (d.type()) { error(d.p<1>()); return; }
+		  writer.insertAt(0, {1, 1., 'E', {}, "E"}, [this](LocateResult e) {
+		    if (e.type()) { error(e.p<1>()); return; }
+		    selection->pause();
+		    ZdfTestCheck(selection->context().outRows == 3 && selection->offset() == 5);
+		    selection->resume();
+		    ZdfTestCheck(writer.write({6, 6., 'F', {}, "F"}));
+		  });
+		});
+	      });
+	    }, ZmFnPtr<&Test::error>{});
+	}, [this](Event event) {
+#ifdef Zdf_TEST
+	  if (expectWriteError) { expectWriteError = false; return; }
+#endif
+	  error(ZuMv(event));
+	}));
+      });
+  }
+
+  void checkEdits() {
+    selection = {};
+    frame->read<Frame>(0, 6, [](Offset i, const Frame &row) {
+      ZdfTestCheck(i < 6 && row.seqNo == i + 1 && row.quantity == "EDABCF"[i]);
+      ZdfTestCheck(row.message.length() == 1 && row.message[0] == row.quantity);
+    }, [this](const DFReaderContext &result) {
+      ZdfTestCheck(!result.error.type() && result.inRows == 6 &&
+	result.outRows == 6 && result.next == 6);
+      frame->scan(frame->factory(), 0, 6, [](Offset i, ZuDateTime, const void *) -> Event {
+	if (i == 3) return ZeEXCEPT(Error, "ZdfFloatTest", "scan interruption");
+	return {};
+      }, [this](const DFReaderContext &result) {
+	ZdfTestCheck(result.error.type() && result.inRows == 6 &&
+	  result.outRows == 3 && result.next == 3);
+#ifdef Zdf_TEST
+	partialAppend();
+#else
+	finishEdits();
+#endif
+      });
+    });
+  }
+
+#ifdef Zdf_TEST
+  void partialAppend() {
+    // The flush posted for row 6 must not catch up through the unaccepted
+    // row 7, even though the selected column has already appended it.
+    projected = 0;
+    const ReadSeries inputs[]{{seqID, ZuSpan<int128_t>{qty}}};
+    selection = frame->follow(MaxOffset, inputs,
+      [this](FollowCtrl &ctrl, ReadRange range) {
+	ZdfTestCheck(!projected && range.filled == 1 && range.next == 7 && qty[0] == 7);
+	ZdfTestCheck(ctrl.context().outRows == 1);
+	++projected;
+      }, [this] {
+	frame->run([this] {
+	  ZdfTestCheck(writer.write({7, 7., 'G'}));
+	  TestState state;
+	  state.failWrite = priceID;
+	  expectWriteError = true;
+	  testState() = &state;
+	  ZdfTestCheck(!writer.write({8, 8., 'H'}));
+	  testState() = nullptr;
+	  ZdfTestCheck(!expectWriteError && writer.failed() && !projected);
+	  ZdfTestCheck(frame->seriesList()[seqID].end() == 8 &&
+	    frame->seriesList()[priceID].end() == 7);
+	  frame->run([this] {
+	    ZdfTestCheck(projected == 1 && selection->offset() == 7);
+	    selection->stop([this] {
+	      selection = {};
+	      finishEdits();
+	    });
+	  });
+	});
+      }, ZmFnPtr<&Test::error>{});
+  }
+#endif
+
+  void finishEdits() {
+    writer.stop([this] {
+      frame = {};
+      completed = 1;
+      finish();
+    });
+  }
+
   void finishShortIndex() {
     // Resume can require an asynchronous index lookup. Enqueue a finite query
     // for the new match before stopping the follower.
     const ReadSeries inputs[]{{priceID, ZuSpan<double>{prices}}};
-    frame->readBy(seqID, int128_t{100}, inputs, [this](ReadResult result) {
-      ZdfTestCheck(result.is<ReadRange>() && result.p<ReadRange>().next == 102);
+    frame->readBy(seqID, int128_t{100}, inputs, [this](const DFReaderContext &result) {
+      ZdfTestCheck(!result.error.type() && result.next == 102);
       ZdfTestCheck(projected == 1 && handoffs == 1);
       selection->stop([this] {
 	selection = {};
 	frame = {};
-	completed = 1;
-	finish();
+	liveEdits();
       });
     });
   }

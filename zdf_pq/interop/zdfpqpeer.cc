@@ -17,6 +17,8 @@
 #include <parquet/arrow/reader.h>
 #include <parquet/arrow/writer.h>
 #include <parquet/file_reader.h>
+#include <parquet/column_page.h>
+#include <parquet/column_reader.h>
 
 static constexpr int64_t Epoch = 1577836800000000000LL;
 static constexpr const char *Prices[] = {"open", "high", "low", "close", "volume"};
@@ -41,6 +43,28 @@ static auto table(const char *path, int64_t *size = nullptr)
   std::shared_ptr<arrow::Table> data;
   PARQUET_THROW_NOT_OK(reader->ReadTable(&data));
   return std::pair{data, reader->parquet_reader()->metadata()};
+}
+
+static bool pages(
+  parquet::ParquetFileReader &reader, int group, int index, bool dictionary, int rows)
+{
+  auto stream = reader.RowGroup(group)->GetColumnPageReader(index);
+  auto page = stream->NextPage();
+  if (dictionary) {
+    if (!page || page->type() != parquet::PageType::DICTIONARY_PAGE) return false;
+    auto dict = std::static_pointer_cast<parquet::DictionaryPage>(page);
+    if (dict->num_values() < 0 || dict->num_values() > rows ||
+	(dict->encoding() != parquet::Encoding::PLAIN &&
+	 dict->encoding() != parquet::Encoding::PLAIN_DICTIONARY)) return false;
+    page = stream->NextPage();
+  }
+  if (!page || page->type() != parquet::PageType::DATA_PAGE) return false;
+  auto data = std::static_pointer_cast<parquet::DataPage>(page);
+  auto encoding = data->encoding();
+  if (dictionary ? encoding != parquet::Encoding::RLE_DICTIONARY &&
+      encoding != parquet::Encoding::PLAIN_DICTIONARY : encoding != parquet::Encoding::PLAIN)
+    return false;
+  return data->num_values() == rows && !stream->NextPage();
 }
 
 static void write(const char *kind, const char *path)
@@ -68,7 +92,7 @@ static void write(const char *kind, const char *path)
     {"MSFT", "USD", 4, 12, 3.},
   };
   std::string_view name{kind};
-  bool isLate = name == "late";
+  bool isLate = name == "late", numeric = name == "numeric";
   auto rows = base;
   auto length = std::size(base);
   if (isLate) {
@@ -80,7 +104,7 @@ static void write(const char *kind, const char *path)
   } else if (name == "conflict") {
     rows = conflict;
     length = std::size(conflict);
-  } else if (name != "base") {
+  } else if (name != "base" && !numeric) {
     throw parquet::ParquetException("unknown fixture kind");
   }
 
@@ -114,16 +138,18 @@ static void write(const char *kind, const char *path)
     }), {s, c, t, n, p});
   PARQUET_ASSIGN_OR_THROW(auto sink, arrow::io::FileOutputStream::Open(path));
   auto codec = isLate ? parquet::Compression::SNAPPY : parquet::Compression::LZ4;
-  auto props = parquet::WriterProperties::Builder()
-    .compression(codec)
-    ->data_page_version(parquet::ParquetDataPageVersion::V1)
-    ->disable_dictionary()->enable_dictionary("symbol")->build();
+  parquet::WriterProperties::Builder builder;
+  builder.compression(codec)->data_page_version(parquet::ParquetDataPageVersion::V1);
+  if (numeric) builder.enable_dictionary();
+  else builder.disable_dictionary()->enable_dictionary("symbol");
+  auto props = builder.build();
   PARQUET_THROW_NOT_OK(parquet::arrow::WriteTable(*output, arrow::default_memory_pool(),
     sink, 2, props));
   PARQUET_THROW_NOT_OK(sink->Close());
 
   PARQUET_ASSIGN_OR_THROW(auto input, arrow::io::ReadableFile::Open(path));
-  auto meta = parquet::ReadMetaData(input);
+  auto reader = parquet::ParquetFileReader::Open(input);
+  auto meta = reader->metadata();
   int groups = meta->num_row_groups(), cols = meta->num_columns();
   int symbolCol = meta->schema()->ColumnIndex("symbol");
   if (groups != ((output->num_rows() + 1)>>1) || symbolCol < 0)
@@ -132,7 +158,9 @@ static void write(const char *kind, const char *path)
     auto group = meta->RowGroup(i);
     for (int j = 0; j < cols; ++j) {
       auto chunk = group->ColumnChunk(j);
-      if (chunk->compression() != codec || chunk->has_dictionary_page() != (j == symbolCol))
+      bool dictionary = numeric || j == symbolCol;
+      if (chunk->compression() != codec || chunk->has_dictionary_page() != dictionary ||
+	  !pages(*reader, i, j, dictionary, group->num_rows()))
 	throw parquet::ParquetException("unexpected fixture codec or dictionary");
     }
   }
@@ -261,7 +289,6 @@ static bool checkOutput(
     rows.emplace_back(t->value - Epoch, c->is_valid, c->is_valid ? c->value : 0,
       p->is_valid, p->is_valid ? std::bit_cast<uint64_t>(p->value) : 0);
   }
-  std::sort(rows.begin(), rows.end());
   return rows == expected;
 }
 
@@ -270,15 +297,93 @@ static bool verifyMixed(const char *aapl, const char *msft)
   using Limit = std::numeric_limits<int64_t>;
   auto bits = [](double n) { return std::bit_cast<uint64_t>(n); };
   return checkOutput(aapl, "AAPL", {
-    {0, true, Limit::min(), true, bits(7.25)},
+    {0, false, 0, true, bits(7.25)},
+    {1, true, 8, true, bits(8.)},
+    {1, true, 8, true, bits(8.)},
     {1, true, 3, true, bits(3.)},
-    {1, true, 8, true, bits(8.)},
-    {1, true, 8, true, bits(8.)},
     {2, true, Limit::max(), true, bits(-0.)},
     {3, false, 0, true, bits(9.)}
   }, true) && checkOutput(msft, "MSFT", {
     {0, true, 4, false, 0}, {1, true, 2, false, 0}, {2, true, 5, true, bits(12.)}
   }, true);
+}
+
+static bool verifyNumeric(const char *aapl, const char *msft)
+{
+  return checkOutput(aapl, "AAPL", {
+    {0, false, 0, true, std::bit_cast<uint64_t>(7.25)},
+    {2, true, INT64_MAX, true, std::bit_cast<uint64_t>(-0.)}
+  }, true) && checkOutput(msft, "MSFT", {
+    {0, true, 4, false, 0}, {1, true, 2, false, 0}
+  }, true);
+}
+
+static bool verifyBoundary(const char *path, std::string_view name)
+{
+  auto [data, meta] = table(path);
+  bool clamp = name == "low.pq";
+  auto time = column(*data, "timestamp", arrow::Type::TIMESTAMP);
+  auto count = column(*data, "trade_count", arrow::Type::INT32);
+  auto fixed = column(*data, "fixed", arrow::Type::INT64);
+  auto price = column(*data, "price", arrow::Type::DOUBLE);
+  auto close = column(*data, "close", arrow::Type::DECIMAL128);
+  if (data->num_rows() != 1025 || !sameTimestamp(*time) ||
+      data->schema()->GetFieldByName("timestamp")->nullable() ||
+      meta->num_row_groups() != 2) return false;
+  auto file = parquet::ParquetFileReader::OpenFile(path, false);
+  for (int group = 0; group < 2; ++group)
+    for (int i = 0; i < 6; ++i) {
+      auto chunk = meta->RowGroup(group)->ColumnChunk(i);
+      bool dictionary = !group && (i != 1 || clamp);
+      if (chunk->has_dictionary_page() != dictionary ||
+	  !pages(*file, group, i, dictionary, group ? 1 : 1024)) return false;
+    }
+  PARQUET_ASSIGN_OR_THROW(auto expected, arrow::Decimal128::FromString("1.250000000000000000"));
+  for (int i = 0; i < 1025; ++i) {
+    auto t = scalar<arrow::TimestampScalar>(*time, i);
+    auto a = scalar<arrow::Int32Scalar>(*count, i);
+    auto b = scalar<arrow::Int64Scalar>(*fixed, i);
+    auto p = scalar<arrow::DoubleScalar>(*price, i);
+    auto c = scalar<arrow::Decimal128Scalar>(*close, i);
+    if (!t->is_valid || t->value != INT64_MAX || a->is_valid != (clamp || i) ||
+	b->is_valid != clamp || (b->is_valid && b->value != -INT64_MAX) ||
+	(a->is_valid && a->value != (i ? 7 : INT32_MAX)) ||
+	!p->is_valid || std::bit_cast<uint64_t>(p->value) !=
+	  std::bit_cast<uint64_t>(i & 1 ? 0. : -0.) ||
+	!c->is_valid || c->value != expected) return false;
+  }
+  return true;
+}
+
+static bool verifyWide(const char *path, std::string_view name)
+{
+  auto [data, meta] = table(path);
+  bool clamp = name == "clamp.pq" || name == "many.pq";
+  auto rows = name == "many.pq" || name == "none.pq" ? 1026 : 3;
+  auto time = column(*data, "timestamp", arrow::Type::TIMESTAMP);
+  // Three 8-byte PLAIN labels tie a 13-byte dictionary header, an
+  // 8-byte entry and a 3-byte index stream. Both data headers are 17 bytes.
+  if (rows == 3) {
+    auto id = meta->RowGroup(0)->ColumnChunk(0);
+    if (id->has_dictionary_page() || id->total_compressed_size() != 41) return false;
+  }
+  auto value = column(*data, "value", arrow::Type::INT64);
+  auto size = column(*data, "size", arrow::Type::UINT64);
+  if (data->num_rows() != rows || !sameTimestamp(*time) ||
+      data->schema()->GetFieldByName("timestamp")->nullable() ||
+      !data->schema()->GetFieldByName("value")->nullable() ||
+      !data->schema()->GetFieldByName("size")->nullable()) return false;
+  for (int i = 0; i < rows; ++i) {
+    auto t = scalar<arrow::TimestampScalar>(*time, i);
+    auto a = scalar<arrow::Int64Scalar>(*value, i);
+    auto b = scalar<arrow::UInt64Scalar>(*size, i);
+    bool present = clamp || i % 3 == 2;
+    if (!t->is_valid || t->value != Epoch + i ||
+	a->is_valid != present || b->is_valid != (present && i % 3 != 1) ||
+	(a->is_valid && a->value != (i % 3 == 1 ? INT64_MAX : -INT64_MAX)) ||
+	(b->is_valid && b->value != UINT64_MAX - 1)) return false;
+  }
+  return true;
 }
 
 static bool checkNativePrice(const char *path)
@@ -305,7 +410,8 @@ static bool verifyNative(const char *withConstants, const char *noConstants)
 }
 
 static bool checkChunks(
-  const parquet::FileMetaData &meta, int64_t size, parquet::Compression::type codec)
+  const parquet::FileMetaData &meta, int64_t size, parquet::Compression::type codec,
+  parquet::ParquetFileReader &reader)
 {
   if (meta.num_row_groups() != 3 || meta.num_rows() != 2049 || meta.num_columns() != 6)
     return false;
@@ -320,8 +426,17 @@ static bool checkChunks(
       auto chunk = group->ColumnChunk(j);
       auto stored = chunk->total_compressed_size();
       auto expanded = chunk->total_uncompressed_size();
-      if (chunk->compression() != codec || chunk->num_values() != rows ||
-	  chunk->has_dictionary_page() || chunk->data_page_offset() != offset ||
+      bool dictionary = chunk->has_dictionary_page();
+      auto &encodings = chunk->encodings();
+      bool marked = std::find(encodings.begin(), encodings.end(),
+	parquet::Encoding::RLE_DICTIONARY) != encodings.end();
+      if (!pages(reader, i, j, dictionary, rows) || dictionary != marked ||
+	  (rows == 1 && dictionary) || ((j == 2 || j == 3 || j == 5) && dictionary) ||
+	  (raw && rows > 1 && j < 2 && !dictionary) ||
+	  (dictionary ? chunk->dictionary_page_offset() != offset ||
+	    chunk->data_page_offset() <= offset || chunk->data_page_offset() >= offset + stored :
+	    chunk->data_page_offset() != offset) ||
+	  chunk->compression() != codec || chunk->num_values() != rows ||
 	  stored <= 0 || expanded <= 0 || (raw && stored != expanded)) return false;
       if (rows == 1 && stored > expanded) grew = true;
       offset += stored;
@@ -343,7 +458,8 @@ static bool verifyCodec(const char *path, std::string_view name)
   else return false;
   int64_t size;
   auto [data, meta] = table(path, &size);
-  if (!checkChunks(*meta, size, codec)) return false;
+  auto file = parquet::ParquetFileReader::OpenFile(path, false);
+  if (!checkChunks(*meta, size, codec, *file)) return false;
   auto expected = arrow::schema({
     arrow::field("symbol", arrow::utf8(), false),
     arrow::field("currency", arrow::utf8()),
@@ -389,6 +505,9 @@ int main(int argc, char **argv)
       write(argv[2], argv[3]);
       return 0;
     }
+    if (op == "verify-boundary") return verifyBoundary(argv[2], argv[3]) ? 0 : 1;
+    if (op == "verify-wide") return verifyWide(argv[2], argv[3]) ? 0 : 1;
+    if (op == "verify-numeric") return verifyNumeric(argv[2], argv[3]) ? 0 : 1;
     if (op == "verify-aapl") return verifyAAPL(argv[2], argv[3]) ? 0 : 1;
     if (op == "verify-mixed") return verifyMixed(argv[2], argv[3]) ? 0 : 1;
     if (op == "verify-native") return verifyNative(argv[2], argv[3]) ? 0 : 1;

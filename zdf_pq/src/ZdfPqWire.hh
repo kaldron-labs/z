@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Internal Parquet metadata and row decoding.
+// Internal Parquet metadata and column decoding.
 
 #ifndef ZdfPqWire_HH
 #define ZdfPqWire_HH
@@ -13,6 +13,8 @@
 #include <zof/ZdfPqLib.hh>
 #endif
 
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
 #include <zof/ZuInt.hh>
 #include <zof/ZuPtr.hh>
 #include <zof/ZuSpan.hh>
@@ -78,15 +80,41 @@ struct Field {
   int		bitWidth = 0;
   bool		isSigned = true;
   bool		optional = false;
+
+  int code() const;
 };
 
-using Cell = ZuUnion<void, int128_t, double, ZuCSpan>;
+namespace Outcome {
+  enum { Exact, Overflow, Underflow, Rounding, Null };
+}
 
-struct Row {
+enum { BatchRows = 32 };
+
+template <typename T>
+struct Block {
+  T	values[BatchRows];
+};
+
+struct Values {
+  ZuUnion<
+    void, Block<int8_t>, Block<uint8_t>, Block<int16_t>, Block<uint16_t>,
+    Block<int32_t>, Block<uint32_t>, Block<int64_t>, Block<uint64_t>,
+    Block<double>, Block<ZuCSpan>, Block<ZuDecimal>, Block<ZuDateTime>
+  >		values;
+  uint8_t	outcomes[BatchRows];
+
+  template <typename T>
+  const T *data() const { return values.p<Block<T>>().values; }
+};
+
+struct Batch {
   unsigned		group = 0;
   uint64_t		index = 0;
-  ZuSpan<const Cell>	cells;
+  unsigned		length = 0;
+  ZuSpan<const Values>	columns;
   ZuCSpan		field;
+  ZeException		error; // deferred failure at index + length
+  unsigned		decoded = 0; // valid cells of a failed row, including a first-row fault
 };
 
 class Reader {
@@ -98,8 +126,12 @@ public:
   ZeException open(const Zi::Path &);
   ZuSpan<const Field> fields() const;
 
-  // Cell spans borrow storage until the next call.
-  ZuUnion<bool, ZeException> next(Row &);
+  uint64_t rows() const;
+  uint64_t rows(unsigned group) const;
+  bool time(unsigned index);
+
+  // Columns and their labels borrow storage until the next call.
+  ZuUnion<bool, ZeException> next(Batch &);
 
 private:
   class Impl;

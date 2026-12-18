@@ -10,6 +10,7 @@
 
 #include <zof/Zdf.hh>
 #include <zof/ZdfBytes.hh>
+#include <zof/ZdfStore.hh>
 
 namespace Zdf {
 
@@ -53,38 +54,94 @@ unsigned encodeDirect(
     ? frameDirect(entry, output) : 0;
 }
 
-template <typename Decoder, typename Array>
-static bool decodeDirect_(Zcomp::Codec *codec, DirectEntry entry, Array &output)
+int decodeDirect(Zcomp::Codec *codec, DirectEntry entry, ZuSpan<uint8_t> output)
 {
   auto payload = entry.payload;
-  if (payload.length() > DirectMaxLength || entry.tag > DirectMaxTag) return false;
+  if (payload.length() > DirectMaxLength || entry.tag > DirectMaxTag) return -1;
   if (!entry.tag) {
-    output -= Decoder::span(entry);
-    return true;
+    if (output.length() < payload.length()) return -1;
+    if (payload) memcpy(output.data(), payload.data(), payload.length());
+    return payload.length();
   }
-  if (!codec || !payload) return false;
-
+  if (!codec || !payload) return -1;
   auto estimate = codec->decompressLen(payload);
-  if (estimate <= 0) return false;
+  if (estimate <= 0) return -1;
   auto capacity = uint64_t(estimate < DirectMaxLength ? estimate : DirectMaxLength);
-  Array decoded(0, capacity, false);
-  auto written = codec->decompress(
-    {reinterpret_cast<uint8_t *>(decoded.data()), capacity}, payload);
+  if (capacity > output.length()) capacity = output.length();
+  if (capacity <= payload.length()) return -1;
+  auto written = codec->decompress({output.data(), capacity}, payload);
   if (written <= 0 || uint64_t(written) > capacity ||
-      uint64_t(written) <= payload.length()) return false;
-  decoded.length(written);
-  output = ZuMv(decoded);
+      uint64_t(written) <= payload.length()) return -1;
+  return written;
+}
+
+DeliveryPins &DeliveryPins::operator =(DeliveryPins &&src)
+{
+  clear();
+  m_pins = ZuMv(src.m_pins);
+  m_offsets = ZuMv(src.m_offsets);
+  m_bytes = ZuMv(src.m_bytes);
+  m_store = src.m_store;
+  m_charge = src.m_charge;
+  m_shard = src.m_shard;
+  m_fill = src.m_fill;
+  src.m_pins.null();
+  src.m_offsets.null();
+  src.m_bytes.null();
+  src.m_store = nullptr;
+  return *this;
+}
+
+void DeliveryPins::clear()
+{
+  m_pins.null();
+  m_offsets.null();
+  m_bytes.null();
+  if (m_store) m_store->releaseRead(m_shard, m_charge, m_fill);
+  m_store = nullptr;
+}
+
+void DeliveryPins::filled()
+{
+  if (m_store && m_fill) {
+    m_store->releaseRead(m_shard, 0, 1);
+    m_fill = false;
+  }
+}
+
+bool DeliveryPins::prepare(Store *store, unsigned shard, Offset rows, bool fill)
+{
+  clear();
+  if (rows > INT64_MAX/DirectMaxLength) return false;
+  auto charge = rows * (sizeof(Offset) + sizeof(DeliveryPin));
+  if (!store->reserveRead(shard, charge, fill)) return false;
+  m_store = store;
+  m_shard = shard;
+  m_charge = charge;
+  m_fill = fill;
+  m_offsets.size(rows);
+  m_pins.size(rows);
   return true;
 }
 
-bool decodeDirect(Zcomp::Codec *codec, DirectEntry entry, CArray &output)
+bool DeliveryPins::reserve(unsigned size)
 {
-  return decodeDirect_<StrDecoder>(codec, entry, output);
-}
-
-bool decodeDirect(Zcomp::Codec *codec, DirectEntry entry, BArray &output)
-{
-  return decodeDirect_<ByteDecoder>(codec, entry, output);
+  if (size > DirectMaxLength || m_offsets.length() >= m_offsets.size()) return false;
+  auto needed = m_bytes.length() + size;
+  auto capacity = m_bytes.size();
+  if (needed <= capacity) return true;
+  auto limit = m_offsets.size() * DirectMaxLength;
+  auto target = capacity<<1;
+  if (target < needed) target = needed;
+  if (target > limit) target = limit;
+  if (!m_store->reserveRead(m_shard, target - capacity, 0)) {
+    if (target == needed || !m_store->reserveRead(m_shard, needed - capacity, 0))
+      return false;
+    target = needed;
+  }
+  m_charge += target - capacity;
+  m_bytes.size(target);
+  return true;
 }
 
 } // namespace Zdf

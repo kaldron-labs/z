@@ -405,8 +405,10 @@ static bool directConversion()
 	  entry.payload[0] != 0x41) return false;
     } else {
       if (entry.tag || entry.payload != ZuBSpan{input}) return false;
-      BArray raw;
-      if (!decodeDirect(nullptr, entry, raw) || raw.data() != entry.payload.data())
+      uint8_t raw[sizeof(input)];
+      if (decodeDirect(nullptr, entry, raw) != sizeof(input) ||
+	  ZuBSpan{raw} != entry.payload ||
+	  decodeDirect(nullptr, entry, {raw, sizeof(raw) - 1}) >= 0)
 	return false;
     }
   }
@@ -422,27 +424,24 @@ static bool directConversion()
   if (shortBlock.write(framed) || !emptyBlock.write(framed) || codec.encodeCalls != 6)
     return false;
 
-  CArray decoded;
-  if (decodeDirect(nullptr, entry, decoded) ||
-      decodeDirect(&codec, {tag, {}}, decoded) ||
-      decodeDirect(&codec, {DirectMaxTag + 1, entry.payload}, decoded))
+  uint8_t decoded[DirectMaxLength];
+  if (decodeDirect(nullptr, entry, decoded) >= 0 ||
+      decodeDirect(&codec, {tag, {}}, decoded) >= 0 ||
+      decodeDirect(&codec, {DirectMaxTag + 1, entry.payload}, decoded) >= 0)
     return false;
   for (auto length : {0, -1, 3, 4094}) {
     codec.decoded = length;
-    if (decodeDirect(&codec, entry, decoded) || decoded) return false;
+    if (decodeDirect(&codec, entry, decoded) >= 0) return false;
   }
   codec.decodeBound = 16384;
   codec.decoded = DirectMaxLength;
-  if (!decodeDirect(&codec, entry, decoded) || decoded.length() != DirectMaxLength ||
+  if (decodeDirect(&codec, entry, decoded) != DirectMaxLength ||
       codec.decodeCapacity != DirectMaxLength ||
-      codec.decodeDst != reinterpret_cast<uint8_t *>(decoded.data())) return false;
-  decoded.own();
-  if (codec.decodeDst != reinterpret_cast<uint8_t *>(decoded.data()) ||
-      decoded[0] != 'B') return false;
+      codec.decodeDst != decoded || decoded[0] != 'B') return false;
   codec.decodeBound = Zcomp::Error::Invalid;
-  if (decodeDirect(&codec, entry, decoded)) return false;
+  if (decodeDirect(&codec, entry, decoded) >= 0) return false;
   codec.decodeBound = 0;
-  return !decodeDirect(&codec, entry, decoded);
+  return decodeDirect(&codec, entry, decoded) < 0;
 }
 
 static bool directPlugin(uint8_t tag, Zcomp::Codec &codec)
@@ -459,14 +458,14 @@ static bool directPlugin(uint8_t tag, Zcomp::Codec &codec)
   if (!decoder.read(entry) || entry.tag != tag || decoder.pos() != wire + n)
     return false;
   for (auto c : input) if (c != 0xa5) return false;
-  BArray decoded;
-  if (!decodeDirect(&codec, entry, decoded) || ZuBSpan{decoded} != ZuBSpan{input})
+  uint8_t decoded[DirectMaxLength];
+  if (decodeDirect(&codec, entry, decoded) != sizeof(input) || ZuBSpan{decoded} != ZuBSpan{input})
     return false;
 
   auto payload = entry.payload;
   wire[n] = 0;
-  if (decodeDirect(&codec, {tag, {payload.data(), payload.length() + 1}}, decoded) ||
-      decodeDirect(&codec, {tag, {payload.data(), payload.length() - 1}}, decoded))
+  if (decodeDirect(&codec, {tag, {payload.data(), payload.length() + 1}}, decoded) >= 0 ||
+      decodeDirect(&codec, {tag, {payload.data(), payload.length() - 1}}, decoded) >= 0)
     return false;
 
   uint32_t x = 0xbecaf629;

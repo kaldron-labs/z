@@ -13,7 +13,10 @@
 #include <zof/ZdfLib.hh>
 #endif
 
+#include <string.h>
+
 #include <zof/ZmAlloc.hh>
+#include <zof/ZtArray.hh>
 
 #include <zof/ZdfTypes.hh>
 #include <zof/ZdfCompress.hh>
@@ -70,32 +73,64 @@ struct DirectSlot {
   bool		first = false;	// first payload published from this block
 };
 
-class DeliveryPins {
+class Store;
+
+// Retain independent bytes for each asynchronous delivery. Pins preserve
+// abort diagnostics but never supply the application's spans.
+class ZdfAPI DeliveryPins {
 public:
   DeliveryPins() = default;
   DeliveryPins(const DeliveryPins &) = delete;
-  DeliveryPins(DeliveryPins &&pins) : m_pins{ZuMv(pins.m_pins)} {
-    pins.m_pins.null();
-  }
-  DeliveryPins &operator =(DeliveryPins &&pins) {
-    m_pins = ZuMv(pins.m_pins);
-    pins.m_pins.null();
-    return *this;
-  }
+  DeliveryPins(DeliveryPins &&pins) { *this = ZuMv(pins); }
+  DeliveryPins &operator =(DeliveryPins &&);
+  ~DeliveryPins() { clear(); }
 
-  void clear() { m_pins.clear(); }
-
+  bool prepare(Store *, unsigned shard, Offset rows, bool fill = false);
+  void clear();
+  void filled();
+  bool reserve(unsigned size);
+  ZuSpan<uint8_t> buffer() {
+    if (!m_bytes.size()) return {};
+    return {m_bytes.data() + m_bytes.length(), m_bytes.size() - m_bytes.length()};
+  }
+  void commit(unsigned size) {
+    m_bytes.length(m_bytes.length() + size, false);
+    m_offsets.push(m_bytes.length());
+  }
+  bool append(ZuBSpan bytes) {
+    if (!reserve(bytes.length())) return false;
+    if (bytes) memcpy(buffer().data(), bytes.data(), bytes.length());
+    commit(bytes.length());
+    return true;
+  }
+  template <typename T>
+  void publish(ZuSpan<T> slots) const {
+    Offset first = 0;
+    for (Offset i = 0; i < m_offsets.length(); ++i) {
+      auto end = m_offsets[i];
+      slots[i] = end == first ? T{} : T{ZuBSpan{m_bytes.data() + first, end - first}};
+      first = end;
+    }
+  }
   bool valid() const {
     for (const auto &pin : m_pins)
       if (pin.row()->state() == ZdbRowState::Aborted) return false;
     return true;
   }
-
   bool operator !() const { return !m_pins; }
   void pin(BlkData *row) { new (m_pins.push()) DeliveryPin{row}; }
 
 private:
-  ZtArray<DeliveryPin, ZtArrayHeapID<"Zdf.DeliveryPins">> m_pins;
+  using Pins = ZtArray<DeliveryPin, ZtArrayHeapID<"Zdf.DeliveryPins">>;
+  using Offsets = ZtArray<Offset, ZtArrayHeapID<"Zdf.Read.Offsets">>;
+
+  Pins		m_pins;
+  Offsets	m_offsets;
+  BArray	m_bytes;
+  Store		*m_store = nullptr;
+  uint64_t	m_charge = 0;
+  Shard		m_shard = 0;
+  bool		m_fill = false;
 };
 
 // A 47-bit offset can address about 140 trillion values per series.

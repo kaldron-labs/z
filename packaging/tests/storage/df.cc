@@ -1,4 +1,4 @@
-#include <cstdlib>
+#include <stdlib.h>
 #include <iostream>
 
 #include <zof/ZuCmp.hh>
@@ -24,8 +24,8 @@ struct DB : ZmHeap<DB>, Zdb {
   ZmSemaphore	active;
 };
 
-template <typename Slot, typename Series>
-static bool roundTrip(ZmRef<Series> series, auto low, auto high, bool encoded = false)
+template <typename Slot, typename Saved = Slot, typename Series>
+static bool roundTrip(ZmRef<Series> series, auto low, auto high)
 {
   if (!series) return false;
 
@@ -44,34 +44,24 @@ static bool roundTrip(ZmRef<Series> series, auto low, auto high, bool encoded = 
   });
   if (!wrote) return false;
 
-  Slot values[3], retained[3];
-  auto checked = ZmBlock<bool>{}([&](auto done) {
-    series->run([&, done]() mutable {
-      series->read(0, values, [&, done](Zdf::ReadResult result) mutable {
+  Slot values[3];
+  Saved retained[3];
+  auto checked = ZmBlock<bool>{}([&series, &values, &retained, low, high](auto done) {
+    series->run([&series, &values, &retained, low, high, done]() mutable {
+      series->read(0, values, [
+	&values, &retained, s = series.ptr(), low, high, done
+      ](Zdf::ReadResult result) mutable {
 	if (!result.is<Zdf::ReadRange>()) return done(false);
 	const auto [filled, next] = result.p<Zdf::ReadRange>();
 	if (filled != 3 || next != 3 ||
 	    values[0] != low || values[1] != high || values[2] != high)
 	  return done(false);
-	if constexpr (requires(Slot &slot) { slot.own(); }) {
-	  for (unsigned i = 0; i < 3; ++i) {
-	    auto &value = values[i];
-	    bool owned = encoded && i;
-	    if (value.mutable_() != owned) return done(false);
-	    auto *source = value.data();
-	    if (!owned) value.own();
-	    retained[i] = ZuMv(value);
-	    if (!retained[i].mutable_() || (retained[i].data() == source) != owned)
-	      return done(false);
-	  }
-	}
-	done(true);
+	for (unsigned i = 0; i < 3; ++i) retained[i] = values[i];
+	s->run([done]() mutable { done(true); });
       });
     });
   });
-  if constexpr (requires(Slot &slot) { slot.own(); })
-    return checked && retained[0] == low && retained[1] == high && retained[2] == high;
-  return checked;
+  return checked && retained[0] == low && retained[1] == high && retained[2] == high;
 }
 
 template <typename BaseDecoder>
@@ -104,11 +94,10 @@ static bool direct(Zdf::Store &store, bool plugins)
     auto byteSeries = ZmBlock<ZmRef<ByteSeries>>{}([&store, suffix, policy](auto done) {
       store.openByteSeries<true>(0, IDString{} << "bytes/" << suffix, done, policy);
     });
-    bool encoded = policy != Compression::Raw;
-    if (!roundTrip<CArray>(
-	  ZuMv(textSeries), ZuCSpan{text, 1}, ZuCSpan{text, sizeof(text)}, encoded) ||
-	!roundTrip<BArray>(
-	  ZuMv(byteSeries), ZuBSpan{bytes, 1}, ZuBSpan{bytes, sizeof(bytes)}, encoded))
+    if (!roundTrip<ZuCSpan, CArray>(
+	  ZuMv(textSeries), ZuCSpan{text, 1}, ZuCSpan{text, sizeof(text)}) ||
+	!roundTrip<ZuBSpan, BArray>(
+	  ZuMv(byteSeries), ZuBSpan{bytes, 1}, ZuBSpan{bytes, sizeof(bytes)}))
       return false;
   }
   return true;
@@ -153,7 +142,7 @@ int main() try
       numbers<Zdf::DecimalDecoder>(store, "decimal", -high, high) &&
       numbers<Zdf::IntDecoder>(store, "integer",
 	ZuCmp<int128_t>::minimum(), ZuCmp<int128_t>::maximum()) &&
-      roundTrip<ZuCSpan>(ZmBlock<ZmRef<Zdf::SymSeries>>{}([&store](auto done) {
+      roundTrip<ZuCSpan, Zdf::CArray>(ZmBlock<ZmRef<Zdf::SymSeries>>{}([&store](auto done) {
 	store.openSymSeries<true>(0, "venue", done);
       }), ZuCSpan{}, ZuCSpan{"XNAS"}) && direct(store, plugins);
     ok = db->stop() && ok;

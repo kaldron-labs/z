@@ -209,8 +209,8 @@ ZdfAPI unsigned encodeDirect(
   uint8_t tag, Zcomp::Codec *codec,
   ZuBSpan input, ZuSpan<uint8_t> output);
 
-ZdfAPI bool decodeDirect(Zcomp::Codec *codec, DirectEntry entry, CArray &output);
-ZdfAPI bool decodeDirect(Zcomp::Codec *codec, DirectEntry entry, BArray &output);
+// Return the number of decoded bytes or -1 on malformed input.
+ZdfAPI int decodeDirect(Zcomp::Codec *, DirectEntry, ZuSpan<uint8_t> output);
 
 } // namespace Zdf
 
