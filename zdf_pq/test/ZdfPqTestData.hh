@@ -22,7 +22,10 @@ namespace ZdfPqTest {
 
 enum {
   Good, Repeated, BadCodec, BadDictionary, BadLevels, BadCompression, BadEncoding,
-  BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy, ShortSnappy, WrongPrefix
+  BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy, ShortSnappy, WrongPrefix,
+  LateTime, StopFailure, Alternating, Growing, Numeric, Legacy, BadIndex, FirstIndex,
+  BadLength, BadWidth, ShortRun,
+  NoDictionary, LateDictionary, DuplicateDictionary, LongRun
 };
 
 enum { Symbol, Time, Price, Fraction, Count, Signal, Fields };
@@ -110,9 +113,14 @@ inline Bytes values(unsigned field, unsigned group, unsigned first, unsigned cou
     bytes.push(uint8_t(mask));
   }
   if (field == Symbol) {
-    bytes.push(1); // one bit per index
+    bytes.push(fault == Numeric ? 0 : 1);
+    if (fault == Alternating) {
+      bytes.push(3);
+      bytes.push(10);
+      return bytes;
+    }
     bytes.push(uint8_t(count<<1)); // one run of the same dictionary index
-    bytes.push(fault == BadDictionary ? 1 : 0);
+    if (fault != Numeric) bytes.push(fault == BadDictionary ? 1 : 0);
     return bytes;
   }
   for (unsigned row = first; row < first + count; ++row) {
@@ -121,7 +129,9 @@ inline Bytes values(unsigned field, unsigned group, unsigned first, unsigned cou
       case Time:
 	if (group || row != 1 || fault != NullTime)
 	  word(bytes, (!group && row == 1 && fault == BeforeEpoch) ?
-	    EpochNs - 1 : timestamp(group, row), 8);
+	    EpochNs - 1 : !group && !row &&
+	      (fault == LateTime || fault == StopFailure) ? EpochNs + 2 :
+	    timestamp(group, row), 8);
 	break;
       case Price: decimal(bytes, Prices[row]); break;
       case Fraction: decimal(bytes, Fractions[row]); break;
@@ -203,7 +213,8 @@ private:
 
   void list(unsigned id, unsigned size, unsigned type) {
     header(id, ZdfPq::Compact::List);
-    m_bytes.push(uint8_t((size<<4) | type));
+    m_bytes.push(uint8_t(((size < 15 ? size : 15)<<4) | type));
+    if (size >= 15) varint(size);
   }
 
   void varint(uint64_t value) {
@@ -290,26 +301,66 @@ inline bool writeFixture(const Zi::Path &path, int fault)
   using namespace ZdfPq;
   Bytes file;
   file.append(reinterpret_cast<const uint8_t *>("PAR1"), 4);
+  unsigned groups = fault == StopFailure ? 1 : Groups;
+  unsigned rows = fault == StopFailure ? 3 : Rows;
   Chunk chunks[Groups][Fields];
-  for (unsigned group = 0; group < Groups; ++group) {
+  for (unsigned group = 0; group < groups; ++group) {
     for (unsigned column = 0; column < Fields; ++column) {
       auto &chunk = chunks[group][column];
       chunk.start = file.length();
       chunk.codec = codec(column, group, fault);
       if (column == Symbol) {
 	Bytes dictionary;
-	auto text = symbol(group);
-	word(dictionary, text.length(), 4);
-	dictionary.append(reinterpret_cast<const uint8_t *>(text.data()), text.length());
-	if (!appendPage(file, chunk, dictionary, true, 1, 0, false, fault)) return false;
+	unsigned entries = fault == Alternating ? 2 : 1;
+	for (unsigned i = 0; i < entries; ++i) {
+	  auto text = symbol(fault == Alternating ? i : group);
+	  word(dictionary, text.length(), 4);
+	  dictionary.append(reinterpret_cast<const uint8_t *>(text.data()), text.length());
+	}
+	if (!appendPage(file, chunk, dictionary, true, entries, 0, false, fault)) return false;
+      }
+      bool numeric = column != Symbol && (fault == Numeric || fault == Legacy ||
+	(column == Count && fault >= BadIndex && fault != LateDictionary));
+      if (numeric && fault != NoDictionary) {
+	auto dictionary = values(column, group, 0, Rows, fault);
+	if (column != Time) dictionary.splice(0, 6);
+	if (fault == BadLength) dictionary.push(1);
+	if (!appendPage(file, chunk, dictionary, true, column == Time ? Rows : Rows - 1,
+	    fault == Legacy ? 2 : 0, false)) return false;
+      }
+      if (column == Count && fault == DuplicateDictionary) {
+	Bytes extra;
+	word(extra, 0, 8);
+	if (!appendPage(file, chunk, extra, true, 1, 0, false)) return false;
       }
       chunk.data = file.length();
       // One column spans both pages of another; logical row positions
       // must agree even though the corresponding page starts differ.
-      auto pageRows = column == Signal ? 2U : unsigned(Rows);
-      for (unsigned first = 0; first < Rows; first += pageRows) {
+      auto pageRows = column == Signal || (column == Count && fault == LateDictionary) ?
+	2U : unsigned(Rows);
+      for (unsigned first = 0; first < rows; first += pageRows) {
+	if (column == Signal && (fault == Growing || fault == FirstIndex))
+	  pageRows = first ? rows - first : 1;
+	if (pageRows > rows - first) pageRows = rows - first;
+	if (first && column == Count && fault == LateDictionary) {
+	  Bytes extra;
+	  word(extra, 0, 8);
+	  if (!appendPage(file, chunk, extra, true, 1, 0, false)) return false;
+	}
 	auto payload = values(column, group, first, pageRows, fault);
 	unsigned encoding = column == Symbol ? 8 : 0;
+	if (numeric && !first) {
+	  // Fall back to PLAIN on the second signal page.
+	  encoding = fault == Legacy ? 2 : 8;
+	  payload.length(column == Time ? 0 : 6);
+	  payload.push(fault == BadWidth ? 33 : 2);
+	  unsigned entries = column == Time ? Rows : column == Signal ? 2 : Rows - 1;
+	  for (unsigned i = 0; i < entries; ++i) {
+	    if (i && fault == ShortRun) break;
+	    payload.push(fault == LongRun && i == entries - 1 ? 4 : 2);
+	    payload.push(i == 1 && (fault == BadIndex || fault == FirstIndex) ? entries : i);
+	  }
+	}
 	if (column == Signal && fault == BadEncoding) encoding = 9;
 	bool corrupt = column == Signal &&
 	  (fault == BadCompression || (fault == BadSnappy && !group && first == pageRows));
@@ -342,36 +393,115 @@ inline bool writeFixture(const Zi::Path &path, int fault)
       item.integer(8, 38);
     }
   });
-  out.integer(3, Rows * Groups, Compact::I64);
-  out.records(4, Groups, [&chunks, fault](CompactOut &group, unsigned g) {
-    group.records(1, Fields, [&chunks, fault, g](CompactOut &column, unsigned c) {
+  out.integer(3, rows * groups, Compact::I64);
+  out.records(4, groups, [&chunks, fault, rows](CompactOut &group, unsigned g) {
+    group.records(1, Fields, [&chunks, fault, g, rows](CompactOut &column, unsigned c) {
       const auto &chunk = chunks[g][c];
       column.integer(2, chunk.start, Compact::I64);
-      column.record(3, [&chunk, fault, c](CompactOut &meta) {
+      column.record(3, [&chunk, fault, c, rows](CompactOut &meta) {
 	meta.integer(1, physical(c, fault));
 	constexpr unsigned plain[] = {0, 3};
-	constexpr unsigned dictionary[] = {0, 3, 8};
-	meta.integers(2, c == Symbol ? ZuSpan<const unsigned>{dictionary, 3} :
+	unsigned dictionary[] = {0, 3, fault == Legacy && c != Symbol ? 2U : 8U};
+	meta.integers(2, chunk.data != chunk.start ? ZuSpan<const unsigned>{dictionary, 3} :
 	  ZuSpan<const unsigned>{plain, 2});
 	meta.textList(3, Meta[c].name);
 	meta.integer(4, chunk.codec);
-	meta.integer(5, Rows, Compact::I64);
+	meta.integer(5, rows, Compact::I64);
 	meta.integer(6, chunk.uncompressed, Compact::I64);
 	meta.integer(7, chunk.compressed, Compact::I64);
 	meta.integer(9, chunk.data, Compact::I64);
-	if (c == Symbol) meta.integer(11, chunk.start, Compact::I64);
+	if (chunk.data != chunk.start) meta.integer(11, chunk.start, Compact::I64);
       });
     });
     unsigned size = 0;
     for (const auto &chunk : chunks[g]) size += chunk.uncompressed;
     group.integer(2, size, Compact::I64);
-    group.integer(3, Rows, Compact::I64);
+    group.integer(3, rows, Compact::I64);
   });
   out.finish();
   auto footerSize = fault == BadFooter ? file.length() : file.length() - footer;
   word(file, footerSize, 4);
   file.append(reinterpret_cast<const uint8_t *>("PAR1"), 4);
 
+  ZiFile output{path, ZiFile::Write | ZiFile::GC};
+  return output && output.write(file.data(), file.length()) == Zi::OK;
+}
+
+// Repeat one carrier across the 32-row boundary. Compact metadata uses
+// converted types so these fixtures also exercise the legacy annotations.
+struct Carrier {
+  int		physical;
+  int		converted;
+  unsigned	width;
+  int		scale;
+  int128_t	value;
+};
+
+inline bool writeCarrier(const Zi::Path &path, Carrier spec, bool dictionary)
+{
+  using namespace ZdfPq;
+  constexpr unsigned rows = 39;
+  Bytes file;
+  file.append(reinterpret_cast<const uint8_t *>("PAR1"), 4);
+  Chunk chunk{4, 4, 0};
+  Bytes entry;
+  if (spec.physical == Physical::Fixed) {
+    for (unsigned i = spec.width; i; --i)
+      entry.push(uint8_t(uint128_t(spec.value)>>((i - 1)<<3)));
+  } else word(entry, uint64_t(spec.value), spec.width);
+  Bytes payload;
+  if (dictionary) {
+    if (!appendPage(file, chunk, entry, true, 1, 0, false)) return false;
+    chunk.data = file.length();
+    payload.push(0);
+    payload.push(rows<<1);
+  } else {
+    for (unsigned i = 0; i < rows; ++i) payload.append(entry.data(), entry.length());
+  }
+  if (!appendPage(file, chunk, payload, false, rows, dictionary ? 8 : 0, false))
+    return false;
+  auto footer = file.length();
+  CompactOut out{file};
+  out.integer(1, 1);
+  out.records(2, 2, [spec](CompactOut &item, unsigned i) {
+    if (!i) {
+      item.string(4, "schema");
+      item.integer(5, 1);
+      return;
+    }
+    item.integer(1, spec.physical);
+    if (spec.physical == Physical::Fixed) item.integer(2, spec.width);
+    item.integer(3, 0);
+    item.string(4, "x");
+    if (spec.converted >= 0) item.integer(6, spec.converted);
+    if (spec.converted == 5) {
+      item.integer(7, spec.scale);
+      item.integer(8, spec.width == 16 ? 38 : spec.width == 1 ? 2 : 4);
+    }
+  });
+  out.integer(3, rows, Compact::I64);
+  out.records(4, 1, [&chunk, spec, dictionary](CompactOut &group, unsigned) {
+    group.records(1, 1, [&chunk, spec, dictionary](CompactOut &column, unsigned) {
+      column.integer(2, chunk.start, Compact::I64);
+      column.record(3, [&chunk, spec, dictionary](CompactOut &meta) {
+	meta.integer(1, spec.physical);
+	constexpr unsigned encodings[] = {0, 8};
+	meta.integers(2, {encodings, dictionary ? 2U : 1U});
+	meta.textList(3, "x");
+	meta.integer(4, 0);
+	meta.integer(5, rows, Compact::I64);
+	meta.integer(6, chunk.uncompressed, Compact::I64);
+	meta.integer(7, chunk.compressed, Compact::I64);
+	meta.integer(9, chunk.data, Compact::I64);
+	if (dictionary) meta.integer(11, chunk.start, Compact::I64);
+      });
+    });
+    group.integer(2, chunk.uncompressed, Compact::I64);
+    group.integer(3, rows, Compact::I64);
+  });
+  out.finish();
+  word(file, file.length() - footer, 4);
+  file.append(reinterpret_cast<const uint8_t *>("PAR1"), 4);
   ZiFile output{path, ZiFile::Write | ZiFile::GC};
   return output && output.write(file.data(), file.length()) == Zi::OK;
 }

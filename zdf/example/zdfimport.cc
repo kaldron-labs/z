@@ -11,12 +11,12 @@
 using namespace ZuFieldProp;
 
 struct Input {
-  ZuTime	event;
-  ZuTime	source;
+  ZuDateTime	event;
+  ZuDateTime	source;
 };
 ZfStruct(, Input,
-  (event,	(Ctor<0>, CSV::ISO),	Time),
-  (source,	(Ctor<1>, CSV::ISO),	Time));
+  (event,	(Ctor<0>, CSV::ISO),	DateTime),
+  (source,	(Ctor<1>, CSV::ISO),	DateTime));
 
 static ZeException inputError(unsigned record, const char *field, const char *reason)
 {
@@ -25,12 +25,12 @@ static ZeException inputError(unsigned record, const char *field, const char *re
   }));
 }
 
-static bool parseTime(ZuCSpan text, ZuTime &time)
+static bool parseTime(ZuCSpan text, ZuDateTime &time)
 {
   ZuDateTime date;
   auto used = date.scan(ZuDateTimeScan::ISO{}, text);
   if (used <= 0 || unsigned(used) != text.length()) return false;
-  time = date.as_time();
+  time = date;
   return true;
 }
 
@@ -49,10 +49,10 @@ static void scan(const char *path, RecordFn recordFn)
 }
 
 static int import(
-  Zdf::Store &store, const char *path, ZuTime epoch)
+  Zdf::Store &store, const char *path, ZuDateTime epoch)
 {
   if (!*epoch) {
-    scan(path, [&epoch](unsigned, ZuTime event, ZuTime source) {
+    scan(path, [&epoch](unsigned, ZuDateTime event, ZuDateTime source) {
       if (!*epoch || event < epoch) epoch = event;
       if (source < epoch) epoch = source;
     });
@@ -64,7 +64,7 @@ static int import(
 
   using namespace Zdf;
   ZfFactory schema;
-  auto type = schema.addType(ZfFieldTC::Time);
+  auto type = schema.addType(ZfFieldTC::DateTime);
   schema.addField(type, "event", ZfVFieldProp::Series() | ZfVFieldProp::Index());
   schema.addField(type, "source", ZfVFieldProp::Series());
   schema.finish();
@@ -97,15 +97,15 @@ static int import(
   const auto eventSlot = factory->lookup("event");
   const auto sourceSlot = factory->lookup("source");
   try {
-    ZuTime prev;
+    ZuDateTime prev;
     auto append = [
       &prev, &tuples, &frame, &writer, factory, eventSlot, sourceSlot
-    ](unsigned record, ZuTime event, ZuTime source) {
+    ](unsigned record, ZuDateTime event, ZuDateTime source) {
       if (*prev && event < prev) throw inputError(record, "event", "timestamps must be ordered");
       auto attempt = [factory, eventSlot, sourceSlot, &writer, event, source](auto done) {
 	auto tuple = ZfLocal(factory);
-	factory->fields[eventSlot]->set.set<ZfFieldTC::Time>(tuple, eventSlot, event);
-	factory->fields[sourceSlot]->set.set<ZfFieldTC::Time>(tuple, sourceSlot, source);
+	factory->fields[eventSlot]->set.set<ZfFieldTC::DateTime>(tuple, eventSlot, event);
+	factory->fields[sourceSlot]->set.set<ZfFieldTC::DateTime>(tuple, sourceSlot, source);
 	done(writer.write(*tuple));
       };
       if (!zdfexample::wait<bool>([frame, &attempt](auto done) {
@@ -133,21 +133,20 @@ static int import(
       {eventIndex, ZuSpan<ZuDecimal>{events}},
       {sourceIndex, ZuSpan<ZuDecimal>{sources}}
     };
-    auto result = zdfexample::wait<ReadResult>([frame, first, &selection](auto done) {
+    auto result = zdfexample::wait<DFReaderContext>([frame, first, &selection](auto done) {
       frame->run([frame, first, &selection, done] {
 	frame->read(first, selection, done);
       });
     });
-    if (result.is<ZeException>()) {
-      zdfexample::report(ZuMv(result.p<ZeException>()));
+    if (result.error.is<ZeException>()) {
+      zdfexample::report(ZuMv(result.error.p<ZeException>()));
       return 1;
     }
-    auto range = result.p<Zdf::ReadRange>();
-    if (!range.filled) return 1;
-    for (unsigned i = 0; i < range.filled; ++i)
-      std::cout << ZuDateTime{eventSeries->time(events[i])}.fmt(fmt) << ' ' <<
-	ZuDateTime{sourceSeries->time(sources[i])}.fmt(fmt) << '\n';
-    first = range.next;
+    if (!result.outRows) return 1;
+    for (unsigned i = 0; i < result.outRows; ++i)
+      std::cout << eventSeries->time(events[i]).fmt(fmt) << ' ' <<
+	sourceSeries->time(sources[i]).fmt(fmt) << '\n';
+    first = result.next;
   }
   return 0;
 }
@@ -158,7 +157,7 @@ int main(int argc, char **argv)
     std::cerr << "Usage: zdfimport CSV [EPOCH]\n";
     return 1;
   }
-  ZuTime epoch;
+  ZuDateTime epoch;
   if (argc == 3 && !parseTime(argv[2], epoch)) {
     std::cerr << "invalid epoch\n";
     return 1;

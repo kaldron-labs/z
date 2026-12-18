@@ -79,58 +79,62 @@ struct Scalar {
 ZfStruct(ZuPP_Empty(), Scalar, (value, (Series, Index, Delta), Decimal));
 
 struct Original {
-  ZuTime	event;
+  ZuDateTime	event;
   double	price;
 };
 ZfStruct(ZuPP_Empty(), Original,
-  (event,	(Series, Index),	Time),
+  (event,	(Series, Index),	DateTime),
   (price,	(Series),		Float));
 
 struct Extended {
-  ZuTime	event;
+  ZuDateTime	event;
   double	price;
   int32_t	quantity;
 };
 ZfStruct(ZuPP_Empty(), Extended,
-  (event,	(Series, Index),	Time),
+  (event,	(Series, Index),	DateTime),
   (price,	(Series),		Float),
   (quantity,	(Series, Index),	Int32));
 
 struct ExtendedAgain {
-  ZuTime	event;
+  ZuDateTime	event;
   double	price;
   int32_t	quantity;
   double	mid;
 };
 ZfStruct(ZuPP_Empty(), ExtendedAgain,
-  (event,	(Series, Index),	Time),
+  (event,	(Series, Index),	DateTime),
   (price,	(Series),		Float),
   (quantity,	(Series, Index),	Int32),
   (mid,		(Series),		Float));
 
 struct Quote {
-  ZuTime	event;
+  ZuDateTime	event;
   double	price;
   TestString	venue;
 };
 ZfStruct(ZuPP_Empty(), Quote,
-  (event,	(Series, Index),	Time),
+  (event,	(Series, Index),	DateTime),
   (price,	(Series),		Float),
   (venue,	(Series, Keys<1>),	String));
 
 struct Mixed {
   int128_t	key;
   ZuDecimal	price;
-  ZuTime	event;
+  ZuDateTime	event;
   double	measurement;
   TestString	venue;
+  ZuTime	elapsed;
+  bool		active;
 };
 ZfStruct(ZuPP_Empty(), Mixed,
   (key,		(Series, Index),	Int128),
   (price,	(Series),		Decimal),
-  (event,	(Series),		Time),
+  (event,	(Series),		DateTime),
   (measurement,	(Series),		Float),
-  (venue,	(Series, Keys<1>),	String));
+  (venue,	(Series, Keys<1>),	String),
+  (elapsed,	(Series),		Time),
+  (active,	(Series),		Bool));
 
 static const FrameKey NativeKey{"app/n:s", "native"};
 static const FrameKey ConstantKey{"market", "AAPL"};
@@ -140,7 +144,7 @@ static const FrameKey ScalarKey{"app/n:s", "scalar"};
 static const FrameKey QuotesKey{"market", "quotes"};
 static const FrameKey MixedKey{"market", "mixed"};
 static constexpr ZuSemVer V10{1, 0, 0}, V11{1, 1, 0}, V111{1, 1, 1}, V12{1, 2, 0}, V20{2, 0, 0};
-static const ZuTime Epoch{"2020/01/01"};
+static const ZuDateTime Epoch{2020, 1, 1};
 
 static void require(bool condition, const char *message)
 {
@@ -280,16 +284,16 @@ public:
     using Object = typename Schema::Object;
     Offset next = first;
     bool ok = true;
-    auto result = on<ReadResult>(frame.shard(), [
+    auto result = on<DFReaderContext>(frame.shard(), [
       &frame, schema, first, count, &next, &ok, check = ZuMv(check)
     ](auto complete) mutable {
       frame.read(schema, first, count,
-	[&next, &ok, check = ZuMv(check)](Offset offset, ZuTime, const void *tuple) mutable {
+	[&next, &ok, check = ZuMv(check)](Offset offset, ZuDateTime, const void *tuple) mutable {
 	  ok = offset == next++ && check(offset, *static_cast<const Object *>(tuple)) && ok;
 	}, ZuMv(complete));
     });
-    return ok && !result.type() && result.template p<0>().filled == count &&
-      next == first + count && result.template p<0>().next == next;
+    return ok && !result.error.type() && result.outRows == count &&
+      next == first + count && result.next == next;
   }
 
   DB::Frame catalog(const FrameKey &key) {
@@ -442,7 +446,7 @@ private:
   bool			m_dbStarted = false;
 };
 
-static ZuTime timestamp(Offset offset) { return Epoch + ZuTime{int64_t(offset + 1)}; }
+static ZuDateTime timestamp(Offset offset) { return Epoch + ZuTime{int64_t(offset + 1)}; }
 
 template <typename Schema>
 static FrameRef create(Fixture &fixture, const FrameKey &key, Schema *schema, ZuSemVer v = V10)
@@ -643,16 +647,16 @@ static void appendExtension(Fixture &fixture)
 
   int128_t quantity[3];
   ReadSeries inputs[]{{2, ZuSpan<int128_t>{quantity}}};
-  auto past = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+  auto past = fixture.on<DFReaderContext>(frame->shard(), [&frame, &inputs](auto complete) {
     frame->read(97, inputs, ZuMv(complete));
   });
-  require(!past.type() && past.p<0>().filled == 3 && past.p<0>().next == 100 &&
+  require(!past.error.type() && past.outRows == 3 && past.next == 100 &&
     ZuNull(quantity[0]) && ZuNull(quantity[1]) && ZuNull(quantity[2]),
     "null-only batch in added series");
-  auto atStart = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+  auto atStart = fixture.on<DFReaderContext>(frame->shard(), [&frame, &inputs](auto complete) {
     frame->readBy(2, int128_t(7), inputs, ZuMv(complete));
   });
-  require(!atStart.type() && atStart.p<0>().filled == 1 && atStart.p<0>().next == 101 &&
+  require(!atStart.error.type() && atStart.outRows == 1 && atStart.next == 101 &&
     quantity[0] == 7, "added index searches stored values from its logical start");
 }
 
@@ -735,11 +739,11 @@ static void followExtension(Fixture &fixture)
   }), "recover physical offsets of extended series");
   int128_t value;
   ReadSeries inputs[]{{2, ZuSpan<int128_t>{&value, 1}}};
-  auto match = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+  auto match = fixture.on<DFReaderContext>(frame->shard(), [&frame, &inputs](auto complete) {
     frame->readBy(2, int128_t(7), inputs, ZuMv(complete));
   });
-  require(match.is<ReadRange>() && match.p<ReadRange>().filled == 1 &&
-    match.p<ReadRange>().next == 101 && value == 7, "recover index at extended series start");
+  require(!match.error.type() && match.outRows == 1 &&
+    match.next == 101 && value == 7, "recover index at extended series start");
 
   unsigned caughtUp = 0;
   Offset next = 98;
@@ -827,6 +831,13 @@ static void resumePopulated(Fixture &fixture)
   require(frameInfo(frame, V10, 1), "resume creation with a populated component");
   tupleMetadata(*frame);
   fixture.checkIDs("first", {seriesID<Series<FloatDecoder>>(*frame, 0)});
+  double value = -1.;
+  auto blocked = fixture.on<DFReaderContext>(frame->shard(), [&frame, &value](auto done) {
+    const ReadSeries first[]{{0, ZuSpan<double>{&value, 1}}};
+    frame->read(0, first, ZuMv(done));
+  });
+  require(blocked.error.type() && !blocked.outRows && value == -1.,
+    "reject a projection omitting the incomplete component before repair");
   auto second = frame->series<Series<FloatDecoder>>(1);
   require(second && fixture.on<bool>(frame->shard(), [&second](auto complete) {
     if (second->count() != 0) { complete(false); return; }
@@ -1026,7 +1037,7 @@ static void seriesLimitSeed(Fixture &fixture)
 {
   require(fixture.stageSeries(0, DB::Series{
     .id = LastSeriesID - 1, .name = "penultimate", .type = SeriesType::Decimal,
-    .epoch = ZuTime{0}
+    .epoch = ZuDateTime{0}
   }), "seed penultimate series ID");
 }
 
@@ -1161,24 +1172,21 @@ using DirectElem = ZuIf<ZuIsSame<Series, StrSeries>{}, char, uint8_t>;
 template <typename Series>
 static void checkDirect(
   Fixture &fixture, Series &series, Offset offset,
-  ZuSpan<const DirectElem<Series>> expected, bool encoded = false)
+  ZuSpan<const DirectElem<Series>> expected)
 {
-  using Array = DirectArray<Series>;
-  Array saved;
+  DirectArray<Series> saved;
+  ZuSpan<const DirectElem<Series>> slot[1];
   require(fixture.on<bool>(series.shard(), [
-    &series, offset, expected, encoded, &saved
+    &series, offset, &slot, &saved
   ](auto complete) {
-    series.read(offset, ZuSpan<Array>(&saved, 1), [
-      offset, expected, encoded, &saved, complete
-    ](auto result) {
-      if (!result.template is<ReadRange>()) { complete(false); return; }
-      auto [filled, next] = result.template p<ReadRange>();
-      auto before = saved.data();
-      saved.own();
+    series.read(offset, slot, [offset, &slot, &saved, complete](ReadResult result) {
+      if (!result.is<ReadRange>()) { complete(false); return; }
+      auto [filled, next] = result.p<ReadRange>();
+      saved = slot[0];
       complete(filled == 1 && next == offset + 1 &&
-        (!expected || ((saved.data() == before) == encoded)));
+	(!saved || saved.data() != slot[0].data()));
     });
-  }), "read direct value and retain array with the expected ownership");
+  }), "copy a direct value before callback return");
   require(ZuSpan<const DirectElem<Series>>{saved} == expected, "recover exact direct input");
 }
 
@@ -1212,7 +1220,7 @@ static void directPhase(
   checkDirect(fixture, *series, 1, {&zero, 1});
   for (unsigned tag = Compression::Lz4; tag < phase; ++tag) {
     memset(repeated, 'A' + tag - 1, sizeof(repeated));
-    checkDirect(fixture, *series, tag + 1, {repeated, MaxInput}, true);
+    checkDirect(fixture, *series, tag + 1, {repeated, MaxInput});
   }
   memset(repeated, 'A' + phase - 1, sizeof(repeated));
   require(fixture.appendSeries(*series, [&repeated](auto &writer) {
@@ -1223,7 +1231,6 @@ static void directPhase(
 template <typename Series>
 static void directMissing(Fixture &fixture, Shard shard, IDString name)
 {
-  using Array = DirectArray<Series>;
   using Elem = DirectElem<Series>;
   auto series = openDirect<Series>(fixture, shard, name);
   require(series && fixture.on<bool>(shard, [&series](auto complete) {
@@ -1233,8 +1240,8 @@ static void directMissing(Fixture &fixture, Shard shard, IDString name)
     "write selection fails when its plugin is absent");
   Elem repeated[4093];
   memset(repeated, 'C', sizeof(repeated));
-  checkDirect(fixture, *series, 4, {repeated, sizeof(repeated)}, true);
-  Array dest[1];
+  checkDirect(fixture, *series, 4, {repeated, sizeof(repeated)});
+  ZuSpan<const Elem> dest[1];
   require(fixture.on<bool>(shard, [&series, &dest](auto complete) {
     series->read(2, dest, [complete](ReadResult result) {
       complete(result.is<Event>());
@@ -1256,22 +1263,19 @@ static void directInspect(Fixture &fixture, Shard shard, IDString name)
     complete(series->count() == 6 && series->blkCount() == 1);
   }) && !fixture.dictCount(), "recover six direct values without dictionary rows");
   DirectArray<Series> values[6];
-  require(fixture.on<bool>(shard, [&series, &values](auto complete) {
-    series->read(0, values, [&values, complete](ReadResult result) {
+  ZuSpan<const Elem> slots[6];
+  require(fixture.on<bool>(shard, [&series, &slots, &values](auto complete) {
+    series->read(0, slots, [&slots, &values, complete](ReadResult result) {
       if (!result.is<ReadRange>()) { complete(false); return; }
       auto [filled, next] = result.p<ReadRange>();
       bool ok = filled == 6 && next == 6;
-      for (unsigned i = 1; i < filled; ++i) {
-	auto before = values[i].data();
-	auto moved = ZuMv(values[i]);
-	ok &= moved.data() == before;
-	moved.own();
-	ok &= (moved.data() == before) == (i >= 2 && i <= 4);
-	values[i] = ZuMv(moved);
+      for (unsigned i = 0; i < filled; ++i) {
+	values[i] = slots[i];
+	ok &= !values[i] || values[i].data() != slots[i].data();
       }
       complete(ok);
     });
-  }), "retain mixed shadow and owned arrays from one bulk completion");
+  }), "retain copies of mixed raw and compressed values");
   using Span = ZuSpan<const Elem>;
   Elem repeated[4093], zero{};
   const Elem tail[]{'t', 0, 'l'};
@@ -1374,7 +1378,7 @@ static void directLateRead(Fixture &fixture, Shard shard, const char *name)
   memset(value, 'a', sizeof(value));
   checkDirect(fixture, *series, 511, {value, sizeof(value)});
   memset(value, 'b', sizeof(value));
-  checkDirect(fixture, *series, 512, {value, sizeof(value)}, true);
+  checkDirect(fixture, *series, 512, {value, sizeof(value)});
   const Elem raw[]{'z'};
   checkDirect(fixture, *series, 513, {raw, 1});
 }
@@ -1530,7 +1534,8 @@ static Mixed mixedTuple(Offset offset)
   if (offset >= FirstDuplicate) key = DuplicateKey + (offset >= MixedSeedCount);
   return {
     key, ZuDecimal{ZuDecimal::Unscaled{int128_t(offset + 1)}},
-    Epoch + ZuTime{0, int64_t(offset + 1)}, double(offset) + .5, venue(offset)
+    Epoch + ZuTime{0, int64_t(offset + 1)}, double(offset) + .5, venue(offset),
+    !offset ? ZuTime{0} : offset & 1 ? ZuTime{-2, 750000000} : ZuTime{}, bool(offset & 1)
   };
 }
 
@@ -1557,7 +1562,7 @@ static void mixedTooLarge(Fixture &fixture)
   auto before = fixture.catalog(MixedKey);
   require(!fixture.open(MixedKey), "reject a second page beyond the new entry limit");
   auto after = fixture.catalog(MixedKey);
-  require(fixture.dictCount() == IndexBlkSize + 1 && fixture.seriesCount() == 5 &&
+  require(fixture.dictCount() == IndexBlkSize + 1 && fixture.seriesCount() == 7 &&
     after.json == before.json && after.version == before.version && after.starts == before.starts,
     "failed dictionary load changed storage");
 }
@@ -1593,7 +1598,7 @@ static void mixedResume(Fixture &fixture)
 	fields.length() == 5 &&
 	fields[0]->get.get<ZfFieldTC::Int128>(&tuple, 0) == expected.key &&
 	fields[1]->get.get<ZfFieldTC::Decimal>(&tuple, 1) == expected.price &&
-	fields[2]->get.get<ZfFieldTC::Time>(&tuple, 2) == expected.event &&
+	fields[2]->get.get<ZfFieldTC::DateTime>(&tuple, 2) == expected.event &&
 	fields[3]->get.get<ZfFieldTC::Float>(&tuple, 3) == expected.measurement &&
 	fields[4]->get.get<ZfFieldTC::String>(&tuple, 4) == expected.venue;
     }, [&caughtUp, &next, &ok, &replayed] {
@@ -1636,9 +1641,11 @@ static void mixedInspect(Fixture &fixture)
     const auto expected = mixedTuple(offset);
     return factory->fields[0]->get.get<ZfFieldTC::Int128>(&tuple, 0) == expected.key &&
       factory->fields[1]->get.get<ZfFieldTC::Decimal>(&tuple, 1) == expected.price &&
-      factory->fields[2]->get.get<ZfFieldTC::Time>(&tuple, 2) == expected.event &&
+      factory->fields[2]->get.get<ZfFieldTC::DateTime>(&tuple, 2) == expected.event &&
       factory->fields[3]->get.get<ZfFieldTC::Float>(&tuple, 3) == expected.measurement &&
-      factory->fields[4]->get.get<ZfFieldTC::String>(&tuple, 4) == expected.venue;
+      factory->fields[4]->get.get<ZfFieldTC::String>(&tuple, 4) == expected.venue &&
+      factory->fields[5]->get.get<ZfFieldTC::Time>(&tuple, 5) == expected.elapsed &&
+      factory->fields[6]->get.get<ZfFieldTC::Bool>(&tuple, 6) == expected.active;
   }), "project all mixed tuples through the restored runtime schema");
 }
 
@@ -1700,7 +1707,8 @@ static void mixedInsertInspect(Fixture &fixture)
     }
     return tuple.key == expected.key && tuple.price == expected.price &&
       tuple.event == expected.event && tuple.measurement == expected.measurement &&
-      tuple.venue == expected.venue;
+      tuple.venue == expected.venue && tuple.elapsed == expected.elapsed &&
+      tuple.active == expected.active;
   }), "read aligned historical, inserted, shifted and appended tuples across the split");
 }
 
@@ -1751,11 +1759,11 @@ static void resumeVenues(Fixture &fixture)
   ZuCSpan labels[2];
   double prices[2];
   ReadSeries inputs[]{{2, ZuSpan<ZuCSpan>{labels}}, {1, ZuSpan<double>{prices}}};
-  auto read = fixture.on<ReadResult>(frame->shard(), [&frame, &inputs](auto complete) {
+  auto read = fixture.on<DFReaderContext>(frame->shard(), [&frame, &inputs](auto complete) {
     frame->read(0, inputs, ZuMv(complete));
   });
-  require(read.is<ReadRange>() && read.p<ReadRange>().filled == 1 &&
-    read.p<ReadRange>().next == first + 1 && prices[0] == 102.5 && labels[0] == "XNAS",
+  require(!read.error.type() && read.outRows == 1 &&
+    read.next == first + 1 && prices[0] == 102.5 && labels[0] == "XNAS",
     "join starts at the purged label's logical offset");
   auto schema = ZfSchema<Quote>::instance();
   require(fixture.append(*frame, schema, [](auto append) {

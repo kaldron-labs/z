@@ -41,10 +41,10 @@ and one subsequent append.
 103.5 8
 ```
 
-`zdfimport` declares two UTC time series. The event series is indexed, and
+`zdfimport` declares two UTC timestamps using `ZuDateTime` and the `DateTime` field code. The event series is indexed, and
 the source series can move backward. Run without an
 epoch to scan for the minimum timestamp and reopen the file for the write pass.
-An explicit epoch enables a single pass.
+An explicit ISO UTC epoch enables a single pass. Both fields must be at or after the epoch.
 
 ```sh
 cat >/tmp/zdf-timestamps.csv <<'CSV'

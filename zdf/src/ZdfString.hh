@@ -35,6 +35,7 @@ class ZdfAPI SymSeries : public ZmHeap<SymSeries>, public ZmObject {
 friend Store;
 friend DataFrame;
 friend DFWriter;
+friend ReadJoin;
 friend inline ZuStringT<"Zdf.SymSeries"> ZmHeapID(SymSeries *);
 
   using Codes = Series<IntDecoder>;
@@ -146,6 +147,8 @@ public:
   BlkOffset blkCount() const { return m_codes->blkCount(); }
   Offset firstOffset() const { return m_codes->firstOffset(); }
   Offset count() const { return m_codes->count(); }
+  Offset inserted() const { return m_codes->inserted(); }
+  bool editing() const { return m_codes->editing(); }
   uint64_t length() const { return m_codes->length(); }
   unsigned dictEntries() const { ZmAssert(invoked()); return m_views.length(); }
   uint64_t dictBytes() const { ZmAssert(invoked()); return m_bytes; }
@@ -209,6 +212,7 @@ private:
   ZmRef<Writer> claimWriter(ErrorFn);
   void prepareWriter(ZmRef<Writer>, WriteFn, ErrorFn);
   void frameOwner(DataFrame *owner) { m_codes->frameOwner(owner); }
+  void afterEdit(StopFn fn) const { m_codes->afterEdit(ZuMv(fn)); }
   void invalidate() { m_codes->invalidate(); }
   void failUsers(const Event &event) { m_codes->failUsers(event); }
 

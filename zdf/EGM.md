@@ -33,8 +33,7 @@ readers, and statistics over Zdb storage.
   entry or text budget rejects a new label before any series advances.
   Reopening under a smaller budget than stored usage fails. Copy borrowed
   text and binary data before the dataframe callback returns, including
-  bulk completion. For standalone direct readers, call `own()` before
-  retaining a shadow array.
+  bulk completion. The same lifetime applies to standalone direct spans.
   [src/ZdfString.cc:StringSeries::load] [src/ZdfRead.hh:TupleFn]
 - Followers selecting series indexes receive a callback-scoped `ZfVTuple`.
   Followers supplying `ReadSeries` buffers receive a `ReadRange` for each
@@ -52,6 +51,21 @@ readers, and statistics over Zdb storage.
 - `locate()` requires nondecreasing values. A successful purge advances
   the logical head while leaving the physical block rows in storage.
   [src/ZdfRead.cc:DataFrame::readBy] [src/ZdfSeries.hh:Series::purge]
+
+- `WriteSeries` pairs source vector slots with destination series. A frame
+  writer borrows a finished schema through stop and input views through
+  submission completion. It exposes cumulative dispatch and local save
+  counts independently of the current operation's accepted prefix.
+  [src/Zdf.hh:DFWriter] [src/ZdfTypes.hh:DFWriteContext]
+- A partial insert requires repair before joined reads. A retry uses the
+  saved rank and each logical end. Callers keep other writers away and
+  resubmit the unaccepted suffix. Uninterrupted live readers skip
+  historical insertions. Fresh reads include them.
+  [src/Zdf.cc:DFWriter::retry] [src/Zdf.cc:DataFrame::recover]
+- `DFIOContext` carries conversion counts, row progress and the first
+  error. The bulk reader owns `DFReaderContext` with its next undelivered
+  offset. Direct payloads and concurrent fills share shard limits.
+  [src/ZdfTypes.hh:DFIOContext] [src/ZdfRead.hh:FollowCtrl]
 
 ## Side Effects
 

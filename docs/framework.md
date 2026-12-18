@@ -421,7 +421,9 @@ with the declared field types. Bulk reads and
 `int128_t`, `ZuDecimal`, `double`, `ZuCSpan` and `ZuBSpan` buffers.
 Integer fields retain their width and sign
 in the schema and use `int128_t` for searches. Time series store decimal
-seconds relative to an epoch and expose `ZuTime` in tuples.
+seconds relative to an epoch and expose `ZuDateTime` in tuples.
+Use `ZuTime` for signed intervals. Bind native vectors to destination
+series with `WriteSeries` to submit multiple rows in source order.
 
 For repeated labels, open a [`SymSeries`](../zdf/src/ZdfString.hh) with
 `Store::openSymSeries` or declare a reflected `String` series field in
@@ -432,11 +434,10 @@ labels byte for byte and treats zero length as null.
 
 Direct values have a 4,093-byte input limit. Standalone direct writes can
 use LZ4, Snappy or Zstandard through the plugins in the optional
-`Store::init` library directory. The stored tag determines whether the
-`CArray` or `BArray` delivered to the standalone callback shadows a
-pinned block or owns decoded data. Call `own()` before retaining a
-shadow. Dataframe callbacks borrow spans for text and binary. Copy
-retained payloads before the tuple or bulk callback returns.
+`Store::init` library directory. Standalone and dataframe callbacks borrow
+`ZuCSpan` or `ZuBSpan` through callback return. Copy retained payloads
+during delivery. Set `readBytes` and `readFills` to limit the storage
+and concurrent fills used by reads on each shard.
 
 Select tuples by time or a numeric index. Each open symbol series keeps
 all its distinct labels, including those from purged tuples. Set `dictEntries` and

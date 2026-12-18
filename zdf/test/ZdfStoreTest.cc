@@ -27,6 +27,7 @@
 #include <zof/ZiMxConfig.hh>
 
 #include <zof/ZdfStore.hh>
+#include <zof/ZdfTest.hh>
 
 #include "ZdfTestCf.hh"
 #include "ZiTest.hh"
@@ -71,12 +72,12 @@ using FrameRef = ZmRef<Zdf::DataFrame>;
 using Mode = Zdf::OpenMode::T;
 
 struct HistoricalTuple {
-  ZuTime	primary;
-  ZuTime	source;
+  ZuDateTime	primary;
+  ZuDateTime	source;
 };
 ZfStruct(, HistoricalTuple,
-  (primary,	(Ctor<0>, Series, Index),			Time),
-  (source,	(Ctor<1>, Series, Deflt<"2019/01/01"_z>),	Time));
+  (primary,	(Ctor<0>, Series, Index),			DateTime),
+  (source,	(Ctor<1>, Series, Deflt<1546300800>),		DateTime));
 
 struct ConstantTuple {
   Zdf::FrameString	symbol;
@@ -105,38 +106,38 @@ ZfStruct(, IDTuple,
   (close,	(Series),	Float));
 
 struct ExtendedTuple {
-  ZuTime	primary;
-  ZuTime	source;
-  ZuTime	extra;
+  ZuDateTime	primary;
+  ZuDateTime	source;
+  ZuDateTime	extra;
 };
 ZfStruct(, ExtendedTuple,
-  (primary,	(Ctor<0>, Series, Index),	Time),
-  (source,	(Ctor<1>, Series),		Time),
-  (extra,	(Ctor<2>, Series),		Time));
+  (primary,	(Ctor<0>, Series, Index),	DateTime),
+  (source,	(Ctor<1>, Series),		DateTime),
+  (extra,	(Ctor<2>, Series),		DateTime));
 
 struct BadOrder {
-  ZuTime	primary;
-  ZuTime	extra;
-  ZuTime	source;
+  ZuDateTime	primary;
+  ZuDateTime	extra;
+  ZuDateTime	source;
 };
 ZfStruct(, BadOrder,
-  (primary,	(Ctor<0>, Series, Index),	Time),
-  (extra,	(Ctor<1>, Series),		Time),
-  (source,	(Ctor<2>, Series),		Time));
+  (primary,	(Ctor<0>, Series, Index),	DateTime),
+  (extra,	(Ctor<1>, Series),		DateTime),
+  (source,	(Ctor<2>, Series),		DateTime));
 
 struct SourceTuple {
-  ZuTime	source;
+  ZuDateTime	source;
 };
 ZfStruct(, SourceTuple,
-  (source,	(Ctor<0>, Series),		Time));
+  (source,	(Ctor<0>, Series),		DateTime));
 
 struct SourcePrimary {
-  ZuTime	source;
-  ZuTime	primary;
+  ZuDateTime	source;
+  ZuDateTime	primary;
 };
 ZfStruct(, SourcePrimary,
-  (source,	(Series),		Time),
-  (primary,	(Series, Index),	Time));
+  (source,	(Series),		DateTime),
+  (primary,	(Series, Index),	DateTime));
 
 struct Native {
   double	foo;
@@ -292,10 +293,10 @@ struct TimedCheckedTuple {
   uint128_t	first;
   uint128_t	second;
   double	price;
-  ZuTime	event;
+  ZuDateTime	event;
 };
 ZfStruct(, TimedCheckedTuple,
-  (event,	(Series, Index),	Time),
+  (event,	(Series, Index),	DateTime),
   (price,	(Series),		Float),
   (first,	(Series),		UInt128),
   (second,	(Series),		UInt128));
@@ -318,7 +319,7 @@ static FrameRef open(const Zdf::FrameKey &key)
 template <typename Tuple>
 static FrameRef open(
   const Zdf::FrameKey &key, ZuSemVer version,
-  Mode mode = Zdf::OpenMode::CreateIfMissing, ZuUnion<void, ZuTime> epoch = {})
+  Mode mode = Zdf::OpenMode::CreateIfMissing, ZuUnion<void, ZuDateTime> epoch = {})
 {
   return ZmBlock<FrameRef>{}([&key, version, mode, epoch](auto done) {
     store->openDF(key, version, ZfSchema<Tuple>::instance(), mode, epoch, ZuMv(done));
@@ -366,7 +367,7 @@ static bool append(const FrameRef &frame, L write, unsigned expectedErrors = 0)
 static auto ns(int64_t n) { return ZuTime{0, n}; }
 
 static bool timeOffsets(
-  const FrameRef &frame, unsigned i, ZuTime epoch, ZuSpan<const int64_t> expected)
+  const FrameRef &frame, unsigned i, ZuDateTime epoch, ZuSpan<const int64_t> expected)
 {
   using namespace Zdf;
   if (!frame) return false;
@@ -393,7 +394,7 @@ static void historicalEpoch()
 {
   ZuTestScope(historicalEpoch);
   Zdf::FrameKey key{"test", "history"};
-  const ZuTime epoch{"1980/01/01"};
+  const ZuDateTime epoch{1980, 1, 1};
   const int64_t primary[]{100, 250}, source[]{80, 0};
   auto frame = open<HistoricalTuple>(key, {1, 0, 0}, Zdf::OpenMode::CreateIfMissing, epoch);
   ZuCheck(append<HistoricalTuple>(frame, [epoch](auto &writer) {
@@ -405,17 +406,18 @@ static void historicalEpoch()
   ZuCheck(timeOffsets(frame, 0, epoch, primary) && timeOffsets(frame, 1, epoch, source));
 
   auto defaults = open<HistoricalTuple>({"test", "default"}, {1, 0, 0});
-  const ZuTime earliest{"2019/01/01"};
+  const ZuDateTime earliest{2019, 1, 1};
   ZuCheck(defaults && defaults->epoch() == earliest &&
     defaults->series<Zdf::TimeSeries>(0)->epoch() == earliest &&
     defaults->series<Zdf::TimeSeries>(1)->epoch() == earliest);
 
   auto zero = open<HistoricalTuple>(
-    {"test", "zero"}, {1, 0, 0}, Zdf::OpenMode::CreateIfMissing, ZuTime{0});
+    {"test", "zero"}, {1, 0, 0}, Zdf::OpenMode::CreateIfMissing, ZuDateTime{0});
   ZuCheck(append<HistoricalTuple>(zero, [](auto &writer) {
     return writer.write({ns(100), ns(80)}) && writer.write({ns(250), ns(0)});
   }));
-  ZuCheck(timeOffsets(zero, 0, ZuTime{0}, primary) && timeOffsets(zero, 1, ZuTime{0}, source));
+  ZuCheck(timeOffsets(zero, 0, ZuDateTime{0}, primary) &&
+    timeOffsets(zero, 1, ZuDateTime{0}, source));
 }
 
 static void frameConstants()
@@ -477,20 +479,106 @@ static void frameConstants()
   auto idOnly = open<IDTuple>({"const", "MSFT"}, {1, 0, 0});
   ZuCheck(idOnly && idOnly->idField() && idOnly->constants() &&
     idOnly->idField()->get.get<TC::String>(idOnly->constants(), 0) == "MSFT");
+
+  ZfFactory factory;
+  factory.addField(factory.addType(TC::CString), "currency");
+  factory.addField(factory.addType(TC::Float), "close", ZfVFieldProp::Series());
+  factory.finish();
+  auto constants = ZfLocal(&factory);
+  factory.fields[0]->set.set<TC::CString>(constants.ptr(), 0, "USD");
+  auto rejected = ZmBlock<FrameRef>{}([&factory, &constants](auto done) {
+    store->openDF({"const", "cstring"}, {1, 0, 0}, &factory,
+	OpenMode::CreateIfMissing, {}, constants.ptr(), ZuMv(done));
+  });
+  ZuCheck(!rejected);
+}
+
+struct Measurements {
+  bool		active;
+  ZuTime	elapsed;
+  ZuDateTime	event;
+};
+ZfStruct(, Measurements,
+  (active,	(Series),		Bool),
+  (elapsed,	(Series),		Time),
+  (event,	(Series, Index),	DateTime));
+
+static void timeAndDuration()
+{
+  ZuTestScope(timeAndDuration);
+  using namespace Zdf;
+  namespace TC = ZfFieldTC;
+  const ZuDateTime epoch{2001, 1, 1};
+  const auto last = epoch + ZuTime{INT64_MAX/1000000000, INT64_MAX % 1000000000};
+  FrameKey key{"test", "measurements"};
+  auto frame = open<Measurements>(key, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
+  ZuCheck(frame);
+  if (!frame) return;
+  const Measurements rows[]{
+    {false, ZuTime{0}, epoch},
+    {true, ZuTime{-2, 750000000}, epoch + ns(1)},
+    {false, {}, last}
+  };
+  ZuCheck(append<Measurements>(frame, [&rows](auto &writer) {
+    return writer.write(rows[0]) && writer.write(rows[1]);
+  }));
+  auto factory = frame->factory();
+  ZuCheck(append(frame, factory, [factory, &rows](auto &writer) {
+    auto tuple = ZfLocal(factory);
+    factory->fields[0]->set.set<TC::Bool>(tuple.ptr(), 0, rows[2].active);
+    factory->fields[1]->set.set<TC::Time>(tuple.ptr(), 1, rows[2].elapsed);
+    factory->fields[2]->set.set<TC::DateTime>(tuple.ptr(), 2, rows[2].event);
+    return writer.write(*tuple);
+  }));
+  for (auto bad : {ZuDateTime{}, epoch - ns(1), last + ns(1)}) {
+    ZuCheck(append<Measurements>(frame, [bad](auto &writer) {
+      return writer.write({true, ZuTime{1}, bad});
+    }, 1));
+    ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
+      for (const auto &info : frame->seriesList())
+	if (info.end() != 3) { done(false); return; }
+      done(true);
+    }));
+  }
+  frame = {};
+  frame = open(key);
+  ZuCheck(frame && frame->epoch() == epoch);
+  if (!frame) return;
+  unsigned seen = 0;
+  bool ok = true;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &rows, &seen, &ok](auto done) {
+    frame->read<Measurements>(0, 4, [&rows, &seen, &ok](Offset i, const Measurements &row) {
+      ok &= i == seen++ && i < 3 && row.active == rows[i].active &&
+	row.elapsed == rows[i].elapsed && row.event == rows[i].event;
+    }, [&seen, &ok, done](const DFReaderContext &r) {
+      done(ok && seen == 3 && !r.error.type() && r.inRows == 3 && r.outRows == 3 &&
+	r.next == 3 && !r.overflows && !r.underflows && !r.roundings);
+    });
+  }));
+  ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
+    frame->scan(ZfSchema<Measurements>::instance(), 0, 3,
+      [](Offset i, ZuDateTime, const void *) -> Event {
+	if (i == 1) return ZeEXCEPT(Error, "ZdfStoreTest", "scan interrupted");
+	return {};
+      }, [done](const DFReaderContext &r) {
+	done(r.error.type() && r.inRows == 3 && r.outRows == 1 && r.next == 1 &&
+	  !r.overflows && !r.underflows && !r.roundings);
+      });
+  }));
 }
 
 static void timeFloor()
 {
   ZuTestScope(timeFloor);
   using namespace Zdf;
-  const ZuTime epoch{"1980/01/01"};
+  const ZuDateTime epoch{1980, 1, 1};
   auto frame = open<HistoricalTuple>(
     {"test", "floor"}, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
   ZuCheck(append<HistoricalTuple>(frame, [epoch](auto &writer) {
     return writer.write({epoch, epoch}) && writer.write({epoch + ns(1), epoch - ns(1)});
   }, 1));
   ZuCheck(frame && onShard<bool>(frame->shard(), [frame](auto done) {
-    done(frame->series<TimeSeries>(0)->count() == 2 &&
+    done(frame->series<TimeSeries>(0)->count() == 1 &&
       frame->series<TimeSeries>(1)->count() == 1);
   }));
 }
@@ -528,8 +616,8 @@ static void nativeAndRuntime()
 	ok = ok && offset == seen && tuple.foo == 1. + 2*seen &&
 	  tuple.bar == 2. + 2*seen && tuple.ignored == 17;
 	++seen;
-      }, [done, &seen, &ok](ReadResult result) {
-	done(ok && seen == 2 && result.is<ReadRange>() && result.p<ReadRange>().next == 2);
+      }, [done, &seen, &ok](const DFReaderContext &result) {
+	done(ok && seen == 2 && !result.error.type() && result.next == 2);
       });
   }));
   bool acquired = false;
@@ -566,6 +654,7 @@ static void stringProperties()
   ZuCheck(unsupported(TC::String, Prop::Delta()));
   ZuCheck(unsupported(TC::String, Prop::Delta2()));
   ZuCheck(unsupported(TC::CString));
+  ZuCheck(unsupported(TC::CStringVec));
   ZuCheck(unsupported(TC::StringVec));
   ZuCheck(!unsupported(TC::Bytes));
   ZuCheck(unsupported(TC::Bytes, Prop::Index()));
@@ -651,14 +740,14 @@ static void stringBindings()
       quantity == (seen ? seen * 10 : ZuCmp<uint128_t>::null());
     ++seen;
   };
-  auto complete = [&seen, &matches](ReadResult result) {
-    return matches && seen == 6 && result.is<ReadRange>() && result.p<ReadRange>().next == 6;
+  auto complete = [&seen, &matches](const DFReaderContext &result) {
+    return matches && seen == 6 && !result.error.type() && result.next == 6;
   };
   ZuCheck(onShard<bool>(frame->shard(), [frame, &check, &complete](auto done) {
     frame->read<VenueTick>(0, 6,
       [&check](Offset offset, const VenueTick &tuple) {
 	check(offset, tuple.price, tuple.venue, tuple.market, tuple.quantity);
-      }, [done, &complete](ReadResult result) { done(complete(ZuMv(result))); });
+      }, [done, &complete](const DFReaderContext &result) { done(complete(result)); });
   }));
   seen = 0;
   ZuCheck(onShard<bool>(frame->shard(), [frame, factory, &check, &complete](auto done) {
@@ -667,7 +756,7 @@ static void stringBindings()
       check(offset, fields[0]->get.get<TC::Float>(&tuple, 0),
 	fields[1]->get.get<TC::String>(&tuple, 1), fields[2]->get.get<TC::String>(&tuple, 2),
 	fields[3]->get.get<TC::UInt128>(&tuple, 3));
-    }, [done, &complete](ReadResult result) { done(complete(ZuMv(result))); });
+    }, [done, &complete](const DFReaderContext &result) { done(complete(result)); });
   }));
 
   auto component = frame->series<SymSeries>(1);
@@ -683,18 +772,20 @@ static void stringBindings()
   }));
 }
 
+static auto instant(int64_t n) { return ZuDateTime{ns(n)}; }
+
 static void externalTime()
 {
   ZuTestScope(externalTime);
   using namespace Zdf;
-  const ZuTime epoch{0};
+  const ZuDateTime epoch{0};
   auto frame = open<HistoricalTuple>(
     {"test", "external"}, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
   ZuCheck(frame);
   if (!frame) return;
   auto rejected = [frame](ZfVSchema *schema, SeriesIndex time) {
     return onShard<bool>(frame->shard(), [frame, schema, time](auto done) {
-      if (!frame->write(schema, time, [](const void *) { return ns(1); },
+      if (!frame->write(schema, time, [](const void *) { return instant(1); },
 	[done](ZmRef<DFWriter> writer) { writer->stop([done] { done(false); }); },
 	[done](Event) { done(true); })) done(false);
     });
@@ -707,9 +798,9 @@ static void externalTime()
   auto ok = onShard<bool>(frame->shard(), [frame, &providerCalls](auto done) {
     auto index = frame->seriesIndex("primary");
     bool acquired = frame->write<SourceTuple>(index, [&providerCalls](const SourceTuple &) {
-      return ns(++providerCalls * 100);
+      return instant(++providerCalls * 100);
     }, [done](auto writer) {
-      bool written = writer.write({ns(80)}) && writer.write({ns(70)});
+      bool written = writer.write({instant(80)}) && writer.write({instant(70)});
       writer.stop([done, written] { done(written); });
     }, [done](ZeException error) {
       ZiLogEvent(ZuMv(error));
@@ -722,13 +813,13 @@ static void externalTime()
   bool matches = true;
   ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &matches](auto done) {
     frame->read<SourceTuple>(0, 0, 2, [&seen, &matches](
-      Offset offset, ZuTime event, const SourceTuple &tuple
+      Offset offset, ZuDateTime event, const SourceTuple &tuple
     ) {
-      matches = matches && offset == seen && event == ns((seen + 1) * 100) &&
-	tuple.source == ns(80 - seen * 10);
+      matches = matches && offset == seen && event == instant((seen + 1) * 100) &&
+	tuple.source == instant(80 - seen * 10);
       ++seen;
-    }, [done, &seen, &matches](ReadResult result) {
-      done(matches && seen == 2 && result.is<ReadRange>());
+    }, [done, &seen, &matches](const DFReaderContext &result) {
+      done(matches && seen == 2 && !result.error.type());
     });
   }));
   ZuCheck(providerCalls == 2);
@@ -740,16 +831,16 @@ static void externalTime()
   bool matched = false;
   ZuCheck(onShard<bool>(reverse->shard(), [reverse, &matched](auto done) {
     if (!reverse->write<SourceTuple>(1,
-      [](const SourceTuple &) { return ns(10); },
+      [](const SourceTuple &) { return instant(10); },
       [reverse, done, &matched](FrameWriter<SourceTuple> writer) mutable {
-	auto ok = writer.write({ns(7)});
+	auto ok = writer.write({instant(7)});
 	writer.stop([reverse, done, ok, &matched]() mutable {
 	  if (!ok) { done(false); return; }
-	  reverse->readTime<SourceTuple>(1, ns(10), 1,
-	    [&matched](Offset offset, ZuTime event, const SourceTuple &tuple) {
-	      matched = offset == 0 && event == ns(10) && tuple.source == ns(7);
-	    }, [done, &matched](ReadResult result) {
-	      done(matched && result.is<ReadRange>() && result.p<ReadRange>().filled == 1);
+	  reverse->readTime<SourceTuple>(1, instant(10), 1,
+	    [&matched](Offset offset, ZuDateTime event, const SourceTuple &tuple) {
+	      matched = offset == 0 && event == instant(10) && tuple.source == instant(7);
+	    }, [done, &matched](const DFReaderContext &result) {
+	      done(matched && !result.error.type() && result.outRows == 1);
 	    });
 	});
       }, [done](Event) { done(false); })) done(false);
@@ -765,8 +856,8 @@ static void getterOnly()
   if (!frame) return;
   ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
     frame->read<GetterOnly>(0, 1,
-      [](Offset, const GetterOnly &) { }, [done](ReadResult result) {
-	done(result.is<ZeException>());
+      [](Offset, const GetterOnly &) { }, [done](const DFReaderContext &result) {
+	done(result.error.is<ZeException>());
       });
   }));
   bool matched = false;
@@ -775,8 +866,8 @@ static void getterOnly()
     frame->read(0, 1,
       [factory, &matched](Offset offset, const ZfVTuple &tuple) {
 	matched = offset == 0 && factory->fields[0]->get.get<ZfFieldTC::Float>(&tuple, 0) == 42.;
-      }, [&matched, done](ReadResult result) {
-	done(result.is<ReadRange>() && result.p<ReadRange>().filled == 1 && matched);
+      }, [&matched, done](const DFReaderContext &result) {
+	done(!result.error.type() && result.outRows == 1 && matched);
       });
   }));
 }
@@ -786,14 +877,14 @@ static void versionAndRetry()
   ZuTestScope(versionAndRetry);
   using namespace Zdf;
   FrameKey key{"test", "upgrade"};
-  const ZuTime epoch{"1980/01/01"};
+  const ZuDateTime epoch{1980, 1, 1};
   auto frame = open<HistoricalTuple>(key, {1, 0, 0}, OpenMode::CreateIfMissing, epoch);
   ZuCheck(append<HistoricalTuple>(frame, [epoch](auto &writer) {
     return writer.write({epoch + ns(100), epoch + ns(80)});
   }));
   frame = {};
   ZuCheck(!open<BadOrder>(key, {1, 1, 0}, OpenMode::FindOnly));
-  frame = open<ExtendedTuple>(key, {1, 1, 0}, OpenMode::FindOnly, ZuTime{"1975/01/01"});
+  frame = open<ExtendedTuple>(key, {1, 1, 0}, OpenMode::FindOnly, ZuDateTime{1975, 1, 1});
   ZuCheck(frame && frame->epoch() == epoch && frame->version() == ZuSemVer(1, 1, 0));
   if (!frame) return;
   ZuCheck(frame->start(2) == 1 && frame->series<TimeSeries>(2)->epoch() == epoch);
@@ -842,15 +933,15 @@ static void prefixNulls()
       signedSize == signedValues[seen] && unsignedSize == unsignedValues[seen];
     ++seen;
   };
-  auto finite = [&seen, &values](ReadResult result) {
-    return values && seen == 3 && result.is<ReadRange>() &&
-      result.p<ReadRange>().next == 102;
+  auto finite = [&seen, &values](const DFReaderContext &result) {
+    return values && seen == 3 && !result.error.type() &&
+      result.next == 102;
   };
   ZuCheck(onShard<bool>(frame->shard(), [frame, &check, &finite](auto done) {
     frame->read<TickSize>(99, 3,
       [&check](Offset offset, const TickSize &tuple) {
 	check(offset, tuple.signedSize, tuple.unsignedSize);
-      }, [&finite, done](ReadResult result) { done(finite(ZuMv(result))); });
+      }, [&finite, done](const DFReaderContext &result) { done(finite(result)); });
   }));
   seen = 0;
   values = true;
@@ -864,7 +955,7 @@ static void prefixNulls()
       check(offset,
 	factory->fields[signedSlot]->get.get<ZfFieldTC::Int64>(&tuple, signedSlot),
 	factory->fields[unsignedSlot]->get.get<ZfFieldTC::UInt64>(&tuple, unsignedSlot));
-    }, [&finite, done](ReadResult result) { done(finite(ZuMv(result))); });
+    }, [&finite, done](const DFReaderContext &result) { done(finite(result)); });
   }));
 }
 
@@ -932,20 +1023,206 @@ static void insertAligned()
 	  tuple.signedSize == ZuCmp<int64_t>::null() &&
 	  tuple.unsignedSize == ZuCmp<uint64_t>::null();
       }
-    }, [&seen, &valid, done](ReadResult result) {
-      done(valid && result.is<ReadRange>() && result.p<ReadRange>().filled == seen &&
-	result.p<ReadRange>().next == OriginalCount + 3);
+    }, [&seen, &valid, done](const DFReaderContext &result) {
+      done(valid && !result.error.type() && result.outRows == seen &&
+	result.next == OriginalCount + 3);
     });
   }));
 }
+
+#ifdef Zdf_TEST
+struct PrefixTick {
+  double	price;
+  int64_t	signedSize;
+  uint64_t	unsignedSize;
+  int64_t	tag;
+};
+ZfStruct(, PrefixTick,
+  (price,		(Series),	Float),
+  (signedSize,		(Series),	Int64),
+  (unsignedSize,	(Series),	UInt64),
+  (tag,			(Series),	Int64));
+
+template <typename T> using PrefixValues = ZtArray<T, ZtArrayHeapID<"Zdf.Test.Prefix">>;
+struct PrefixBatch {
+  PrefixValues<double>		price{-1.};
+  PrefixValues<int64_t>		signedSize{ZuCmp<int64_t>::null()};
+  PrefixValues<uint64_t>	unsignedSize{99};
+  PrefixValues<int64_t>		tag{88};
+};
+ZfStruct(, PrefixBatch,
+  (price,		(Mutable),	FloatVec),
+  (signedSize,		(Mutable),	Int64Vec),
+  (unsignedSize,	(Mutable),	UInt64Vec),
+  (tag,			(Mutable),	Int64Vec));
+
+struct PrefixTest {
+  Zdf::FrameKey		key{"test", "prefixRetry"};
+  FrameRef		frame;
+  PrefixBatch		batch;
+  Zdf::DFWriteContext	saved;
+  Zdf::TestState	probe;
+  unsigned		errors = 0;
+  bool			acquired = false;
+  bool			observed = false;
+
+  bool seed() {
+    using namespace Zdf;
+    {
+      auto original = open<Tick>(key, {1, 0, 0});
+      if (!append<Tick>(original, [](auto &writer) {
+	for (unsigned i = 0; i < 4; ++i)
+	  if (!writer.write({double(i)})) return false;
+	return true;
+      })) return false;
+    }
+    frame = open<PrefixTick>(key, {1, 1, 0}, OpenMode::FindOnly);
+    return append<PrefixTick>(frame, [](auto &writer) {
+      return writer.write({4., 5, 6, 7}) && writer.write({5., 8, 9, 10});
+    });
+  }
+
+  bool aligned(unsigned fault) const {
+    const auto &list = frame->seriesList();
+    if (list.length() != 4 || list[0].start || list[1].start != 5 ||
+	list[2].start != (fault == 2 ? 4 : 1) ||
+	list[3].start != (fault == Zdf::NoSeries ? 1 : 4)) return false;
+    for (unsigned i = 0; i < list.length(); ++i)
+      if (list[i].end() != (i < fault ? 7 : 6)) return false;
+    return true;
+  }
+
+  bool inspect(unsigned fault) {
+    using namespace Zdf;
+    return onShard<bool>(frame->shard(), [this, fault](auto done) {
+      if (!aligned(fault)) { done(false); return; }
+      store->frameTbl()->find<0>(frame->shard(), ZuFwdTuple(key.ns, key.name),
+	[this, done](ZdbRowRef<DB::Frame> row) {
+	  if (!row || row->data().starts.length() != 4) { done(false); return; }
+	  for (unsigned i = 0; i < 4; ++i)
+	    if (frame->start(i) != row->data().starts[i]) { done(false); return; }
+	  done(true);
+	});
+    });
+  }
+
+  bool guarded() {
+    using namespace Zdf;
+    return onShard<bool>(frame->shard(), [this](auto done) {
+      frame->read<Tick>(0, 7, [](Offset, const Tick &) { },
+	[done](const DFReaderContext &ctx) { done(ctx.error.type() && !ctx.outRows); });
+    });
+  }
+
+  bool removeCatalog() {
+    using namespace Zdf;
+    return onShard<bool>(frame->shard(), [this](auto done) {
+      store->frameTbl()->findDel<0>(frame->shard(), ZuFwdTuple(key.ns, key.name),
+	[done](ZdbRow<DB::Frame> *row) { done(row && row->commit()); });
+    });
+  }
+
+  bool attempt(unsigned fault, bool missing = false) {
+    using namespace Zdf;
+    acquired = observed = false;
+    errors = 0;
+    return onShard<bool>(frame->shard(), [this, fault, missing](auto done) {
+      auto schema = ZfSchema<PrefixBatch>::instance();
+      constexpr WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}, {3, 3}};
+      auto ready = [this, fault, missing, done](ZmRef<DFWriter> w) {
+	acquired = true;
+	probe.failWrite = fault;
+	testState() = &probe;
+	auto finish = [w, done](bool ok) {
+	  w->stop([done, ok] {
+	    testState() = nullptr;
+	    done(ok);
+	  });
+	};
+	auto callback = [this, finish, fault, missing](const DFWriteContext &ctx) {
+	  saved = ctx;
+	  if (missing) {
+	    finish(errors == 1 && ctx.error.type() && !ctx.retryable && !frame->opened());
+	  } else if (fault != NoSeries) {
+	    finish(errors == 1 && observed && ctx.error.type() && ctx.series == fault &&
+	      ctx.inRows == 1 && !ctx.outRows && ctx.partial && ctx.retryable &&
+	      !ctx.retryOffset && ctx.rank == 1 && ctx.preRows == 6);
+	  } else finish(!errors && !ctx.error.type() && ctx.outRows == 1 && aligned(fault));
+	};
+	bool admitted = saved.retryable ? w->retry(&batch, 0, 1, callback) :
+	  w->insertAt(1, &batch, 0, callback);
+	if (!admitted) finish(false);
+      };
+      auto error = [this, fault, missing, done](Event) {
+	if (!acquired) { done(false); return; }
+	++errors;
+	if (!missing) observed = aligned(fault);
+      };
+      bool admitted = saved.retryable ?
+	frame->recover(schema, bindings, saved, ready, error) :
+	frame->write(schema, bindings, ready, error);
+      if (!admitted) done(false);
+    });
+  }
+
+  bool verify() {
+    using namespace Zdf;
+    return onShard<bool>(frame->shard(), [this](auto done) {
+      frame->read<PrefixTick>(0, 7, [this](Offset rank, const PrefixTick &row) {
+	auto n = rank - unsigned(rank > 1);
+	if (row.price != (rank == 1 ? -1. : double(n)) ||
+	    row.signedSize != (rank < 5 ? ZuCmp<int64_t>::null() : rank == 5 ? 5 : 8) ||
+	    row.unsignedSize != (rank == 1 ? 99 : rank < 5 ? ZuCmp<uint64_t>::null() :
+	      rank == 5 ? 6 : 9) ||
+	    row.tag != (rank == 1 ? 88 : rank < 5 ? ZuCmp<int64_t>::null() : rank == 5 ? 7 : 10))
+	  ++errors;
+      }, [this, done](const DFReaderContext &ctx) {
+	done(!errors && !ctx.error.type() && ctx.outRows == 7);
+      });
+    });
+  }
+};
+
+static void prefixRetry()
+{
+  ZuTestScopeRT(prefixRetry);
+  using namespace Zdf;
+  PrefixTest run;
+  ZuCheckRT(run.seed());
+  if (!run.frame) return;
+  for (unsigned fault : {2U, 3U, 3U, NoSeries}) {
+    ZuCheckRT(run.attempt(fault));
+    ZuCheckRT(run.inspect(fault));
+    if (fault != NoSeries) ZuCheckRT(run.guarded());
+    run.frame = {};
+    run.frame = open(run.key);
+    ZuCheckRT(run.frame);
+    if (!run.frame) return;
+    ZuCheckRT(run.inspect(fault));
+    if (fault != NoSeries) ZuCheckRT(run.guarded());
+  }
+  ZuCheckRT(run.verify());
+}
+
+// Catalog loss invalidates the store. Run this case in its own process.
+static void missingCatalog()
+{
+  ZuTestScope(missingCatalog);
+  PrefixTest run;
+  ZuCheck(run.seed());
+  if (!run.frame) return;
+  ZuCheck(run.removeCatalog());
+  ZuCheck(run.attempt(Zdf::NoSeries, true));
+}
+#endif
 
 static void concurrentEpoch()
 {
   ZuTestScope(concurrentEpoch);
   using namespace Zdf;
   FrameKey key{"race", "history"};
-  const ZuTime epoch{"1980/01/01"};
-  const ZuTime alternate{"1975/01/01"};
+  const ZuDateTime epoch{1980, 1, 1};
+  const ZuDateTime alternate{1975, 1, 1};
   FrameRef first, unrelated;
   FrameKey other{"race", "unrelated"};
   for (unsigned i = 0; i < 32 && store->shard(key) == store->shard(other); ++i)
@@ -998,12 +1275,12 @@ static void componentNames()
   ZuCheck(!reserved);
 }
 
-static void damagedComponent(const Zdf::FrameKey &key, uint8_t type, ZuTime actual)
+static void damagedComponent(const Zdf::FrameKey &key, uint8_t type, ZuDateTime actual)
 {
   ZuTestScope(damagedComponent);
   using namespace Zdf;
   auto shard = store->shard(key);
-  const ZuTime expected{"1980/01/01"};
+  const ZuDateTime expected{1980, 1, 1};
   auto staged = onShard<bool>(shard, [key, shard, expected, actual, type](auto done) {
     auto table = store->frameTbl();
     ZmRef<ZdbRow<DB::Frame>> row = new ZdbRow<DB::Frame>{table, shard};
@@ -1069,7 +1346,7 @@ static void standaloneNames()
     store->openSeries<FloatDecoder, true>(shard, name, ZuMv(done));
   }));
   ZuCheck(!ZmBlock<ZmRef<TimeSeries>>{}([&name](auto done) {
-    store->openTimeSeries<true>(shard, name, ZuTime{0}, ZuMv(done));
+    store->openTimeSeries<true>(shard, name, ZuDateTime{0}, ZuMv(done));
   }));
   ZuCheck(!ZmBlock<ZmRef<SymSeries>>{}([&name](auto done) {
     store->openSymSeries<true>(shard, name, ZuMv(done));
@@ -1098,6 +1375,11 @@ static void dictionaryConfig()
   ZdbCf largeConfig;
   auto wide = Store::dbCf(large, largeConfig);
   ZuCheck(wide.dictBytes == (uint64_t(1)<<32) && wide.dictEntries == 65536);
+  ZdbCf maxConfig;
+  auto maxCf = zdftest::testCf({}, {}, true, true,
+    "readBytes: 18446744073709551615, readFills: 4294967295,");
+  auto maximum = Store::dbCf(maxCf, maxConfig);
+  ZuCheck(maximum.readBytes == UINT64_MAX && maximum.readFills == UINT32_MAX);
   auto rejected = [](ZuCSpan settings) {
     auto invalid = zdftest::testCf({}, {}, true, true, settings);
     try {
@@ -1108,6 +1390,10 @@ static void dictionaryConfig()
     }
     return false;
   };
+  ZuCheck(rejected("readBytes: 0,"));
+  ZuCheck(rejected("readFills: 0,"));
+  ZuCheck(rejected("readBytes: 18446744073709551616,"));
+  ZuCheck(rejected("readFills: 4294967296,"));
   ZuCheck(rejected("dictEntries: 0,"));
   ZuCheck(rejected("dictBytes: 0,"));
   ZuCheck(rejected("dictEntries: 4294967296,"));
@@ -1208,17 +1494,18 @@ static void directPolicies()
 	done(c->count() == 1);
       }));
       if (!c) continue;
-      CArray saved[1];
-      ZuCheck(onShard<bool>(shard, [c, &saved](auto done) {
-	c->read(0, saved, [&saved, done](ReadResult result) {
+      CArray saved;
+      ZuCSpan slots[1];
+      ZuCheck(onShard<bool>(shard, [c, &slots, &saved](auto done) {
+	c->read(0, slots, [&slots, &saved, done](ReadResult result) {
 	  if (!result.is<ReadRange>()) { done(false); return; }
 	  auto [filled, next] = result.p<ReadRange>();
-	  auto *shadow = saved[0].data();
-	  saved[0].own();
-	  done(filled == 1 && next == 1 && saved[0].data() != shadow);
+	  auto shadow = slots[0].data();
+	  saved = slots[0];
+	  done(filled == 1 && next == 1 && saved.data() != shadow);
 	});
       }));
-      ZuCheck(ZuCSpan{saved[0]} == (ZuCSpan{input, sizeof(input)}));
+      ZuCheck(ZuCSpan{saved} == (ZuCSpan{input, sizeof(input)}));
     }
   }
   ZuCheck(store->dictTbl()->count() == dictRows);
@@ -1283,7 +1570,7 @@ static void compatibility()
     auto bits = factory.addFlags(ZuMv(permissions));
     factory.addField(
       factory.addType(TC::UInt8, Prop::Flags(), {.flags = bits}), "flags", Prop::Series());
-    add(TC::Time, "event", change == Primary ? 0 : Prop::Index());
+    add(TC::DateTime, "event", change == Primary ? 0 : Prop::Index());
     add(change == LabelType ? TC::UInt32 : TC::String, "venue");
     if (change == Added) add(TC::Float, "added");
     factory.finish();
@@ -1378,8 +1665,8 @@ static void integerBindings()
 	ZuUnroll::all<Fields>([&tuple, offset, &matches]<typename F> {
 	  matches = matches && F::get(tuple) == integerBound<typename F::T>(offset % 3);
 	});
-      }, [&next, &matches, done](ReadResult result) {
-	done(matches && next == 6 && result.is<ReadRange>() && result.p<ReadRange>().next == 6);
+      }, [&next, &matches, done](const DFReaderContext &result) {
+	done(matches && next == 6 && !result.error.type() && result.next == 6);
       });
   }));
   next = 0;
@@ -1394,8 +1681,8 @@ static void integerBindings()
 	matches = matches && factory->fields[slot]->get.template get<F::Code>(&tuple, slot) ==
 	  integerBound<typename F::T>(offset % 3);
       });
-    }, [&next, &matches, done](ReadResult result) {
-      done(matches && next == 6 && result.is<ReadRange>() && result.p<ReadRange>().next == 6);
+    }, [&next, &matches, done](const DFReaderContext &result) {
+      done(matches && next == 6 && !result.error.type() && result.next == 6);
     });
   }));
 }
@@ -1482,7 +1769,8 @@ static bool checkedAppend(
 	  };
 	  bool started;
 	  if constexpr (External) {
-	    started = frame->write(schema, 0, [before](const void *) { return ns(before + 10); },
+	    started = frame->write(schema, 0,
+	      [before](const void *) { return instant(before + 10); },
 	      ZuMv(acquired), ZuMv(error));
 	  } else {
 	    started = frame->write(schema, ZuMv(acquired), ZuMv(error));
@@ -1510,7 +1798,7 @@ static void checkUInt128(const FrameRef &frame, Schema *schema, Put put)
   ZuCheckRT(checkedAppend<External>(frame, schema, 2, {max, null}, put));
   if constexpr (External) {
     constexpr int64_t expected[]{10, 11, 12};
-    ZuCheckRT(timeOffsets(frame, 0, ZuTime{0}, expected));
+    ZuCheckRT(timeOffsets(frame, 0, ZuDateTime{0}, expected));
   }
 }
 
@@ -1526,7 +1814,7 @@ static void checkedUInt128()
   };
   auto native = open<CheckedTuple>({"test", "checkedNative"}, {1, 0, 0});
   auto timed = open<TimedCheckedTuple>(
-    {"test", "checkedTimedNative"}, {1, 0, 0}, OpenMode::CreateIfMissing, ZuTime{0});
+    {"test", "checkedTimedNative"}, {1, 0, 0}, OpenMode::CreateIfMissing, ZuDateTime{0});
   ZuCheck(native && timed);
   if (!native || !timed) return;
   ZuTestCall(checkUInt128<false>, native, ZfSchema<CheckedTuple>::instance(), nativePut);
@@ -1557,7 +1845,7 @@ static void checkedUInt128()
   };
   auto runtime = open<CheckedTuple>({"test", "checkedRuntime"}, {1, 0, 0});
   auto timedRuntime = open<TimedCheckedTuple>(
-    {"test", "checkedTimedRuntime"}, {1, 0, 0}, OpenMode::CreateIfMissing, ZuTime{0});
+    {"test", "checkedTimedRuntime"}, {1, 0, 0}, OpenMode::CreateIfMissing, ZuDateTime{0});
   ZuCheck(runtime && timedRuntime);
   if (!runtime || !timedRuntime) return;
   ZuTestCall(checkUInt128<false>, runtime, &factory, put);
@@ -1586,7 +1874,7 @@ static void projectionRange()
     ZuCheck(onShard<bool>(frame->shard(), [frame, i, &delivered](auto done) {
       frame->read<ProjectionQuantity>(i, 1,
         [&delivered](Offset, const ProjectionQuantity &) { delivered = true; },
-        [done](ReadResult result) { done(result.is<Event>()); });
+        [done](const DFReaderContext &result) { done(result.error.is<Event>()); });
     }));
     ZuCheck(!delivered);
   }
@@ -1599,6 +1887,80 @@ static void projectionRange()
       [&reader, done](Event) { done(reader->stopped()); });
   }));
   ZuCheck(!delivered);
+}
+
+struct SpanRecord {
+  ZuTime	elapsed;
+  uint8_t	quantity;
+  ZuCSpan	label;
+  ZuCSpan	text;
+};
+ZfStruct(, SpanRecord,
+  (elapsed,	(Series, Index),	Time),
+  (quantity,	(Series),		UInt8),
+  (label,	(Series, Keys<1>),	String),
+  (text,	(Series),		String));
+
+struct SpanSource {
+  ZuTime	elapsed;
+  int64_t	quantity;
+  ZuCSpan	label;
+  ZuCSpan	text;
+};
+ZfStruct(, SpanSource,
+  (elapsed,	(Series),	Time),
+  (quantity,	(Series),	Int64),
+  (label,	(Series),	String),
+  (text,	(Series),	String));
+
+static void spanBindings()
+{
+  ZuTestScope(spanBindings);
+  using namespace Zdf;
+  FrameKey key{"test", "spanBindings"};
+  auto frame = open<SpanRecord>(key, {1, 0, 0});
+  if (!frame) { ZuCheck(frame); return; }
+  char data[DirectMaxLength + 3];
+  memset(data, 'a', sizeof(data));
+  data[1] = data[4] = 0;
+  const ZuCSpan label{data, 3}, text{data + 3, DirectMaxLength};
+  const SpanSource rows[]{
+    {ZuTime{-2}, ZuCmp<int64_t>::null(), label, text},
+    {ZuTime{-1}, 254, {}, {}},
+    {ZuTime{0}, 255, label, text}
+  };
+  ZuCheck(append<SpanSource>(frame, [&rows](auto &writer) {
+    for (const auto &row : rows)
+      if (!writer.write(row)) return false;
+    return true;
+  }));
+  frame = {};
+  frame = open(key);
+  ZuCheck(frame);
+  if (!frame) return;
+  bool ok = true;
+  unsigned seen = 0;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &rows, &seen, &ok](auto done) {
+    auto symbols = frame->series<SymSeries>(2);
+    ok = symbols && symbols->dictEntries() == 1 && symbols->dictBytes() == 3;
+    frame->readBy<SpanSource>(0, ZuDecimal{-2}, 3,
+      [&rows, &seen, &ok](Offset i, const SpanSource &row) {
+	ok &= i == seen++ && i < 3 && row.elapsed == rows[i].elapsed &&
+	  row.quantity == rows[i].quantity && row.label == rows[i].label &&
+	  row.text == rows[i].text;
+      }, [done, &ok, &seen](const DFReaderContext &result) {
+	done(ok && seen == 3 && !result.error.type() && result.next == 3);
+      });
+  }));
+  // The wider source's 255 is present and collides with the UInt8 null on projection.
+  seen = 0;
+  ZuCheck(onShard<bool>(frame->shard(), [frame, &seen, &ok](auto done) {
+    frame->read<SpanRecord>(0, 3, [&seen, &ok](Offset i, const SpanRecord &row) {
+      ok &= i == seen++ && i < 2 && row.quantity == (i ? 254 : ZuCmp<uint8_t>::null());
+    }, [done, &ok, &seen](const DFReaderContext &result) {
+      done(ok && seen == 2 && result.error.type() && result.next == 2 && result.outRows == 2);
+    });
+  }));
 }
 
 struct DirectFields {
@@ -1707,16 +2069,14 @@ static void directFields()
   if (region < 0 || position < 0 || venue < 0) return;
   ZuCheck(factory->fields[region]->get.get<TC::String>(frame->constants(), region) == "US");
   ZuCheck(factory->fields[position]->keys == 1 && factory->fields[venue]->keys == 2);
-  ZuCheck(onShard<bool>(frame->shard(), [frame, &unkeyed](auto done) {
-    if (!frame->write(&unkeyed, [done](auto) { done(false); },
-	[done](Event error) { done(!!error); })) done(false);
-  }));
+  // Scalar bindings resolve text storage from the frame, regardless of source keys.
+  ZuCheck(append(frame, &unkeyed, [](auto &) { return true; }));
   ZfFactory wrong;
   wrong.addField(wrong.addType(TC::String), "attachment", ZfVFieldProp::Series());
   wrong.finish();
   ZuCheck(onShard<bool>(frame->shard(), [frame, &wrong](auto done) {
-    frame->read(&wrong, 0, 1, [](Offset, ZuTime, const void *) {},
-      [done](ReadResult result) { done(result.is<Event>()); });
+    frame->read(&wrong, 0, 1, [](Offset, ZuDateTime, const void *) {},
+      [done](const DFReaderContext &result) { done(result.error.is<Event>()); });
   }));
 
   unsigned copied = 0;
@@ -1727,9 +2087,9 @@ static void directFields()
 	if (offset >= Rows) return;
 	saved[offset] = tuple;
 	++copied;
-      }, [done](ReadResult result) {
-	done(result.is<ReadRange>() && result.p<ReadRange>().filled == Rows &&
-	  result.p<ReadRange>().next == Rows);
+      }, [done](const DFReaderContext &result) {
+	done(!result.error.type() && result.outRows == Rows &&
+	  result.next == Rows);
       });
   }));
   ZuCheck(copied == Rows);
@@ -1800,9 +2160,9 @@ static void directGetters()
     const ReadSeries selection[]{
       {0, ZuSpan<ZuCSpan>{messages}}, {1, ZuSpan<ZuBSpan>{attachments}}
     };
-    frame->read(0, selection, [&messages, &attachments, done](ReadResult result) {
+    frame->read(0, selection, [&messages, &attachments, done](const DFReaderContext &result) {
       const uint8_t bytes[]{0, 0xff};
-      done(result.is<ReadRange>() && result.p<ReadRange>().filled == 1 &&
+      done(!result.error.type() && result.outRows == 1 &&
 	messages[0] == ZuCSpan{"X\0Z", 3} && attachments[0] == ZuBSpan{bytes});
     });
   }));
@@ -1810,13 +2170,18 @@ static void directGetters()
 
 static void catalog()
 {
+#ifdef Zdf_TEST
+  if (getenv("ZDF_FAIL_CATALOG")) { missingCatalog(); return; }
+#endif
   ZuTestScope(catalog);
   ZuTestCall(historicalEpoch);
   ZuTestCall(frameConstants);
   ZuTestCall(timeFloor);
+  ZuTestCall(timeAndDuration);
   ZuTestCall(nativeAndRuntime);
   ZuTestCall(compatibility);
   ZuTestCall(stringProperties);
+  ZuTestCall(spanBindings);
   ZuTestCall(directFields);
   ZuTestCall(directGetters);
   ZuTestCall(stringBindings);
@@ -1824,6 +2189,9 @@ static void catalog()
   ZuTestCall(getterOnly);
   ZuTestCall(versionAndRetry);
   ZuTestCall(prefixNulls);
+#ifdef Zdf_TEST
+  ZuTestCall(prefixRetry);
+#endif
   ZuTestCall(insertAligned);
   ZuTestCall(integerBindings);
   ZuTestCall(checkedUInt128);
@@ -1831,11 +2199,11 @@ static void catalog()
   ZuTestCall(concurrentEpoch);
   ZuTestCall(componentNames);
   ZuTestCall(damagedComponent, (Zdf::FrameKey{"test", "wrongEpoch"}),
-    Zdf::SeriesType::Time, ZuTime{"1975/01/01"});
+    Zdf::SeriesType::Time, ZuDateTime{1975, 1, 1});
   ZuTestCall(damagedComponent, (Zdf::FrameKey{"test", "unknownType"}),
-    uint8_t{255}, ZuTime{"1980/01/01"});
+    uint8_t{255}, ZuDateTime{1980, 1, 1});
   ZuTestCall(damagedComponent, (Zdf::FrameKey{"test", "decimalDelta"}),
-    Zdf::SeriesType::DecimalDelta, ZuTime{"1980/01/01"});
+    Zdf::SeriesType::DecimalDelta, ZuDateTime{1980, 1, 1});
   ZuTestCall(standaloneNames);
   ZuTestCall(dictionaries);
   ZuTestCall(directPolicies);

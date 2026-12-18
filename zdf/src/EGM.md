@@ -34,10 +34,34 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   one `ReadRange` per batch. Live writes fill those same spans. The
   subscriber keeps them alive through stop completion and copies borrowed
   text and binary data during delivery. Delivery pins hold the backing
-  blocks through synchronous or posted callbacks and release them on
-  delivery or discard. [ZdfRead.hh:BatchFn] [ZdfRead.cc:FollowCtrl::append]
+  blocks during copying. Deferred delivery owns independent bytes. [ZdfRead.hh:BatchFn] [ZdfRead.cc:FollowCtrl::append]
+
+- `WriteSeries` maps native vector fields to ordered destinations. The
+  writer refreshes views at admission and releases them before `done`.
+  Scalar and vector paths share conversion and staging. `Time` stores
+  signed durations, `DateTime` stores epoch-relative instants and
+  `Bool` stores zero or one. [Zdf.cc:DataFrame::Mapping] [Zdf.cc:DFWriter::prepare]
+- A writer owns its `DFWriteContext` through retry. A reader owns its
+  `DFReaderContext` through completion. A retained follower exposes
+  cumulative counts and the logical resume offset.
+  [ZdfTypes.hh:DFIOContext] [Zdf.hh:DFWriter] [ZdfRead.hh:FollowCtrl]
 
 ## Invariants
+
+- A failed attempt drains the component writers. Recovery validates
+  frame identity, version, layout and logical ends. A series already
+  at the original count plus one receives no duplicate edit. An
+  interrupted insert blocks joined reads through realignment.
+  [Zdf.cc:DataFrame::recover] [Zdf.cc:DFWriter::valid] [Zdf.cc:DFWriter::Insert]
+- Series append delivery can precede tuple acceptance. A frame follower
+  receives only completed appends. Historical insertions change live
+  positions without producing appends. Historical joins validate
+  starts and insertion counts before publishing aligned buffers.
+  [ZdfSeries.hh:Reader] [ZdfRead.cc:ReadJoin] [ZdfRead.cc:FollowCtrl]
+- Each shard charges direct payloads and outstanding fills. Joined
+  fills share the join's storage. A standalone operation owns its
+  delivery buffers until callback return or cancellation drain.
+  [ZdfStore.hh:Store] [ZdfRead.cc:ReadJoin] [ZdfSeries.hh:Series]
 
 - The store outlives opened frames and operation callbacks. A frame owns
   its restored factory. Direct series references retain only the series.
@@ -68,8 +92,8 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   payload. Validate framing within the used length and count. Tags
   0–3 select raw, LZ4, Snappy and Zstandard. Skipping entries requires only
   their framing. Resolve plugins lazily on the owning shard. Standalone
-  reads move a shadow or an owned array to the consumer. Dataframe
-  readers borrow raw spans. Offline splices preserve existing entries.
+  and dataframe readers borrow spans through callback return. Direct
+  inserts preserve the original tags of existing entries.
   [ZdfBytes.hh] [ZdfStore.hh:Store] [ZdfSeries.hh:Series]
 - `StringSeries` owns a private integer series. Empty spans become the signed
   integer null. Each nonempty label gets its first-use code on local
@@ -95,8 +119,8 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   synchronously. Dataframe writers check `UInt128` fields and stage
   labels and direct inputs once before any series append. They validate
   all label budgets and direct lengths before submitting dictionary
-  inserts or appending any series. Live direct spans refer to pinned
-  blocks.
+  inserts or appending any series. Live direct spans borrow the
+  current delivery's storage.
   A failure during append stops the writer and leaves earlier series advanced.
   [ZdfCompress.hh:IntEncoder_::write] [ZdfSeries.hh:Series::write_notify] [Zdf.cc:DFWriter::write]
 - Rollover/stop save block header and payload rows in separate nested callbacks, then unpin payload and notify the writer. These callbacks do not establish a cross-row durable transaction guarantee. [ZdfSeries.hh:Series::saveBlk] [ZdfSeries.hh:Series::savedBlk]

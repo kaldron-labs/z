@@ -21,11 +21,13 @@
 #include <zof/Zcomp.hh>
 
 #include <zof/ZdfStore.hh>
+#include <zof/ZdfTest.hh>
 
 namespace Zdf {
 
 ZtEnumImplNS(StoreState);
 ZtEnumImplNS(OpenMode);
+ZtEnumImplNS(ExportMode);
 ZtEnumImplNS(Compression);
 
 namespace DB {
@@ -68,6 +70,8 @@ using LimitFmt = ZfFieldFmt::NumberFmt<false, ZuFmt::Left<20>>;
 ZfStruct(, (StoreCf, Cf),
   (threads,	(Mutable),							StringVec),
   (dictEntries,	(Mutable, NumberFmt<LimitFmt>, (Range<1U, UINT32_MAX>)),	UInt128),
+  (readFills,	(Mutable, NumberFmt<LimitFmt>, (Range<1U, UINT32_MAX>)),	UInt128),
+  (readBytes,	(Mutable, NumberFmt<LimitFmt>, (Range<1ULL, UINT64_MAX>)),	UInt128),
   (dictBytes,	(Mutable, NumberFmt<LimitFmt>, (Range<1ULL, UINT64_MAX>)),	UInt128));
 
 DictLimits Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
@@ -113,6 +117,7 @@ void Store::init(Zdb *db, DictLimits limits, Zi::Path libdir)
 
   m_db = db;
   m_dictLimits = limits;
+  m_readUsage.length(db->nShards());
   m_libdir = ZuMv(libdir);
   if (m_libdir) {
     m_libdir.own();
@@ -132,11 +137,52 @@ void Store::init(Zdb *db, DictLimits limits, Zi::Path libdir)
   m_state = StoreState::Initialized;
 }
 
+bool Store::reserveRead(Shard shard, uint64_t bytes, unsigned fills)
+{
+  auto &usage = m_readUsage[shard];
+  auto byteLimit = m_dictLimits.readBytes;
+  auto fillLimit = m_dictLimits.readFills;
+#ifdef Zdf_TEST
+  if (auto state = testState()) {
+    if (state->readBytes) byteLimit = state->readBytes;
+    if (state->readFills) fillLimit = state->readFills;
+  }
+#endif
+  if (bytes > byteLimit - usage.bytes || fills > fillLimit - usage.fills) return false;
+  usage.bytes += bytes;
+  usage.fills += fills;
+#ifdef Zdf_TEST
+  if (auto state = testState()) {
+    auto &counts = state->counts;
+    counts.readBytes = usage.bytes;
+    counts.readFills = usage.fills;
+    if (usage.bytes > counts.peakReadBytes) counts.peakReadBytes = usage.bytes;
+    if (usage.fills > counts.peakReadFills) counts.peakReadFills = usage.fills;
+  }
+#endif
+  return true;
+}
+
+void Store::releaseRead(Shard shard, uint64_t bytes, unsigned fills)
+{
+  auto &usage = m_readUsage[shard];
+  ZmAssert(bytes <= usage.bytes && fills <= usage.fills);
+  usage.bytes -= bytes;
+  usage.fills -= fills;
+#ifdef Zdf_TEST
+  if (auto state = testState()) {
+    state->counts.readBytes = usage.bytes;
+    state->counts.readFills = usage.fills;
+  }
+#endif
+}
+
 void Store::final()
 {
   m_state = StoreState::Uninitialized;
   m_db = nullptr;
   m_dfActive.null();
+  m_readUsage.null();
   m_codecs = nullptr;
   m_libdir.null();
   m_major = 0;
@@ -379,7 +425,7 @@ static bool sameValueFields(const ZfVSchema &stored, const ZfVSchema &incoming)
 
 template <unsigned Code>
 inline constexpr bool FrameValueCode =
-  Code == TC::String || Code == TC::CString || (Code >= TC::Int8 && Code <= TC::Time);
+  Code >= TC::String && Code <= TC::DateTime;
 
 using FrameTimeFormat = ZfProps<ZuFieldProp::JSON::Unix<ZfJSON::NSec, 0>>;
 
@@ -397,7 +443,7 @@ static bool saveValue(
       ZfVField_Codes(ZdfValueGet)
 #undef ZdfValueGet
       auto value = field.get.get<code>(tuple, slot);
-      if (ZuNull(value)) {
+      if (code != TC::Bool && ZuNull(value)) {
 	json << "null";
       } else if constexpr (code == TC::Float) {
 	// JSON must round-trip all binary64 values, including signed zero.
@@ -412,6 +458,9 @@ static bool saveValue(
       } else if constexpr (code == TC::Decimal) {
 	if (!ZuDecimal::valid(value.value)) return false;
 	ZfJSON::saveValue<ZuFacet::JSON, ZfFieldFilter::Save, code, ZfProps<>>(json, value);
+      } else if constexpr (code == TC::DateTime) {
+	ZfJSON::saveValue<ZuFacet::JSON, ZfFieldFilter::Save, TC::Time, FrameTimeFormat>(
+	  json, value.as_time());
       } else if constexpr (code == TC::Time) {
 	ZfJSON::saveValue<ZuFacet::JSON, ZfFieldFilter::Save, code, FrameTimeFormat>(json, value);
       } else {
@@ -447,10 +496,10 @@ static bool loadValue(
 	auto parsed = std::from_chars(text.data(), text.data() + text.length(), value);
 	if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.length()) return false;
       } else {
-	using Format = ZuIf<code == TC::Time, FrameTimeFormat, ZfProps<>>;
+	using Format = ZuIf<code == TC::Time || code == TC::DateTime, FrameTimeFormat, ZfProps<>>;
 	value = ZfJSON::loadValue<ZuFacet::JSON, ZfFieldFilter::Load, code, Format, Value>(node);
       }
-      if (ZuNull(value)) return false;
+      if (code != TC::Bool && ZuNull(value)) return false;
       field.set.set<code>(tuple, slot, value);
       return true;
     }
@@ -582,7 +631,7 @@ private:
   bool decodeValues(ZfJSON::AnyNode *, DataFrame &);
   bool encode(const DataFrame *prior = nullptr);
   bool validStarts(const Starts &) const;
-  ZuTime proposedEpoch() const;
+  ZuDateTime proposedEpoch() const;
   FrameString component(SeriesIndex) const;
   bool epochMatches(const DB::Series &);
   void inspect(SeriesIndex);
@@ -629,7 +678,7 @@ void Store::Open::found(FrameRef row)
       return;
     }
     ZuSemVer ver{entry.version};
-    auto epoch = entry.epoch.as_time();
+    auto epoch = entry.epoch;
     if (!*epoch) { fail("invalid catalog epoch"); return; }
     m_frame->metadata(ver, epoch);
     if (!decode(entry.json, *m_frame, true) || !accept(*m_frame)) return;
@@ -653,7 +702,7 @@ void Store::Open::found(FrameRef row)
       return;
     }
     auto epoch = proposedEpoch();
-    if (!*epoch || ZuDateTime{epoch}.as_time() != epoch) {
+    if (!*epoch) {
       fail("invalid proposed epoch");
       return;
     }
@@ -880,14 +929,14 @@ bool Store::Open::validStarts(const Starts &starts) const
   return true;
 }
 
-ZuTime Store::Open::proposedEpoch() const
+ZuDateTime Store::Open::proposedEpoch() const
 {
-  if (m_epoch.type()) return m_epoch.p<ZuTime>();
-  ZuTime epoch;
+  if (m_epoch.type()) return m_epoch.p<ZuDateTime>();
+  ZuDateTime epoch;
   auto slot = ZfVField::cget(ZfVFieldConstant::Deflt);
   for (const auto &info : m_supplied) {
     if (info.codec != Codec::Time) continue;
-    auto value = info.field->constant.get<ZfFieldTC::Time>(slot, info.slot);
+    auto value = info.field->constant.get<ZfFieldTC::DateTime>(slot, info.slot);
     if (!*value) value = DefltEpoch();
     if (!*epoch || value < epoch) epoch = value;
   }
@@ -903,7 +952,7 @@ FrameString Store::Open::component(SeriesIndex i) const
 
 bool Store::Open::epochMatches(const DB::Series &series)
 {
-  auto found = series.epoch.as_time();
+  auto found = series.epoch;
   auto expected = m_frame->epoch();
   if (found == expected) return true;
   ZiLOG(Fatal, "ZdfStore", ([key = m_name, id = series.id, found, expected](auto &s) {
@@ -1050,6 +1099,11 @@ void Store::Open::create(SeriesIndex i)
     ++i;
   }
   if (i == list.length()) {
+    for (unsigned j = 1; j < list.length(); ++j)
+      if (list[j].end() != list[0].end()) {
+	m_frame->m_repair = true;
+	break;
+      }
     m_store->publishDF(m_frame);
     finish(ZuMv(m_frame));
     return;
@@ -1063,7 +1117,7 @@ void Store::Open::create(SeriesIndex i)
 template <typename Series>
 void Store::Open::create(SeriesIndex i)
 {
-  auto epoch = m_frame->seriesList()[i].codec == Codec::Time ? m_frame->epoch() : ZuTime{0};
+  auto epoch = m_frame->seriesList()[i].codec == Codec::Time ? m_frame->epoch() : ZuDateTime{0};
   m_store->insertSeries<Series>(m_shard, IDString{component(i)}, epoch,
     [self = ZmRef(this), i](ZmRef<Series> series) mutable {
       self->opened(i, true, ZuMv(series));

@@ -21,53 +21,84 @@ event-time field in `LoadOptions`. List any additional per-frame fields
 in `constants`. The footer supplies the source field types and physical
 encodings. Column names resolve the application roles. The ID field
 selects a frame within the namespace, and the event time selects its
-position. The loader holds one writer and drains it before switching
-frame keys. Late observations are inserted in event-time order. Equal
-timestamps retain the full multiplicity of their rows.
+position. The loader decodes at most 32 rows into typed columns, stopping
+at the first page or row group boundary. It submits contiguous ranges
+for one key through `WriteSeries` and drains the writer before switching
+keys. Every occurrence of a key must agree on its normalized constants.
+Input order matters. An observation matching the tail time appends. A
+late observation goes before the first time greater than or equal to it.
 
 New frames default to 2020-01-01 00:00:00 UTC. Set `LoadOptions::epoch`
-to override that default. Existing frames use their stored epochs.
+to a `ZuDateTime` to override that default. Existing frames use their stored epochs.
 Event times may equal the frame epoch. Every event time must be present,
 with a nanosecond offset between zero and `INT64_MAX`.
 
-`LoadReport` gives the number of rows submitted, the number whose saves
-completed locally, and the number of decimal conversion errors. A fatal
-issue carries a structured event and includes the source row group, row,
-field and frame key whenever available. The loader stops at the first
-fatal issue and drains outstanding work before invoking completion.
-Zdb owns backing-store durability.
+### Load progress and restart
+
+The completion callback receives a `LoadReport`. Check `report.io.error`
+for failure. The shared `Zdf::DFIOContext` in `report.io` includes the
+validated input count in `inRows`, fully accepted rows in `outRows` and
+the conversion counts described below. If a later page fails to decode,
+the loader submits its valid prefix and reports the first fatal event.
+`report.rowsSubmitted` counts rows dispatched for mutation, including
+an interrupted write. `report.rowsCompleted` counts successful local
+saves through final drain. A failed drain can leave this count below
+`outRows`. Zdb owns backing-store durability.
+
+`report.issue` identifies the source path, row group, row, field and
+frame key when known. If `report.issue.writer` contains a retryable
+`DFWriteContext`, pass the issue as `LoadOptions::restart` on a new
+load of the same unchanged file. Keep the same namespace, version,
+column bindings and constants. Allow no intervening writes. The saved
+rank and pre-write row count describe the destination. The group and
+row identify the first source observation to resubmit. Recovery skips
+fields already written and completes the missing fields. The new report
+counts just the requested suffix. Skipped rows produce no diagnostics.
+
+### Save options and completion
 
 Save opens the specified frame key and uses its persisted Zdf schema,
 ID, constants, epoch and series. The frame can be created directly in Zdf
-or reopened in a process separate from the load. A successful completion
-returns the number of rows in the finalized output file.
+or reopened in a process separate from the load. The completion callback receives a
+`Zdf::DFIOContext`.
 Frames without a declared ID field export the remaining native fields.
+Text IDs and constants use `String`. Parquet stores their UTF-8 bytes
+with an explicit length. The adapter does not accept `CString`.
 
-Rebuild callers for the new `save` signature. A four-argument call now
-writes Snappy. Pass `Compression::Raw` for uncompressed output. Choose
-one of these calls for each export.
+Choose a `Zdf::ExportMode` for every save. The default codec is Snappy.
 
 ```cpp
-ZdfPq::save(path, store, key, done); // Snappy
-ZdfPq::save(path, store, key, done, ZdfPq::Compression::Raw);
-ZdfPq::save(path, store, key, done, ZdfPq::Compression::Zstd);
-ZdfPq::save(path, store, key, done, ZdfPq::Compression::Snappy);
-ZdfPq::save(path, store, key, done, ZdfPq::Compression::Lz4);
+ZdfPq::save(path, store, key, Zdf::ExportMode::Clamp, done);
+ZdfPq::save(path, store, key, Zdf::ExportMode::Null, done, ZdfPq::Compression::Raw);
 ```
 
-The chosen codec applies to every column chunk, even when compression
-increases the size of a page. An invalid selection posts one error to the
-frame shard before opening the frame or creating a file. On failure,
-`SaveResult` carries a `ZeException` and any previous destination stays
-intact. The writer replaces it only after syncing and closing the new file.
+For present integers outside the usable logical output range, `Clamp`
+writes the nearest usable endpoint. `Null` writes an absent optional
+value. Required fields always clamp. The usable range excludes the
+Z null sentinel. For example, a present signed 128-bit value of −2⁶³
+would collide with the signed 64-bit null sentinel. Clamping writes
+−(2⁶³−1). Each adjustment increments `overflows`, including each
+occurrence of a repeated constant. Existing optional nulls remain
+absent and contribute nothing. Missing required values fail the save.
+The source frame stays unchanged.
+
+The codec applies to every chunk. Pass `Compression::Raw`, `Snappy`,
+`Lz4` or `Zstd`. Invalid selections fail before opening an output file.
+`inRows` counts the retained input range. `outRows` counts fully
+processed rows even if a later flush or publication fails. The writer
+replaces the destination only after syncing and closing the new file.
+An empty `error` confirms publication of `outRows` rows, including when
+the application receives nonzero conversion counts.
 
 ## Supported Parquet profile
 
 Load supports flat required and optional columns, multiple row groups,
-PLAIN values, RLE definition levels and RLE_DICTIONARY IDs. Each column
-chunk can use Raw (uncompressed), Snappy, LZ4_RAW or Zstandard for its V1 data
-pages and string dictionary. The codec and dictionary can change between
-row groups. The reader accepts INT32 and INT64 integers, decimals
+PLAIN values and RLE definition levels. Each column chunk can use Raw
+(uncompressed), Snappy, LZ4_RAW or Zstandard for its V1 data pages and
+optional dictionary. Every supported carrier can use RLE_DICTIONARY
+or legacy PLAIN_DICTIONARY pages and switch to PLAIN within a chunk.
+A dictionary precedes the first data page and expires at the chunk
+boundary. Only present cells consume indices. The reader accepts INT32 and INT64 integers, decimals
 on integer or fixed-array carriers, FLOAT and DOUBLE, and UTF-8 ID and
 constant fields. The event-time binding accepts raw signed INT64 Unix
 nanoseconds and the UTC nanosecond timestamp annotation. Nested and repeated
@@ -76,12 +107,28 @@ The reader permits up to 4096 fields and a 64 MiB footer. Both the stored
 and expanded page body must fit within 64 MiB. The reader retains at most
 256 MiB of expanded pages, dictionary bytes and entry spans per row group.
 
-Present decimals convert to Zdf's scale 18. A decimal that exceeds the
-Zdf range or loses fractional precision becomes null and is counted in
-`conversionErrors`. A source null produces a Zdf null. FLOAT promotes
-to DOUBLE and follows Zdf's NaN null convention.
+Typed batch storage and per-cell outcomes use at most another 4 MiB.
+Text borrows the underlying page or dictionary until submission completes.
 
-Save emits one PLAIN V1 data page per column per row group. A group holds
+Integers retain logical width and sign. Unannotated integers use the
+signed physical width. A present integer matching its own Z sentinel
+becomes null before widening. Event times bind as `DateTime`.
+FLOAT promotes to DOUBLE and follows Zdf's NaN null convention.
+
+Decimals convert to scale 18. Discarded nonzero digits count once in
+`roundings` when truncation toward zero leaves a nonzero value, or in
+`underflows` when the result is zero. Overflow produces null, increments
+both `overflows` and `LoadReport::conversionErrors` and invokes the
+optional diagnostic callback. Counts and diagnostics apply to each
+referenced value in source order. Exact conversions and source nulls
+add nothing.
+
+Save selects the encoding independently for each chunk after conversion.
+All-null and unique columns use PLAIN. For repeated present values the
+writer compares one PLAIN V1 page against a PLAIN dictionary followed
+by one RLE_DICTIONARY V1 page. It uses the dictionary only when the
+stored pages including headers are smaller. Entries use first occurrence
+order and compare exact bytes, keeping signed zeros distinct. A group holds
 up to 1,024 rows. The writer reduces the row count for wide rows using a
 4 MiB estimate. Every stored and expanded page body must fit within 64 MiB,
 including the definition levels and their length for optional columns.
@@ -89,7 +136,7 @@ The compact page header is outside the compressed body.
 
 | Zdf field | Parquet output |
 | --- | --- |
-| Integer | INT32 or INT64 with the field's signedness. Values outside the selected range fail export. |
+| Integer | INT32 or INT64 with logical width and sign. A 128-bit field uses 64 bits of the same sign. |
 | Decimal | DECIMAL(38,18) on 16-byte FIXED_LEN_BYTE_ARRAY, with the signed mantissa in big-endian order. |
 | Double | DOUBLE with definition levels for nulls. |
 | Event time | INT64 TIMESTAMP(NANOS, adjusted to UTC). |

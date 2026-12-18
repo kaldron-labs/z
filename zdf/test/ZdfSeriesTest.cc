@@ -1013,18 +1013,15 @@ static void directSeries()
   if (!series) return;
 
   BArray saved[5];
-  ZuCheckRT(onSeries(series.ptr(), [s = series.ptr(), &saved](auto done) {
+  ZuBSpan slots[5];
+  ZuCheckRT(onSeries(series.ptr(), [s = series.ptr(), &saved, &slots](auto done) {
     for (BlkOffset block = 0; block < 4; ++block) evict(s, block);
-    s->read(0, saved, [&saved, done](ReadResult result) {
+    s->read(0, slots, [&saved, &slots, done](ReadResult result) {
       if (!result.is<ReadRange>()) { done(false); return; }
       auto [filled, next] = result.p<ReadRange>();
-      bool shadows = true;
-      for (unsigned i = 0; i < filled; ++i) {
-	auto data = saved[i].data();
-	saved[i].own();
-	if (saved[i].length()) shadows &= data != saved[i].data();
-      }
-      done(shadows && filled == 5 && next == 5);
+      for (unsigned i = 0; i < filled; ++i)
+	saved[i] = BArray{slots[i].data(), slots[i].length()};
+      done(filled == 5 && next == 5);
     });
   }));
   ZuCheckRT(ZuBSpan{saved[0]} == (ZuBSpan{first, Half}));
@@ -1032,6 +1029,58 @@ static void directSeries()
   ZuCheckRT(ZuBSpan{saved[2]} == (ZuBSpan{second, Half}));
   ZuCheckRT(!saved[3].length());
   ZuCheckRT(ZuBSpan{saved[4]} == (ZuBSpan{zero, 1}));
+
+  ZmRef<ByteSeries::Reader> cursor;
+  bool rejected = false;
+  ZuCheckRT(onSeries(series.ptr(), [
+    s = series.ptr(), &cursor, &slots, &rejected
+  ](auto done) {
+    evict(s, 0);
+    s->read(0, {slots, 1}, [&cursor, &slots, &rejected, done](ReadResult result) {
+      bool ok = rejected && !result.type() && result.p<ReadRange>().filled == 1 &&
+	slots[0].length() == Half && slots[0][0] == 0xff;
+      cursor->stop([ok, done] { done(ok); });
+    }, &cursor);
+    s->read(0, {slots + 1, 1}, [&cursor, &rejected, done](ReadResult result) {
+      rejected = result.type();
+      if (!rejected) cursor->stop([done] { done(false); });
+    }, &cursor);
+  }));
+}
+
+static void liveBytes()
+{
+  ZuTestScopeRT(liveBytes);
+  using namespace Zdf;
+  auto series = openBytes<true>("live_bytes");
+  ZuCheckRT(series);
+  if (!series) return;
+  unsigned n = 0;
+  uintptr_t observed = 0;
+  bool matched = true;
+  ZuCheckRT(withWriter(series.ptr(), [
+    series, &n, &observed, &matched
+  ](auto writer, auto done) {
+    auto callback = [writer, &n, &observed, &matched](ZuBSpan bytes) {
+      auto index = n++;
+      if (!index) {
+	const uint8_t second[]{2};
+	matched &= writer->write(second);
+      }
+      matched &= bytes.length() == 1 && bytes[0] == 1 + (index>>1);
+      if (!(index & 1)) observed = uintptr_t(bytes.data());
+      else matched &= observed == uintptr_t(bytes.data());
+    };
+    auto a = series->seek(0, callback);
+    auto b = series->seek(0, callback);
+    series->run([a, b, writer, done, &n, &matched] {
+      const uint8_t first[]{1};
+      bool ok = a->live() && b->live() && writer->write(first) && matched && n == 4;
+      ok &= a->stop() == 2;
+      ok &= b->stop() == 2;
+      writer->stop([ok, done] { done(ok); });
+    });
+  }));
 }
 
 static void pendingDirectSave()
@@ -1050,7 +1099,7 @@ static void pendingDirectSave()
   uint8_t full[4093];
   memset(full, 'x', sizeof(full));
   bool released = false, stoppedEarly = false;
-  BArray before[1], after[1];
+  ZuBSpan before[1], after[1];
   ZuCheckRT(withWriter(series.ptr(), [
     s = series.ptr(), &added, &full, &released, &stoppedEarly, &before, &after
   ](auto writer, auto done) {
@@ -1807,16 +1856,28 @@ static bool storedSplice(Zdf::IDString name, SpliceCase input, bool reloaded, un
   ) {
     bool ready = reloaded ? FaultTbl::payloadReads() > reads :
       seedSplice(series.ptr(), writer, input);
-    if (!ready || !writer->insertAt(input.rank, seriesValue<Decoder>(input.added<PValue>()), [
-      series, writer, input, blocks, values, done
-    ](LocateResult result) {
-      auto ok = !result.type() && result.p<Offset>() == input.rank + 1 &&
-	series->blkCount() == blocks;
-      if (!ok) { writer->stop([done] { done(false); }); return; }
-      readSplice(series.ptr(), input, values, [writer, done](bool matched) {
-	writer->stop([matched, done] { done(matched); });
-      });
-    })) writer->stop([done] { done(false); });
+    if (!ready) { writer->stop([done] { done(false); }); return; }
+    auto reader = series->seek(MaxOffset, [](auto &, Value) { return true; });
+    series->run([series, reader, writer, input, blocks, values, done] {
+      auto added = seriesValue<Decoder>(input.added<PValue>());
+      if (!reader->live() || !writer->insertAt(input.rank, added, [
+	series, reader, writer, input, blocks, values, done
+      ](LocateResult result) {
+	auto ok = !result.type() && result.p<Offset>() == input.rank + 1 &&
+	  series->blkCount() == blocks && reader->live() &&
+	  series->inserted() == (input.rank < input.count) &&
+	  reader->offset() == input.count + 1;
+	reader->pause();
+	ok &= reader->stop() == input.count + 1;
+	if (!ok) { writer->stop([done] { done(false); }); return; }
+	readSplice(series.ptr(), input, values, [writer, done](bool matched) {
+	  writer->stop([matched, done] { done(matched); });
+	});
+      })) {
+	reader->stop();
+	writer->stop([done] { done(false); });
+      }
+    });
   })) return false;
   series = nullptr;
   series = openTestSeries<Decoder, false>(name);
@@ -1905,6 +1966,55 @@ static void repeatCodes()
   }
 }
 
+static void liveInsertions()
+{
+  ZuTestScopeRT(liveInsertions);
+  using namespace Zdf;
+  auto series = openTestSeries<IntDecoder, true>("live_insertions");
+  ZuCheckRT(series);
+  if (!series) return;
+  unsigned received = 0;
+  auto ok = withWriter(series.ptr(), [series, &received](auto writer, auto done) {
+    auto reader = series->seek(0, [&received](auto &ctrl, int128_t value) {
+      if (received >= 4 || value != "ABCF"[received] ||
+	  ctrl.reader.offset() != (received == 3 ? 6 : received + 1))
+	received = 5;
+      else
+	++received;
+      return true;
+    });
+    series->run([reader, writer, done, &received] {
+      auto finish = [reader, writer, done](bool ok) {
+	auto offset = reader->stop();
+	writer->stop([ok, offset, done] { done(ok && offset == 6); });
+      };
+      if (!reader->live() || !writer->write('A') ||
+	  !writer->write('B') || !writer->write('C')) {
+	finish(false);
+	return;
+      }
+      if (!writer->insertAt(0, 'D', [reader, writer, finish, &received](LocateResult result) {
+	if (result.type() || reader->offset() != 4) { finish(false); return; }
+	if (!writer->insertAt(0, 'E', [
+	  reader, writer, finish, &received
+	](LocateResult result) {
+	  finish(!result.type() && reader->offset() == 5 && received == 3 &&
+	    writer->write('F') && received == 4);
+	})) finish(false);
+      })) finish(false);
+    });
+  });
+  ZuCheckRT(ok);
+  int128_t values[6];
+  ZuCheckRT(onSeries(series.ptr(), [series, &values](auto done) {
+    series->read(0, values, [done, &values](ReadResult result) {
+      bool ok = !result.type() && result.p<ReadRange>().filled == 6;
+      for (unsigned i = 0; ok && i < 6; ++i) ok = values[i] == "EDABCF"[i];
+      done(ok);
+    });
+  }));
+}
+
 static void insertBoundaries()
 {
   ZuTestScope(insertBoundaries);
@@ -1921,7 +2031,7 @@ static void insertBoundaries()
   if (!series) return;
   auto inserted = withWriter(series.ptr(), [series](auto writer, auto done) {
     writer->insertAt(PurgeOffset - 1, ZuDecimal{0}, [series, writer, done](LocateResult result) {
-      if (!result.type() || series->count() != PurgeOffset + 2) {
+      if (!result.type() || series->inserted() || series->count() != PurgeOffset + 2) {
 	writer->stop([done] { done(false); });
 	return;
       }
@@ -2122,6 +2232,7 @@ int main(int argc, char **argv)
 	using Decimal = Zdf::DecimalDecoder;
 	using DecimalDelta = Zdf::DeltaDecoder<Decimal>;
 	ZuTestCallRT(directSeries);
+	ZuTestCallRT(liveBytes);
 	ZuTestCallRT(pendingDirectSave);
 	ZuTestCallRT(spliceCases<Plain>);
 	ZuTestCallRT(spliceCases<Delta>);
@@ -2146,6 +2257,7 @@ int main(int argc, char **argv)
 	ZuTestCallRT(insertCache);
 	ZuTestCallRT(purgeBoundary);
 	ZuTestCallRT(insertBoundaries);
+	ZuTestCallRT(liveInsertions);
 	ZuTestCallRT(readBatches);
 	ZuTestCallRT(integerByteRollover<Plain>, "int_byte_plain");
 	ZuTestCallRT(integerByteRollover<Delta>, "int_byte_delta");

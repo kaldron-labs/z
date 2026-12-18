@@ -18,3 +18,4 @@
 - [016 · Zdf terminology audit](016_terminology/index.md) · 2026-12-16
 - [017 · Zdf public API review](017_api_review/index.md) · 2026-12-17
 - [018 · Parquet compression through Zcomp](018_parquet_zcomp/index.md) · 2026-12-17
+- [020 · WriteSeries bulk writes](020_write_series/index.md) · 2026-12-17

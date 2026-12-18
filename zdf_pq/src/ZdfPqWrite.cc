@@ -7,6 +7,9 @@
 // Parquet export from native Zdf schemas.
 
 #include <limits.h>
+#ifdef Zdf_TEST
+#include <stdlib.h>
+#endif
 #include <string.h>
 
 #include <zof/ZuByteSwap.hh>
@@ -15,13 +18,20 @@
 #include <zof/ZuSwitch.hh>
 #include <zof/ZuUnion.hh>
 
+#ifdef Zdf_TEST
+#include <zof/ZmAtomic.hh>
+#endif
 #include <zof/ZmPlatform.hh>
 #include <zof/ZmTime.hh>
 
 #include <zof/ZtArray.hh>
 #include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
 
 #include <zof/ZiFile.hh>
+#ifdef Zdf_TEST
+#include <zof/ZiLog.hh>
+#endif
 
 #include <zof/Zcomp.hh>
 
@@ -34,6 +44,11 @@
 namespace ZdfPq {
 
 ZtEnumImplNS(Compression);
+
+#ifdef Zdf_TEST
+static ZmAtomic<int> probe{Test::Normal};
+void Test::exportProbe(int mode) { probe = mode; }
+#endif
 
 namespace TC = ZfFieldTC;
 namespace Prop = ZfVFieldProp;
@@ -113,6 +128,8 @@ private:
 enum {
   PlainEncoding = 0,
   RLEEncoding = 3,
+  DictEncoding = 8,
+  DictPage = 2,
   DataPageV1 = 0,
   Required = 0,
   Optional = 1,
@@ -121,9 +138,18 @@ enum {
 };
 
 struct ExportColumn {
-  using Encode = bool (*)(ExportColumn &, const void *);
+  using Input = Zdf::SeriesBuffer;
+  using Encode = bool (*)(ExportColumn &, const void *, unsigned);
 
   const ZfVField	*field = nullptr;
+  const Input		*input = nullptr;
+  int128_t		minimum = INT64_MIN;
+  int128_t		maximum = INT64_MAX;
+  int128_t		epoch = 0;
+  Zdf::Offset		start = 0;
+  Zdf::Offset		inserted = 0;
+  unsigned		adjustments = 0;
+  bool			clamp = false;
   unsigned		slot = 0;
   unsigned		physical = 0;
   unsigned		logical = Logical::None;
@@ -171,53 +197,71 @@ static bool stringValue(ExportColumn &column, ZuCSpan value, bool present)
   return true;
 }
 
-template <unsigned Code>
-static bool encodeValue(ExportColumn &column, const void *row)
+static int128_t nanoseconds(ZuDateTime value)
 {
-  auto value = column.field->get.get<Code>(row, column.slot);
-  using T = decltype(value);
-  if constexpr (Code == TC::String || Code == TC::CString) {
-    ZuCSpan string{value};
-    return stringValue(column, string, string.data());
-  } else {
-    const bool present = !ZuNull(value);
-    if (!present && column.required) return false;
+  return int128_t(value.as_time_t()) * 1000000000 + value.nsec();
+}
+
+template <unsigned Code>
+static bool encodeValue(ExportColumn &column, const void *constants, unsigned pos)
+{
+  auto get = [&column, constants] { return column.field->get.get<Code>(constants, column.slot); };
+  if constexpr (Code == TC::String) {
+    auto value = get();
+    return stringValue(column, value, value.length());
+  } else if constexpr (Code == TC::Decimal || Code == TC::Float) {
+    using T = TC::Type<Code>;
+    auto value = column.series ? column.input->p<ZuSpan<T>>()[pos] : get();
+    bool present = !ZuNull(value);
     column.level(present);
-    if (!present) return true;
+    if (!present) return !column.required;
     if constexpr (Code == TC::Decimal) {
       if (!ZuDecimal::valid(value.value)) return false;
       octets(column.values, ZuBigEndian<int128_t>{value.value});
-    } else if constexpr (Code == TC::Float) {
+    } else
       octets(column.values, ZuLittleEndian<uint64_t>{ZuPun<double, uint64_t>(value).out});
-    } else if constexpr (Code == TC::Time) {
-      // Widen before combining seconds and nanoseconds, including negative instants.
-      auto ns = int128_t(value.sec()) * 1000000000 + value.nsec();
-      if (ns < INT64_MIN || ns > INT64_MAX) return false;
-      octets(column.values, ZuLittleEndian<uint64_t>{uint64_t(ns)});
+  } else {
+    int128_t value = 0;
+    bool present;
+    if constexpr (Code == TC::DateTime) {
+      if (column.series) {
+	auto delta = column.input->p<ZuSpan<ZuDecimal>>()[pos];
+	present = !ZuNull(delta);
+	if (present) value = column.epoch + delta.value/1000000000;
+      } else {
+	auto instant = get();
+	present = *instant;
+	if (present) value = nanoseconds(instant);
+      }
+    } else if (column.series) {
+      value = column.input->p<ZuSpan<int128_t>>()[pos];
+      present = !ZuNull(value);
     } else {
-      if constexpr (ZuIsSame<T, int128_t>{}) {
-	if (value < INT64_MIN || value > INT64_MAX) return false;
-      }
-      if constexpr (ZuIsSame<T, uint128_t>{}) {
-	if (value > UINT64_MAX) return false;
-      }
-      if constexpr (sizeof(T) <= 4)
-	octets(column.values, ZuLittleEndian<uint32_t>{uint32_t(value)});
+      auto scalar = get();
+      present = !ZuNull(scalar);
+      if constexpr (Code == TC::UInt128)
+	value = scalar > UINT64_MAX ? UINT64_MAX : uint64_t(scalar);
       else
-	octets(column.values, ZuLittleEndian<uint64_t>{uint64_t(value)});
+	value = scalar;
     }
-    return true;
+    if (present && (value < column.minimum || value > column.maximum)) {
+      ++column.adjustments;
+      present = column.clamp;
+      value = value < column.minimum ? column.minimum : column.maximum;
+    }
+    column.level(present);
+    if (!present) return !column.required;
+    if (column.physical == Physical::Int32)
+      octets(column.values, ZuLittleEndian<uint32_t>{uint32_t(value)});
+    else
+      octets(column.values, ZuLittleEndian<uint64_t>{uint64_t(value)});
   }
+  return true;
 }
 
 static bool bindColumn(ExportColumn &column)
 {
   switch (column.field->type->code) {
-    case TC::CString:
-      column.encode = encodeValue<TC::CString>;
-      column.physical = Physical::ByteArray;
-      column.logical = Logical::String;
-      return !column.series;
     case TC::String:
       column.encode = encodeValue<TC::String>;
       column.physical = Physical::ByteArray;
@@ -227,8 +271,8 @@ static bool bindColumn(ExportColumn &column)
       column.encode = encodeValue<TC::Float>;
       column.physical = Physical::Double;
       return true;
-    case TC::Time:
-      column.encode = encodeValue<TC::Time>;
+    case TC::DateTime:
+      column.encode = encodeValue<TC::DateTime>;
       column.physical = Physical::Int64;
       column.logical = Logical::Timestamp;
       return true;
@@ -238,7 +282,8 @@ static bool bindColumn(ExportColumn &column)
       column.logical = Logical::Decimal;
       return true;
     default:
-	return ZuSwitch::dispatch<TC::UInt128 + 1>(
+      if (column.field->type->code > TC::UInt128) return false;
+      return ZuSwitch::dispatch<TC::UInt128 + 1>(
 	column.field->type->code, [&column](auto code) {
 	  if constexpr (code >= TC::Int8 && code <= TC::UInt128) {
 	    using T = TC::Type<code>;
@@ -247,6 +292,10 @@ static bool bindColumn(ExportColumn &column)
 	    column.logical = Logical::Integer;
 	    column.bits = sizeof(T) <= 8 ? sizeof(T)<<3 : 64;
 	    column.sign = ZuTraits<T>::IsSigned;
+	    using Output = ZuIf<sizeof(T) <= 8, T,
+	      ZuIf<ZuTraits<T>::IsSigned, int64_t, uint64_t>>;
+	    column.minimum = ZuCmp<Output>::minimum();
+	    column.maximum = ZuCmp<Output>::maximum();
 	    return true;
 	  } else {
 	    return false;
@@ -318,9 +367,14 @@ friend inline ZuStringT<"ZdfPq.Export"> ZmHeapID(Export *);
   using Columns = ZtArray<ExportColumn, ZtArrayHeapID<"ZdfPq.ExportColumns">>;
 
 public:
-  Export(Zi::Path path, SaveFn done, int codec, Zi::Path codecDir) :
-    m_path{ZuMv(path)}, m_done{ZuMv(done)}, m_codecDir{ZuMv(codecDir)}, m_codec{codec} { }
+  Export(Zi::Path path, SaveFn done, Zdf::ExportMode::T mode, int codec, Zi::Path codecDir) :
+    m_path{ZuMv(path)}, m_done{ZuMv(done)}, m_codecDir{ZuMv(codecDir)}, m_codec{codec},
+    m_mode{mode} { }
   ~Export() { cleanup(); }
+
+#ifdef Zdf_TEST
+  void edit(Test::EditFn fn) { m_edit = ZuMv(fn); }
+#endif
 
   void start(ZmRef<Zdf::DataFrame> frame) {
     if (!frame || !frame->opened()) {
@@ -328,6 +382,12 @@ public:
       return;
     }
     m_frame = ZuMv(frame);
+    const auto &list = m_frame->seriesList();
+    Zdf::Offset first = 0;
+    for (const auto &info : list)
+      if (auto head = info.retained(); head > first) first = head;
+    m_end = m_frame->count();
+    m_io.inRows = first < m_end ? m_end - first : 0;
     if (auto event = schema(); !!event) { finish(ZuMv(event)); return; }
     if (m_codec != Codec::Raw) {
       auto result = Zcomp::Codec::load(Codec::kind(m_codec), m_codecDir);
@@ -335,17 +395,50 @@ public:
       m_encoder = ZuMv(result.p<0>());
     }
     if (auto event = open(); !!event) { finish(ZuMv(event)); return; }
-    m_frame->scan(m_frame->factory(), 0, m_frame->count(), [
-      self = ZmRef{this}
-    ](Zdf::Offset offset, ZuTime, const void *row) {
-      return self->append(offset, row);
-    }, [self = ZmRef{this}](Zdf::ReadResult result) {
-      if (result.type()) self->finish(ZuMv(result.p<1>()));
-      else self->complete(result.p<0>().filled);
-    });
+    read(first);
   }
 
 private:
+  // Each join validates its own fills. Also check the coordinates of the
+  // original range so an insertion cannot move a row across two joins.
+  bool shifted() const {
+    const auto &list = m_frame->seriesList();
+    unsigned i = 0;
+    for (const auto &column : m_columns) {
+      if (!column.series) continue;
+      const auto &info = list[i++];
+      if (column.start != info.start || column.inserted != info.inserted()) return true;
+    }
+    return false;
+  }
+
+  void read(Zdf::Offset first) {
+    if (first >= m_end) { complete(m_io.outRows); return; }
+    if (m_end - first < Zdf::ReadBatch::Size)
+      Zdf::ReadBatch::resize(m_selection, m_end - first);
+    m_frame->read(first, m_selection, [self = ZmRef{this}, first](
+      const Zdf::DFReaderContext &result)
+    {
+      if (result.error.type()) { self->finish(result.error.p<1>()); return; }
+      if (!result.outRows || result.next != first + result.outRows || self->shifted()) {
+	self->finish(ZeEXCEPT(Error, "ZdfPq", "frame range changed during export"));
+	return;
+      }
+      for (unsigned i = 0; i < result.outRows; ++i)
+	if (auto event = self->append(first + i, i); !!event) {
+	  self->finish(ZuMv(event));
+	  return;
+	}
+#ifdef Zdf_TEST
+      if (auto edit = ZuMv(self->m_edit)) {
+	edit(*self->m_frame, [self, next = result.next] { self->read(next); });
+	return;
+      }
+#endif
+      self->m_frame->run([self, next = result.next] { self->read(next); });
+    });
+  }
+
   static Event columnError(const ExportColumn &column, Zdf::Offset row, const char *reason) {
     return ZeEXCEPT(Error, "ZdfPq", ([
       name = Zdf::FrameString{column.name()}, row, reason
@@ -357,6 +450,11 @@ private:
     auto constants = m_frame->constants();
     const auto key = m_frame->idField();
     uint64_t rowBytes = 0;
+    const auto &list = m_frame->seriesList();
+    m_selection.length(list.length());
+    for (unsigned i = 0; i < list.length(); ++i) m_selection[i].p<0>() = i;
+    m_batch.init(m_selection, [&list](unsigned index) { return list[index].valueType(); });
+    unsigned index = 0;
     m_columns.size(fields.length());
     for (unsigned i = 0; i < fields.length(); ++i) {
       auto field = fields[i];
@@ -366,10 +464,16 @@ private:
       column.field = field;
       column.slot = i;
       column.series = series;
-      column.required = field == key || (series && field->type->code == TC::Time &&
+      column.required = field == key || (series && field->type->code == TC::DateTime &&
 	  ((field->props | field->type->props) & Prop::Index()));
-      if (!bindColumn(column)) return columnError(column, 0, "unsupported native field type");
+      column.clamp = column.required || m_mode == Zdf::ExportMode::Clamp;
+      if (field->type->code == TC::DateTime) column.epoch = nanoseconds(m_frame->epoch());
+      if ((field == key && field->type->code != TC::String) || !bindColumn(column))
+	return columnError(column, 0, "unsupported native field type");
       if (series) {
+	column.start = list[index].start;
+	column.inserted = list[index].inserted();
+	column.input = &m_selection[index++].p<1>();
 	rowBytes += 18; // At most one 16-byte value and two definition-level bytes.
 	continue;
       }
@@ -379,12 +483,12 @@ private:
 	ok = stringValue(column, name, bool(name));
 	column.constantPresent = true;
       } else {
-	ok = column.encode(column, constants);
+	ok = column.encode(column, constants, 0);
 	column.constantPresent = column.lastPresent;
       }
       if (!ok) return columnError(column, 0, "constant outside Parquet field range");
       column.constant = ZuMv(column.values);
-      column.values.clear(); // ZtArray moves leave a view of the original bytes.
+      column.values.null();
       column.run = 0;
       rowBytes += column.constant.length() + 2;
     }
@@ -407,16 +511,19 @@ private:
     return write(magic);
   }
 
-  Event append(Zdf::Offset offset, const void *row) {
+  Event append(Zdf::Offset offset, unsigned pos) {
     for (auto &column : m_columns) {
       if (column.series) {
-	if (!column.encode(column, row))
+	column.adjustments = 0;
+	if (!column.encode(column, nullptr, pos))
 	  return columnError(column, offset, "value outside Parquet field range");
       } else {
 	column.level(column.constantPresent);
 	column.values.append(column.constant.data(), column.constant.length());
       }
+      m_io.overflows += column.adjustments;
     }
+    ++m_io.outRows;
     if (++m_rows < m_pageRows) return {};
     return flushGroup();
   }
@@ -431,17 +538,20 @@ private:
     uint64_t expandedTotal = 0;
     for (auto &column : m_columns) {
       const auto start = m_offset;
-      auto result = page(column);
-      if (result.is<Event>()) return ZuMv(result.p<Event>());
-      auto expanded = result.p<uint64_t>();
+      uint64_t data = start, expanded;
+      if (auto event = page(column, data, expanded); !!event) return event;
+      if (expanded > uint64_t(INT64_MAX) - expandedTotal)
+	return pageError(column, "row group exceeds the Parquet size range");
+      const bool dictionary = data != start;
       expandedTotal += expanded;
       CompactOut chunk{m_groups};
       chunk.i64(2, 0); // Deprecated offset of a separate column metadata record.
       chunk.field(3, Compact::Struct);
       CompactOut meta{m_groups};
       meta.i32(1, column.physical);
-      meta.list(2, Compact::I32, column.required ? 1 : 2);
+      meta.list(2, Compact::I32, (column.required ? 1 : 2) + dictionary);
       meta.integer(PlainEncoding);
+      if (dictionary) meta.integer(DictEncoding);
       if (!column.required) meta.integer(RLEEncoding);
       meta.list(3, Compact::Binary, 1);
       meta.binary(column.name());
@@ -449,7 +559,8 @@ private:
       meta.i64(5, m_rows);
       meta.i64(6, expanded);
       meta.i64(7, m_offset - start);
-      meta.i64(9, start);
+      meta.i64(9, data);
+      if (dictionary) meta.i64(11, start);
       meta.stop();
       chunk.stop();
       column.clearPage();
@@ -471,77 +582,216 @@ private:
     }));
   }
 
-  Event compress(const ExportColumn &column, uint64_t expanded) {
-    ZuBSpan input{column.values};
-    if (!column.required) {
-      // V1 compresses the definition length, levels and values as one block.
-      m_body.clear();
-      if (expanded > m_body.size()) m_body.size(expanded);
-      octets(m_body, ZuLittleEndian<uint32_t>{uint32_t(column.levels.length())});
-      m_body.append(column.levels.data(), column.levels.length());
-      m_body.append(column.values.data(), column.values.length());
-      input = m_body;
+  struct Page {
+    WriteBytes		  header;
+    WriteBytes		  compressed;
+    unsigned		  expanded = 0;
+    unsigned		  stored = 0;
+
+    uint64_t length() const { return header.length() + stored; }
+    uint64_t size() const { return header.length() + expanded; }
+  };
+
+  Event prepare(
+    const ExportColumn &column, Page &page, ZuBSpan input,
+    unsigned encoding, unsigned entries = 0)
+  {
+    if (!validPageSize(input.length())) return pageError(column, "expanded page exceeds 64 MiB");
+    page.stored = page.expanded = input.length();
+    if (m_codec != Codec::Raw) {
+      const auto lz4 = m_codec == Codec::Lz4;
+      auto bound = lz4 ? m_encoder->compressBlockLen(page.expanded) :
+	m_encoder->compressLen(page.expanded);
+      if (bound <= 0 || uint64_t(bound) > UINT32_MAX)
+	return pageError(column, "invalid compressor capacity");
+      page.compressed.length(bound);
+      ZuSpan<uint8_t> output{page.compressed};
+      auto size = lz4 ? m_encoder->compressBlock(output, input) :
+	m_encoder->compress(output, input);
+      if (size <= 0 || size > bound) return pageError(column, "compression failed");
+      if (!validPageSize(size)) return pageError(column, "stored page exceeds 64 MiB");
+      page.compressed.length(size);
+      page.stored = size;
     }
-    const auto lz4 = m_codec == Codec::Lz4;
-    auto bound = lz4 ? m_encoder->compressBlockLen(expanded) : m_encoder->compressLen(expanded);
-    if (bound <= 0 || uint64_t(bound) > UINT32_MAX)
-      return pageError(column, "invalid compressor capacity");
-    m_compressed.length(bound);
-    ZuSpan<uint8_t> output{m_compressed};
-    auto size = lz4 ? m_encoder->compressBlock(output, input) :
-      m_encoder->compress(output, input);
-    if (size <= 0 || size > bound) return pageError(column, "compression failed");
-    if (!validPageSize(size)) return pageError(column, "stored page body exceeds 64 MiB");
-    m_compressed.length(size);
+    page.header.clear();
+    CompactOut header{page.header};
+    header.i32(1, entries ? DictPage : DataPageV1);
+    header.i32(2, page.expanded);
+    header.i32(3, page.stored);
+    header.field(entries ? 7 : 5, Compact::Struct);
+    CompactOut info{page.header};
+    info.i32(1, entries ? entries : m_rows);
+    info.i32(2, encoding);
+    if (!entries) {
+      info.i32(3, RLEEncoding);
+      info.i32(4, RLEEncoding);
+    }
+    info.stop();
+    header.stop();
     return {};
   }
 
-  void pageHeader(uint64_t expanded, uint64_t stored) {
-    m_pageHeader.clear();
-    CompactOut header{m_pageHeader};
-    header.i32(1, DataPageV1);
-    header.i32(2, expanded);
-    header.i32(3, stored);
-    header.field(5, Compact::Struct);
-    CompactOut info{m_pageHeader};
-    info.i32(1, m_rows);
-    info.i32(2, PlainEncoding);
-    info.i32(3, RLEEncoding);
-    info.i32(4, RLEEncoding);
-    info.stop();
-    header.stop();
+#ifdef Zdf_TEST
+  void measure(uint64_t scratch) {
+    scratch += m_plain.header.size() + m_plain.compressed.size() +
+      m_dict.header.size() + m_dict.compressed.size() +
+      m_indices.header.size() + m_indices.compressed.size();
+    if (scratch > m_peak) m_peak = scratch;
+  }
+#endif
+
+  Event emit(Page &page, WriteBytes &raw) {
+#ifdef Zdf_TEST
+    if (m_started) {
+      auto elapsed = Zm::monotonicNS() - m_started;
+      m_started = 0;
+      ZiLOG(Info, "ZdfPq", ([
+	codec = m_codec, plain = probe == Test::PlainOnly, slot = m_slot, elapsed,
+	peak = m_peak, dictionary = &page == &m_dict
+      ](auto &s) {
+	s << "chunk " << Codec::name(codec) << " slot " << slot <<
+	  (plain ? " plain" : " select") << (dictionary ? " dictionary" : " plain") <<
+	  " ns " << elapsed << " scratch " << peak;
+      }));
+    }
+#endif
+    if (uint64_t(INT64_MAX) - m_offset < page.length())
+      return ZeEXCEPT(Error, "ZdfPq", "output exceeds the Parquet file offset range");
+    auto &body = m_codec == Codec::Raw ? raw : page.compressed;
+    ZiVec vec[2];
+    ZiVec_init(vec[0], page.header.data(), page.header.length());
+    ZiVec_init(vec[1], body.data(), body.length());
+    if (m_file.writev(vec, 2) != Zi::OK)
+      return fileError("writing Parquet page", m_file.error());
+    m_offset += page.length();
+    return {};
   }
 
-  ZuUnion<uint64_t, Event> page(ExportColumn &column) {
-    column.flushLevel();
-    const auto expanded = column.values.length() + column.levels.length() +
-      (column.required ? 0 : sizeof(uint32_t));
-    if (!validPageSize(expanded)) return pageError(column, "expanded page body exceeds 64 MiB");
-    const bool raw = m_codec == Codec::Raw;
-    if (!raw) {
-      if (auto event = compress(column, expanded); !!event) return event;
+  using Indices = ZtArray<unsigned, ZtArrayHeapID<"ZdfPq.Indices">>;
+
+  // The input consists solely of present, already converted PLAIN values.
+  // Hash the exact carrier bytes so signed zeros remain distinct.
+  unsigned dictionary(const ExportColumn &column, WriteBytes &entries, Indices &indices) {
+    unsigned capacity = 2;
+    while (capacity < (m_rows<<1)) capacity <<= 1;
+    auto slots = ZtScratch(Indices, capacity, capacity);
+    memset(slots.data(), 0, capacity * sizeof(unsigned));
+    auto offsets = ZtScratch(Indices, m_rows + 1);
+    offsets.push(0);
+#ifdef Zdf_TEST
+    if (m_started)
+      measure(m_base + (slots.size() + offsets.size()) * sizeof(unsigned));
+#endif
+    const auto &values = column.values;
+    unsigned width = column.physical == Physical::Int32 ? 4 :
+      column.physical == Physical::Fixed ? 16 : 8;
+    for (unsigned i = 0; i < values.length(); i += width) {
+      auto data = values.data() + i;
+      if (column.physical == Physical::ByteArray) {
+	ZuLittleEndian<uint32_t> n;
+	memcpy(&n, data, sizeof(n));
+	width = sizeof(n) + uint32_t(n);
+      }
+      auto slot = ZuBSpan{data, width}.hash() & (capacity - 1);
+      while (auto id = slots[slot]) {
+	auto offset = offsets[id - 1];
+	if (offsets[id] - offset == width && !memcmp(entries.data() + offset, data, width))
+	  break;
+	slot = (slot + 1) & (capacity - 1);
+      }
+      if (!slots[slot]) {
+	slots[slot] = offsets.length();
+	entries.append(data, width);
+	offsets.push(entries.length());
+      }
+      indices.push(slots[slot] - 1);
     }
-    auto stored = raw ? expanded : m_compressed.length();
-    pageHeader(expanded, stored);
-    // The compact header's length depends on both body sizes. For Raw,
-    // the level length shares its buffer but still counts as body data.
-    const auto header = m_pageHeader.length();
-    const auto length = header + stored;
-    if (uint64_t(INT64_MAX) - m_offset < length)
-      return ZeEXCEPT(Error, "ZdfPq", "output exceeds the Parquet file offset range");
-    if (raw && !column.required)
-      octets(m_pageHeader, ZuLittleEndian<uint32_t>{uint32_t(column.levels.length())});
-    ZiVec vec[3];
-    ZiVec_init(vec[0], m_pageHeader.data(), m_pageHeader.length());
-    unsigned n = 1;
-    if (raw && column.levels.length())
-      ZiVec_init(vec[n++], column.levels.data(), column.levels.length());
-    auto &values = raw ? column.values : m_compressed;
-    if (values.length()) ZiVec_init(vec[n++], values.data(), values.length());
-    if (m_file.writev(vec, n) != Zi::OK)
-      return fileError("writing Parquet page", m_file.error());
-    m_offset += length;
-    return header + expanded;
+    return offsets.length() - 1;
+  }
+
+  static void encodeIndices(WriteBytes &out, unsigned count, const Indices &indices) {
+    unsigned width = 1;
+    while ((1U<<width) < count) ++width;
+    out.push(uint8_t(width));
+    if (count == 1) {
+      varint(out, indices.length()<<1);
+      out.push(uint8_t(0));
+      return;
+    }
+    // One bit-packed run, padded only at the end to groups of eight values.
+    unsigned groups = (indices.length() + 7)>>3;
+    varint(out, (groups<<1) | 1);
+    unsigned bits = 0, value = 0;
+    for (unsigned i = 0; i < (groups<<3); ++i) {
+      if (i < indices.length()) value |= indices[i]<<bits;
+      bits += width;
+      while (bits >= 8) {
+	out.push(uint8_t(value));
+	bits -= 8;
+	value >>= 8;
+      }
+    }
+  }
+
+  Event page(ExportColumn &column, uint64_t &data, uint64_t &expanded) {
+#ifdef Zdf_TEST
+    if (m_measure && m_rows == PageRows) {
+      m_slot = column.slot;
+      m_peak = 0;
+      m_started = Zm::monotonicNS();
+    }
+#endif
+    column.flushLevel();
+    auto prefix = column.required ? 0 : sizeof(uint32_t) + column.levels.length();
+    auto length = prefix + column.values.length();
+    if (!validPageSize(length)) return pageError(column, "expanded page exceeds 64 MiB");
+    auto body = ZtScratch(WriteBytes, prefix ? length : 0);
+    if (prefix) {
+      octets(body, ZuLittleEndian<uint32_t>{uint32_t(column.levels.length())});
+      body.append(column.levels.data(), column.levels.length());
+    }
+    WriteBytes &plain = prefix ? body : column.values;
+    if (prefix) plain.append(column.values.data(), column.values.length());
+    if (auto event = prepare(column, m_plain, plain, PlainEncoding); !!event) return event;
+#ifdef Zdf_TEST
+    if (m_started) measure(body.size());
+    if (probe == Test::PlainOnly) {
+      expanded = m_plain.size();
+      return emit(m_plain, plain);
+    }
+#endif
+    if (m_rows > 1 && column.values.length()) {
+      auto entries = ZtScratch(WriteBytes, column.values.length());
+      auto indices = ZtScratch(Indices, m_rows);
+#ifdef Zdf_TEST
+      if (m_started) m_base = body.size() + entries.size() + indices.size() * sizeof(unsigned);
+#endif
+      auto count = dictionary(column, entries, indices);
+      if (count < indices.length()) {
+	auto codes = ZtScratch(WriteBytes, prefix + 4 + (((indices.length() + 7)>>3) * 10));
+	if (prefix) codes.append(plain.data(), prefix);
+	encodeIndices(codes, count, indices);
+	if (auto event = prepare(column, m_dict, entries, PlainEncoding, count); !!event)
+	  return event;
+	if (auto event = prepare(column, m_indices, codes, DictEncoding); !!event)
+	  return event;
+#ifdef Zdf_TEST
+	if (m_started) measure(m_base + codes.size());
+#endif
+	if (m_dict.length() + m_indices.length() < m_plain.length()) {
+	  expanded = m_dict.size() + m_indices.size();
+	  if (auto event = emit(m_dict, entries); !!event) return event;
+#ifdef Zdf_TEST
+	  if (probe == Test::FailDataPage)
+	    return pageError(column, "injected dictionary data page failure");
+#endif
+	  data = m_offset;
+	  return emit(m_indices, codes);
+	}
+      }
+    }
+    expanded = m_plain.size();
+    return emit(m_plain, plain);
   }
 
   Event footer(Zdf::Offset rows) {
@@ -600,13 +850,19 @@ private:
       finish(fileError("closing Parquet output", m_file.error()));
       return;
     }
+#ifdef Zdf_TEST
+    if (probe == Test::FailPublish) {
+      finish(ZeEXCEPT(Error, "ZdfPq", "injected publication failure"));
+      return;
+    }
+#endif
     ZeError error;
     if (ZiFile::rename(m_temp, m_path, &error) != Zi::OK) {
       finish(fileError("publishing Parquet output", error));
       return;
     }
     m_temp = {};
-    finish(rows);
+    finish({});
   }
   void cleanup() {
     m_file.close();
@@ -615,10 +871,11 @@ private:
       m_temp = {};
     }
   }
-  void finish(SaveResult result) {
+  void finish(Event event) {
+    if (event) m_io.error = ZuMv(event);
     cleanup();
     auto done = ZuMv(m_done);
-    done(ZuMv(result));
+    done(ZuMv(m_io));
   }
 
   Zi::Path		m_path;
@@ -626,22 +883,36 @@ private:
   ZiFile		m_file;
   SaveFn		m_done;
   ZmRef<Zdf::DataFrame>	m_frame;
+  using Selection = ZtArray<Zdf::ReadSeries, ZtArrayHeapID<"Zdf.ReadSelection">>;
+  Zdf::DFIOContext	m_io;
+  Zdf::Offset		m_end = 0;
+  Selection		m_selection;
+  Zdf::ReadBatch	m_batch;
   Columns		m_columns;
-  WriteBytes		m_pageHeader;
+  Page			m_plain;
+  Page			m_dict;
+  Page			m_indices;
   WriteBytes		m_groups;
-  WriteBytes		m_body;
-  WriteBytes		m_compressed;
   Zi::Path		m_codecDir;
   ZmRef<Zcomp::Codec>	m_encoder;
   uint64_t		m_offset = 0;
   const int		m_codec;
+  Zdf::ExportMode::T	m_mode;
   unsigned		m_pageRows = PageRows;
   unsigned		m_rows = 0;
   unsigned		m_groupCount = 0;
+#ifdef Zdf_TEST
+  Test::EditFn		m_edit;
+  bool			m_measure = getenv("ZDF_PQ_MEASURE");
+  unsigned		m_slot = 0;
+  uint64_t		m_started = 0;
+  uint64_t		m_base = 0;
+  uint64_t		m_peak = 0;
+#endif
 };
 
 void save(
-  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key,
+  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, Zdf::ExportMode::T mode,
   SaveFn done, Compression::T compression)
 {
   int codec;
@@ -650,16 +921,31 @@ void save(
     case Compression::Zstd: codec = Codec::Zstd; break;
     case Compression::Snappy: codec = Codec::Snappy; break;
     case Compression::Lz4: codec = Codec::Lz4; break;
-    default:
-      store.run(store.shard(key), [done = ZuMv(done), compression] {
-	done(ZeEXCEPT(Error, "ZdfPq", ([compression](auto &s) {
-	  s << "invalid compression selection " << int(compression);
-	})));
-      });
-      return;
+    default: codec = -1; break;
   }
-  ZmRef<Export> out = new Export{ZuMv(path), ZuMv(done), codec, store.codecDir()};
+  if (codec < 0 || (mode != Zdf::ExportMode::Clamp && mode != Zdf::ExportMode::Null)) {
+    store.run(store.shard(key), [done = ZuMv(done), compression, mode] {
+      Zdf::DFIOContext io;
+      io.error = ZeEXCEPT(Error, "ZdfPq", ([compression, mode](auto &s) {
+	s << "invalid compression or export mode " << int(compression) << "/" << int(mode);
+      }));
+      done(ZuMv(io));
+    });
+    return;
+  }
+  ZmRef<Export> out = new Export{ZuMv(path), ZuMv(done), mode, codec, store.codecDir()};
   store.openDF(ZuMv(key), [out](ZmRef<Zdf::DataFrame> frame) { out->start(ZuMv(frame)); });
 }
+
+#ifdef Zdf_TEST
+void Test::saveAcrossEdit(
+  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, EditFn edit, SaveFn done)
+{
+  ZmRef<Export> out = new Export{
+    ZuMv(path), ZuMv(done), Zdf::ExportMode::Clamp, Codec::Raw, {}};
+  out->edit(ZuMv(edit));
+  store.openDF(ZuMv(key), [out](ZmRef<Zdf::DataFrame> frame) { out->start(ZuMv(frame)); });
+}
+#endif
 
 } // namespace ZdfPq

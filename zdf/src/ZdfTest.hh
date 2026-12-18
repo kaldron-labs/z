@@ -25,7 +25,16 @@ namespace TestSaveStage { enum { Header, Payload }; }
 using TestSaveDone = ZmFn<void(bool), ZmFnHeapID<"Zdf.Test.SaveDone">>;
 using TestSaveFn = ZmFn<void(BlkOffset, unsigned, TestSaveDone), ZmFnHeapID<"Zdf.Test.Save">>;
 
+using TestReadFn = ZmFn<void(), ZmFnHeapID<"Zdf.Test.Read">>;
+using TestHoldReadFn = ZmFn<void(TestReadFn), ZmFnHeapID<"Zdf.Test.HoldRead">>;
+
 struct TestCounts {
+  uint64_t	bindings = 0;
+  uint64_t	getters = 0;
+  uint64_t	readBytes = 0;
+  uint64_t	peakReadBytes = 0;
+  unsigned	readFills = 0;
+  unsigned	peakReadFills = 0;
   uint64_t	pins = 0;
   uint64_t	unpins = 0;
   uint64_t	abortedReleases = 0;
@@ -48,8 +57,14 @@ struct TestCounts {
 };
 
 struct TestState {
-  TestCounts	counts;
-  TestSaveFn	save;
+  TestCounts		counts;
+  TestSaveFn		save;
+  TestHoldReadFn	holdRead;
+  uint64_t		readBytes = 0;
+  unsigned		readFills = 0;
+  SeriesIndex		failWrite = NoSeries;
+  unsigned		skipWrites = 0;
+  bool			failStop = false;
 };
 
 // Bind and clear this on the series shard. The state must outlive held saves.

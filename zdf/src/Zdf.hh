@@ -76,6 +76,9 @@ public:
 
     unsigned valueType() const;
     Offset end() const;
+    Offset retained() const;
+    Offset inserted() const;
+    bool editing() const;
   };
 
   using SeriesList = ZtArray<SeriesInfo, ZtArrayHeapID<"Zdf.SeriesList">>;
@@ -100,7 +103,7 @@ public:
   const ZfVField *idField() const { return m_idField; }
   Shard shard() const { return m_shard; }
   ZuSemVer version() const { return m_version; }
-  ZuTime epoch() const { return m_epoch; }
+  ZuDateTime epoch() const { return m_epoch; }
   ZfFactory *factory() { return &m_factory; }
   const ZfVSchema *schema() const { return &m_factory; }
   const SeriesList &seriesList() const { return m_series; }
@@ -118,19 +121,19 @@ public:
     return {};
   }
 
-  void read(Offset first, ZuSpan<const ReadSeries>, ReadDoneFn) const;
-  void readBy(SeriesIndex, SeriesValue, ZuSpan<const ReadSeries>, ReadDoneFn) const;
-  void readTime(ZuTime, ZuSpan<const ReadSeries>, ReadDoneFn) const;
+  void read(Offset first, ZuSpan<const ReadSeries>, DFReadDoneFn) const;
+  void readBy(SeriesIndex, SeriesValue, ZuSpan<const ReadSeries>, DFReadDoneFn) const;
+  void readTime(ZuDateTime, ZuSpan<const ReadSeries>, DFReadDoneFn) const;
   using LocateFn = ZmFn<void(Offset, LocateResult), ZmFnHeapID<"Zdf.Frame.LocateFn">>;
   void locate(SeriesIndex, SeriesValue, LocateFn) const;
-  void locateTime(ZuTime, LocateFn) const;
+  void locateTime(ZuDateTime, LocateFn) const;
   ZmRef<FollowCtrl> follow(
     Offset first, ZuSpan<const SeriesIndex>, TupleFn, CaughtUpFn = {}, ErrorFn = {});
   ZmRef<FollowCtrl> followBy(
     SeriesIndex, SeriesValue, ZuSpan<const SeriesIndex>,
     TupleFn, CaughtUpFn = {}, ErrorFn = {});
   ZmRef<FollowCtrl> followTime(
-    ZuTime, ZuSpan<const SeriesIndex>, TupleFn, CaughtUpFn = {}, ErrorFn = {});
+    ZuDateTime, ZuSpan<const SeriesIndex>, TupleFn, CaughtUpFn = {}, ErrorFn = {});
 
   // The subscriber supplies reusable buffers and keeps them alive through stop completion.
   ZmRef<FollowCtrl> follow(
@@ -138,24 +141,27 @@ public:
   ZmRef<FollowCtrl> followBy(
     SeriesIndex, SeriesValue, ZuSpan<const ReadSeries>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
   ZmRef<FollowCtrl> followTime(
-    ZuTime, ZuSpan<const ReadSeries>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
+    ZuDateTime, ZuSpan<const ReadSeries>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
 
   // An explicit schema describes the object passed through the void pointer.
   using ReadyFn = ZmFn<void(ZmRef<DFWriter>), ZmFnHeapID<"Zdf.Frame.ReadyFn">>;
-  using TimeFn = ZmFn<ZuTime(const void *), ZmFnHeapID<"Zdf.Frame.TimeFn">>;
-  using ObjectFn = ZmFn<void(Offset, ZuTime, const void *), ZmFnHeapID<"Zdf.Frame.ObjectFn">>;
-  using ScanFn = ZmFn<Event(Offset, ZuTime, const void *), ZmFnHeapID<"Zdf.Frame.ScanFn">>;
+  using TimeFn = ZmFn<ZuDateTime(const void *), ZmFnHeapID<"Zdf.Frame.TimeFn">>;
+  using ObjectFn = ZmFn<void(Offset, ZuDateTime, const void *), ZmFnHeapID<"Zdf.Frame.ObjectFn">>;
+  using ScanFn = ZmFn<Event(Offset, ZuDateTime, const void *), ZmFnHeapID<"Zdf.Frame.ScanFn">>;
 
+  bool write(const ZfVSchema *, ZuSpan<const WriteSeries>, ReadyFn, ErrorFn);
+  bool recover(
+    const ZfVSchema *, ZuSpan<const WriteSeries>, const DFWriteContext &, ReadyFn, ErrorFn);
   bool write(ZfVSchema *, ReadyFn, ErrorFn = {});
   bool write(ZfVSchema *, SeriesIndex, TimeFn, ReadyFn, ErrorFn);
-  void scan(ZfVSchema *, Offset, Offset, ScanFn, ReadDoneFn);
+  void scan(ZfVSchema *, Offset, Offset, ScanFn, DFReadDoneFn);
 
 private:
   template <typename O> struct Callbacks {
     using Ready = ZmFn<void(FrameWriter<O>), ZmFnHeapID<"Zdf.Frame.Ready">>;
     using Tuple = ZmFn<void(Offset, const O &), ZmFnHeapID<"Zdf.Frame.Tuple">>;
-    using Timed = ZmFn<void(Offset, ZuTime, const O &), ZmFnHeapID<"Zdf.Frame.Timed">>;
-    using Time = ZmFn<ZuTime(const O &), ZmFnHeapID<"Zdf.Frame.Time">>;
+    using Timed = ZmFn<void(Offset, ZuDateTime, const O &), ZmFnHeapID<"Zdf.Frame.Timed">>;
+    using Time = ZmFn<ZuDateTime(const O &), ZmFnHeapID<"Zdf.Frame.Time">>;
   };
 
   template <typename O> ZfVSchema *objectSchema() {
@@ -173,7 +179,7 @@ private:
 
   template <typename O> static ObjectFn tupleFn(typename Callbacks<O>::Tuple fn) {
     if (!fn) return {};
-    return [fn = ZuMv(fn)](Offset offset, ZuTime, const void *o) {
+    return [fn = ZuMv(fn)](Offset offset, ZuDateTime, const void *o) {
       fn(offset, *static_cast<const O *>(o));
     };
   }
@@ -182,7 +188,7 @@ private:
     SeriesIndex external, typename Callbacks<O>::Timed fn)
   {
     if (external == NoSeries || !fn) return {};
-    return [fn = ZuMv(fn)](Offset offset, ZuTime time, const void *o) {
+    return [fn = ZuMv(fn)](Offset offset, ZuDateTime time, const void *o) {
       fn(offset, time, *static_cast<const O *>(o));
     };
   }
@@ -206,11 +212,11 @@ public:
 
   void read(
     ZfVSchema *, Offset first, Offset count, ObjectFn,
-    ReadDoneFn done, SeriesIndex external = NoSeries);
+    DFReadDoneFn done, SeriesIndex external = NoSeries);
   template <typename O = ZfVTuple>
   void read(
     Offset first, Offset count, typename Callbacks<O>::Tuple fn,
-    ReadDoneFn done)
+    DFReadDoneFn done)
   {
     return read(objectSchema<O>(), first, count,
       tupleFn<O>(ZuMv(fn)), ZuMv(done));
@@ -218,7 +224,7 @@ public:
   template <typename O>
   void read(
     SeriesIndex external, Offset first, Offset count, typename Callbacks<O>::Timed fn,
-    ReadDoneFn done)
+    DFReadDoneFn done)
   {
     return read(objectSchema<O>(), first, count,
       timedFn<O>(external, ZuMv(fn)), ZuMv(done), external);
@@ -226,11 +232,11 @@ public:
 
   void readBy(
     ZfVSchema *, SeriesIndex index, SeriesValue key, Offset count, ObjectFn,
-    ReadDoneFn done, SeriesIndex external = NoSeries);
+    DFReadDoneFn done, SeriesIndex external = NoSeries);
   template <typename O = ZfVTuple>
   void readBy(
     SeriesIndex index, SeriesValue key, Offset count, typename Callbacks<O>::Tuple fn,
-    ReadDoneFn done)
+    DFReadDoneFn done)
   {
     return readBy(objectSchema<O>(), index, ZuMv(key), count,
       tupleFn<O>(ZuMv(fn)), ZuMv(done));
@@ -238,27 +244,27 @@ public:
   template <typename O>
   void readBy(
     SeriesIndex external, SeriesIndex index, SeriesValue key, Offset count,
-    typename Callbacks<O>::Timed fn, ReadDoneFn done)
+    typename Callbacks<O>::Timed fn, DFReadDoneFn done)
   {
     return readBy(objectSchema<O>(), index, ZuMv(key), count,
       timedFn<O>(external, ZuMv(fn)), ZuMv(done), external);
   }
 
   void readTime(
-    ZfVSchema *, ZuTime time, Offset count, ObjectFn,
-    ReadDoneFn done, SeriesIndex external = NoSeries);
+    ZfVSchema *, ZuDateTime time, Offset count, ObjectFn,
+    DFReadDoneFn done, SeriesIndex external = NoSeries);
   template <typename O = ZfVTuple>
   void readTime(
-    ZuTime time, Offset count, typename Callbacks<O>::Tuple fn,
-    ReadDoneFn done)
+    ZuDateTime time, Offset count, typename Callbacks<O>::Tuple fn,
+    DFReadDoneFn done)
   {
     return readTime(objectSchema<O>(), time, count,
       tupleFn<O>(ZuMv(fn)), ZuMv(done));
   }
   template <typename O>
   void readTime(
-    SeriesIndex external, ZuTime time, Offset count, typename Callbacks<O>::Timed fn,
-    ReadDoneFn done)
+    SeriesIndex external, ZuDateTime time, Offset count, typename Callbacks<O>::Timed fn,
+    DFReadDoneFn done)
   {
     return readTime(objectSchema<O>(), time, count,
       timedFn<O>(external, ZuMv(fn)), ZuMv(done), external);
@@ -305,11 +311,11 @@ public:
   }
 
   ZmRef<FollowCtrl> followTime(
-    ZfVSchema *, ZuTime time, ObjectFn,
+    ZfVSchema *, ZuDateTime time, ObjectFn,
     CaughtUpFn caughtUp = {}, ErrorFn error = {}, SeriesIndex external = NoSeries);
   template <typename O = ZfVTuple>
   ZmRef<FollowCtrl> followTime(
-    ZuTime time, typename Callbacks<O>::Tuple fn,
+    ZuDateTime time, typename Callbacks<O>::Tuple fn,
     CaughtUpFn caughtUp = {}, ErrorFn error = {})
   {
     return followTime(objectSchema<O>(), time,
@@ -317,7 +323,7 @@ public:
   }
   template <typename O>
   ZmRef<FollowCtrl> followTime(
-    SeriesIndex external, ZuTime time, typename Callbacks<O>::Timed fn,
+    SeriesIndex external, ZuDateTime time, typename Callbacks<O>::Timed fn,
     CaughtUpFn caughtUp = {}, ErrorFn error = {})
   {
     return followTime(objectSchema<O>(), time,
@@ -328,46 +334,61 @@ private:
   static bool compatible(const SeriesInfo &, const SeriesInfo &);
 
   struct Mapping {
+    template <typename T> using Column = ZuVArray<T, false>;
+    using View = ZuUnion<
+      void, Column<ZuCSpan>, Column<ZuBSpan>,
+      Column<int8_t>, Column<uint8_t>, Column<int16_t>, Column<uint16_t>,
+      Column<int32_t>, Column<uint32_t>, Column<int64_t>, Column<uint64_t>,
+      Column<int128_t>, Column<uint128_t>, Column<double>, Column<ZuDecimal>,
+      Column<ZuTime>, Column<ZuDateTime>>;
     struct Field {
-      using Get = SeriesValue (*)(const Field &, const void *);
-      using Set = bool (*)(const Field &, void *, SeriesValue, ZuTime);
+      using Refresh = Offset (*)(Field &, const void *);
+      using Get = Event (*)(
+	const Field &, const SeriesInfo &, const void *, Offset, Offset, SeriesValue &);
+      using Set = bool (*)(const Field &, void *, SeriesValue, ZuDateTime);
       const ZfVField	*field = nullptr;
       unsigned		slot = 0;
       Get		get = nullptr;
       Set		set = nullptr;
-      bool		readable = false;
+      Refresh		refresh = nullptr;
+      View		view;
     };
     using Fields = ZtArray<Field, ZtArrayHeapID<"Zdf.Mapping.Fields">>;
     using Selection = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.Mapping.Selection">>;
-    using Positions = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Mapping.UInt128">>;
 
     ZmRef<DataFrame>	m_df;
     ZfVSchema		*m_schema;
     Fields		m_fields;
     Selection		m_selection;
-    Positions		m_checkedFields;
     Event		m_error;
 
     Mapping(DataFrame *, ZfVSchema *, bool writing, SeriesIndex time);
+    Mapping(DataFrame *, const ZfVSchema *, ZuSpan<const WriteSeries>, WriteLayout &);
+    Event refresh(const void *, Offset, Offset, SeriesIndex &);
+    void release();
     Event populate(
-      ZuSpan<const ReadSeries>, unsigned, ZuSpan<const SeriesValue>, void *, ZuTime &) const;
+      ZuSpan<const ReadSeries>, unsigned, ZuSpan<const SeriesValue>, void *, ZuDateTime &) const;
 
     const DataFrame &frame() const { return *m_df; }
     const Field &field(unsigned i) const { return m_fields[i]; }
-    const Positions &checkedFields() const { return m_checkedFields; }
     template <unsigned Code> static void bindField(Field &);
+    template <unsigned Code, bool Bool = false>
+    static Event get(
+      const Field &, const SeriesInfo &, const void *, Offset, Offset, SeriesValue &);
   };
   class ReadContext;
 
   static FollowCtrl::DeliverFn deliverFn(Mapping &, ObjectFn);
   ZmRef<FollowCtrl> follow_(Offset, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
   ZmRef<FollowCtrl> followBy_(SeriesIndex, SeriesValue, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
-  ZmRef<FollowCtrl> followTime_(ZuTime, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
+  ZmRef<FollowCtrl> followTime_(ZuDateTime, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
 
   DataFrame(Store *, Shard, FrameKey, FrameString);
-  void readUntil(Offset, Offset, ZuSpan<const ReadSeries>, ReadDoneFn, ReadBatch &) const;
+  using Waiting = ZtArray<TaskFn, ZtArrayHeapID<"Zdf.Read.Waiting">>;
+  mutable Waiting	m_waiting;
+  void readUntil(Offset, Offset, ZuSpan<const ReadSeries>, DFReadDoneFn, ReadBatch &) const;
   SeriesList &editSeries() { return m_series; }
-  void metadata(ZuSemVer version, ZuTime epoch) { m_version = version; m_epoch = epoch; }
+  void metadata(ZuSemVer version, ZuDateTime epoch) { m_version = version; m_epoch = epoch; }
   void frameValues(const ZfVField *id, ZuPtr<ZfVTuple> values) {
     m_idField = id;
     m_constants = ZuMv(values);
@@ -375,6 +396,10 @@ private:
   void invalidate();
   using SaveStartsFn = ZmFn<void(bool), ZmFnHeapID<"Zdf.Frame.SaveStarts">>;
   void saveStarts(Starts, SaveStartsFn);
+  bool acquire(
+    const ZfVSchema *, ZuSpan<const WriteSeries>, const DFWriteContext *, ReadyFn, ErrorFn);
+  void edited(bool);
+  bool needsRepair() const;
   void editFailed(const Event &);
   void failUsers(const Event &);
   void indexSeries();
@@ -395,7 +420,7 @@ private:
   FrameKey		m_key;
   FrameString		m_encodedKey;
   ZuSemVer		m_version;
-  ZuTime		m_epoch;
+  ZuDateTime		m_epoch;
   ZfFactory		m_factory;
   ZuPtr<ZfVTuple>	m_constants;
   const ZfVField	*m_idField = nullptr;
@@ -405,6 +430,8 @@ private:
   FollowCtrl		*m_readers = nullptr;
   Dispatch		*m_dispatch = nullptr;
   bool			m_writing = false;
+  bool			m_editing = false;
+  mutable bool		m_repair = false;
   bool			m_failed = false;
 };
 
@@ -414,6 +441,14 @@ friend DataFrame;
 template <typename> friend class FrameWriter;
 
 public:
+  using DoneFn = ZmFn<void(const DFWriteContext &), ZmFnHeapID<"Zdf.DFWriter.DoneFn">>;
+  bool submit(const void *, Offset first, Offset count, DoneFn);
+  bool insertAt(Offset rank, const void *, Offset row, DoneFn);
+  bool retry(const void *, Offset first, Offset count, DoneFn);
+  const DFWriteContext &context() const { return m_context; }
+  Offset rowsSubmitted() const { return m_submitted; }
+  Offset rowsCompleted() const { return m_completed; }
+
   using InsertFn = ZmFn<void(LocateResult), ZmFnHeapID<"Zdf.Insert.Tuple">>;
   bool write(const ZfVSchema *, const void *);
   void insertAt(Offset, const ZfVSchema *, const void *, InsertFn);
@@ -436,10 +471,9 @@ private:
     using Write = bool (*)(const WriterRef &, const SeriesValue &);
     WriterRef	ref;
     Write	write;
+    bool	completed = false;
   };
   using Writers = ZtArray<BoundWriter, ZtArrayHeapID<"Zdf.Writers">>;
-  using CheckedValues = ZtArray<int128_t, ZtArrayHeapID<"Zdf.Writer.UInt128">>;
-
   using Values = ZtArray<SeriesValue, ZtArrayHeapID<"Zdf.Writer.Values">>;
   using DirectInputs = ZtArray<BArray, ZtArrayHeapID<"Zdf.Writer.DirectInputs">>;
   using DirectSlots = ZtArray<DirectSlot, ZtArrayHeapID<"Zdf.Writer.DirectSlots">>;
@@ -458,89 +492,55 @@ private:
   DFWriter(DataFrame::Mapping, DataFrame::TimeFn, DataFrame::ReadyFn, ErrorFn);
   bool start();
   void ready();
+  void acquired();
+  void drain();
+  void drained();
+  void complete();
+  void close();
+  bool valid() const;
+  bool skip(SeriesIndex) const;
+  Event dispatch(SeriesIndex);
+  void accept(bool inserted);
+  bool attempt(const void *, Offset, Offset, DoneFn, bool, Offset);
+  void pump();
+  void position();
+  void insert();
+  void clearPosition();
+  bool append(Offset, Values &);
   void fail(Event);
   void fail(SeriesIndex, Event);
-  Event prepare(const void *, Offset, Values &, DirectInputs &);
+  Event prepare(const void *, Offset, Values &, DirectInputs &, Offset row = 0);
   Event commitLabels();
   void clearLabels(Values * = nullptr);
   Event appendTuple(Offset, const Values &);
   void bindDirect(Values &, DirectSlots &, Offset);
-  bool appendTime(unsigned, ZuTime, SeriesValue *);
-  void appendError(unsigned, Offset);
-
-  template <typename Field>
-  using NativeSeries = ZuBool<bool(Field::vprops() & ZfVFieldProp::Series())>;
-
-  template <typename Field>
-  using NativeTextOrBytes = ZuBool<
-    Field::Code == ZfFieldTC::String || Field::Code == ZfFieldTC::Bytes>;
-
-  template <typename Field>
-  static constexpr auto nativeProps() { return Field::vprops() | Field::Type::vprops(); }
-
-  template <typename Field, typename Base>
-  using NativeCodec = ZuIf<bool(nativeProps<Field>() & ZfVFieldProp::Delta2()),
-    DeltaDecoder<DeltaDecoder<Base>>, ZuIf<bool(nativeProps<Field>() & ZfVFieldProp::Delta()),
-      DeltaDecoder<Base>, Base>>;
-
-  template <typename O>
-  bool writeNative(const ZfVSchema *schema, const O &tuple) {
-    using Fields = ZuTypeGrep<NativeSeries, ZuActiveFields<O>>;
-    if constexpr (ZuTypeGrep<NativeTextOrBytes, Fields>::N)
-      return write(schema, &tuple);
-    else
-      return writeNumeric<Fields>(schema, tuple);
-  }
-
-  template <typename Fields, typename O>
-  bool writeNumeric(const ZfVSchema *schema, const O &tuple) {
-    auto &df = *m_map.m_df;
-    ZmAssert(df.invoked());
-    if (m_stopped || m_inserting || m_stopRequested || m_failed ||
-	!df.opened() || df.m_writing ||
-	df.m_readers || m_timeFn || m_map.checkedFields())
-      return write(schema, &tuple);
-
-    namespace TC = ZfFieldTC;
-    ZmRef<DFWriter> self{this};
-    const auto offset = df.count();
-    df.m_writing = true;
-    bool ok = true;
-    unsigned failed = NoSeries;
-    ZuUnroll::all<Fields::N>([this, &tuple, &ok, &failed](auto i) {
-      if (!ok) return;
-      if (m_stopped) { ok = false; return; }
-      using Field = ZuType<i, Fields>;
-      if constexpr (Field::Code == TC::Time) {
-	ok = appendTime(i, Field::get(tuple), nullptr);
-      } else if constexpr (Field::Code >= TC::Int8 && Field::Code <= TC::Decimal) {
-	auto raw = TC::VType<Field::Code>(Field::get(tuple));
-	if (m_stopped) { ok = false; return; }
-	const WriterRef &writer = m_writers[i].ref;
-	if constexpr (Field::Code == TC::Float) {
-	  ok = writer.p<ZmRef<Writer<FloatDecoder>>>()->write(raw);
-	} else if constexpr (Field::Code == TC::Decimal) {
-	  using Codec = NativeCodec<Field, DecimalDecoder>;
-	  ok = writer.p<ZmRef<Writer<Codec>>>()->write(raw);
-	} else {
-	  using Codec = NativeCodec<Field, IntDecoder>;
-	  auto value = ZuNull(raw) ? ZuCmp<int128_t>::null() : int128_t(raw);
-	  ok = writer.p<ZmRef<Writer<Codec>>>()->write(value);
-	}
-      }
-      if (!ok && !m_stopped) failed = i;
-    });
-    df.m_writing = false;
-    if (failed != NoSeries) appendError(failed, offset);
-    return ok;
-  }
 
   DataFrame::Mapping	m_map;
   DataFrame::TimeFn	m_timeFn;
   DataFrame::ReadyFn	m_ready;
   ErrorFn		m_error;
   Writers		m_writers;
-  CheckedValues		m_checkedValues;
+  DFWriteContext	m_context;
+  ZmRef<DFWriter>	m_attempt;
+  DoneFn		m_done;
+  Values		m_values;
+  ZuDecimal		m_tail;
+  Offset		m_row = 0;
+  Offset		m_source = 0;
+  Offset		m_submitted = 0;
+  Offset		m_accepted = 0;
+  Offset		m_completed = 0;
+  SeriesIndex		m_time = NoSeries;
+  SeriesIndex		m_seriesIndex = NoSeries;
+  bool			m_recover = false;
+  bool			m_resume = false;
+  bool			m_dispatched = false;
+  bool			m_waiting = false;
+  bool			m_pumping = false;
+  bool			m_draining = false;
+  bool			m_drainFailed = false;
+  bool			m_notifying = false;
+  bool			m_explicit = false;
   Labels		m_labels;
   DirectFields		m_direct;
   DirectInputs		m_staging;
@@ -556,16 +556,13 @@ private:
 template <typename Object> class FrameWriter {
 public:
   FrameWriter(ZmRef<DFWriter> writer, const ZfVSchema *schema) :
-    m_writer{ZuMv(writer)}, m_schema{schema} {
-    if constexpr (ZfReflected<Object>{}) m_native = schema == ZfSchema<Object>::instance();
-  }
+    m_writer{ZuMv(writer)}, m_schema{schema} { }
   FrameWriter() = default;
   FrameWriter(FrameWriter &&) = default;
   FrameWriter &operator =(FrameWriter &&w) {
     stop();
     m_writer = ZuMv(w.m_writer);
     m_schema = w.m_schema;
-    m_native = w.m_native;
     return *this;
   }
   ~FrameWriter() { stop(); }
@@ -577,11 +574,7 @@ public:
     if (!m_writer) return false;
     if constexpr (ZuIsBase<Object, ZfVTuple>{} || ZuIsSame<Object, ZfVTuple>{})
       return m_writer->write(tuple.schema, &tuple);
-    else {
-      if constexpr (ZfReflected<Object>{})
-	if (m_native) return m_writer->writeNative(m_schema, tuple);
-      return m_writer->write(m_schema, &tuple);
-    }
+    else return m_writer->write(m_schema, &tuple);
   }
   void insertAt(Offset rank, const Object &tuple, DFWriter::InsertFn fn) {
     if (!m_writer) { fn(ZeEXCEPT(Error, "Zdf", "writer is closed")); return; }
@@ -599,7 +592,6 @@ public:
 private:
   ZmRef<DFWriter>	m_writer;
   const ZfVSchema	*m_schema = nullptr;
-  bool			m_native = false;
 };
 
 } // namespace Zdf
