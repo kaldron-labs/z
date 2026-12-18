@@ -70,7 +70,7 @@ struct ZiRxContext {
   ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
   ZmAnyFn		fn;		// callback - set by app
   ZmRef<Zi::IOBuf>	buf;		// original backing, moved through the I/O path
-  ZiRxBurst		*burst = nullptr; // borrowed for this provider receive callback only
+  ZiRxBurst		*burst = nullptr; // UDP burst - valid only during callback
   ZiSockAddr		addr;		// source address for UDP
   unsigned		flags = 0;	// platform-native receive message flags
   uint8_t		state = 0;	// ZiIOState
