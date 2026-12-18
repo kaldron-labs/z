@@ -3102,7 +3102,12 @@ struct ZfField_UDT<Base, false> :
   }
 };
 
+template <typename T> struct ZfArray;
+
 namespace ZfStruct_ {
+
+template <typename T> struct ExternalColumn : public ZuFalse { };
+template <typename T> struct ExternalColumn<ZfArray<T>> : public ZuTrue { };
 
 template <typename Vec>
 Vec vecRO(Vec view) {
@@ -3156,7 +3161,9 @@ Vec vecGet(const void *o, bool writable) {
 	return Base::get(*static_cast<const O *>(ptr))[i];
       }};
   } else {
+    // A borrowed string or byte span cannot transfer its payload owner.
     if constexpr (ZfFieldWritable<Base>{} &&
+	!(ExternalColumn<typename Base::T>{} && ZuTraits<typename Vec::T>::IsSpan) &&
 	ZuTypeIn<ZuFieldProp::Mutable, typename Base::Props>{})
       if (writable)
 	return vecBind<Vec, true>(Base::get(const_cast<O &>(row)));
@@ -3169,7 +3176,10 @@ void vecSet(void *o, Vec v) {
   using A = Base::T;
   using O = Base::O;
   using E = Vec::T;
-  if constexpr (ZuVArray_::CanGrow<A, E>{}) {
+  if constexpr (ExternalColumn<A>{}) {
+    // A bare vector view cannot replace a column's owner and span.
+    return;
+  } else if constexpr (ZuVArray_::CanGrow<A, E>{}) {
     // The view can refer to the field that the setter is about to replace.
     A copy;
     if constexpr (ZuVArray_::InitLength<A>{}) copy.size(v.length());

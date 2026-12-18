@@ -19,6 +19,7 @@ z_add_library(Zf
     ZfLib.hh
     ZfStruct.hh
     ZfTuple.hh
+    ZfArray.hh
     ZfJSON.hh
     ZfXML.hh
     ZfXMLCore.hh
