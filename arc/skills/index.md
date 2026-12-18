@@ -14,3 +14,4 @@
 - [011 · Evidence for verifier repairs](011_verifier_repair_evidence/index.md) · 2026-12-06
 - [012 · Implementation review](012_implementation_review/index.md) · 2026-12-17
 - [013 · Implementation verification](013_verification/index.md) · 2026-12-17
+- [014 · Plan verification](014_plan_verification/index.md) · 2026-12-18

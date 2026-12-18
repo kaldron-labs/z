@@ -17,6 +17,7 @@ work, follow the selected skill within the requested scope.
 | Draft a plan or run a design review | [planning](../planning/SKILL.md) |
 | Define slice boundaries, dependencies, and acceptance criteria | [project-constraints](../project-constraints/SKILL.md) |
 | Resolve open questions or simplify an existing plan | [planning-clarification](../planning-clarification/SKILL.md) |
+| Check an implementation plan for scope, API consistency, runtime costs, and acceptance criteria | [plan-verification](../plan-verification/SKILL.md) |
 | Decide which protocol validations and interoperability checks belong in a plan | [protocol-validation](../protocol-validation/SKILL.md) |
 | Implement an approved plan | [implementation](../implementation/SKILL.md) |
 | Review a diff for API consistency, scope and runtime cost or audit an implementation against its plan | [verification](../verification/SKILL.md) |
