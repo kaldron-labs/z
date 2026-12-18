@@ -34,6 +34,7 @@ void ZuRefType(...);
 template <typename T_> class ZuRef {
 template <typename> friend class ZuRef;
   friend T_ ZuRefType(ZuRef *);
+  friend T_ ZuRefType(const ZuRef *);
 
 public:
   using T = T_;
@@ -83,9 +84,9 @@ public:
   }
   template <typename R, MatchOtherRef<ZuDeref<R>, int> = 0>
   ZuRef(R &&r) noexcept :
-    m_object{static_cast<T *>(const_cast<ZuDeref<R> *>(r.m_object))}
+    m_object{static_cast<T *>(r.m_object)}
   {
-    if constexpr (ZuIsLRef<R>{}) {
+    if constexpr (ZuIsLRef<R>{} || ZuIsConst<ZuDeref<R>>{}) {
       if (T *o = m_object) o->ref();
     } else {
       r.m_object = 0;
@@ -114,12 +115,10 @@ public:
   }
 
   ZuRef &operator =(ZuRef r) noexcept {
-    swap(r);
-    return *this;
-  }
-  template <typename R, MatchOtherRef<R, int> = 0>
-  ZuRef & operator =(R r) noexcept {
-    swap(r);
+    if (m_object == r.m_object) return *this;
+    T *o = m_object;
+    m_object = ZuMv(r).release();
+    if (o && o->deref()) delete o;
     return *this;
   }
 

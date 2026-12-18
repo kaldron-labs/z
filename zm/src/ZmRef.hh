@@ -204,12 +204,13 @@ public:
   }
 
   ZmRef &operator =(ZmRef r) noexcept {
-    swap(r);
-    return *this;
-  }
-  template <typename R, MatchOtherRef<R, int> = 0>
-  ZmRef & operator =(R r) noexcept {
-    swap(r);
+    if (m_object == r.m_object) return *this;
+    T *o = m_object;
+    m_object = ZuMv(r).release();
+#ifdef ZmObject_DEBUG
+    if (m_object) ZmMVREF(m_object, &r, this);
+#endif
+    if (o) ZmDEREF(o);
     return *this;
   }
 
