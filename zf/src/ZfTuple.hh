@@ -58,7 +58,6 @@ template <typename, typename> friend struct ZfTuple;
   // to access a replaced typed tuple through its ZfVTuple base.
   ZfVTuple &operator =(const ZfVTuple &);
   ZfVTuple &operator =(ZfVTuple &&);
-  ~ZfVTuple() { if (schema->finalTuple) schema->finalTuple(this); }
 
   // The schema supplies the storage for the complete tuple.
   ZuPtr<ZfVTuple> copy() const;
@@ -72,6 +71,8 @@ template <typename, typename> friend struct ZfTuple;
   static void assign(void *, const void *);
 
 private:
+  // Only the schema knows how to destroy the complete tuple in place.
+  ~ZfVTuple() = default;
   explicit ZfVTuple(ZfVSchema *s) : schema{s} { }
   template <typename Init>
   ZfVTuple(ZfFactory *s, Init &&init);

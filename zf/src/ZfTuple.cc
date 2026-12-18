@@ -218,16 +218,14 @@ void ZfFactory::finish()
     auto o = static_cast<ZfVTuple *>(obj);
     auto s = static_cast<ZfFactory *>(o->schema);
     auto size = s->size;
-    o->~ZfVTuple();
+    s->dtorFn(o);
     s->freeFn_(o, size);
   };
   dtorFn = [](void *obj) {
-    static_cast<ZfVTuple *>(obj)->~ZfVTuple();
-  };
-  finalTuple = [](void *obj) {
     auto o = static_cast<ZfVTuple *>(obj);
     auto s = static_cast<ZfFactory *>(o->schema);
     s->finalFields(o, s->fields.length());
+    o->~ZfVTuple();
   };
   copyFn = transfer<const void>;
   moveFn = transfer<void>;
@@ -264,7 +262,7 @@ void ZfFactory::finalField(void *p, const ZfVFieldType *type)
 {
   ZuSwitch::dispatch<ZfFieldTC::N>(type->code, [p](auto I) {
     if constexpr (I == ZfFieldTC::UDT) {
-      static_cast<ZfVTuple *>(p)->~ZfVTuple();
+      static_cast<ZfVTuple *>(p)->schema->dtorFn(p);
     } else {
       using V = ZfFieldTC::VType<I>;
       static_cast<V *>(p)->~V();

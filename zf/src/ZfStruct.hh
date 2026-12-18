@@ -4770,7 +4770,7 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
   using Object = void;
   using AllocFn = void *(*)(ZfVSchema *, void *);
   using FreeFn = void (*)(void *);
-  using FinalFn = void (*)(void *);
+  using DtorFn = void (*)(void *);
   // A destination supplies uninitialized storage. Null requests a new allocation.
   using CopyFn = void *(*)(const ZfVSchema *, void *, const void *);
   using MoveFn = void *(*)(const ZfVSchema *, void *, void *);
@@ -4778,8 +4778,7 @@ struct ZfAPI ZfVSchema : public ZfSchemaData {
 
   AllocFn		allocFn = nullptr;
   FreeFn		freeFn = nullptr;
-  FinalFn		dtorFn = nullptr;
-  FinalFn		finalTuple = nullptr; // runtime tuple payload destruction
+  DtorFn		dtorFn = nullptr;
   CopyFn		copyFn = nullptr;
   MoveFn		moveFn = nullptr;
   MatchFn		matcher = nullptr;

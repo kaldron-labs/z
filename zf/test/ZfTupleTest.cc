@@ -1337,6 +1337,12 @@ static void nested()
   ZuCheck(leaf.fields[1]->get.get<UInt128>(restoredLeaf, 1) == 42);
   ZuCheck(!NestedHeap::allocs && !NestedHeap::frees);
   root.free(restored);
+  auto live = fieldBuffers();
+  {
+    auto local = ZfLocalCp(&root, dst.ptr_());
+    ZuCheck(local.ptr() != dst.ptr_() && fieldBuffers() > live);
+  }
+  ZuCheck(fieldBuffers() == live && !NestedHeap::frees);
   dst = ZuPtr<ZfVTuple>{};
   ZuCheck(RootHeap::allocs == RootHeap::frees && RootHeap::allocated == RootHeap::freed);
   ZuCheck(fieldBuffers() == before);
