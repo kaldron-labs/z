@@ -146,7 +146,7 @@ Zdb_::SagaDef liveSagaDef() { return LiveSaga::def(); }
 using namespace ZuTestUtil;
 
 namespace Mode {
-  enum { Forward, RetrySuccess, RetryFailure };
+  enum { Forward, LeaderOnlyFailsUpdate, BothFailUpdate };
 }
 
 template <typename T>
@@ -482,7 +482,7 @@ static void recovery(unsigned mode)
   if (mode != Mode::Forward) {
     leader->failUpdate = true;
     leader->pauseReverse = true;
-    follower->failUpdate = mode == Mode::RetryFailure;
+    follower->failUpdate = mode == Mode::BothFailUpdate;
   }
   ZuCheck(mx.start());
   ZmSemaphore firstUp, secondUp, paused, replicated;
@@ -532,10 +532,10 @@ static void recovery(unsigned mode)
   ZuCheck(leader->stop());
   secondUp.wait();
   ZuCheck(follower->ups == 1 && !follower->doneAtUp);
-  ZuCheck(follower->runs ==
-    unsigned(mode == Mode::RetryFailure ? 3 : 2));
-  ZuCheck(!follower->inserts);
-  ZuCheck(follower->updates == unsigned(mode != Mode::Forward));
+  // A replicated rollback resumes at the reverse delete, even if the
+  // update would succeed on the promoted follower.
+  ZuCheck(follower->runs == (mode == Mode::Forward ? 2U : 1U));
+  ZuCheck(!follower->inserts && !follower->updates);
   ZuCheck(!leader->errors && !follower->errors);
 
   bool once = ZmBlock<bool>{}([
@@ -543,8 +543,7 @@ static void recovery(unsigned mode)
     orders->run(0, [orders, mode, wake = ZuMv(wake)]() mutable {
       orders->find<0>(0, ZuFwdTuple("IBM", uint64_t(42)),
 	[mode, wake = ZuMv(wake)](ZdbRowRef<zdbtest::Order> row) mutable {
-	  wake(mode == Mode::RetryFailure ? !row :
-	    row && row->data().qtys[0] == 8);
+	  wake(mode == Mode::Forward ? row && row->data().qtys[0] == 8 : !row);
 	});
     });
   });
@@ -575,8 +574,8 @@ int main(int argc, char **argv)
   ZuTestCall(policyReplication, true);
 #endif
   ZuTestCall(recovery, Mode::Forward);
-  ZuTestCall(recovery, Mode::RetrySuccess);
-  ZuTestCall(recovery, Mode::RetryFailure);
+  ZuTestCall(recovery, Mode::LeaderOnlyFailsUpdate);
+  ZuTestCall(recovery, Mode::BothFailUpdate);
   ZiLog::stop();
   return 0;
 }

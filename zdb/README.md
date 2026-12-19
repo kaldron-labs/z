@@ -381,9 +381,9 @@ Every expanded effect has a distinct `this->step()` journal ordinal and target U
 The driver keeps the current phase and its range of step ordinals. Within a
 phase, the iteration is the step ordinal minus the start of the range. On
 rollback the cursor crosses the same phase boundaries in reverse. Recovery
-uses a separate cursor while reading the ordered journal so replay can start
-at the first step. Keep each write in its own step so execution yields through
-the existing continuations between effects.
+uses a separate cursor while reading the ordered journal to preserve the
+forward or rollback starting position. Keep each write in its own step so
+execution yields through the existing continuations between effects.
 The total expanded count must fit the journal's uint32 step-ID space; admission
 rejects overflow before allocating locations or writing an intent. There is no
 application-specific fixed batch limit.
@@ -541,7 +541,7 @@ throw across the callback boundary.
 | Direction / result | Application obligation and runner action |
 | --- | --- |
 | Forward `complete(true)` | Call only after the step's intended effect has committed, or a legitimate no-op has succeeded. Runner advances to the next step. |
-| Forward `complete(false)` | The failed step must leave no effect requiring compensation. Runner deletes any failed-step intent, then reverses steps `Step - 1` down to zero. The failed step itself is not reversed. |
+| Forward `complete(false)` | The failed step must leave no effect requiring compensation. The runner records the failed step in the main intent, deletes any intent for that step, then reverses earlier steps in descending order. |
 | Reverse `complete(true)` | Compensation, including an already-compensated no-op, has succeeded. Runner deletes the original forward step intent before moving to the preceding step. |
 | Reverse `complete(false)` | Intentional abandonment after the application's best cleanup effort. Runner logs the saga type/ID/step at `Error`, stops processing that saga without calling its terminal completion, retains its remaining journal records, and continues other work. The application owns any remaining cleanup. |
 
@@ -644,30 +644,25 @@ without blindly repeating an effect. Recovery finishes before application
 progress fail activation. Reads may run again even when a mutation body is
 skipped.
 
-The current rollback direction and progress are not stored as rollback journal
-state. Reverse operations use ordinary table mutation paths, write no reverse
-intents, and reserve no saga UNs. After compensation succeeds, its original
-forward intent is deleted; then the preceding reverse step runs. After all
-reversals, the main intent is deleted. Forward success deletes the main intent
-and cleans remaining step intents.
+On forward failure the runner sets `saga.rollback` to the failed expanded
+step ordinal plus one before deleting that step's intent or compensating any
+earlier step. Recovery honors this marker regardless of the deadline. It
+discards any surviving intent for the failed step and compensates the remaining
+earlier effects in reverse order. A zero marker leaves the usual forward replay
+and deadline rules in effect.
 
-A crash or leader loss during rollback abandons that in-memory decision. Recovery
-of an unexpired saga starts in forward mode at step zero using whatever original
-intents remain; it may succeed this time, or fail and begin compensation again.
-An expired saga instead re-enters the deadline recovery path described above.
-There is no durable rollback cursor or callback outbox. The window between
-compensation and deletion of its original intent is part of the application
-recovery model, not an atomic pair. Test interruption points and business
-invariants accordingly.
+Reverse operations use ordinary table mutations and reserve no saga UNs.
+After each successful compensation the runner deletes the original step
+intent. Recovery skips steps whose intents have already been deleted. A crash
+between compensation and intent deletion can repeat that compensation, so
+reverse operations must remain idempotent. Once rollback finishes, the runner
+deletes the main intent. Forward success deletes the main intent first and
+then cleans up the remaining step intents.
 
-Reverse `complete(false)` has the same persistence outcome without terminating
-the process: the saga and its remaining step intents stay in the journal, while
-the in-memory run and recovery reservations are released so unrelated work can
-continue. On a later service run, an unexpired saga replays forward from step
-zero; an expired saga re-enters compensation or terminal reconciliation. This
-gives operators an opportunity to repair the compensation failure before
-restarting; after repair, recovery can complete and remove the retained journal
-records.
+Reverse `complete(false)` leaves the main intent and outstanding step intents
+in the journal. Zdb releases the in-memory run and recovery reservations so
+unrelated work can continue. Operators can repair the cause of the failure
+before the next activation resumes compensation.
 
 ### Durable transmission intents
 

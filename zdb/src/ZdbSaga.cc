@@ -280,8 +280,10 @@ void SagaDriver::operator ()(bool ok)
       finish_(db, ZuMv(saga), ZuMv(complete), true);
       return;
     }
-    if (fwd) saga->fwd(false);
-    del_(db, ZuMv(saga), ZuMv(complete), step, false);
+    if (fwd)
+      rollback_(db, ZuMv(saga), ZuMv(complete));
+    else
+      del_(db, ZuMv(saga), ZuMv(complete), step, false);
   });
 }
 
@@ -298,6 +300,40 @@ void SagaDriver::finish(bool success)
     if (ZuUnlikely(!saga || epoch != db->sagaEpoch() ||
 	saga->epoch() != epoch)) return;
     finish_(db, ZuMv(saga), ZuMv(complete), success);
+  });
+}
+
+void SagaDriver::rollback_(DB *db, ZmRef<AnySaga> saga, SagaCompleteFn complete)
+{
+  auto epoch = saga->epoch();
+  auto shard = saga->shard();
+  auto step = saga->step();
+  db->sagaPending();
+  db->sagaTable()->run(shard, [
+    db, saga = ZuMv(saga), complete = ZuMv(complete), epoch, shard, step
+  ]() mutable {
+    const auto &key = saga->key();
+    db->sagaTable()->findUpd<0>(shard, ZuFwdTuple(key.p<0>(), key.p<1>()),
+      [db, saga = ZuMv(saga), complete = ZuMv(complete),
+       epoch, step](Row<SagaData> *row) mutable {
+	bool ok = false;
+	if (row) {
+	  row->data().rollback = step + 1;
+	  ok = row->commit();
+	}
+	db->run([db, saga = ZuMv(saga), complete = ZuMv(complete),
+	    epoch, step, ok]() mutable {
+	  db->sagaRetire();
+	  if (ZuUnlikely(epoch != db->sagaEpoch() || saga->epoch() != epoch)) return;
+	  if (ZuUnlikely(!ok)) {
+	    db->sagaFail(ZuMv(saga), epoch,
+	      ZeEXCEPT(Fatal, "Zdb", "failed to record saga rollback"));
+	    return;
+	  }
+	  saga->fwd(false);
+	  del_(db, ZuMv(saga), ZuMv(complete), step, false);
+	});
+      });
   });
 }
 
@@ -839,8 +875,14 @@ void SagaDB::sagaLoadData(ZmRef<SagaScan> context)
       auto stepCount = saga->nSteps();
       if (ZuUnlikely(!stepCount))
 	throw ZeEXCEPT(Fatal, "Zdb", "invalid recovered saga length");
+      if (ZuUnlikely(row.rollback > stepCount))
+	throw ZeEXCEPT(Fatal, "Zdb", "invalid recovered saga rollback step");
       saga->init_(this, m_sagaTables[typeIndex].data(), SagaKey{type, row.id},
 	row.shard, m_sagaEpoch, stepCount, row.deadline);
+      if (row.rollback) {
+	saga->fwd(false);
+	saga->step(row.rollback - 1);
+      }
       m_sagaHash->addNode(saga.ptr());
       m_sagaQueue.pushNode(saga.ptr());
     }

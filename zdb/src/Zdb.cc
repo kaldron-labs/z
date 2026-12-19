@@ -706,7 +706,13 @@ void DB::sagaReplay()
     return;
   }
   ZmRef<AnySaga> saga = static_cast<AnySaga *>(node);
-  if (saga->fwd() && *saga->deadline() && saga->deadline() <= Zm::now()) {
+  if (!saga->fwd()) {
+    // Drop any surviving failed-step intent before reversing earlier effects.
+    auto step = saga->step();
+    SagaDriver::del_(this, ZuMv(saga), {}, step, false);
+    return;
+  }
+  if (*saga->deadline() && saga->deadline() <= Zm::now()) {
     unsigned step = saga->shards().length();
     while (step && saga->stepShard(step - 1) == Shard(-1)) --step;
     saga->fwd(false);

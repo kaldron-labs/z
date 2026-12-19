@@ -93,14 +93,16 @@ friend Zfb::AsTable<"Zdb_.fbs.SagaData"> ZfbFmt(SagaData *);
   Shard		shard;
   SagaPayload	data;
   ZuTime	deadline;
+  uint32_t	rollback = 0; // failed expanded step + 1, zero for forward execution
 };
 
 ZfStruct(ZdbAPI, (SagaData, FB),
-  (type,	(Ctor<0>, Keys<0>),	String),
-  (id,		(Ctor<1>, Keys<0>),	UInt128),
-  (shard,	(Ctor<2>),		UInt8),
-  (data,	(Ctor<3>),		Bytes),
-  (deadline,	(Ctor<4>),		Time));
+  (type,	(Ctor<0>, Keys<0>),		String),
+  (id,		(Ctor<1>, Keys<0>),		UInt128),
+  (shard,	(Ctor<2>),			UInt8),
+  (data,	(Ctor<3>),			Bytes),
+  (deadline,	(Ctor<4>),			Time),
+  (rollback,	(Ctor<5>, Mutable, Deflt<0>),	UInt32));
 
 struct SagaStep {
 friend ZuStringT<"Zdb.Saga.Step"> ZdbHeapID(SagaStep *);
@@ -421,6 +423,8 @@ struct SagaFindDelete {
 };
 
 struct SagaDriver {
+friend DB;
+
   ZmRef<AnySaga>	saga;
   uint64_t		epoch = 0;
   uint32_t		step = 0;
@@ -432,6 +436,7 @@ struct SagaDriver {
 
 private:
   void finish(bool);
+  static void rollback_(DB *, ZmRef<AnySaga>, SagaCompleteFn);
   static void del_(DB *, ZmRef<AnySaga>, SagaCompleteFn, unsigned, bool);
   static void finish_(DB *, ZmRef<AnySaga>, SagaCompleteFn, bool);
   static void cleanup_(DB *, ZmRef<AnySaga>, SagaCompleteFn, unsigned);

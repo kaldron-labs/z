@@ -81,7 +81,7 @@ ZfStruct(ZdbAPI, (Commit, FB),
 Zfb::AsTable<"Zdb_.fbs.Commit"> ZfbFmt(Commit *);
 
 // Positional tags preserve distinct replication/recovery alternatives with
-// the same payload type. The independent interop fixture checks these IDs.
+// the same payload type.
 namespace Tag { enum { None, Heartbeat, Replication, Recovery, Commit }; }
 ZuDerive(Body, (ZuUnion<void, Heartbeat, Record, Record, Commit>));
 Zfb::AsUnion<"Zdb_.fbs.Body",

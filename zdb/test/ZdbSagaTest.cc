@@ -121,11 +121,13 @@ static bool data(unsigned size)
     .type = "orderNew",
     .id = (uint128_t(1)<<127) | 42,
     .shard = 7,
-    .data = ZuMv(payload)
+    .data = ZuMv(payload),
+    .rollback = 3
   };
   auto loaded = roundTrip(row);
   if (loaded.type != row.type || loaded.id != row.id ||
-      loaded.shard != row.shard || loaded.data.length() != size)
+      loaded.shard != row.shard || loaded.data.length() != size ||
+      loaded.rollback != row.rollback)
     return false;
   for (unsigned i = 0; i < size; ++i)
     if (loaded.data[i] != uint8_t(i)) return false;
@@ -1710,6 +1712,7 @@ static void recoveryError(unsigned mode)
 		case 6: data.type = "unknownSaga"; break;
 		case 7: data.shard = invalidShard; break;
 		case 8: data.data.length(0); break;
+		case 9: data.rollback = 4; break;
 	      }
 	      ZdbRowRef<Data> replacement = new ZdbRow<Data>{table, 0};
 	      table->insert(ZuMv(replacement),
@@ -2776,7 +2779,8 @@ static void abandonRollback()
   auto orders = db->initTable<zdbtest::Order>("o");
   ZmRef<zdbtest::LiveDB> context = db;
   context->orders = orders;
-  context->failStep = 1;
+  // Undo the update, then abandon the reverse delete. Only the delete remains.
+  context->failStep = 2;
   context->failReverse = true;
   context->reverseFailed = &reverseFailed;
   db->sagas({zdbtest::liveSagaDef()});
@@ -2823,15 +2827,12 @@ static void abandonRollback()
   orders = db->initTable<zdbtest::Order>("o");
   ZmRef<zdbtest::LiveDB> retry = db;
   retry->orders = orders;
-  retry->failStep = 1;
   retry->failReverse = true;
-  retry->reverseFailed = &reverseFailed;
   db->sagas({zdbtest::liveSagaDef()});
   ZuCheckRT(retryMx.start());
   ZuCheckRT(db->start());
   active.wait();
-  reverseFailed.wait();
-  ZuCheckRT(retry->runs == 3);
+  ZuCheckRT(retry->runs == 1 && retry->dirs[0] == -1);
   retained = ZmBlock<bool>{}([db = db.ptr()](auto wake) {
     db->run([db, wake = ZuMv(wake)]() mutable {
       wake(db->table("saga")->count() == 1 &&
@@ -2856,12 +2857,10 @@ static void abandonRollback()
   ZuCheckRT(repairedMx.start());
   ZuCheckRT(db->start());
   active.wait();
-  ZuCheckRT(repaired->runs == 3);
-  ZuCheckRT(repaired->updates == 1);
-  ZuCheckRT(repaired->deletes == 1);
+  ZuCheckRT(repaired->runs == 1 && repaired->dirs[0] == -1);
   bool clean = ZmBlock<bool>{}([db = db.ptr()](auto wake) {
     db->run([db, wake = ZuMv(wake)]() mutable {
-      wake(!db->table("saga")->count() &&
+      wake(!db->table("o")->count() && !db->table("saga")->count() &&
 	!db->table("saga_step")->count());
     });
   });
@@ -2984,6 +2983,7 @@ int main(int argc, char **argv)
   ZuTestCall(recoveryError, 6);
   ZuTestCall(recoveryError, 7);
   ZuTestCall(recoveryError, 8);
+  ZuTestCall(recoveryError, 9);
   ZuTestCall(recoveryPages, false);
   ZuTestCall(recoveryPages, true);
   ZiLog::stop();
