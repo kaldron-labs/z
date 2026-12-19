@@ -487,9 +487,7 @@ void SagaDB::sagas(SagaDefs sagaDefs)
         return false;
       }
     }
-    m_catalogAllocator = registerAppBufAllocator<SagaTypePhase>(mx());
-    if (!m_catalogAllocator)
-      throw ZeEXCEPT(Fatal, "Zdb", "cannot acquire saga catalog buffer allocator");
+    m_sagaTypeTable = new SagaTypeTable{this, &m_sagaTypeCf, true};
     m_sagaDefHash = ZuMv(sagaDefHash);
     m_sagaCatalogFn = [this]() { sagaCatalog(); };
     m_sagaScanFn = [this]() { sagaScanData(m_sagaScan, false); };
@@ -514,7 +512,7 @@ void SagaDB::final()
   m_sagaDefHash = nullptr;
   m_sagaDefs.null();
   m_sagaTables.null();
-  m_catalogAllocator = nullptr;
+  m_sagaTypeTable = nullptr;
 }
 
 int SagaDB::match(ZuCSpan type) const
@@ -659,101 +657,49 @@ void SagaDB::sagaCatalog()
           s << "saga " << type << '/' << phase
             << " references unknown table \"" << table << '"';
         }));
-        sagaCatalogClose(ZuMv(context));
+        sagaCatalogFinish(ZuMv(context));
         return;
       }
     }
     m_sagaTables = ZuMv(tables);
   }
-  SchemaBuf buf;
-  auto schema = Schema::generate<SagaTypePhase>(buf);
-  m_store->open(
-    true, "saga_type", ZfVFields<SagaTypePhase>(),
-    ZfVKeyFields<SagaTypePhase>(),
-    schema,
-    appBufAllocFn(m_catalogAllocator),
-    [this, buf = ZuMv(buf), context = ZuMv(context)](OpenResult result) mutable {
-      buf.null();
-      run([this, context = ZuMv(context), result = ZuMv(result)]() mutable {
-	sagaCatalogOpen(ZuMv(context), ZuMv(result));
-      });
-    });
-}
-
-void SagaDB::sagaCatalogOpen(
-    ZmRef<SagaCatalog> context, OpenResult result)
-{
-  ZmAssert(invoked());
-  if (ZuUnlikely(!result.is<OpenData>())) {
-    if (result.is<Event>()) context->error = ZuMv(result).p<Event>();
-    else context->error = ZeEXCEPT(Fatal, "Zdb", "saga_type open failed");
-    sagaCatalogClose(ZuMv(context));
-    return;
-  }
-  auto data = ZuMv(result).p<OpenData>();
-  context->table = data.storeTbl;
-  if (ZuUnlikely(!context->table || data.un.length() != nShards())) {
-    context->error = ZeEXCEPT(Fatal, "Zdb", "invalid saga_type open result");
-    sagaCatalogClose(ZuMv(context));
-    return;
-  }
-  recoveredSN(data.sn);
-  UN un = data.un[0];
-  context->nextUN = un == nullUN() ? 0 : un + 1;
-  sagaCatalogScan(ZuMv(context), false);
+  sagaCatalogOpen(ZuMv(context));
 }
 
 void SagaDB::sagaCatalogScan(ZmRef<SagaCatalog> context, bool next)
 {
   ZmAssert(invoked());
   context->pageCount = 0;
-
-  auto fbb = RowBuilder<SagaTypePhase>{m_catalogAllocator};
+  using Tuple = SagaTypeTable::Tuple;
+  auto receive = [this, context](ZuUnion<void, Tuple, Event> result, unsigned count) mutable {
+    if (result.is<Tuple>()) {
+      if (context->error) return;
+      auto &row = result.p<Tuple>();
+      context->load(m_sagaDefs, *m_sagaDefHash, SagaTypePhase{
+        ZuMv(row.p<0>()), ZuMv(row.p<2>()), row.p<1>(), row.p<3>(), row.p<4>()});
+      context->pageCount = count;
+      return;
+    }
+    if (result.is<Event>() && !context->error) context->error = ZuMv(result).p<Event>();
+    run([this, context = ZuMv(context)]() mutable {
+      if (!context->error && context->pageCount == SagaScanSize) {
+        sagaCatalogScan(ZuMv(context), true);
+        return;
+      }
+      context->end(context->typeIndex >= 0 ?
+        m_sagaDefs[context->typeIndex].phases.length() : 0);
+      if (context->error)
+        sagaCatalogClose(ZuMv(context));
+      else
+        sagaCatalogWrite(ZuMv(context));
+    });
+  };
   if (next) {
-    using Key = ZuStructKeyT<SagaTypePhase, 0>;
-    Key key{context->type, uint32_t(context->phase - 1)};
-    fbb.finish(Zfb::save(fbb, key));
+    m_sagaTypeTable->nextRows<0, true>(
+      {context->type, uint32_t(context->phase - 1)}, false, SagaScanSize, ZuMv(receive));
   } else {
-    using GroupKey = SplitKey<SagaTypePhase, 0>::GroupKey;
-    GroupKey key;
-    fbb.finish(Zfb::save(fbb, key));
+    m_sagaTypeTable->selectRows<0, true>({}, SagaScanSize, ZuMv(receive));
   }
-  auto keyBuf = fbb.buf();
-  context->table->select(
-    true, next, false, 0, ZuMv(keyBuf), SagaScanSize,
-    TupleFn{[this, context](TupleResult result) mutable {
-      if (ZuUnlikely(result.is<Event>())) {
-	if (!context->error) context->error = ZuMv(result).p<Event>();
-	this->run([this, context = ZmRef(context)]() mutable {
-	  this->sagaCatalogClose(ZuMv(context));
-	});
-	return;
-      }
-      if (result.is<TupleData>()) {
-	if (context->error) return;
-	auto data = ZuMv(result).p<TupleData>();
-	context->load(m_sagaDefs, *m_sagaDefHash,
-	  Zfb::load<SagaTypePhase>(data.buf->cspan()));
-	context->pageCount = data.count;
-	return;
-      }
-      this->run([this, context = ZmRef(context)]() mutable {
-	if (context->error) {
-	  this->sagaCatalogClose(ZuMv(context));
-	  return;
-	}
-	if (context->pageCount == SagaScanSize) {
-	  this->sagaCatalogScan(ZuMv(context), true);
-	  return;
-	}
-	context->end(context->typeIndex >= 0 ?
-	  m_sagaDefs[context->typeIndex].phases.length() : 0);
-	if (context->error)
-	  this->sagaCatalogClose(ZuMv(context));
-	else
-	  this->sagaCatalogWrite(ZuMv(context));
-      });
-    }});
 }
 
 void SagaDB::sagaCatalogWrite(ZmRef<SagaCatalog> context)
@@ -773,38 +719,15 @@ void SagaDB::sagaCatalogWrite(ZmRef<SagaCatalog> context)
     return;
   }
   ++context->writePhase;
-  UN un = context->nextUN++;
-  SN sn = allocSN();
-  auto fbb = RowBuilder<SagaTypePhase>{m_catalogAllocator};
-  auto nested = fbb.startNested();
-  auto root = Zfb::save(fbb, row);
-  auto data = fbb.endNested(nested, root);
-  auto record = saveRecord(fbb, "saga_type", un, sn, 0, 0, data);
-  fbb.finish(saveMsg(fbb, record, Msg::Tag::Replication));
-  context->table->write(saveHdr(fbb), CommitFn{[this, context](
-      ZmRef<IOBuf>, CommitResult result) mutable {
-      if (ZuUnlikely(result.is<Event>()))
-	context->error = ZuMv(result).p<Event>();
-      this->run([this, context = ZmRef(context)]() mutable {
-	if (context->error)
-	  this->sagaCatalogClose(ZuMv(context));
-	else
-	  this->sagaCatalogWrite(ZuMv(context));
+  m_sagaTypeTable->run(0, [this, context = ZuMv(context), row = ZuMv(row)]() mutable {
+    m_sagaTypeTable->insertLocal(ZuMv(row), [this, context = ZuMv(context)](Event e) mutable {
+      context->error = ZuMv(e);
+      run([this, context = ZuMv(context)]() mutable {
+        if (context->error)
+          sagaCatalogClose(ZuMv(context));
+        else
+          sagaCatalogWrite(ZuMv(context));
       });
-    }});
-}
-
-void SagaDB::sagaCatalogClose(ZmRef<SagaCatalog> context)
-{
-  ZmAssert(invoked());
-  if (!context->table) {
-    sagaCatalogFinish(ZuMv(context));
-    return;
-  }
-  context->table->close([this, context = ZuMv(context)]() mutable {
-    run([this, context = ZuMv(context)]() mutable {
-      context->table = nullptr;
-      sagaCatalogFinish(ZuMv(context));
     });
   });
 }

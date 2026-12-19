@@ -2380,13 +2380,14 @@ bool AnyTable::opened(OpenResult result)
   }
 
   const auto &data = result.p<OpenData>();
+  if (ZuUnlikely(!data.storeTbl)) return false;
   m_storeTbl = data.storeTbl;
+  m_open = 1; // close the handle even if recovery metadata is invalid
+  if (ZuUnlikely(data.un.length() != m_db->nShards())) return false;
   m_count = data.count;
   m_db->recoveredSN(data.sn);
   for (unsigned i = 0, n = m_db->nShards(); i < n; i++)
     recoveredUN(i, data.un[i]);
-
-  m_open = 1;
   return true;
 }
 
@@ -2418,6 +2419,36 @@ void AnyTable::close(L &&l)
       m_storeTbl = nullptr;
       l();
       m_open = 0;
+    });
+  });
+}
+
+// The local catalog stays outside the registry of replicated tables.
+void SagaDB::sagaCatalogOpen(ZmRef<SagaCatalog> context)
+{
+  m_sagaTypeTable->run(0, [this, context = ZuMv(context)]() mutable {
+    // A failed local write may have consumed a UN. Recover from storage on retry.
+    m_sagaTypeTable->m_nextUN[0] = 0;
+    m_sagaTypeTable->open([this, context = ZuMv(context)](bool ok) mutable {
+      run([this, context = ZuMv(context), ok]() mutable {
+        if (ZuUnlikely(!ok)) {
+          context->error = ZeEXCEPT(Fatal, "Zdb", "saga_type open failed");
+          sagaCatalogClose(ZuMv(context));
+          return;
+        }
+        sagaCatalogScan(ZuMv(context), false);
+      });
+    });
+  });
+}
+
+void SagaDB::sagaCatalogClose(ZmRef<SagaCatalog> context)
+{
+  m_sagaTypeTable->run(0, [this, context = ZuMv(context)]() mutable {
+    m_sagaTypeTable->close([this, context = ZuMv(context)]() mutable {
+      run([this, context = ZuMv(context)]() mutable {
+        sagaCatalogFinish(ZuMv(context));
+      });
     });
   });
 }

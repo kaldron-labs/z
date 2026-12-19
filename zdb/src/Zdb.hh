@@ -636,6 +636,7 @@ ZmRBTreeDerive(TableCfs, TableCf,
 
 class ZdbAPI AnyTable : public ZmPolymorph, public Ztc::DBTable {
 friend DB;
+friend class SagaDB;
 friend Cxn_;
 friend AnyRow;
 friend Record_Print;	// uses rowPrintFB
@@ -931,18 +932,20 @@ friend inline ZuStringT<"Zdb.Count"> ZmHeapID(Count *);
 };
 
 // backing data store select() context
-template <typename Tuple> struct Select__ {
-  using Result = ZuUnion<void, Tuple>;
+template <typename Tuple, bool ReportError> struct Select__ {
+  using Result = ZuIf<ReportError, ZuUnion<void, Tuple, Event>, ZuUnion<void, Tuple>>;
   using Fn = ZmFn<void(Result, unsigned), ZmFnHeapID<"Zdb.Select.Fn">>;
 
   AnyTable	*table;
   Fn		fn;
 };
-template <typename Tuple>
-struct Select : public ZmHeap<Select<Tuple>>, public ZmPolymorph, public Select__<Tuple> {
+template <typename Tuple, bool ReportError>
+struct Select :
+    public ZmHeap<Select<Tuple, ReportError>>, public ZmPolymorph,
+    public Select__<Tuple, ReportError> {
 friend inline ZuStringT<"Zdb.Select"> ZmHeapID(Select *);
 
-  ZuDerive_(Select, Select__<Tuple>)
+  ZuDerive_(Select, (Select__<Tuple, ReportError>))
 
   void receive(TupleResult);
 };
@@ -1014,6 +1017,7 @@ struct SplitKey {
 template <typename Impl_>
 class Table_ : public AnyTable {
 friend DB;
+friend class SagaDB;
 friend Cxn_;
 friend AnySaga;
 template <typename> friend class Row_;
@@ -1243,7 +1247,7 @@ private:
     typename SelectKey,
     typename Tuple_,
     bool SelectRow,
-    bool SelectNext,
+    bool SelectNext, bool ReportError = false,
     typename L>
   void select_(SelectKey selectKey, bool inclusive, unsigned limit, L &&l);
 
@@ -1257,6 +1261,7 @@ public:
   // select query
   // - lambda(ZuUnion<void, ZuTuple<...>>, unsigned count)
   // - count is #results so far, including this one
+  // - ReportError delivers a terminal Event to the caller for startup error handling
   template <unsigned KeyID, typename L>	// initial
   void selectKeys(GroupKey<KeyID> groupKey, unsigned limit, L &&l) {
     select_<KeyID, GroupKey<KeyID>, Key<KeyID>, 0, 0>(
@@ -1267,14 +1272,14 @@ public:
     select_<KeyID, Key<KeyID>, Key<KeyID>, 0, 1>(
       ZuMv(key), inclusive, limit, ZuFwd<L>(l));
   }
-  template <unsigned KeyID, typename L>	// initial
+  template <unsigned KeyID, bool ReportError = false, typename L>	// initial
   void selectRows(GroupKey<KeyID> groupKey, unsigned limit, L &&l) {
-    select_<KeyID, GroupKey<KeyID>, Tuple, 1, 0>(
+    select_<KeyID, GroupKey<KeyID>, Tuple, 1, 0, ReportError>(
       ZuMv(groupKey), false, limit, ZuFwd<L>(l));
   }
-  template <unsigned KeyID, typename L>	// continuation from key
+  template <unsigned KeyID, bool ReportError = false, typename L>
   void nextRows(Key<KeyID> key, bool inclusive, unsigned limit, L &&l) {
-    select_<KeyID, Key<KeyID>, Tuple, 1, 1>(
+    select_<KeyID, Key<KeyID>, Tuple, 1, 1, ReportError>(
       ZuMv(key), inclusive, limit, ZuFwd<L>(l));
   }
 
@@ -1661,6 +1666,24 @@ private:
   }
 
 private:
+  // Startup metadata is local. Wait for persistence before continuing startup.
+  template <typename L>
+  void insertLocal(T data, L &&done) {
+    ZmRef<Row> row = new Row{impl(), 0};
+    new (row->ptr()) T{ZuMv(data)};
+    insert(ZuMv(row), [this, &done](Row *row) {
+      if (ZuUnlikely(!row || !row->commit_())) {
+        done(ZeEXCEPT(Fatal, "Zdb", "local insert failed"));
+        return;
+      }
+      incCount();
+      storeTbl()->write(row->replicate(Msg::Tag::Replication),
+        CommitFn{[done = ZuMv(done)](ZmRef<IOBuf>, CommitResult result) mutable {
+          done(result.is<Event>() ? ZuMv(result).p<Event>() : Event{});
+        }});
+    });
+  }
+
   // row caches
   ZuDerive(CacheArray, (ZtArray<Cache<T>, ZtArrayHeapID<"Zdb.Table.Cache">>));
   CacheArray			m_cache;
@@ -2403,12 +2426,12 @@ template <
   typename SelectKey,
   typename Tuple_,
   bool SelectRow,
-  bool SelectNext,
+  bool SelectNext, bool ReportError,
   typename L>
 inline void Table_<Impl_>::select_(
   SelectKey selectKey, bool inclusive, unsigned limit, L &&l)
 {
-  using Context = Select<Tuple_>;
+  using Context = Select<Tuple_, ReportError>;
 
   auto context = ZmRef(new Context{this, ZuFwd<L>(l)});
 
@@ -2420,11 +2443,15 @@ inline void Table_<Impl_>::select_(
     TupleFn{ZuMv(context), ZmFnPtr<&Context::receive>{}});
 }
 
-template <typename Tuple>
-inline void Select<Tuple>::receive(TupleResult result)
+template <typename Tuple, bool ReportError>
+inline void Select<Tuple, ReportError>::receive(TupleResult result)
 {
-  using Result = Select__<Tuple>::Result;
+  using Result = typename Base::Result;
   if (ZuUnlikely(result.is<Event>())) {
+    if constexpr (ReportError) {
+      this->fn(ZuMv(result).p<Event>(), 0);
+      return;
+    }
     ZiLogEvent(ZuMv(result).p<Event>());
     auto db = this->table->db();
     ZiLOG(Fatal, "Zdb", ([id = this->table->id()](auto &s) {
@@ -2763,7 +2790,7 @@ private:
   int match(ZuCSpan type) const;
   bool saga_(Shard, SagaID, ZmRef<AnySaga>, SagaCompleteFn, SagaCompleteFn, ZuTime);
   void sagaCatalog();
-  void sagaCatalogOpen(ZmRef<SagaCatalog>, OpenResult);
+  void sagaCatalogOpen(ZmRef<SagaCatalog>);
   void sagaCatalogScan(ZmRef<SagaCatalog>, bool);
   void sagaCatalogWrite(ZmRef<SagaCatalog>);
   void sagaCatalogClose(ZmRef<SagaCatalog>);
@@ -2780,7 +2807,8 @@ private:
   SagaTables		m_sagaTables;
   SagaDefs		m_sagaDefs;
   ZmRef<SagaDefHash>	m_sagaDefHash;
-  Zi::IOBufAllocator	*m_catalogAllocator = nullptr;
+  TableCf		m_sagaTypeCf{"saga_type"};
+  ZmRef<SagaTypeTable>	m_sagaTypeTable;
 };
 
 // --- printing

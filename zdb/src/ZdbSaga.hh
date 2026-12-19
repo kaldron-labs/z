@@ -54,15 +54,17 @@
 namespace Zdb_ {
 
 class DB;
+class AnyTable;
+class Host;
+
 struct SagaDriver;
 class SagaDB;
 struct SagaRec;
 struct SagaUNHash;
-class AnyTable;
-class Host;
-class StoreTbl;
+
 template <typename Impl_> class Table_;
 template <typename T_, typename Impl_ = void> class Table;
+
 template <typename T, typename Impl> struct RowBase;
 template <typename T> RowBase<T, void> *ZdbRowType(T *);
 template <typename T>
@@ -454,11 +456,9 @@ friend inline ZuStringT<"Zdb.Saga.Hash"> ZmHeapID(SagaHashObj *);
 using SagaTypeSeen = ZtArray<uint8_t, ZtArrayHeapID<"Zdb.Saga.Type.Seen">>;
 
 struct SagaCatalog__ {
-  StoreTbl	*table = nullptr;
   SagaTypeSeen	seen;
   SagaType	type;
   ZeException	error;
-  UN		nextUN = 0;
   uint64_t	phase = 0;
   int		typeIndex = -1;
   unsigned	pageCount = 0;

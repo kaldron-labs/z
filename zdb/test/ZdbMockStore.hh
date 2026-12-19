@@ -68,6 +68,8 @@ public:
   void foundResult(ZuCSpan id, RowResult &result) {
     if (m_findResultFn) m_findResultFn(id, result);
   }
+  void failWrites(bool v) { m_failWrites = v; }
+  bool failWrites() const { return m_failWrites; }
   void writeFn(WriteFn fn) { m_writeFn = ZuMv(fn); }
   void wrote(ZuCSpan id) { if (m_writeFn) m_writeFn(id); }
   void commitObserve(CommitObserve fn) { m_commitObserve = ZuMv(fn); }
@@ -126,6 +128,7 @@ private:
   bool			m_deferCallbacks = false;
   FindFn		m_findFn;
   FindResultFn		m_findResultFn;
+  bool			m_failWrites = false;
   WriteFn		m_writeFn;
   CommitObserve		m_commitObserve;
   SelectFn		m_selectFn;
@@ -234,6 +237,10 @@ inline void StoreTbl::write(ZmRef<IOBuf> buf, CommitFn commitFn) {
     this, buf = ZuMv(buf), commitFn = ZuMv(commitFn)
   ]() mutable {
     // ZiLOG(Debug, "ZdbMock", "write() work dequeue");
+    if (store()->failWrites()) {
+      commitFn(ZuMv(buf), ZeEXCEPT(Fatal, "ZdbTest", "injected write failure"));
+      return;
+    }
     auto original = buf.ptr();
     ZdbMem::StoreTbl::write(ZuMv(buf), [
       this, original, commitFn = ZuMv(commitFn)

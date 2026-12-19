@@ -1988,9 +1988,9 @@ static void findFail()
   store = {};
 }
 
-static void scanError(bool steps)
+static void startupError(ZuCSpan table)
 {
-  ZuTestScopeRT(scanError);
+  ZuTestScopeRT(startupError);
   auto config = cf();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
@@ -2004,8 +2004,9 @@ static void scanError(bool steps)
   }, store);
   auto orders = db->initTable<zdbtest::Order>("o");
   db->sagas({zdbtest::liveSagaDef()});
-  store->selectResultFn([steps](ZuCSpan id, Zdb_::TupleResult &result) {
-    if (id == (steps ? "saga_step" : "saga") && result.is<void>())
+  store->failWrites(!table);
+  store->selectResultFn([table](ZuCSpan id, Zdb_::TupleResult &result) {
+    if (id == table && result.is<void>())
       result = ZeEXCEPT(Fatal, "ZdbTest", "injected saga scan failure");
   });
   ZuCheckRT(mx.start());
@@ -2014,6 +2015,7 @@ static void scanError(bool steps)
   ZuCheckRT(activations == 0);
   ZuCheckRT(!started || db->stop());
   store->selectResultFn({});
+  store->failWrites(false);
   ZuCheckRT(db->start());
   ZuCheckRT(activations == 1);
   ZuCheckRT(db->stop());
@@ -2903,8 +2905,10 @@ int main(int argc, char **argv)
   ZuTestCall(catalogCorrupt, 1);
   ZuTestCall(catalogCorrupt, 2);
   ZuTestCall(findFail);
-  ZuTestCall(scanError, false);
-  ZuTestCall(scanError, true);
+  ZuTestCall(startupError, ZuCSpan{}); // fail the first catalog write
+  ZuTestCall(startupError, "saga_type");
+  ZuTestCall(startupError, "saga");
+  ZuTestCall(startupError, "saga_step");
   ZuTestCall(scanFail, false, false);
   ZuTestCall(scanFail, true, false);
   ZuTestCall(scanFail, false, true);
