@@ -2986,9 +2986,10 @@ void StoreTbl::write_rcvd(Work::Write &write, PGresult *res)
   auto record = record_(msg_(write.buf->hdr()));
   if (res) {
     if (!write.mrd) {
+      ZuCSpan tuples{PQcmdTuples(res)};
       if (!record.get<Msg::ZfField(Record, vn)>()) {
-	write.skipped = !strcmp(PQcmdTuples(res), "0");
-      } else if (strcmp(PQcmdTuples(res), "1")) {
+	write.skipped = tuples == "0";
+      } else if (tuples != "1") {
 	write_failed(write, ZeEXCEPT(Error, "ZdbPQ", ([
 	  operation = ZeString{record.get<Msg::ZfField(Record, vn)>() > 0 ? "update" : "delete"}
 	](auto &s) {
