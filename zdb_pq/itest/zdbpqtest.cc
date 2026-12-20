@@ -694,7 +694,8 @@ struct FailureTest {
     ZuCheckRT(storeCalls == 1 && dbCalls == 1 && !runtime && active());
     if (injected == Unavailable) {
       ZuCheckRT(started && activated && !storeFailed);
-      log_("restricted size probe requires a superuser test connection");
+      ZuTestMgr::check(nullptr, true,
+	"size permission denial # SKIP requires a PostgreSQL superuser connection");
     } else {
       ZuCheckRT(injected == Applied, log_(setupError));
       ZuCheckRT(!started && !activated && storeFailed);

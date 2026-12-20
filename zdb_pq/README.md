@@ -265,7 +265,8 @@ Build `zdb_pq-integration-tests` and run the `zdb_pq-integration` CTest label.
 CTest supplies the built PostgreSQL plugin. Set `ZDB_CONNECT` to exercise the
 database fixtures. A superuser connection to a disposable server enables the
 permission-denial probe, which restricts the startup connection inside a
-transaction and rolls back the role and grants on disconnect. For a direct
+transaction and rolls back the role and grants on disconnect. With a regular
+role, TAP marks only the permission-denial probe as skipped. For a direct
 memory check, use the same database connection and supply the plugin path
 yourself.
 
