@@ -18,6 +18,8 @@ upstream files.
 | `doc/lz4_Block_format.md` | `dce3c34a8738c44ed1dffb48c73e30297fca98ba7881408dc228865912c9a42e` | Block validity and terminal sequences |
 | `doc/lz4_Frame_format.md` | `8c2a10c4b99be177b874020cf4839d374d7a895b3c4d5292623edf948a13cc8f` | Frame validity and checksum coverage |
 
+## Local source selection
+
 The block port specializes the upstream fast hash search for independent
 64 KiB input blocks. It bounds each sequence write by the stored block size
 and uses exact writes. The decoder keeps all history in the caller's
