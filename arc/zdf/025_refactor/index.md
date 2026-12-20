@@ -51,3 +51,10 @@ Make runner was stopped during repeated Ninja rebuilds.
 The archive link and header guard checks passed. The expanded source
 audit reported naming and formatting findings, including the planned
 database test basenames. Windows builds were outside this verification.
+
+## Heap ID follow-up
+
+Native table telemetry uses `Zdf.Batch`, `Zdf.VColumn` and
+`Zdf.Columns`. Database heap IDs use the `ZdfDB.` prefix and the new
+table and column names. Use the new IDs in heap tuning and telemetry
+filters.

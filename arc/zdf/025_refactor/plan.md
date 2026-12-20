@@ -129,7 +129,8 @@ Move the [schema](../../../zdf_db/src/ZdfDBSchema.hh) from `Zdf::DB` to
 `ZdfDB::DB` with its matching reflection definitions. Update forward
 declarations, friend declarations, explicitly qualified template names,
 enum definitions and test hooks with their owners. Preserve stored table
-names, field identifiers and heap IDs.
+names and field identifiers. Rename heap IDs to reflect their module and
+type ownership.
 
 Update callers, tests, examples, installed consumers and documentation
 to use `ZdfDB::Store`, `ZdfDB::Table`, `ZdfDB::Column` and the other
@@ -287,11 +288,10 @@ Qualify uses in other modules. Do not leave aliases or forwarding headers.
 
 Apply these names to `ZmHeap` bases, `ZmHeapID` arguments, `ZuTraitsType`,
 `ZuBaseTraits`, spans, union indices, owner references and dictionary
-references. Keep the heap ID strings, including `ZfVArray`, `ZfVColumns`
-and `ZfVBatch`, so existing tuning and heap accounting continue to work.
-The only affected names in [zdf_arrow/itest/zdfarrowheaptest.cc](../../../zdf_arrow/itest/zdfarrowheaptest.cc)
-are these string literals. Leave the test unchanged and run it against
-the moved types.
+references. Use `Zdf.VColumn`, `Zdf.Columns` and `Zdf.Batch` for the
+native heap IDs. Use the `ZdfDB.` prefix for database heap IDs and
+the renamed table and column vocabulary. Update the Arrow heap test and
+database heap telemetry checks to use the new IDs.
 
 #### Shared results, keys and bindings
 
@@ -405,7 +405,7 @@ renaming its local `Frame` alias to `TableRef`.
 * Preserve stored table IDs including `zdf.frame` and `zdf.series`,
   reflection names such as `Zdf.DB.fbs.Frame` and `Zdf.DB.fbs.Series`,
   schema field names including `seriesID`, saga identifiers, schema JSON,
-  codec names, existing configuration and heap IDs. Keep reflected fields
+  codec names and existing configuration apart from heap IDs. Keep reflected fields
   and their accesses spelled consistently. Check generated metadata before
   accepting any internal rename.
 * Keep `ZfVFieldProp::Series()` and the `(Series)` reflection attribute,

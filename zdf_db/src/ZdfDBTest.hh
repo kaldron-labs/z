@@ -22,12 +22,12 @@ namespace ZdfDB {
 
 using namespace Zdf;
 
-using TestSaveDone = ZmFn<void(bool), ZmFnHeapID<"Zdf.Test.SaveDone">>;
-using TestSaveFn = ZmFn<void(BlkOffset, TestSaveDone), ZmFnHeapID<"Zdf.Test.Save">>;
+using TestSaveDone = ZmFn<void(bool), ZmFnHeapID<"ZdfDB.Test.SaveDone">>;
+using TestSaveFn = ZmFn<void(BlkOffset, TestSaveDone), ZmFnHeapID<"ZdfDB.Test.Save">>;
 
-using TestReadFn = ZmFn<void(), ZmFnHeapID<"Zdf.Test.Read">>;
-using TestHoldReadFn = ZmFn<void(TestReadFn), ZmFnHeapID<"Zdf.Test.HoldRead">>;
-using TestWriteFn = ZmFn<void(ColIndex), ZmFnHeapID<"Zdf.Test.Write">>;
+using TestReadFn = ZmFn<void(), ZmFnHeapID<"ZdfDB.Test.Read">>;
+using TestHoldReadFn = ZmFn<void(TestReadFn), ZmFnHeapID<"ZdfDB.Test.HoldRead">>;
+using TestWriteFn = ZmFn<void(ColIndex), ZmFnHeapID<"ZdfDB.Test.Write">>;
 
 struct TestCounts {
   uint64_t	readBindings = 0;

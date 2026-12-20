@@ -16,7 +16,7 @@ ZfStruct(, (Config, Cf),
   (db, (Ctor<1>), UDT));
 
 struct DB : ZmHeap<DB>, ZdbSagaDB {
-  friend ZuStringT<"SDK.DF.DB"> ZmHeapID(DB *);
+  friend ZuStringT<"SDK.ZdfDB"> ZmHeapID(DB *);
 
   explicit DB(ZdfDB::Store &store_) : store{store_} { }
 

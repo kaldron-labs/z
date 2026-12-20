@@ -99,7 +99,7 @@ private:
 
 // NTP defaults
 struct StatsTree_Defaults {
-  struct HeapID : public ZuStringT<"Zdf.StatsTree"> { };
+  struct HeapID : public ZuStringT<"ZdfDB.StatsTree"> { };
 };
 
 // StatsTreeHeapID - the heap ID

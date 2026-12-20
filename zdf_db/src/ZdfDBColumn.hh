@@ -81,9 +81,9 @@ namespace RdrState {
 // A reader owns one decoder and pin while positioned in a block. Cold loads
 // hold a reader reference. Stop detaches immediately and joins the load before
 // invoking the stop continuation.
-using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
-using StopFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.StopFn">>;
-using CaughtUpFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.CaughtUpFn">>;
+using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"ZdfDB.Column.ErrorFn">>;
+using StopFn = ZmFn<void(), ZmFnHeapID<"ZdfDB.Column.StopFn">>;
+using CaughtUpFn = ZmFn<void(), ZmFnHeapID<"ZdfDB.Column.CaughtUpFn">>;
 
 template <typename Value_, typename DBBlk_, ColType::T Type_>
 struct ColTraits_ {
@@ -111,8 +111,8 @@ ZuDerive(TimeDecoder, (DeltaDecoder<DecimalDecoder>));
 template <> struct ColTraits<TimeDecoder> :
   ColTraits_<ZuDecimal, DB::BlkDecimal, ColType::Time> { };
 
-using TextFn = ZmFn<void(ZuCSpan), ZmFnHeapID<"Zdf.TextFn">>;
-using BytesFn = ZmFn<void(ZuBSpan), ZmFnHeapID<"Zdf.BytesFn">>;
+using TextFn = ZmFn<void(ZuCSpan), ZmFnHeapID<"ZdfDB.TextFn">>;
+using BytesFn = ZmFn<void(ZuBSpan), ZmFnHeapID<"ZdfDB.BytesFn">>;
 
 struct NoDirectData { };
 
@@ -189,7 +189,7 @@ friend Ctrl;
 
     // app's read callback
     using Fn = ZuIf<Direct, ZuIf<ZuIsSame<Decoder, StrDecoder>{}, TextFn, BytesFn>,
-      ZmFn<bool(Ctrl &, Value), ZmFnHeapID<"Zdf.Series.ReadFn">>>;
+      ZmFn<bool(Ctrl &, Value), ZmFnHeapID<"ZdfDB.Column.ReadFn">>>;
 
     // update callback
     void fn(Fn fn) { reader.fn(ZuMv(fn)); }
@@ -243,10 +243,10 @@ friend Ctrl;
   }
   void resume();
 
-  using ReadDoneFn = ZmFn<void(ReadResult), ZmFnHeapID<"Zdf.Series.ReadDoneFn">>;
+  using ReadDoneFn = ZmFn<void(ReadResult), ZmFnHeapID<"ZdfDB.Column.ReadDoneFn">>;
   using FollowEvent = ZuUnion<void, ReadValue, ZeException>;
   using FollowFn = ZmFn<void(Ctrl &, FollowEvent),
-    ZmFnHeapID<"Zdf.Series.FollowFn">>;
+    ZmFnHeapID<"ZdfDB.Column.FollowFn">>;
 
   // stop reading (called from outside callback, e.g. to stop a live reader)
   Offset stop(StopFn = {});
@@ -409,7 +409,7 @@ private:
 };
 
 ZmListDeriveT((Decoder), ReaderList, Reader<Decoder>,
-  (ZmListNode<Reader<Decoder>, ZmListHeapID<"Zdf.Reader">>));
+  (ZmListNode<Reader<Decoder>, ZmListHeapID<"ZdfDB.Reader">>));
 
 template <typename Decoder>
 using RdrNode = ReaderList<Decoder>::Node;
@@ -498,7 +498,7 @@ private:
   // A tail can settle before an earlier rollover reports a failure.
   // Share stop ownership across overlapping saves until the last release.
   struct SaveDrain : public ZmHeap<SaveDrain>, public ZmObject {
-  friend inline ZuStringT<"Zdf.SaveDrain"> ZmHeapID(SaveDrain *);
+  friend inline ZuStringT<"ZdfDB.SaveDrain"> ZmHeapID(SaveDrain *);
 
     Column *series;
 
@@ -532,7 +532,7 @@ template <typename Decoder,
   typename PValue = Decoder::Value>
 class Writer_ : public ZmHeap<Writer_<Decoder, PValue>>,
     public Writer__<Decoder, PValue> {
-friend inline ZuStringT<"Zdf.Writer"> ZmHeapID(Writer_ *);
+friend inline ZuStringT<"ZdfDB.Writer"> ZmHeapID(Writer_ *);
 
   using Base = Writer__<Decoder, PValue>;
 
@@ -574,14 +574,14 @@ struct IndexBlk_Fn {
 ZmPQueueDeriveT((Block), Index, IndexBlk_<Block>, (ZmPQueueFn<IndexBlk_Fn<Block>,
   ZmPQueueNode<IndexBlk_<Block>, ZmPQueueStats<false,
     ZmPQueueOverlap<false, ZmPQueueBits<3, ZmPQueueLevels<3,
-      ZmPQueueHeapID<"Zdf.IndexBlk">>>>>>>));
+      ZmPQueueHeapID<"ZdfDB.IndexBlk">>>>>>>));
 
 template <typename Block>
 struct BlockIndex : public ZmHeap<BlockIndex<Block>>, public ZmObject, public Index<Block> {
-friend inline ZuStringT<"Zdf.BlockIndex"> ZmHeapID(BlockIndex *);
+friend inline ZuStringT<"ZdfDB.BlockIndex"> ZmHeapID(BlockIndex *);
 };
 
-using BlockFn = ZmFn<void(bool), ZmFnHeapID<"Zdf.BlockFn">>;
+using BlockFn = ZmFn<void(bool), ZmFnHeapID<"ZdfDB.BlockFn">>;
 
 class BlockDone {
 public:
@@ -610,10 +610,10 @@ public:
   using ReadFn = Reader::Fn;
   using ReadValue = Reader::ReadValue;
   using ReadDoneFn = Reader::ReadDoneFn;
-  using LocateFn = ZmFn<void(LocateResult), ZmFnHeapID<"Zdf.Series.LocateFn">>;
+  using LocateFn = ZmFn<void(LocateResult), ZmFnHeapID<"ZdfDB.Column.LocateFn">>;
   using Writer = ZdfDB::Writer<Decoder>;
   using WriteFn = ZmFn<void(ZmRef<Writer>),
-    ZmFnHeapID<"Zdf.Series.WriteFn">>;
+    ZmFnHeapID<"ZdfDB.Column.WriteFn">>;
   using PValue = Decoder::Value;
   using Value = ColTraits<Decoder>::Value;
   enum {
@@ -1159,7 +1159,7 @@ private:
     unsigned n = m_histReaders.count_() + m_liveReaders.count_();
     if (!n) return;
     using RdrRef = ZmRef<RdrNode>;
-    using RdrRefs = ZtArray<RdrRef, ZtArrayHeapID<"Zdf.RdrRefs">>;
+    using RdrRefs = ZtArray<RdrRef, ZtArrayHeapID<"ZdfDB.RdrRefs">>;
     auto readers = ZmScratch(RdrRef, n, typename RdrRefs::VHeap);
     {
       auto i = m_histReaders.citer();
@@ -1189,7 +1189,7 @@ public:
 
 private:
   struct Edit : public ZmHeap<Edit>, public ZmObject {
-  friend inline ZuStringT<"Zdf.Series.Edit"> ZmHeapID(Edit *);
+  friend inline ZuStringT<"ZdfDB.Column.Edit"> ZmHeapID(Edit *);
   friend inline ZuTrue ZmHeapSharded(Edit *);
 
     ZmRef<Writer>	writer;
@@ -2111,7 +2111,7 @@ private:
   Offset		m_inserted = 0;
   Offset		m_editEnd = 0;
   mutable ZmPLock	m_payloadLock;
-  using Waiters = ZtArray<StopFn, ZtArrayHeapID<"Zdf.Edit.Wait">>;
+  using Waiters = ZtArray<StopFn, ZtArrayHeapID<"ZdfDB.Edit.Wait">>;
   mutable Waiters	m_waiting;
   BArray		*m_dispatch = nullptr;
   Offset		m_notifyEnd = 0;

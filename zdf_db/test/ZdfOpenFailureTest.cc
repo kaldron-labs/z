@@ -648,7 +648,7 @@ struct DictHeap {
 
   DictHeap() {
     Ztc::HashMgr::all({this, [](DictHeap *self, Ztc::Hash *hash) {
-      if (hash->telKey().p<0>() != "Zdf.Dict") return;
+      if (hash->telKey().p<0>() != "ZdfDB.Dict") return;
       Ztc::HashTelemetry data;
       hash->telemetry(data);
       self->slots += uint64_t(1)<<data.bits;
@@ -656,10 +656,10 @@ struct DictHeap {
     Ztc::HeapMgr::all({this, [](DictHeap *self, Ztc::Heap *heap) {
       Ztc::HeapTelemetry data;
       heap->telemetry(data);
-      if (data.id == "Zdf.Dict.Node") {
+      if (data.id == "ZdfDB.Dict.Node") {
 	self->nodes += data.allocated() * data.size;
 	self->nodePeak = data.globalHeapMax;
-      } else if (data.id == "Zdf.Dict.Views") {
+      } else if (data.id == "ZdfDB.Dict.Views") {
 	self->views += data.allocated() * data.size;
 	self->viewPeak = data.globalHeapMax;
       }
@@ -875,7 +875,7 @@ public:
 	DictString warm{ZuCSpan{text}};
 	static BlockSaveTest *test;
 	test = this;
-	ZmHeapMgr::trace("Zdf.Dict.String", [](ZuCSpan, unsigned) {
+	ZmHeapMgr::trace("ZdfDB.Dict.String", [](ZuCSpan, unsigned) {
 	  auto first = test->m_table->column<SymColumn>(0);
 	  if (!first->dictEntries()) return; // still staging the inputs
 	  auto table = test->store().dictTbl();
@@ -888,7 +888,7 @@ public:
 	}, nullptr);
 	Venues tuple{"XNAS", 7, text};
 	bool rejected = !m_writer->write(m_schema, &tuple);
-	ZmHeapMgr::trace("Zdf.Dict.String", nullptr, nullptr);
+	ZmHeapMgr::trace("ZdfDB.Dict.String", nullptr, nullptr);
 	test = nullptr;
 	m_writer->stop([this, done, rejected]() mutable {
 	  done(rejected && m_writer->failed() && m_errors == 1 && m_dictError &&
@@ -1633,9 +1633,9 @@ ZfStruct(, DirectFailure,
 
 #ifdef Zdf_TEST
 struct ReadLoad {
-  using Done = ZmFn<void(bool), ZmFnHeapID<"Zdf.Test.ReadDone">>;
+  using Done = ZmFn<void(bool), ZmFnHeapID<"ZdfDB.Test.ReadDone">>;
   enum { Columns = 32, Rows = 1024 };
-  using Slots = ZtArray<ZuBSpan, ZtArrayHeapID<"Zdf.Test.ReadSlots">>;
+  using Slots = ZtArray<ZuBSpan, ZtArrayHeapID<"ZdfDB.Test.ReadSlots">>;
 
   ZdfDB::TestState	state;
   ZdfDB::TestReadFn	held[2 * Columns];
@@ -1955,7 +1955,7 @@ static void pinWorkload(unsigned count, bool packed)
 
   enum { Capacity = 256 };
   using Write = TableWriter<DirectFailure>;
-  using Done = ZmFn<void(bool), ZmFnHeapID<"Zdf.Test.PinWorkDone">>;
+  using Done = ZmFn<void(bool), ZmFnHeapID<"ZdfDB.Test.PinWorkDone">>;
   ZuCSpan text[Capacity + 1];
   ZuBSpan bytes[Capacity + 1], repeated[Capacity];
   const ReadCol select[]{

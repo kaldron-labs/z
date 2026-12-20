@@ -45,7 +45,7 @@ using namespace Zdf;
 ZtEnumNS(ZdfDBAPI, StoreState, int8_t,
   Uninitialized, Initialized, Opening, Opened, OpenFailed);
 
-using OpenFn = ZmFn<void(bool), ZmFnHeapID<"Zdf.Store.OpenFn">>;
+using OpenFn = ZmFn<void(bool), ZmFnHeapID<"ZdfDB.Store.OpenFn">>;
 
 class ZdfDBAPI Store {
 friend class Table;
@@ -82,7 +82,7 @@ public:
 
   template <typename Column_>
   using OpenColumnFn = ZmFn<void(ZmRef<Column_>),
-    ZmFnHeapID<"Zdf.Store.OpenSeriesFn">>;
+    ZmFnHeapID<"ZdfDB.Store.OpenColumnFn">>;
 
   Shard shard(const TableKey &) const;
   // Wait for the open callback before opening the same key again.
@@ -109,11 +109,11 @@ private:
     TableKey, Version, ZfVSchema *,
     OpenMode::T, OpenEpoch, const void *values, OpenTblFn);
 
-  using TblTask = ZmFn<void(), ZmFnHeapID<"Zdf.Store.DFTask">>;
+  using TblTask = ZmFn<void(), ZmFnHeapID<"ZdfDB.Store.TblTask">>;
   using TblActiveMap = ZmLHashKV<TableString, Table *,
-    ZmLHashLocal<ZmLHashID<[] { return "Zdf.Store.DFActive"; }>>>;
+    ZmLHashLocal<ZmLHashID<[] { return "ZdfDB.Store.TblActive"; }>>>;
   using TblActiveMaps =
-    ZtArray<ZuPtr<TblActiveMap>, ZtArrayHeapID<"Zdf.Store.DFActiveMaps">>;
+    ZtArray<ZuPtr<TblActiveMap>, ZtArrayHeapID<"ZdfDB.Store.TblActiveMaps">>;
 
   ZmRef<Table> activeTbl(Shard, const TableString &);
   void publishTbl(Table *);
@@ -276,7 +276,7 @@ private:
     uint64_t	bytes = 0;
     unsigned	fills = 0;
   };
-  using ReadShards = ZtArray<ReadUsage, ZtArrayHeapID<"Zdf.Store.ReadShards">>;
+  using ReadShards = ZtArray<ReadUsage, ZtArrayHeapID<"ZdfDB.Store.ReadShards">>;
   ReadShards			m_readUsage;
   DictLimits			m_dictLimits;
   Zi::Path			m_libdir;
@@ -296,7 +296,7 @@ private:
 
   ZmAtomic<unsigned>		m_major = 0; // zero until the first catalog insert commits
   bool				m_majorPending = false; // DB worker
-  ZmList<TblTask, ZmListHeapID<"Zdf.Store.MajorWaiters">> m_majorWaiters;
+  ZmList<TblTask, ZmListHeapID<"ZdfDB.Store.MajorWaiters">> m_majorWaiters;
 };
 
 template <typename Decoder>

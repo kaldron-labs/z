@@ -9,7 +9,7 @@
 #include <zof/ZmHeap.hh>
 
 class FailingCodec final : public ZmHeap<FailingCodec>, public Zcomp::Codec {
-friend inline ZuStringT<"Zdf.Test.FailingCodec"> ZmHeapID(FailingCodec *);
+friend inline ZuStringT<"ZdfDB.Test.FailingCodec"> ZmHeapID(FailingCodec *);
 
 public:
   Zcomp::Kind::T kind() const noexcept override { return Zcomp::Kind::Lz4; }

@@ -13,6 +13,9 @@ Bind each `Zdf::VColumn::data` tag once and access its typed span directly.
 For dictionary encoding, the span holds native integer indices. Skip the
 null sentinel before indexing the separate dictionary's published labels.
 
+For heap tuning and telemetry, native tables use `Zdf.Batch`, column
+objects use `Zdf.VColumn`, and the column array uses `Zdf.Columns`.
+
 A column's `size` counts available slots. Its span length counts published
 elements, so `rows <= length <= size`. Supply the backing owner even for a
 zero-length output span with reserved slots. For example, given a

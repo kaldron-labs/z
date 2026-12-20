@@ -35,8 +35,8 @@ using Offset = uint64_t;		// value offset
 constexpr Offset MaxOffset = ~Offset(0);
 constexpr ColIndex NoCol = ~ColIndex(0);
 
-ZuDerive(TableString, (ZtString<ZtStringHeapID<"Zdf.Frame.String">>));
-ZuDerive(Starts, (ZtArray<Offset, ZtArrayHeapID<"Zdf.Frame.Starts">>));
+ZuDerive(TableString, (ZtString<ZtStringHeapID<"Zdf.Table.String">>));
+ZuDerive(Starts, (ZtArray<Offset, ZtArrayHeapID<"Zdf.Table.Starts">>));
 
 struct TableKey {
   TableString	ns;

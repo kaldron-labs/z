@@ -56,9 +56,9 @@ ZfStructImpl(BlkData, FB);
 
 using namespace ZdfDB;
 
-ZuDerive(StoreThread, (ZtString<ZtStringHeapID<"Zdf.Store.Thread">>));
+ZuDerive(StoreThread, (ZtString<ZtStringHeapID<"ZdfDB.Store.Thread">>));
 ZuDerive(StoreThreads,
-  (ZtArray<StoreThread, ZtArrayHeapID<"Zdf.Store.Threads">>));
+  (ZtArray<StoreThread, ZtArrayHeapID<"ZdfDB.Store.Threads">>));
 
 struct StoreCf : DictLimits {
   StoreThreads threads;
@@ -99,13 +99,13 @@ DictLimits Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
 }
 
 struct Store::Codecs : public ZmHeap<Codecs> {
-friend inline ZuStringT<"Zdf.Store.Codecs"> ZmHeapID(Codecs *);
+friend inline ZuStringT<"ZdfDB.Store.Codecs"> ZmHeapID(Codecs *);
 
   struct ShardSlots {
     ZmRef<Zcomp::Codec>	  slots[Compression::N - 1];
   };
 
-  ZtArray<ShardSlots, ZtArrayHeapID<"Zdf.Store.CodecShards">> shards;
+  ZtArray<ShardSlots, ZtArrayHeapID<"ZdfDB.Store.CodecShards">> shards;
 };
 
 Store::Store() = default;
@@ -539,7 +539,7 @@ static bool encodeValues(
 }
 
 class Store::Open : public ZmHeap<Open>, public ZmObject {
-friend ZuStringT<"Zdf.Store.Open"> ZmHeapID(Open *);
+friend ZuStringT<"ZdfDB.Store.Open"> ZmHeapID(Open *);
 
   using TableRow = ZdbRow<DB::Table>;
   using TableRef = ZdbRowRef<DB::Table>;
@@ -876,7 +876,7 @@ bool Store::Open::decodeValues(ZfJSON::AnyNode *doc, ZdfDB::Table &frame)
   if (!id && !count) return true;
   auto object = ZuPtr{static_cast<ZfVTuple *>(frame.factory()->alloc())};
   if (id) id->set.set<TC::String>(object.ptr(), idSlot, m_key.name);
-  using Seen = ZtArray<uint8_t, ZtArrayHeapID<"Zdf.Constants.Seen">>;
+  using Seen = ZtArray<uint8_t, ZtArrayHeapID<"ZdfDB.Constants.Seen">>;
   auto seen = ZtScratch(Seen, schema.fields.length());
   seen.length(schema.fields.length());
   for (auto &value : seen) value = 0;

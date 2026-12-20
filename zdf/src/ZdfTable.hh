@@ -61,7 +61,7 @@ using VColumnData =
 // The owner backs all size slots. Only the published prefix is readable.
 // Payloads referenced by string and byte descriptors can borrow callback scratch.
 struct VColumn : public ZmHeap<VColumn>, public ZmObject {
-friend inline ZuStringT<"ZfVArray"> ZmHeapID(VColumn *);
+friend inline ZuStringT<"Zdf.VColumn"> ZmHeapID(VColumn *);
 
   ZmRef<ZmPolymorph>	owner;
   ZmRef<const VColumn>	dictionary;	// optional
@@ -134,10 +134,10 @@ template <typename T> struct Column : public VColumn {
   friend Traits ZuTraitsType(Column *);
 };
 
-using Columns = ZtArray<ZmRef<VColumn>, ZtArrayHeapID<"ZfVColumns">>;
+using Columns = ZtArray<ZmRef<VColumn>, ZtArrayHeapID<"Zdf.Columns">>;
 
 struct Table : public ZmHeap<Table>, public ZmObject {
-friend inline ZuStringT<"ZfVBatch"> ZmHeapID(Table *);
+friend inline ZuStringT<"Zdf.Batch"> ZmHeapID(Table *);
 
   uint64_t	rows = 0;
   Columns	columns;

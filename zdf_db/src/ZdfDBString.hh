@@ -38,7 +38,7 @@ friend Store;
 friend Table;
 friend TblWriter;
 friend ReadJoin;
-friend inline ZuStringT<"Zdf.SymSeries"> ZmHeapID(SymColumn *);
+friend inline ZuStringT<"ZdfDB.SymColumn"> ZmHeapID(SymColumn *);
 
   using Codes = Column<IntDecoder>;
   class Read;
@@ -65,7 +65,7 @@ public:
   class ZdfDBAPI Writer : public ZmHeap<Writer>, public ZmObject {
   friend SymColumn;
   friend TblWriter;
-  friend inline ZuStringT<"Zdf.Sym.Writer"> ZmHeapID(Writer *);
+  friend inline ZuStringT<"ZdfDB.Sym.Writer"> ZmHeapID(Writer *);
 
     Writer(SymColumn *series, ZmRef<Codes::Writer> writer) :
       m_series{series}, m_writer{ZuMv(writer)} { }
@@ -94,12 +94,12 @@ public:
     ZmRef<SymColumn>		  m_series;
     ZmRef<Codes::Writer>	  m_writer;
   };
-  using WriteFn = ZmFn<void(ZmRef<Writer>), ZmFnHeapID<"Zdf.Sym.WriteFn">>;
+  using WriteFn = ZmFn<void(ZmRef<Writer>), ZmFnHeapID<"ZdfDB.Sym.WriteFn">>;
 
   class ZdfDBAPI Reader : public ZmHeap<Reader>, public ZmObject {
   friend SymColumn;
   friend Read;
-  friend inline ZuStringT<"Zdf.Sym.Reader"> ZmHeapID(Reader *);
+  friend inline ZuStringT<"ZdfDB.Sym.Reader"> ZmHeapID(Reader *);
 
     Reader(const SymColumn *, Offset);
 
@@ -107,7 +107,7 @@ public:
     using Value = ZuCSpan;
     struct Ctrl {
       Reader			    &reader;
-      using Fn = ZmFn<bool(Ctrl &, ZuCSpan), ZmFnHeapID<"Zdf.Sym.ReadFn">>;
+      using Fn = ZmFn<bool(Ctrl &, ZuCSpan), ZmFnHeapID<"ZdfDB.Sym.ReadFn">>;
 
       auto ref() const { return ZmRef<Reader>{&reader}; }
       void fn(Fn);
@@ -193,14 +193,14 @@ public:
 private:
   template <typename Receiver>
   struct ReceiverState : public ZmHeap<ReceiverState<Receiver>>, public ZmPolymorph {
-  friend inline ZuStringT<"Zdf.Sym.Receiver"> ZmHeapID(ReceiverState *);
+  friend inline ZuStringT<"ZdfDB.Sym.Receiver"> ZmHeapID(ReceiverState *);
 
     Receiver			  receiver;
 
     explicit ReceiverState(Receiver r) : receiver{ZuMv(r)} { }
   };
 
-  using OpenFn = ZmFn<void(ZmRef<SymColumn>), ZmFnHeapID<"Zdf.Store.OpenSeriesFn">>;
+  using OpenFn = ZmFn<void(ZmRef<SymColumn>), ZmFnHeapID<"ZdfDB.Store.OpenColumnFn">>;
 
   SymColumn(Store *, ZdbRowRef<DB::Column>);
   void open(OpenFn, bool create = false);
@@ -220,7 +220,7 @@ private:
   void invalidate() { m_codes->invalidate(); }
   void failUsers(const Event &event) { m_codes->failUsers(event); }
 
-  using Views = ZtArray<ZuCSpan, ZtArrayHeapID<"Zdf.Dict.Views">>;
+  using Views = ZtArray<ZuCSpan, ZtArrayHeapID<"ZdfDB.Dict.Views">>;
 
   ZmRef<Codes>			m_codes;
   ZmRef<Dictionary>		m_entries;

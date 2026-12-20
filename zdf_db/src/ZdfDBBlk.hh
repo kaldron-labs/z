@@ -123,8 +123,8 @@ public:
   void pin(BlkData *row) { new (m_pins.push()) DeliveryPin{row}; }
 
 private:
-  using Pins = ZtArray<DeliveryPin, ZtArrayHeapID<"Zdf.DeliveryPins">>;
-  using Offsets = ZtArray<Offset, ZtArrayHeapID<"Zdf.Read.Offsets">>;
+  using Pins = ZtArray<DeliveryPin, ZtArrayHeapID<"ZdfDB.DeliveryPins">>;
+  using Offsets = ZtArray<Offset, ZtArrayHeapID<"ZdfDB.Read.Offsets">>;
 
   Pins		m_pins;
   Offsets	m_offsets;

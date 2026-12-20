@@ -183,7 +183,7 @@ static void readFailed(TblReadFn &fn, Event error, Offset first = MaxOffset)
 }
 
 struct ReadJoin : public ZmHeap<ReadJoin>, public ZmPolymorph {
-friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
+friend inline ZuStringT<"ZdfDB.ReadJoin"> ZmHeapID(ReadJoin *);
 
   struct Position {
     Offset			  start;
@@ -212,7 +212,7 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
   ReadColumns			local;
   ZuSpan<const ReadColumn>	columns;
   unsigned			runs = 0;
-  using Positions = ZtArray<Position, ZtArrayHeapID<"Zdf.Read.Positions">>;
+  using Positions = ZtArray<Position, ZtArrayHeapID<"ZdfDB.Read.Positions">>;
   Positions			positions;
   uint64_t			charge = 0;
 
@@ -522,7 +522,7 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
 	column.slot = runs++;
     }
     if (!output && runs > 1) {
-      using Slots = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Read.DirectSlots">>;
+      using Slots = ZtArray<unsigned, ZtArrayHeapID<"ZdfDB.Read.DirectSlots">>;
       auto slots = ZtScratch(Slots, list.length());
       slots.length(list.length(), false);
       for (auto &slot : slots) slot = NoCol;

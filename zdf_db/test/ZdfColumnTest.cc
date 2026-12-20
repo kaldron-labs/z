@@ -1378,7 +1378,7 @@ static void stringInserts()
   ZuCheck(onColumn(series.ptr(), [s = series.ptr()](auto done) {
     done(s->blkCount() == 3 && s->count() == MaxBlkCount + 5);
   }));
-  ZtArray<ZuCSpan, ZtArrayHeapID<"Zdf.Test.Labels">> labels;
+  ZtArray<ZuCSpan, ZtArrayHeapID<"ZdfDB.Test.Labels">> labels;
   labels.length(MaxBlkCount + 5);
   ZuCheck(readStrings(series, 0, labels, labels.length()));
   bool ok = true;
@@ -1881,7 +1881,7 @@ static bool storedSplice(ZdfDB::IDString name, SpliceCase input, bool reloaded, 
       done(true);
     })) return false;
   }
-  ZtArray<Value, ZtArrayHeapID<"Zdf.Test.Splice">> storage;
+  ZtArray<Value, ZtArrayHeapID<"ZdfDB.Test.Splice">> storage;
   storage.length(input.count + 2);
   ZuSpan<Value> values{storage.data(), input.count + 1};
   ZuSpan<Value> fullValues{storage.data(), storage.length()};

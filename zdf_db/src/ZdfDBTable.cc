@@ -974,7 +974,7 @@ void TblWriter::bindDirect(Values &values, DirectSlots &data, Offset offset)
 }
 
 class TblWriter::Insert : public ZmHeap<Insert>, public ZmPolymorph {
-friend inline ZuStringT<"Zdf.Frame.Insert"> ZmHeapID(Insert *);
+friend inline ZuStringT<"ZdfDB.Table.Insert"> ZmHeapID(Insert *);
 
   template <typename T> struct Neighbors { T values[2]; };
   using Adjacent = ZuTuple<Neighbors<ZuDecimal>, Neighbors<double>, Neighbors<int128_t>>;
@@ -1592,9 +1592,9 @@ Event Table::Mapping::populate(
 }
 
 class Table::ReadContext : public ZmHeap<ReadContext>, public ZmPolymorph {
-friend inline ZuStringT<"Zdf.ReadContext"> ZmHeapID(ReadContext *);
+friend inline ZuStringT<"ZdfDB.ReadContext"> ZmHeapID(ReadContext *);
 
-  using ReadSet = ZtArray<ReadCol, ZtArrayHeapID<"Zdf.ReadSet">>;
+  using ReadSet = ZtArray<ReadCol, ZtArrayHeapID<"ZdfDB.ReadSet">>;
 
 public:
   ReadContext(Table *df, ZfVSchema *schema, ColIndex time, Offset count,

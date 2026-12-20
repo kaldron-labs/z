@@ -74,7 +74,7 @@ template <typename T, typename L>
 static auto onShard(ZdfDB::Shard shard, L start)
 {
   return ZmBlock<T>{}([shard, start = ZuMv(start)](auto done) mutable {
-    using Done = ZmFn<void(T), ZmFnHeapID<"Zdf.Test.Done">>;
+    using Done = ZmFn<void(T), ZmFnHeapID<"ZdfDB.Test.Done">>;
     store->run(shard, [start = ZuMv(start), done = Done{ZuMv(done)}]() mutable {
       start(done);
     });
@@ -110,7 +110,7 @@ ZfStruct(, Sample,
   (flag,	(Series),		Bool));
 
 template <typename T>
-using Input = ZtArray<T, ZtArrayHeapID<"Zdf.WriteTest.Input">>;
+using Input = ZtArray<T, ZtArrayHeapID<"ZdfDB.WriteTest.Input">>;
 struct Batch {
   ZmRef<Zdf::Table>	header = new Zdf::Table;
   ZuSpan<int64_t>	id;

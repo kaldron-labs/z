@@ -38,7 +38,7 @@ ZdfSaveType(BlkBytes, "zdf.blk_bytes");
 // replay so the payload and the series lock exist only on live submissions.
 template <typename Header, bool Insert>
 class BlockSave : public ZmHeap<BlockSave<Header, Insert>>, public ZdbAnySaga {
-friend inline ZuStringT<"Zdf.BlockSave"> ZmHeapID(BlockSave *);
+friend inline ZuStringT<"ZdfDB.BlockSave"> ZmHeapID(BlockSave *);
 
   using Type = SaveType<Header>;
   using CompleteFn = Zdb_::SagaCompleteFn;

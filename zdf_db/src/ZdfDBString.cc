@@ -22,14 +22,14 @@ struct DictEntry {
 };
 ZmHashDerive(DictHash, DictEntry,
   (ZmHashKey<DictEntry::KeyAxor,
-    ZmHashID<"Zdf.Dict", ZmHashHeapID<"Zdf.Dict.Node">>>));
+    ZmHashID<"ZdfDB.Dict", ZmHashHeapID<"ZdfDB.Dict.Node">>>));
 
 struct SymColumn::Dictionary : public ZmHeap<Dictionary>, public DictHash {
-friend inline ZuStringT<"Zdf.Dict"> ZmHeapID(Dictionary *);
+friend inline ZuStringT<"ZdfDB.Dict"> ZmHeapID(Dictionary *);
 };
 
 struct SymColumn::Physical : public ZmHeap<Physical>, public Codes {
-friend inline ZuStringT<"Zdf.Sym.Codes"> ZmHeapID(Physical *);
+friend inline ZuStringT<"ZdfDB.Sym.Codes"> ZmHeapID(Physical *);
 
   Physical(Store *store, ZdbRowRef<DB::Column> row) : Codes{store, ZuMv(row)} { }
 };
@@ -308,7 +308,7 @@ ZmRef<SymColumn::Reader> SymColumn::subscribe(
 // A single bounded buffer follows the physical cursor across cold loads.
 // Inline completions return to pump() instead of recursively issuing reads.
 class SymColumn::Read : public ZmHeap<Read>, public ZmPolymorph {
-friend inline ZuStringT<"Zdf.Sym.Read"> ZmHeapID(Read *);
+friend inline ZuStringT<"ZdfDB.Sym.Read"> ZmHeapID(Read *);
 
 public:
   Read(ZmRef<Reader> reader, Offset end, ZuSpan<ZuCSpan> dest, ReadDoneFn fn, bool keep) :

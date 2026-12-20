@@ -11,7 +11,7 @@ using namespace ZuTestUtil;
 using namespace ZdfArrowTest;
 
 static constexpr const char *heapIDs[] = {
-  "ZfVArray", "ZfVBatch", "ZfVColumns",
+  "Zdf.VColumn", "Zdf.Batch", "Zdf.Columns",
   "ZdfArrow.Batch", "ZdfArrow.Dictionary", "ZdfArrow.IPC",
   "Zcomp.Lz4", "Zcomp.Lz4.Work", "Zcomp.Zstd", "Zcomp.Zstd.Work"
 };

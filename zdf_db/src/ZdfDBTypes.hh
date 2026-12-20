@@ -47,9 +47,9 @@ struct DictLimits {
   uint32_t	readFills = 64;
 };
 
-ZuDerive(DictString, (ZtString<ZtStringHeapID<"Zdf.Dict.String">>));
-using CArray = ZtArray<char, ZtArrayHeapID<"Zdf.CArray">>;
-using BArray = ZtArray<uint8_t, ZtArrayHeapID<"Zdf.BArray">>;
+ZuDerive(DictString, (ZtString<ZtStringHeapID<"ZdfDB.Dict.String">>));
+using CArray = ZtArray<char, ZtArrayHeapID<"ZdfDB.CArray">>;
+using BArray = ZtArray<uint8_t, ZtArrayHeapID<"ZdfDB.BArray">>;
 
 ZtEnumNS(ZdfDBAPI, OpenMode, int8_t, FindOnly, CreateIfMissing);
 

@@ -20,11 +20,11 @@ using namespace ZuTestUtil;
 
 namespace ArrayTest {
 
-using Text = ZtCArray<ZtArrayHeapID<"ZfArrayTest.Text">>;
-using Bytes = ZtBArray<ZtArrayHeapID<"ZfArrayTest.Bytes">>;
+using Text = ZtCArray<ZtArrayHeapID<"ZdfTableTest.Text">>;
+using Bytes = ZtBArray<ZtArrayHeapID<"ZdfTableTest.Bytes">>;
 
 struct Data : public ZmHeap<Data>, public ZmPolymorph {
-friend inline ZuStringT<"ZfArrayTest.Data"> ZmHeapID(Data *);
+friend inline ZuStringT<"ZdfTableTest.Data"> ZmHeapID(Data *);
 
   int8_t	values[3] = {0, -1, 2};
   ZuCSpan	labels[4];

@@ -38,13 +38,13 @@ using namespace Zdf;
 ZtEnumNS(ZdfDBAPI, Compression, uint8_t, Raw, Lz4, Snappy, Zstd);
 
 class Table;
-using OpenTblFn = ZmFn<void(ZmRef<Table>), ZmFnHeapID<"Zdf.Store.OpenDFFn">>;
+using OpenTblFn = ZmFn<void(ZmRef<Table>), ZmFnHeapID<"ZdfDB.Store.OpenTblFn">>;
 class Store;
 class TblWriter;
 template <typename> class TableWriter;
 
 class ZdfDBAPI Table : public ZmHeap<Table>, public ZmObject {
-friend inline ZuStringT<"Zdf.DataFrame"> ZmHeapID(Table *);
+friend inline ZuStringT<"ZdfDB.Table"> ZmHeapID(Table *);
 friend class Store;
 friend class TblWriter;
 friend class FollowCtrl;
@@ -91,7 +91,7 @@ public:
     bool editing() const;
   };
 
-  using ColList = ZtArray<ColInfo, ZtArrayHeapID<"Zdf.SeriesList">>;
+  using ColList = ZtArray<ColInfo, ZtArrayHeapID<"ZdfDB.ColList">>;
 
   static Event describe(const ZfVSchema *, ColList &);
 
@@ -101,7 +101,7 @@ public:
 #else
   bool deref() const;
 #endif
-  using TaskFn = ZmFn<void(), ZmFnHeapID<"Zdf.Frame.Task">>;
+  using TaskFn = ZmFn<void(), ZmFnHeapID<"ZdfDB.Table.Task">>;
   void run(TaskFn) const;
   void invoke(TaskFn) const;
   bool invoked() const;
@@ -162,10 +162,10 @@ public:
     ZuDateTime, ZuSpan<const ReadCol>, BatchFn, CaughtUpFn = {}, ErrorFn = {});
 
   // An explicit schema describes the object passed through the void pointer.
-  using ReadyFn = ZmFn<void(ZmRef<TblWriter>), ZmFnHeapID<"Zdf.Frame.ReadyFn">>;
-  using TimeFn = ZmFn<ZuDateTime(const void *), ZmFnHeapID<"Zdf.Frame.TimeFn">>;
-  using ObjectFn = ZmFn<void(Offset, ZuDateTime, const void *), ZmFnHeapID<"Zdf.Frame.ObjectFn">>;
-  using ScanFn = ZmFn<Event(Offset, ZuDateTime, const void *), ZmFnHeapID<"Zdf.Frame.ScanFn">>;
+  using ReadyFn = ZmFn<void(ZmRef<TblWriter>), ZmFnHeapID<"ZdfDB.Table.ReadyFn">>;
+  using TimeFn = ZmFn<ZuDateTime(const void *), ZmFnHeapID<"ZdfDB.Table.TimeFn">>;
+  using ObjectFn = ZmFn<void(Offset, ZuDateTime, const void *), ZmFnHeapID<"ZdfDB.Table.ObjectFn">>;
+  using ScanFn = ZmFn<Event(Offset, ZuDateTime, const void *), ZmFnHeapID<"ZdfDB.Table.ScanFn">>;
 
   bool write(const Zdf::Table &, ZuSpan<const WriteColumn>, ReadyFn, ErrorFn);
   bool write(ZfVSchema *, ReadyFn, ErrorFn = {});
@@ -174,10 +174,10 @@ public:
 
 private:
   template <typename O> struct Callbacks {
-    using Ready = ZmFn<void(TableWriter<O>), ZmFnHeapID<"Zdf.Frame.Ready">>;
-    using Row = ZmFn<void(Offset, const O &), ZmFnHeapID<"Zdf.Frame.Tuple">>;
-    using Timed = ZmFn<void(Offset, ZuDateTime, const O &), ZmFnHeapID<"Zdf.Frame.Timed">>;
-    using Time = ZmFn<ZuDateTime(const O &), ZmFnHeapID<"Zdf.Frame.Time">>;
+    using Ready = ZmFn<void(TableWriter<O>), ZmFnHeapID<"ZdfDB.Table.Ready">>;
+    using Row = ZmFn<void(Offset, const O &), ZmFnHeapID<"ZdfDB.Table.Row">>;
+    using Timed = ZmFn<void(Offset, ZuDateTime, const O &), ZmFnHeapID<"ZdfDB.Table.Timed">>;
+    using Time = ZmFn<ZuDateTime(const O &), ZmFnHeapID<"ZdfDB.Table.Time">>;
   };
 
   template <typename O> ZfVSchema *objectSchema() {
@@ -368,8 +368,8 @@ private:
       Covers			labels = nullptr;
       bool			optional = false;
     };
-    using Fields = ZtArray<Field, ZtArrayHeapID<"Zdf.Mapping.Fields">>;
-    using Selection = ZtArray<ColIndex, ZtArrayHeapID<"Zdf.Mapping.Selection">>;
+    using Fields = ZtArray<Field, ZtArrayHeapID<"ZdfDB.Mapping.Fields">>;
+    using Selection = ZtArray<ColIndex, ZtArrayHeapID<"ZdfDB.Mapping.Selection">>;
 
     ZmRef<Table>	m_df;
     ZfVSchema		*m_schema;
@@ -400,7 +400,7 @@ private:
   ZmRef<FollowCtrl> followTime_(ZuDateTime, ZmRef<FollowCtrl>, CaughtUpFn, ErrorFn);
 
   Table(Store *, Shard, TableKey, TableString);
-  using Waiting = ZtArray<TaskFn, ZtArrayHeapID<"Zdf.Read.Waiting">>;
+  using Waiting = ZtArray<TaskFn, ZtArrayHeapID<"ZdfDB.Read.Waiting">>;
   mutable Waiting	m_waiting;
   void readUntil(Offset, Offset, ZuSpan<const ReadCol>, TblReadFn, ReadBatch &) const;
   ColList &editColumn() { return m_series; }
@@ -410,7 +410,7 @@ private:
     m_constants = ZuMv(values);
   }
   void invalidate();
-  using SaveStartsFn = ZmFn<void(bool), ZmFnHeapID<"Zdf.Frame.SaveStarts">>;
+  using SaveStartsFn = ZmFn<void(bool), ZmFnHeapID<"ZdfDB.Table.SaveStarts">>;
   void extend(Offset end) { if (end > m_count) m_count = end; }
   void saveStarts(Starts, SaveStartsFn);
   void skipPadding(Offset first, Offset end);
@@ -450,7 +450,7 @@ private:
   ColList		m_series;
   Offset		m_count = 0;
   Offset		m_revision = 0;
-  using Slots = ZtArray<ColIndex, ZtArrayHeapID<"Zdf.SeriesSlots">>;
+  using Slots = ZtArray<ColIndex, ZtArrayHeapID<"ZdfDB.ColSlots">>;
   Slots			m_slots;
   ColIndex		m_firstWrite = 0;
   FollowCtrl		*m_readers = nullptr;
@@ -462,19 +462,19 @@ private:
 };
 
 class ZdfDBAPI TblWriter : public ZmHeap<TblWriter>, public ZmObject {
-friend inline ZuStringT<"Zdf.DFWriter"> ZmHeapID(TblWriter *);
+friend inline ZuStringT<"ZdfDB.TblWriter"> ZmHeapID(TblWriter *);
 friend Table;
 template <typename> friend class TableWriter;
 
 public:
-  using DoneFn = ZmFn<void(const TblWriteContext &), ZmFnHeapID<"Zdf.DFWriter.DoneFn">>;
+  using DoneFn = ZmFn<void(const TblWriteContext &), ZmFnHeapID<"ZdfDB.TblWriter.DoneFn">>;
   bool write(Offset at, const Zdf::Table *, Offset first, Offset count, DoneFn);
   bool insertAt(Offset rank, const Zdf::Table *, Offset row, DoneFn);
   const TblWriteContext &context() const { return m_context; }
   Offset rowsSubmitted() const { return m_submitted; }
   Offset rowsCompleted() const { return m_completed; }
 
-  using InsertFn = ZmFn<void(LocateResult), ZmFnHeapID<"Zdf.Insert.Tuple">>;
+  using InsertFn = ZmFn<void(LocateResult), ZmFnHeapID<"ZdfDB.Insert.Row">>;
   bool write(const ZfVSchema *, const void *);
   void insertAt(Offset, const ZfVSchema *, const void *, InsertFn);
   bool stopped() const { return m_stopped; }
@@ -493,7 +493,7 @@ private:
     ZmRef<Writer<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
     ZmRef<SymColumn::Writer>, ZmRef<StrColumn::Writer>, ZmRef<ByteColumn::Writer>,
     ZmRef<TimeColumn::Writer>>;
-  using DirectInputs = ZtArray<BArray, ZtArrayHeapID<"Zdf.Writer.DirectInputs">>;
+  using DirectInputs = ZtArray<BArray, ZtArrayHeapID<"ZdfDB.Writer.DirectInputs">>;
   struct BoundWriter {
     using Write = bool (*)(const WriterRef &, const ColValue &);
     using Edit = void (*)(Insert &, const Table::ColInfo &);
@@ -506,20 +506,20 @@ private:
     Stage	stage;
     unsigned	slot;
   };
-  using Writers = ZtArray<BoundWriter, ZtArrayHeapID<"Zdf.Writers">>;
-  using Values = ZtArray<ColValue, ZtArrayHeapID<"Zdf.Writer.Values">>;
-  using DirectSlots = ZtArray<DirectSlot, ZtArrayHeapID<"Zdf.Writer.DirectSlots">>;
+  using Writers = ZtArray<BoundWriter, ZtArrayHeapID<"ZdfDB.Writers">>;
+  using Values = ZtArray<ColValue, ZtArrayHeapID<"ZdfDB.Writer.Values">>;
+  using DirectSlots = ZtArray<DirectSlot, ZtArrayHeapID<"ZdfDB.Writer.DirectSlots">>;
   struct DirectField {
     ColIndex	  index;
     ColValue	  (*bind)(const WriterRef &, DirectSlot &);
   };
-  using DirectFields = ZtArray<DirectField, ZtArrayHeapID<"Zdf.Writer.DirectFields">>;
+  using DirectFields = ZtArray<DirectField, ZtArrayHeapID<"ZdfDB.Writer.DirectFields">>;
   struct Label {
     using Pending = SymColumn::Pending;
     Pending		  pending;
     unsigned		  index;
   };
-  using Labels = ZtArray<Label, ZtArrayHeapID<"Zdf.Writer.Labels">>;
+  using Labels = ZtArray<Label, ZtArrayHeapID<"ZdfDB.Writer.Labels">>;
 
   TblWriter(Table::Mapping, Table::TimeFn, Table::ReadyFn, ErrorFn);
   bool start();

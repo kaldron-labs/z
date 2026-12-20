@@ -34,7 +34,7 @@ using namespace ZuTestUtil;
 using namespace ZdfDB;
 
 using TableRef = ZmRef<ZdfDB::Table>;
-using TestString = ZtString<ZtStringHeapID<"Zdf.Persistence.Text">>;
+using TestString = ZtString<ZtStringHeapID<"ZdfDB.Persistence.Text">>;
 
 struct Config {
   ZfCf::Union<>	mx;
@@ -177,7 +177,7 @@ static T wait(Fn start)
 
 class Fixture {
   class FixtureDB : public ZmHeap<FixtureDB>, public ZdbSagaDB {
-    friend inline ZuStringT<"Zdf.Persistence.DB"> ZmHeapID(FixtureDB *);
+    friend inline ZuStringT<"ZdfDB.Persistence.DB"> ZmHeapID(FixtureDB *);
   public:
     explicit FixtureDB(Fixture *fixture) : fixture{fixture} { }
     Fixture *fixture;
@@ -1120,7 +1120,7 @@ static void checkIntegers(Fixture &fixture, ZdfDB::Column<Decoder> &series, Offs
     last.count == end - MaxBlkCount && last.last == integerValue(end - 1),
     "recover partial integer block index");
 
-  ZtArray<int128_t, ZtArrayHeapID<"Zdf.Persistence.IntValues">> values;
+  ZtArray<int128_t, ZtArrayHeapID<"ZdfDB.Persistence.IntValues">> values;
   values.length(end, false);
   ReadResult read = fixture.on<ReadResult>(series.shard(), [&series, &values](auto complete) {
     series.read(0, values, ZuMv(complete));
@@ -2042,7 +2042,7 @@ ZfStruct(, Replay,
   (d,	(Series),	Float));
 
 struct ReplayValues : public ZmHeap<ReplayValues>, public ZmPolymorph {
-friend inline ZuStringT<"Zdf.Persistence.Replay"> ZmHeapID(ReplayValues *);
+friend inline ZuStringT<"ZdfDB.Persistence.Replay"> ZmHeapID(ReplayValues *);
 
   double	data[4][10];
 };

@@ -58,7 +58,7 @@ using ColBuffer = ZuUnion<
   ZuSpan<ZuCSpan>, ZuSpan<ZuBSpan>>;
 using ReadCol = ZuTuple<ColIndex, ColBuffer>;
 using TblReadFn = ZmFn<
-  void(const TblReaderContext &), ZmFnHeapID<"Zdf.Frame.ReadFn">>;
+  void(const TblReaderContext &), ZmFnHeapID<"ZdfDB.Table.ReadFn">>;
 using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 
 // Bind physical access once. Cursors can then change blocks or restart
@@ -86,7 +86,7 @@ struct ReadSource {
 };
 
 struct ReadLookup : public ReadSource {
-  using Done = ZmFn<void(Offset, LocateResult), ZmFnHeapID<"Zdf.Frame.LocateFn">>;
+  using Done = ZmFn<void(Offset, LocateResult), ZmFnHeapID<"ZdfDB.Table.LocateFn">>;
   using Search = void (*)(const void *, Offset, Offset, Offset, ColValue, Done);
 
   Search	search;
@@ -107,12 +107,12 @@ struct ReadColumn : public ReadSource {
   Publish		publish = nullptr;
   ZmRef<Zdf::VColumn>	column;
 };
-using ReadColumns = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.Read.Columns">>;
+using ReadColumns = ZtArray<ReadColumn, ZtArrayHeapID<"ZdfDB.Read.Columns">>;
 
 // One frame and one batch with fixed columns and storage. Use and release on
 // the frame shard, with one read at a time. Borrow span values in the callback.
 class ZdfDBAPI BoundRead : public ZmHeap<BoundRead>, public ZmObject {
-friend inline ZuStringT<"Zdf.Read.Bound"> ZmHeapID(BoundRead *);
+friend inline ZuStringT<"ZdfDB.Read.Bound"> ZmHeapID(BoundRead *);
 friend Table;
 friend struct ReadJoin;
 
@@ -147,14 +147,14 @@ public:
   }
 
 private:
-  ZtArray<DeliveryPins, ZtArrayHeapID<"Zdf.Read.DeliveryRuns">> m_runs;
+  ZtArray<DeliveryPins, ZtArrayHeapID<"ZdfDB.Read.DeliveryRuns">> m_runs;
 };
 
 // Retains cursors for historical reads. Tuple readers also need scratch buffers.
 class ReadBatch {
 friend class FollowCtrl;
   template <typename T>
-  using Values = ZtArray<T, ZtArrayHeapID<"Zdf.ReadBatch">>;
+  using Values = ZtArray<T, ZtArrayHeapID<"ZdfDB.ReadBatch">>;
   using Cursor = ZuUnion<void,
     ZmRef<Reader<DecimalDecoder>>,
     ZmRef<Reader<DeltaDecoder<DecimalDecoder>>>,
@@ -239,23 +239,23 @@ private:
 };
 
 using RowFn = ZmFn<
-  void(FollowCtrl &, Offset, const ZfVTuple &), ZmFnHeapID<"Zdf.TupleFn">>;
+  void(FollowCtrl &, Offset, const ZfVTuple &), ZmFnHeapID<"ZdfDB.RowFn">>;
 
-using BatchFn = ZmFn<void(FollowCtrl &, ReadRange), ZmFnHeapID<"Zdf.BatchFn">>;
+using BatchFn = ZmFn<void(FollowCtrl &, ReadRange), ZmFnHeapID<"ZdfDB.BatchFn">>;
 
 // Control operations and callbacks execute on the dataframe's shard.
 class ZdfDBAPI FollowCtrl : public ZmHeap<FollowCtrl>, public ZmPolymorph {
 friend Table;
 friend struct ReadJoin;
-friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
+friend inline ZuStringT<"ZdfDB.Follower"> ZmHeapID(FollowCtrl *);
 
-  using Selection = ZtArray<ReadCol, ZtArrayHeapID<"Zdf.Follow.Selection">>;
+  using Selection = ZtArray<ReadCol, ZtArrayHeapID<"ZdfDB.Follow.Selection">>;
   struct Gap { Offset first, end; };
-  using Gaps = ZmList<Gap, ZmListHeapID<"Zdf.Follow.Gaps">>;
+  using Gaps = ZmList<Gap, ZmListHeapID<"ZdfDB.Follow.Gaps">>;
 
   using DeliverFn = ZmFn<
     void(FollowCtrl &, Offset, unsigned, ZuSpan<const ColValue>),
-    ZmFnHeapID<"Zdf.DeliverFn">>;
+    ZmFnHeapID<"ZdfDB.DeliverFn">>;
   static DeliverFn project(Table *, ZuSpan<const ColIndex>, RowFn);
 
   FollowCtrl(Table *, ZuSpan<const ColIndex>, DeliverFn);

@@ -12,9 +12,9 @@ namespace zdftest {
 
 template <typename T>
 struct Values : public ZmHeap<Values<T>>, public ZmPolymorph {
-friend inline ZuStringT<"Zdf.Test.Values"> ZmHeapID(Values *);
+friend inline ZuStringT<"ZdfDB.Test.Values"> ZmHeapID(Values *);
 
-  ZtArray<T, ZtArrayHeapID<"Zdf.Test.Slots">>	slots;
+  ZtArray<T, ZtArrayHeapID<"ZdfDB.Test.Slots">>	slots;
 };
 
 template <typename T>
