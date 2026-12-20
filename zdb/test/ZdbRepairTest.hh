@@ -259,7 +259,8 @@ bool repairSizeError(const Result &result)
 
 // Synthetic length words prove policy rejection before allocation/traversal.
 // These intentionally incomplete vectors are never submitted to the engine.
-inline void repairSize(Zdb_::Store *store, Zi::IOBufAllocator *allocator)
+inline void repairSize(
+  Zdb_::Store *store, Zi::IOBufAllocator *allocator, Zdb_::VN vn)
 {
   ZuTestScopeRT(repairSize);
   using namespace Zdb_;
@@ -275,52 +276,63 @@ inline void repairSize(Zdb_::Store *store, Zi::IOBufAllocator *allocator)
   });
   ZuCheckRT(opened.is<OpenData>());
   if (!opened.is<OpenData>()) return;
-  auto table = opened.p<OpenData>().storeTbl;
+  const auto &data = opened.p<OpenData>();
+  auto table = data.storeTbl;
+  UN un = data.un[0] == nullUN() ? 0 : data.un[0] + 1;
+  SN sn = data.sn == nullSN() ? 0 : data.sn + 1;
   T row{1, {7}};
   auto oversize = [](Zfb::TableView data, unsigned id) {
     auto length = Zfb::follow(data.field(id));
     Zfb::write<uint32_t>(const_cast<uint8_t *>(length), MaxBufSize + 1);
   };
-  using Key = ZuStructKeyT<T, 1>;
-  using Field = ZuType<0, ZuFields<Key>>;
-  Builder key{allocator->allocBuf(), Zfb::BufferAlign<Key>::N};
-  key.finish(Zfb::save(key, ZuStructKey<1>(row)));
-  ZmRef<IOBuf> keyBuf = key.buf();
-  oversize(Zfb::TableView{Zfb::root(keyBuf->cspan())},
-    Zfb::As<Key>::template Handler<Key>::id<Field>());
   unsigned counts = 0, selects = 0, finds = 0, writes = 0;
-  auto count = repairCall<CountResult>(counts, [table, keyBuf](auto done) {
-    table->count(1, keyBuf, ZuMv(done));
-  });
-  ZuCheckRT(repairSizeError(count));
-  auto select = repairCall<TupleResult>(selects, [table, keyBuf](auto done) {
-    table->select(true, true, false, 1, keyBuf, 1, ZuMv(done));
-  });
-  ZuCheckRT(repairSizeError(select));
-  auto find = repairCall<RowResult>(finds, [table, keyBuf](auto done) {
-    table->find(1, keyBuf, ZuMv(done));
-  });
-  ZuCheckRT(repairSizeError(find));
-  for (VN vn = 0; vn <= 1; ++vn) {
+  if (!vn) {
+    using Key = ZuStructKeyT<T, 1>;
+    using Field = ZuType<0, ZuFields<Key>>;
+    Builder key{allocator->allocBuf(), Zfb::BufferAlign<Key>::N};
+    key.finish(Zfb::save(key, ZuStructKey<1>(row)));
+    ZmRef<IOBuf> keyBuf = key.buf();
+    oversize(Zfb::TableView{Zfb::root(keyBuf->cspan())},
+      Zfb::As<Key>::template Handler<Key>::id<Field>());
+    auto count = repairCall<CountResult>(counts, [table, keyBuf](auto done) {
+      table->count(1, keyBuf, ZuMv(done));
+    });
+    ZuCheckRT(repairSizeError(count));
+    auto select = repairCall<TupleResult>(selects, [table, keyBuf](auto done) {
+      table->select(true, true, false, 1, keyBuf, 1, ZuMv(done));
+    });
+    ZuCheckRT(repairSizeError(select));
+    auto find = repairCall<RowResult>(finds, [table, keyBuf](auto done) {
+      table->find(1, keyBuf, ZuMv(done));
+    });
+    ZuCheckRT(repairSizeError(find));
+  }
+  auto write = [allocator, table, un, sn, &row, oversize](
+    VN version, bool tooLarge, unsigned &calls) {
     Builder builder{allocator->allocBuf(), Zfb::BufferAlign<T>::N};
     auto nested = builder.startNested();
-    auto data = builder.endNested(nested, Zfb::save(builder, row));
+    auto rowData = builder.endNested(nested, Zfb::save(builder, row));
     builder.finish(saveMsg(builder,
-      saveRecord(builder, "repair_limit", UN(vn), SN{0}, vn, 0, data),
+      saveRecord(builder, "repair_limit", un, sn, version, 0, rowData),
       Msg::Tag::Replication));
     ZmRef<IOBuf> buf = saveHdr(builder);
-    auto record = record_(msg_(buf->hdr()));
-    oversize(Zfb::TableView{Zfb::root(record.get<Msg::ZfField(Record, data)>())},
-      Zfb::As<T>::template Handler<T>::id<ZfField(RepairLimit, vec)>());
-    auto result = repairCall<CommitResult>(writes, [table, buf](auto done) {
-      table->write(buf, [done = ZuMv(done)](ZmRef<IOBuf>, CommitResult result) mutable {
+    if (tooLarge) {
+      auto record = record_(msg_(buf->hdr()));
+      oversize(Zfb::TableView{Zfb::root(record.get<Msg::ZfField(Record, data)>())},
+        Zfb::As<T>::template Handler<T>::id<ZfField(RepairLimit, vec)>());
+    }
+    return repairCall<CommitResult>(calls, [table, buf = ZuMv(buf)](auto done) mutable {
+      table->write(ZuMv(buf), [done = ZuMv(done)](ZmRef<IOBuf>, CommitResult result) mutable {
 	done(ZuMv(result));
       });
     });
-    ZuCheckRT(repairSizeError(result));
-  }
+  };
+  unsigned rejections = 0;
+  ZuCheckRT(repairSizeError(write(vn, true, writes)));
+  ZuCheckRT(write(0, false, rejections).is<Event>());
   ZmBlock<>{}([table](auto done) { table->close(ZuMv(done)); });
-  ZuCheckRT(counts == 1 && selects == 1 && finds == 1 && writes == 2);
+  ZuCheckRT(counts == unsigned(!vn) && selects == counts && finds == counts && writes == 1);
+  ZuCheckRT(rejections == 1);
 }
 
 inline void repairSaga(
@@ -345,8 +357,16 @@ inline void repairSaga(
   ZuCheckRT(mx.start());
   bool started = db->start();
   ZuCheckRT(started);
+  if (paramLimits && !fail) {
+    for (Zdb_::VN vn = 0; started && vn <= 1; ++vn) {
+      ZuTestCallRT(repairSize, db->store(), repairSizeAllocator, vn);
+      bool stopped = db->stop();
+      ZuCheckRT(stopped);
+      started = stopped && db->start();
+      ZuCheckRT(started);
+    }
+  }
   if (started) {
-    if (paramLimits && !fail) ZuTestCallRT(repairSize, db->store(), repairSizeAllocator);
     ZmRef<ZdbAnySaga> saga = repairDef(uint64_t(fail) + 1, fail);
     ZmSemaphore submitted, completed;
     bool admitted = false, outcome = false;

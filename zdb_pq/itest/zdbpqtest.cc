@@ -7,6 +7,7 @@
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 #include <libpq-fe.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -352,6 +353,11 @@ static void mismatch(
   sql.null();
   sql << "DROP TABLE public.\"" << id << '"';
   exec(sql);
+
+  // Each diagnostic must be the first open failure of its store run.
+  bool stopped = db->stop();
+  ZuCheckRT(stopped);
+  if (stopped) ZuCheckRT(db->start());
 }
 
 #if ZdbPQ_USE_PGXS
@@ -604,6 +610,425 @@ static void metaMismatch(const char *connect)
 }
 #endif
 
+namespace ZdbPQ {
+
+// The driver waits for outstanding callbacks before fixture state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
+struct FailureTest {
+  static void barrier(Store *store) {
+    ZmBlock<>{}([store](auto wake) { store->run(ZuMv(wake)); });
+  }
+
+  static bool active() {
+    return ZmBlock<bool>{}([](auto wake) {
+      db->run([wake = ZuMv(wake)]() mutable { wake(db->active()); });
+    });
+  }
+
+  static void wait(ZmSemaphore &ready, const char *operation) {
+    // A callback may still own fixture references after a timeout.
+    if (ready.timedwait(Zm::now() + ZuTime{10})) {
+      ZiLOG(Fatal, "zdbpqtest", ([operation](auto &s) {
+	s << "timed out waiting for " << operation;
+      }));
+      Zm::exit(1);
+    }
+  }
+
+  enum { Applied, Unavailable, Invalid };
+
+  template <typename Inject>
+  static void failedStart(Store *store, Inject inject, const char *expected) {
+    if (!db->stop()) throw ZeEXCEPT(Fatal, "zdbpqtest", "stop before start failure");
+    unsigned storeCalls = 0, dbCalls = 0, runtime = 0;
+    bool started = false, activated = false, storeFailed = false;
+    int injected = Invalid;
+    Zdb_::FailFn original;
+    ZtString<> diagnostic, setupError;
+    ZmSemaphore held, release, ready;
+
+    store->run([&held, &release]() {
+      held.post();
+      wait(release, "release to create PostgreSQL connection");
+    });
+    wait(held, "park PostgreSQL store");
+    db->start([&dbCalls, &started, &activated, &ready](bool ok) {
+      if (dbCalls++) return;
+      started = ok;
+      activated = db->active();
+      ready.post();
+    });
+    ZmBlock<>{}([](auto wake) { db->run(ZuMv(wake)); });
+    // DB startup has queued Store::start. Queue the injection behind it
+    // and ahead of the event-loop registration it will queue.
+    store->m_mx->push([
+      store, inject, &injected, &setupError, &original,
+      &runtime, &storeCalls, &storeFailed, &diagnostic
+    ]() {
+      original = ZuMv(store->m_failFn);
+      store->m_failFn = [&runtime, &original](Zdb_::Event e) {
+	++runtime;
+	original(ZuMv(e));
+      };
+      if (!store->m_startFn || !store->m_conn) return;
+      auto start = ZuMv(store->m_startFn);
+      store->m_startFn = [
+	storeStart = ZuMv(start), &storeCalls, &storeFailed, &diagnostic
+      ](Zdb_::StartResult result) mutable {
+	if (storeCalls++) return;
+	storeFailed = result.is<Zdb_::Event>();
+	if (storeFailed) diagnostic << result.p<Zdb_::Event>();
+	storeStart(ZuMv(result));
+      };
+      injected = inject(store, setupError);
+    }, store->m_sid);
+    release.post();
+    wait(ready, "initial PostgreSQL start");
+    if (!started) ZuCheckRT(db->start());
+    ZmBlock<>{}([store, &original](auto wake) {
+      store->run([store, &original, wake = ZuMv(wake)]() mutable {
+	store->m_failFn = ZuMv(original);
+	wake();
+      });
+    });
+    ZuCheckRT(storeCalls == 1 && dbCalls == 1 && !runtime && active());
+    if (injected == Unavailable) {
+      ZuCheckRT(started && activated && !storeFailed);
+      log_("restricted size probe requires a superuser test connection");
+    } else {
+      ZuCheckRT(injected == Applied, log_(setupError));
+      ZuCheckRT(!started && !activated && storeFailed);
+      ZuCheckRT(strstr(diagnostic.data(), expected), log_(diagnostic));
+    }
+  }
+
+#ifndef _WIN32
+  static void setupFailure(Store *store) {
+    ZuTestScopeRT(setupFailure);
+    failedStart(store, [](Store *store, ZtString<> &) {
+      auto conn = store->m_conn;
+      if (PQstatus(conn) != CONNECTION_OK || store->m_connFD != PQsocket(conn))
+	return Invalid;
+      // libpq retains the valid descriptor while registration fails.
+      store->m_connFD = -1;
+      return Applied;
+    }, "epoll_ctl(EPOLL_CTL_ADD) failed");
+  }
+#endif
+
+  static void sizeDenied(Store *store) {
+    ZuTestScopeRT(sizeDenied);
+    failedStart(store, [](Store *store, ZtString<> &setupError) {
+      auto conn = store->m_conn;
+      auto superuser = PQparameterStatus(conn, "is_superuser");
+      if (!superuser || strcmp(superuser, "on")) return Unavailable;
+      // Closing the connection rolls back the role and ACL changes.
+      if (!PQexitPipelineMode(conn) || PQsetnonblocking(conn, 0)) return Invalid;
+      bool restricted = false;
+      ZtString<> role;
+      role << "zdbpq_size_denied_" << ZuBoxed(PQbackendPID(conn));
+      auto database = PQescapeIdentifier(conn, PQdb(conn), strlen(PQdb(conn)));
+      if (database) {
+	ZtString<> sql;
+	sql << "BEGIN; CREATE ROLE " << role << "; GRANT CREATE ON DATABASE "
+	    << database << " TO " << role << "; GRANT USAGE, CREATE ON SCHEMA zdb TO "
+	    << role << "; GRANT SELECT, INSERT ON zdb.meta TO " << role
+	    << "; REVOKE EXECUTE ON FUNCTION "
+	      "pg_catalog.pg_total_relation_size(regclass) FROM PUBLIC; SET LOCAL ROLE "
+	    << role;
+	PQfreemem(database);
+	auto setup = PQexec(conn, sql.data());
+	restricted = setup && PQresultStatus(setup) == PGRES_COMMAND_OK;
+	if (!restricted) setupError = PQerrorMessage(conn);
+	PQclear(setup);
+      }
+      restricted &= !PQsetnonblocking(conn, 1) && PQenterPipelineMode(conn);
+      return restricted ? Applied : Invalid;
+    }, "permission denied for function pg_total_relation_size");
+  }
+
+  static PGconn *holdPayment(const char *connect) {
+    auto conn = PQconnectdb(connect);
+    if (conn && PQstatus(conn) == CONNECTION_OK) {
+      auto result = PQexec(conn,
+	"BEGIN; SET LOCAL lock_timeout='5s'; LOCK TABLE public.payment IN ACCESS EXCLUSIVE MODE");
+      bool held = result && PQresultStatus(result) == PGRES_COMMAND_OK;
+      PQclear(result);
+      if (held) return conn;
+    }
+    PQfinish(conn);
+    throw ZeEXCEPT(Fatal, "zdbpqtest", "cannot prevent reply from payment table");
+  }
+
+  static void sizeFailures(Store *store, const char *connect) {
+    ZuTestScopeRT(sizeFailures);
+    enum { QueryError, Malformed, Loss };
+    for (bool opening : {false, true})
+      for (auto fault : {QueryError, Malformed, Loss}) {
+	if (!db->stop()) throw ZeEXCEPT(Fatal, "zdbpqtest", "stop before size failure");
+	auto initial = ZmBlock<Zdb_::StartResult>{}([store](auto wake) {
+	  store->start(ZuMv(wake));
+	});
+	if (!initial.is<void>())
+	  throw ZeEXCEPT(Fatal, "zdbpqtest", "start before staging size query");
+
+	auto baseline = store->size();
+	unsigned calls = 0, runtime = 0, laterCalls = 0;
+	bool submitted = false, rejected = false, lost = false, laterSuccess = false;
+	const bool laterOpen = opening && fault == Malformed;
+	auto paymentLock = fault == Loss ? holdPayment(connect) : nullptr;
+	Zdb_::FailFn original;
+	ZmSemaphore ready;
+	store->run([
+	  store, opening, fault, laterOpen, &original, &runtime, &calls,
+	  &rejected, &ready, &submitted, &laterCalls, &laterSuccess, &lost
+	]() {
+	  original = ZuMv(store->m_failFn);
+	  store->m_failFn = [&runtime](Zdb_::Event) { ++runtime; };
+	  using namespace Work;
+	  auto enqueueOpen = [store](ZuCSpan id, Zdb_::OpenFn open) {
+	    auto entry = store->m_storeTbls->find(ZuTuple<bool, ZuCSpan>{false, id});
+	    if (!entry) Zm::exit(1);
+	    StoreTbl *table = entry;
+	    table->m_openState.phase(OpenState::Size);
+	    table->m_sizeObserved = false;
+	    table->m_openFn = ZuMv(open);
+	    ++store->m_sizeOpening;
+	    store->m_sent.push(Task{TblQuery{table, Query{Open{}}, true, false}});
+	  };
+	  auto failure = [&calls, &rejected, &ready](auto result) {
+	    ++calls;
+	    rejected = result.template is<Zdb_::Event>();
+	    ready.post();
+	  };
+	  if (opening)
+	    enqueueOpen("payment", failure);
+	  else {
+	    store->m_startState.phase(StartState::Size);
+	    store->m_sizeValid = false;
+	    store->m_startFn = failure;
+	    store->m_sent.push(Task{Start{}});
+	  }
+	  // Use real PGresults and the same sent-node dispatch as a size query.
+	  // A closed socket must complete the request without its final result.
+	  auto send = [conn = store->m_conn](const char *sql) {
+	    return PQsendQueryParams(conn, sql, 0, nullptr, nullptr, nullptr,
+	      nullptr, 1) == 1 && PQpipelineSync(conn) == 1;
+	  };
+	  switch (fault) {
+	    case QueryError:
+	      submitted = send("SELECT pg_catalog.pg_total_relation_size("
+		"'zdbpq_missing_relation'::regclass)");
+	      break;
+	    case Malformed: submitted = send("SELECT NULL::int8"); break;
+	    case Loss: submitted = send("SELECT 0::int8 FROM public.payment"); break;
+	  }
+	  if (laterOpen) {
+	    enqueueOpen("order",
+	      [&laterCalls, &laterSuccess, &rejected, &ready](Zdb_::OpenResult result) {
+		++laterCalls;
+		laterSuccess = rejected && result.is<Zdb_::OpenData>();
+		ready.post();
+	      });
+	    submitted &= send("SELECT 4096::int8");
+	  }
+	  if (fault == Loss) {
+	    lost = shutSocket(store->m_connFD);
+	    store->recv();
+	  }
+	});
+	wait(ready, "failed size query");
+	if (laterOpen) wait(ready, "subsequent open size result");
+	PQfinish(paymentLock);
+	auto openedRemaining = ZmBlock<unsigned>{}([store](auto wake) {
+	  store->run([store, wake = ZuMv(wake)]() mutable { wake(store->m_sizeOpening); });
+	});
+	ZuCheckRT(submitted && (fault != Loss || lost));
+	ZuCheckRT(calls == 1 && rejected && runtime == unsigned(opening && fault == Loss));
+	if (laterOpen) ZuCheckRT(laterCalls == 1 && laterSuccess);
+	ZuCheckRT(!openedRemaining);
+	auto after = store->size();
+	ZuCheckRT(baseline.time > 0 && after.time == baseline.time &&
+	  after.bytes == baseline.bytes && !active());
+	if (opening) {
+	  auto result = ZmBlock<Zdb_::StopResult>{}([store](auto wake) {
+	    store->stop(ZuMv(wake));
+	  });
+	  ZuCheckRT(result.is<void>());
+	}
+	ZmBlock<>{}([store, &original](auto wake) {
+	  store->run([store, &original, wake = ZuMv(wake)]() mutable {
+	    store->m_failFn = ZuMv(original);
+	    wake();
+	  });
+	});
+	ZuCheckRT(db->start());
+      }
+  }
+
+  static bool shutSocket(int fd) {
+#ifndef _WIN32
+    return ::shutdown(fd, SHUT_RDWR) == 0;
+#else
+    return ::shutdown(fd, SD_BOTH) == 0;
+#endif
+  }
+
+  static ZmRef<IOBuf> record(StoreTbl *table, UN un, SN sn, unsigned id, VN vn = 0) {
+    auto row = Order{"PQLATCH", id, "PQLATCH", "PQLATCH", 1, Side::Buy, {}, {}};
+    Builder builder{table->m_bufAllocFn(), Zfb::BufferAlign<Order>::N};
+    auto nested = builder.startNested();
+    auto data = builder.endNested(nested, Zfb::save(builder, row));
+    builder.finish(saveMsg(builder, saveRecord(builder, table->id(), un, sn, vn, 0, data),
+      Msg::Tag::Replication));
+    return saveHdr(builder);
+  }
+
+  static unsigned executions(FILE *trace) {
+    unsigned count = 0;
+    char line[1024];
+    while (fgets(line, sizeof(line), trace))
+      if (strstr(line, "\tExecute\t")) ++count;
+    return count;
+  }
+
+  static bool retryWrite(Store *store) {
+    auto conn = store->m_conn;
+    // Open callbacks are delivered before their pipeline sync is consumed.
+    // With both work queues empty only those trailing syncs can remain.
+    while (auto result = PQgetResult(conn)) PQclear(result);
+    if (!PQexitPipelineMode(conn)) return false;
+    // Outside the pipeline a pending command makes libpq decline a second
+    // send while the connection remains healthy.
+    bool queued = PQsendQuery(conn, "SELECT 1") == 1;
+    if (queued) {
+      store->send();
+      queued = !store->m_failed && PQstatus(conn) == CONNECTION_OK &&
+	store->m_queue.count_() == 1 && !store->m_sent.count_();
+    }
+    while (auto result = PQgetResult(conn)) PQclear(result);
+    return PQenterPipelineMode(conn) && queued;
+  }
+
+  static void runtimeLoss(Store *store, const char *connect) {
+    ZuTestScopeRT(runtimeLoss);
+    using namespace Work;
+    auto trace = tmpfile();
+    ZuCheckRT(trace);
+    if (!trace) return;
+    ZuGuard closeTrace{[trace] { fclose(trace); }};
+    unsigned calls[4]{}, errors[4]{};
+    Zdb_::FailFn original;
+    unsigned failCount = 0;
+    bool affine = true, latched = false, staged = false, retried = false;
+    StoreTbl *table = nullptr;
+    ZmRef<IOBuf> late;
+    long lossOffset = -1;
+    uint64_t failedGeneration = 0;
+    ZmSemaphore failed, stopped;
+    bool stopOK = false;
+    auto paymentLock = holdPayment(connect);
+    auto completion = [&calls, &errors](unsigned index) -> Zdb_::CommitFn {
+      return [&calls, &errors, index](ZmRef<IOBuf> buf, Zdb_::CommitResult result) {
+	++calls[index];
+	errors[index] += buf && result.is<Zdb_::Event>();
+      };
+    };
+    store->run([
+      store, trace, &failedGeneration, &original, &failCount, &affine,
+      &latched, &failed, &table, &completion, &retried, &lossOffset, &late, &staged
+    ]() {
+      failedGeneration = store->m_loopGeneration;
+      original = ZuMv(store->m_failFn);
+      store->m_failFn = [store, &failCount, &affine, &latched, &original, &failed](
+	  Zdb_::Event e) {
+	++failCount;
+	affine &= store->m_mx->invoked(store->m_sid);
+	latched |= store->m_failed;
+	original(ZuMv(e));
+	failed.post();
+      };
+      auto payment = store->m_storeTbls->find(ZuTuple<bool, ZuCSpan>{false, "payment"});
+      if (!payment || store->m_queue.count_() || store->m_sent.count_()) {
+	failed.post();
+	return;
+      }
+      table = payment;
+      auto un = table->m_maxUN[0] == ZdbNullUN() ? 0 : table->m_maxUN[0] + 1;
+      auto sn = table->m_maxSN == ZdbNullSN() ? 0 : table->m_maxSN + 1;
+      auto stage = [store, table, un, sn, &completion](unsigned i, bool mrd) {
+	store->m_queue.push(Task{TblQuery{table,
+	  Query{Write{record(table, un + i, sn + i, i, i ? 0 : -1), completion(i), mrd}},
+	  true, false}});
+      };
+      stage(0, false);
+      retried = retryWrite(store);
+      PQtrace(store->m_conn, trace);
+      store->send();
+      fflush(trace);
+      lossOffset = ftell(trace);
+      stage(1, false);
+      stage(2, true);
+      late = record(table, un + 3, sn + 3, 3);
+      auto followup = store->m_queue.tailNode();
+      staged = store->m_sent.count_() == 1 && store->m_queue.count_() == 2 &&
+	followup && followup->data().p<TblQuery>().query.p<Write>().mrd;
+      if (!shutSocket(store->m_connFD)) {
+	staged = false;
+	failed.post();
+	return;
+      }
+      store->recv();
+    });
+    wait(failed, "runtime PostgreSQL failure");
+    barrier(store);
+    ZuCheckRT(retried, log_("healthy connection retained the retryable write"));
+    ZuCheckRT(staged && affine && latched);
+    if (late) table->write(ZuMv(late), completion(3));
+    db->stop([&stopOK, &stopped](bool ok) {
+      stopOK = ok;
+      stopped.post();
+    });
+    wait(stopped, "PostgreSQL stop without replies");
+    PQfinish(paymentLock);
+    ZuCheckRT(stopOK);
+    for (unsigned i = 0; i < 4; ++i)
+      ZuCheckRT(calls[i] == 1 && errors[i] == 1,
+	log_("one error completion at index ", i));
+
+    // Prove tracing captured the one real command, then count only the
+    // interval starting immediately before shutdown. Sync and flush have
+    // distinct frontend message kinds.
+    ZuCheckRT(lossOffset > 0 && !fseek(trace, lossOffset, SEEK_SET));
+    ZuCheckRT(!executions(trace));
+    rewind(trace);
+    ZuCheckRT(executions(trace) == 1);
+    ZmBlock<>{}([store, &original](auto wake) {
+      store->run([store, &original, wake = ZuMv(wake)]() mutable {
+	store->m_failFn = ZuMv(original);
+	wake();
+      });
+    });
+    ZuCheckRT(failCount == 1);
+    ZuCheckRT(db->start());
+    store->loopFailed(
+      failedGeneration, ZeEXCEPT(Fatal, "zdbpqtest", "late old-run loop failure"));
+    auto reopened = ZmBlock<bool>{}([store, table](auto wake) {
+      store->run([store, table, wake = ZuMv(wake)]() mutable {
+	auto entry = store->m_storeTbls->find(ZuTuple<bool, ZuCSpan>{false, "payment"});
+	wake(entry && entry == table && !store->m_failed &&
+	  !store->m_queue.count_() && !store->m_sent.count_());
+      });
+    });
+    ZuCheckRT(reopened);
+    ZuCheckRT(active());
+  }
+};
+
+// @z{pop}
+
+} // ZdbPQ
+
 static void storeSize(const char *connect)
 {
   ZuTestScopeRT(storeSize);
@@ -637,18 +1062,12 @@ static void storeSize(const char *connect)
     "pg_total_relation_size('zdb.meta') + pg_total_relation_size('zdb.mrd')");
   bool queried = result && PQresultStatus(result) == PGRES_TUPLES_OK &&
     PQntuples(result) == 1;
-  // A restricted role may open the tables without access to the size probe.
-  const char *sqlState = result ? PQresultErrorField(result, PG_DIAG_SQLSTATE) : nullptr;
-  bool denied = sqlState && !strcmp(sqlState, "42501");
-  ZuCheckRT(queried || denied);
+  ZuCheckRT(queried);
   if (queried) {
     auto bytes = ZuBox<uint64_t>{ZuCSpan{PQgetvalue(result, 0, 0)}};
     ZuCheckRT(data.sizeBasis == Zdb_::SizeBasis::Disk);
     ZuCheckRT(data.sizeTime > 0);
     ZuCheckRT(data.sizeBytes == bytes && data.sizeBytes > 0);
-  } else if (denied) {
-    ZuCheckRT(data.sizeBasis == Zdb_::SizeBasis::Unavailable);
-    ZuCheckRT(data.sizeTime == 0);
   }
   if (result) PQclear(result);
   ZuCheckRT(exec(ZtString<>{} << "DROP TABLE " << relation));
@@ -674,13 +1093,8 @@ static void storeSize(const char *connect)
   Ztc::DBTelemetry grown;
   db->telemetry(grown);
   ZuCheckRT(grown.nRows == data.nRows + 1);
-  if (queried) {
-    ZuCheckRT(grown.sizeBytes > data.sizeBytes);
-    ZuCheckRT(grown.sizeTime > data.sizeTime);
-  } else if (denied) {
-    ZuCheckRT(grown.sizeBasis == Zdb_::SizeBasis::Unavailable);
-    ZuCheckRT(grown.sizeTime == 0);
-  }
+  ZuCheckRT(grown.sizeBytes > data.sizeBytes);
+  ZuCheckRT(grown.sizeTime > data.sizeTime);
   ZuCheckRT(db->start());
   payments->run(0, [] {
     payments->findDel<0>(0, ZuFwdTuple("PQSIZE", uint64_t(1)),
@@ -790,6 +1204,13 @@ int main(int argc_, char **argv)
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdbpqtest", "Zdb start failed");
 
     ZuTestCall(zdbtest::tableBufPolicy<Order>, orders.ptr(), payments.ptr());
+    auto pq = static_cast<ZdbPQ::Store *>(db->store());
+#ifndef _WIN32
+    ZuTestCall(ZdbPQ::FailureTest::setupFailure, pq);
+#endif
+    ZuTestCall(ZdbPQ::FailureTest::sizeDenied, pq);
+    ZuTestCall(ZdbPQ::FailureTest::sizeFailures, pq, options.connect.data());
+    ZuTestCall(ZdbPQ::FailureTest::runtimeLoss, pq, options.connect.data());
     ZuTestCall(storeSize, options.connect.data());
 
     payments->run(1, [] {

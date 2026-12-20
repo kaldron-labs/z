@@ -225,6 +225,8 @@ private:
   void stop_(StopFn);
   void stop_1(StopFn);
   void startup_();
+  bool failed() const { return m_failed; }
+  void fail() { m_failed = true; }
   void queueSize();
   void refreshSize();
   void refreshSize(const char *path);
@@ -242,6 +244,7 @@ private:
   sqlite3_stmt		*m_commitStmt = nullptr;
   unsigned		m_lengthLimit = 0;
   bool			m_stopping = false;
+  bool			m_failed = false; // store thread
   Synchronous::T	m_synchronous = Synchronous::NORMAL;
 };
 

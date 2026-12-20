@@ -1683,6 +1683,8 @@ public:
 
 class StoreTbl : public Zdb_::StoreTbl {
 friend Store;
+friend struct FailureTest;
+friend struct FailureUnitTest;
 
 public:
   StoreTbl(
@@ -1740,7 +1742,7 @@ private:
   void connectionClosed() {
     m_openState.reset();
     m_sizeBytes = 0;
-    m_sizeUnavailable = false;
+    m_sizeObserved = false;
   }
 
   // open orchestration
@@ -1876,7 +1878,6 @@ private:
 
   uint64_t		m_count = 0;
   uint64_t		m_sizeBytes = 0;
-  bool			m_sizeUnavailable = false;
   bool			m_sizeObserved = false;
   MaxUN			m_maxUN;
   SN			m_maxSN = ZdbNullSN();
@@ -1906,6 +1907,8 @@ ZfStruct(ZdbPQAPI, (StoreCf, Cf),
 
 class Store : public Zdb_::Store {
   friend class StoreTbl;
+  friend struct FailureTest;
+  friend struct FailureUnitTest;
 
 public:
   StoreSize size() const override { return m_size.get(); }
@@ -1950,7 +1953,7 @@ public:
   void disconnect(); // simulate connection failure
 
 private:
-  bool start_();
+  ZeException start_();
   void stop_();
   void stop_0();
   void stop_1();
@@ -1958,11 +1961,16 @@ private:
   void wake();
   void run_();
 
-  void recv();
+  ZdbPQAPI void recv();
   void rcvd(Work::Queue::Node *, PGresult *);
   void failed(Work::Queue::Node *, ZeException);
+  ZdbPQAPI void loopFailed(uint64_t generation, ZeException);
+  void loopFailed_(uint64_t generation, ZeException);
+  bool latchTerminal();
+  void terminalFailed(ZeException);
+  void drainFailed(uint64_t generation, ZeException);
 
-  void send();
+  ZdbPQAPI void send();
 
   void setSRM();
 
@@ -1970,7 +1978,7 @@ private:
   void start_enqueue();
   int start_send();
   void start_rcvd(PGresult *);
-  void start_failed(bool running, ZeException);
+  ZdbPQAPI void start_failed(bool running, ZeException);
   void start_failed_(ZeException);
   void started();
 
@@ -1999,6 +2007,7 @@ private:
   int mkTblMRD_send();
   void mkTblMRD_rcvd(PGresult *);
 
+  static ZdbPQAPI bool loadSize(PGresult *, uint64_t &);
   int size_send();
   void size_rcvd(PGresult *);
   void sizeChanged(uint64_t removed, uint64_t added);
@@ -2008,7 +2017,6 @@ private:
   StoreSizeCache	m_size;
   uint64_t		m_sizeBytes = 0;
   unsigned		m_sizeOpening = 0;
-  unsigned		m_sizeMissing = 0;
   bool			m_sizeDirty = false;
   bool			m_sizeValid = false;
   Zdb_::String		m_connect;
@@ -2032,10 +2040,15 @@ private:
 
   OIDs			m_oids;
 
+  uint64_t		m_loopGeneration = 0;	// owner thread only
   StartState		m_startState;
   StartFn		m_startFn;
+  ZeException		m_startError;
   StopFn		m_stopFn;
-  bool			m_stopping = false;
+  bool			m_stopping = true;
+  bool			m_loopSetup = false;
+  bool			m_failed = false;	// owner thread only
+  bool			m_terminal = false;	// no further libpq progress
 };
 
 } // ZdbPQ

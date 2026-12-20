@@ -71,7 +71,7 @@ ZdbHandler handler{
     // Application may activate here; saga recovery has completed.
   },
   .downFn = [](Zdb *db, bool failed) {
-    // Stop admitting application mutations and release/cancel dependent work.
+    // Stop accepting work, abandon outstanding work, and release retained rows.
   }
 };
 ```
@@ -79,13 +79,19 @@ ZdbHandler handler{
 These handlers are function pointers. Recover application state through an owning
 DB subclass or another established owner; they are not per-request closures.
 Handlers run on the DB thread and must return promptly. Activation can recur
-after failover. `downFn` distinguishes failure from orderly deactivation.
+after failover. When `downFn` runs, stop accepting new application work,
+abandon outstanding application work, and release all retained rows.
+Fetch rows afresh when service resumes. The `failed` argument is true when
+the DB has latched a failure. A store that detects failure stops executing
+writes immediately, even if the DB thread has yet to invoke `downFn`.
 
-Graceful stop drains the framework's pending work, closes tables/stops the store,
-and drains resulting shard callbacks before publishing completion. It cannot finish a step whose application
-has retained its completion indefinitely. Keep the multiplex, DB, and tables
-alive until stop completes. A stopped DB can be started again; after
-`final()`, initialize and register it again before reuse. For a saga DB, call
+`downFn` reports deactivation. Stop completion follows after Zdb drains its
+pending work, closes tables, stops the store, and drains the resulting shard
+callbacks. A step whose application retains its completion indefinitely can
+hold up this drain. Keep the multiplex, DB, and tables alive until stop
+completes. Successful stop clears the failure latches and allows restart
+with the same DB, store, and table handles. After `final()`, initialize and
+register the DB again before reuse. For a saga DB, call
 `final()` through its `ZdbSagaDB` owner: that class
 releases the saga definitions after base finalization.
 
@@ -235,7 +241,7 @@ store. A successful commit keeps the row valid.
 `commit()` returns a replication I/O buffer reference. Its boolean value indicates
 local commit acceptance. Persistence and replication proceed asynchronously;
 this return value is not a disk-flush acknowledgment or a replica quorum result.
-Backend write failures are reported asynchronously and can deactivate the DB.
+Backend write failures are reported asynchronously and deactivate an active DB.
 An insert is not an application-level “create only if absent” transaction:
 backend primary-key collisions are handled idempotently. Design application
 identity and duplicate-request handling explicitly.
@@ -747,10 +753,8 @@ configuration. DB options include `heartbeatFreq`, `heartbeatTimeout`,
 See [zdbsagareptest.cc](itest/zdbsagareptest.cc) for a complete two-host setup.
 
 The application serves leader-owned work only between activation and deactivation.
-Stop accepting work promptly in `downFn`; references and queued callbacks alone
-do not prove that the host remains leader. Saga epoch checks discard stale
-continuations. Applications still own coordination with external services and
-the visibility of intermediate saga effects.
+Saga epoch checks discard stale continuations. Applications own coordination
+with external services and the visibility of intermediate saga effects.
 
 ## Backend stores
 
@@ -876,17 +880,16 @@ The same header also supplies the native Float32/CStringVec saga fixture used by
 forward insert/update, compensation, mutable Float32 secondary keys, uncached
 selection, deletion and journal cleanup. Run both store integration targets with
 their documented disposable database setup. The data-store fixture additionally
-checks existing parameter-size failure callbacks with synthetic length words;
-these checks do not allocate large parameter buffers.
+checks parameter-size failure callbacks with synthetic length words. It runs
+each invalid write in a separate store run, confirms rejection of the next
+valid write, and restarts the same handles before executing the successful saga.
 
 The shared native-field saga fixture also has controlled restart variants: it
 pauses after updating Float32/CStringVec fields, fails/stops the DB, reinitializes
 and checks replay success or compensation, cold row decoding and journal cleanup.
 These variants are registered in the existing memory and both store saga programs.
-They are distinct from separate-process crash fixtures. Executable acceptance of
-the new variants is pending milestone20. The parameter callback fixture also
-requires the existing size-policy diagnostic, so an unrelated backend error does
-not satisfy its error assertion.
+They are distinct from separate-process crash fixtures. The parameter
+callback fixture checks the backend's size-policy diagnostic.
 
 
 Network buffer ownership

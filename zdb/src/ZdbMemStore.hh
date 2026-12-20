@@ -677,6 +677,8 @@ ZmRBTreeKVDerive(Index, Tuple, ZmRef<const MemRow>,
 // --- in-memory data store base class
 
 class Store__ {
+  friend class StoreTbl;
+
 public:
   void init(ZiMultiplex *mx, unsigned sid) {
     m_mx = mx;
@@ -694,6 +696,11 @@ public:
   void resize(uint64_t removed, uint64_t added) {
     m_bytes.store_(m_bytes.load_() - removed + added);
   }
+
+protected:
+  // Store thread
+  bool			m_started = false;
+  bool			m_failed = false;
 
 private:
   ZiMultiplex		*m_mx = nullptr;
@@ -947,7 +954,28 @@ public:
     }
   }
 
-  void fail(ZeException e) { m_failFn(ZuMv(e)); } // simulate async store failure
+  void start(StartFn fn) override {
+    run([this, fn = ZuMv(fn)]() mutable {
+      m_started = true;
+      fn(StartResult{});
+    });
+  }
+  void stop(StopFn fn) override {
+    run([this, fn = ZuMv(fn)]() mutable {
+      m_started = false;
+      m_failed = false;
+      fn(StopResult{});
+    });
+  }
+
+  // Simulate an independent store failure.
+  void fail(ZeException e) {
+    invoke([this, e = ZuMv(e)]() mutable {
+      if (!m_started) return;
+      m_failed = true;
+      m_failFn(ZuMv(e));
+    });
+  }
 
   void preserve() { m_preserve = true; }
 

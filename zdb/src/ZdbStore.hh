@@ -110,7 +110,8 @@ class StoreTbl;
 // monomorphic ZeEvent
 using Event = ZeException;
 
-// failure notification
+// Independent store failure. The detecting store latches failure on its
+// execution thread before notifying the DB.
 using FailFn = ZmFn<void(Event), ZmFnHeapID<"Zdb.Store.FailFn">>;
 
 // result of store init()
@@ -201,7 +202,9 @@ using RowFn = ZmFn<void(RowResult), ZmFnHeapID<"Zdb.Store.RowFn">>;
 
 // commit result
 using CommitResult = ZuUnion<void, Event>;
-// commit callback
+// Completes each write once with its buffer. The first failing write reports
+// its original error after the store latches failure. Rejections also report
+// errors here and do not initiate a new store failure notification.
 using CommitFn = ZmFn<void(ZmRef<IOBuf>, CommitResult),
   ZmFnHeapID<"Zdb.Store.CommitFn">>;
 
@@ -263,8 +266,11 @@ public:
 
   virtual void recover(Shard shard, UN, RowFn) = 0;
 
-  // buf contains replication message, UN is idempotency key
-  virtual void write(ZmRef<IOBuf>, CommitFn) = 0;	// idempotent
+  // The buffer contains a replication message with UN as its idempotency key.
+  // Before checking UN or modifying storage, reject writes while failed or
+  // closing, including apparent duplicates. Normal shutdown rejections do
+  // not latch a backend failure.
+  virtual void write(ZmRef<IOBuf>, CommitFn) = 0;
 };
 
 // backing data store interface
@@ -279,6 +285,9 @@ public:
   virtual void final() = 0;		// finalize data store - idempotent
 
   virtual void start(StartFn fn) { fn(StartResult{}); }
+  // Finish pending callbacks and backend cleanup before successful completion.
+  // Clear the store's failure latch on its execution thread only on success.
+  // Keep write admission closed until the next start.
   virtual void stop(StopFn fn) { fn(StopResult{}); }
 
   // Cheap footprint estimate in bytes. May be read off the store owner,

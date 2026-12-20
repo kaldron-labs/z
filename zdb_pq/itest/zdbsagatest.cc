@@ -434,26 +434,38 @@ static void exercise(unsigned mode)
     // start() has already waited for replay and activation in reconnect mode.
     if (mode != Mode::Reconnect) done.wait();
   }
-  ZuCheckRT(contextPtr->runs == 3);
+  const bool replay = mode == Mode::Replay;
+  // The crash leaves the rollback intent just before the reverse insert.
+  ZuCheckRT(contextPtr->runs == (replay ? 1U : 3U));
   ZuCheckRT(contextPtr->inserts == unsigned(mode == Mode::Live));
-  ZuCheckRT(contextPtr->updates ==
-    unsigned(mode == Mode::Live || mode == Mode::Replay));
-  ZuCheckRT(contextPtr->deletes == 1);
+  ZuCheckRT(contextPtr->updates == unsigned(mode == Mode::Live));
+  ZuCheckRT(contextPtr->deletes == unsigned(!replay));
 
-  bool updated = ZmBlock<bool>{}([table = orders.ptr()](auto wake) {
-    table->run(0, [table, wake = ZuMv(wake)]() mutable {
+  bool orderOK = ZmBlock<bool>{}([table = orders.ptr(), replay](auto wake) {
+    table->run(0, [table, replay, wake = ZuMv(wake)]() mutable {
       table->find<0>(0, ZuFwdTuple("SAGA", uint64_t(1)),
-	[wake = ZuMv(wake)](ZdbRowRef<zdbtest::Order> row) mutable {
-	  wake(row && row->data().qtys[0] == 8);
+	[replay, wake = ZuMv(wake)](ZdbRowRef<zdbtest::Order> row) mutable {
+	  wake(replay ? !row : row && row->data().qtys[0] == 8);
 	});
     });
   });
-  ZuCheckRT(updated);
-  bool clean = ZmBlock<bool>{}([db = db.ptr()](auto wake) {
-    db->run([db, wake = ZuMv(wake)]() mutable {
+  ZuCheckRT(orderOK);
+  if (replay) {
+    bool itemOK = ZmBlock<bool>{}([table = items.ptr()](auto wake) {
+      table->run(1, [table, wake = ZuMv(wake)]() mutable {
+	table->find<0>(1, ZuFwdTuple("SAGA", uint64_t(1)),
+	  [wake = ZuMv(wake)](ZdbRowRef<zdbtest::Order> row) mutable {
+	    wake(row && row->data().qtys[0] == 1);
+	  });
+      });
+    });
+    ZuCheckRT(itemOK);
+  }
+  bool clean = ZmBlock<bool>{}([db = db.ptr(), replay](auto wake) {
+    db->run([db, replay, wake = ZuMv(wake)]() mutable {
       wake(db->table("saga")->count() == 0 &&
 	db->table("saga_step")->count() == 0 &&
-	db->table("pq_saga_item")->count() == 0);
+	db->table("pq_saga_item")->count() == unsigned(replay));
     });
   });
   ZuCheckRT(clean);

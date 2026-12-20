@@ -150,6 +150,13 @@ void StoreTbl::recover(Shard shard, UN un, RowFn rowFn)
 void StoreTbl::write(ZmRef<IOBuf> buf, CommitFn commitFn)
 {
   m_store->run([this, buf = ZuMv(buf), commitFn = ZuMv(commitFn)]() mutable {
+    if (ZuUnlikely(m_store->m_failed || !m_store->m_started)) {
+      auto error = m_store->m_failed ?
+	ZeEXCEPT(Error, "ZdbMem", "write rejected: store failed") :
+	ZeEXCEPT(Error, "ZdbMem", "write rejected: store stopped");
+      commitFn(ZuMv(buf), CommitResult{ZuMv(error)});
+      return;
+    }
     // idempotence check
     auto record = record_(msg_(buf->hdr()));
     auto shard = record.get<Msg::ZfField(Record, shard)>();
@@ -245,6 +252,7 @@ void StoreTbl::update(
     m_store->resize(removed, added);
     commitFn(ZuMv(buf), CommitResult{});
   } else {
+    m_store->m_failed = true;
     commitFn(ZuMv(buf), CommitResult{
 	ZeEXCEPT(Error, "ZdbMem", ([
 	  id = this->id(), key = ZuMv(key)
@@ -275,6 +283,7 @@ void StoreTbl::del(
     m_store->resize(bytes, 0);
     commitFn(ZuMv(buf), CommitResult{});
   } else {
+    m_store->m_failed = true;
     commitFn(ZuMv(buf), CommitResult{
 	ZeEXCEPT(Error, "ZdbMem", ([
 	  id = this->id(), key = ZuMv(key)

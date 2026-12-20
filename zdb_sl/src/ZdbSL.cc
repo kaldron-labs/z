@@ -901,6 +901,10 @@ void Store::start(StartFn fn)
 
 void Store::start_(StartFn fn)
 {
+  if (m_failed || (m_conn && m_stopping)) {
+    fn(StartResult{ZeEXCEPT(Error, "ZdbSL", "start failed - store requires stop")});
+    return;
+  }
   if (m_conn) { fn(StartResult{}); return; }
   m_stopping = false;
   try {
@@ -1024,7 +1028,11 @@ void Store::stop(StopFn fn)
 
 void Store::stop_(StopFn fn)
 {
-  if (!m_conn) { fn(StopResult{}); return; }
+  if (!m_conn) {
+    m_failed = false;
+    fn(StopResult{});
+    return;
+  }
   if (m_stopping) {
     run([this, fn = ZuMv(fn)]() mutable { stop_1(ZuMv(fn)); });
     return;
@@ -1050,6 +1058,7 @@ void Store::stop_1(StopFn fn)
   m_conn = nullptr;
   m_lengthLimit = 0;
   refreshSize(path.data());
+  m_failed = false;
   fn(StopResult{});
 }
 
@@ -2217,8 +2226,12 @@ void StoreTbl::write(ZmRef<IOBuf> buf, CommitFn fn)
 
 void StoreTbl::write_(ZmRef<IOBuf> buf, CommitFn fn)
 {
-  if (m_store->stopping()) {
+  if (m_store->stopping() || m_openState != OpenState::Opened) {
     fn(ZuMv(buf), CommitResult{shutdownError("write", m_id)});
+    return;
+  }
+  if (m_store->failed()) {
+    fn(ZuMv(buf), CommitResult{ZeEXCEPT(Error, "ZdbSL", "write rejected - store failed")});
     return;
   }
   auto record = record_(msg_(buf->hdr()));
@@ -2227,6 +2240,7 @@ void StoreTbl::write_(ZmRef<IOBuf> buf, CommitFn fn)
   SN sn = record.get<Msg::ZfField(Record, sn)>();
   VN vn = record.get<Msg::ZfField(Record, vn)>();
   if (shard >= m_maxUN.length()) {
+    m_store->fail();
     fn(ZuMv(buf), CommitResult{ZeEXCEPT(Error, "ZdbSL", "invalid write shard")});
     return;
   }
@@ -2237,8 +2251,9 @@ void StoreTbl::write_(ZmRef<IOBuf> buf, CommitFn fn)
   sqlite3 *cxn = m_store->conn();
   bool inserted = false;
   bool removed = false;
+  bool ok;
   try {
-    auto ok = [this, cxn, record, &inserted, &removed, shard, un, sn, vn]() {
+    ok = [this, cxn, record, &inserted, &removed, shard, un, sn, vn]() {
       Txn txn{cxn, m_store->beginStmt(), m_store->commitStmt()};
       Zfb::TableView fbo{Zfb::root(record.get<Msg::ZfField(Record, data)>())};
       UNData unData;
@@ -2335,11 +2350,18 @@ void StoreTbl::write_(ZmRef<IOBuf> buf, CommitFn fn)
       if (removed) --m_count;
       return true;
     }();
-    if (ok) m_store->queueSize();
-    fn(ZuMv(buf), ok ? CommitResult{} : CommitResult{paramSizeError()});
   } catch (const ZeException &e) {
+    m_store->fail();
     fn(ZuMv(buf), CommitResult{e});
+    return;
   }
+  if (!ok) {
+    m_store->fail();
+    fn(ZuMv(buf), CommitResult{paramSizeError()});
+    return;
+  }
+  m_store->queueSize();
+  fn(ZuMv(buf), CommitResult{});
 }
 
 } // ZdbSL

@@ -13,6 +13,17 @@ and keys through Zdb metadata before startup; use Zdb's CRUD, select and saga
 APIs rather than operating directly on backend connection state. Keep the
 multiplexer/event loop and store alive through asynchronous writes and shutdown.
 
+The pipeline assumes a PostgreSQL failure affects the entire server. When the
+store detects a failure, it stops sending writes, including queued journal
+position updates. Commands already sent can still return results and Zdb
+cannot recall them. On terminal connection loss, the store completes pending
+operations without waiting for replies.
+
+The connecting role needs permission to execute
+`pg_catalog.pg_total_relation_size(regclass)` for the store's metadata and
+application relations. A failed or malformed measurement fails backend startup
+or table open. Zero is a valid size.
+
 [ZdbPQ.hh](src/ZdbPQ.hh) documents the C++/wire/PostgreSQL type mapping and
 store implementation. The SQL builder supports composite keys and mixed-order
 continuations; the benchmark below shows generated queries and database plans.
@@ -227,15 +238,12 @@ interrupted saga after closing and reopening the PostgreSQL connection. Replay
 must skip the already-journaled insert/update, preserve the incremented quantity
 without applying it twice, finish the delete, and clean the saga rows.
 The reconnect case flushes queued writes before reconnecting. A separate
-child-process case confirms the update through a backend SELECT, then calls
-`_Exit` without DB stop/final or object destruction. The parent waits for that
-specific exit and verifies recovery using fresh DB state. This covers abrupt
-process loss at a known durable cut, not termination between backend writes.
-Two further children throw or return without committing inside an update
-callback after its step intent. The parent requires process termination via
-`abort`, then starts a healthy saga instance to recover any surviving journal
-rows and verify normal execution. The aborting POSIX children disable core
-dumps before starting worker threads.
+child-process case confirms the inserted row through a backend SELECT and
+calls `_Exit` after persisting rollback intent. The parent waits for that
+specific exit, then verifies that recovery removes the order, preserves the
+item, and clears both saga journal tables. Another child returns without
+committing its update after persisting the step intent. It drains rollback
+before exiting, and the parent then runs a healthy saga.
 
 The batch fixture also submits sagas with a persisted zero `ZuTime` deadline
 and interrupts them before and after each step intent. Initial execution is
@@ -255,8 +263,11 @@ configured database and its schema bootstrap.
 
 Build `zdb_pq-integration-tests` and run the `zdb_pq-integration` CTest label.
 CTest supplies the built PostgreSQL plugin. Set `ZDB_CONNECT` to exercise the
-database fixtures. For a direct memory check, use the same database connection
-and supply the plugin path yourself.
+database fixtures. A superuser connection to a disposable server enables the
+permission-denial probe, which restricts the startup connection inside a
+transaction and rolls back the role and grants on disconnect. For a direct
+memory check, use the same database connection and supply the plugin path
+yourself.
 
 ```sh
 ZDB_MODULE=/path/to/libZdbPQ.so ZDB_CONNECT='host=/tmp dbname=test' \

@@ -705,6 +705,11 @@ void SagaDB::sagaCatalogScan(ZmRef<SagaCatalog> context, bool next)
 void SagaDB::sagaCatalogWrite(ZmRef<SagaCatalog> context)
 {
   ZmAssert(invoked());
+  if (m_failed) {
+    sagaCatalogClose(ZuMv(context));
+    return;
+  }
+
   SagaTypePhase row;
   auto n = m_sagaDefs.length();
   while (context->writeType < n) {

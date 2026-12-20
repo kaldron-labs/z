@@ -137,6 +137,8 @@ struct Zdb_EvictHook_ {
 template <typename U>
 using Zdb_EvictHook = Zdb_EvictHook_<ZuDecay<U>>::T;
 
+namespace zdbtest { class LatchedFailureTest; }
+
 namespace Zdb_ {
 
 // Erased row writers must support any schema's forced alignment. Actual
@@ -211,7 +213,6 @@ private:
   void hbTimeout();
   void hbSend();
 
-  void repRecordRcvd(ZmRef<IOBuf>);
   void repCommitRcvd(ZmRef<IOBuf>);
 
 private:
@@ -635,6 +636,7 @@ ZmRBTreeDerive(TableCfs, TableCf,
 // --- generic table
 
 class ZdbAPI AnyTable : public ZmPolymorph, public Ztc::DBTable {
+friend class ::zdbtest::LatchedFailureTest;
 friend DB;
 friend class SagaDB;
 friend Cxn_;
@@ -1775,6 +1777,7 @@ ZmRBTreeDerive(HostCfs, HostCf,
 class ZdbAPI Host : public Ztc::DBHost {
 friend Cxn_;
 friend DB;
+friend class ::zdbtest::LatchedFailureTest;
 
 protected:
   Host(DB *db, const HostCf *cf, unsigned dbCount);
@@ -2012,6 +2015,7 @@ friend AnyTable;
 friend AnyRow;
 friend AnySaga;
 friend SagaDriver;
+friend class ::zdbtest::LatchedFailureTest;
 
 private:
   using Lock = ZmLock;
@@ -2171,6 +2175,7 @@ private:
   void start_1();
   void start_2();
   void startFailed();
+  void clearFailed();
   void sagaActivate(Host *);
   void sagaReplay();
   void sagaActivateDone();
@@ -2268,6 +2273,7 @@ private:
   bool replicate(ZmRef<IOBuf> buf);
 
   // inbound replication
+  void repRecordRcvd(Host *, ZmRef<IOBuf>);
   void replicated(Host *host, ZuCSpan tblID, Shard shard, UN un, SN sn);
 
   bool isStandalone() const { return m_standalone; }
@@ -2339,7 +2345,8 @@ private:
   uint64_t		m_sagaEpoch = 0;
   AnySaga		*m_sagaBlocked = nullptr;
 
-  bool			m_appActive =false;
+  bool			m_failed = false;
+  bool			m_appActive = false;
   Host			*m_self = nullptr;
   Host			*m_leader = nullptr;	// == m_self if Active
   Host			*m_prev = nullptr;	// previous-ranked host

@@ -611,6 +611,11 @@ void DB::start_()
     started(false);
     return;
   }
+  if (m_failed) {
+    ZiLOG(Error, "Zdb", "cannot start after unsuccessful cleanup");
+    started(false);
+    return;
+  }
 
   ZiLOG(Info, "Zdb", "starting");
 
@@ -630,13 +635,20 @@ void DB::start_()
 
 void DB::start_1()
 {
+  ZmAssert(invoked());
+
+  if (m_failed) {
+    startFailed();
+    return;
+  }
+
   ZdbDEBUG(this, "opening all tables");
 
   // open and recover all tables
   all([](AnyTable *table, DB::AllTableFn done) {
     table->open([done = ZuMv(done)](bool ok) mutable { done(ok); });
   }, [](DB *db, bool ok) {
-    if (!ok) {
+    if (!ok || db->m_failed) {
       db->startFailed();
       return;
     }
@@ -652,15 +664,24 @@ void DB::startFailed()
     table->close([done = ZuMv(done)]() mutable { done(true); });
   }, [](DB *db, bool) {
     db->m_store->stop([db](StopResult result) {
-      if (result.is<Event>()) ZiLogEvent(ZuMv(result).p<Event>());
-      db->run([db]() {
-	db->drainShards(0, [db]() {
+      bool ok = !result.is<Event>();
+      if (!ok) ZiLogEvent(ZuMv(result).p<Event>());
+      db->run([db, ok]() {
+	db->drainShards(0, [db, ok]() {
 	  db->state(HostState::Initialized);
+	  if (ok) db->clearFailed();
+	  else db->m_failed = true;
 	  db->started(false);
 	});
       });
     });
   });
+}
+
+void DB::clearFailed()
+{
+  ZmAssert(invoked());
+  m_failed = false;
 }
 
 void DB::sagaActivate(Host *oldMaster)
@@ -785,6 +806,11 @@ void DB::start_2()
   ZmAssert(invoked());
 
   using namespace HostState;
+
+  if (m_failed) {
+    startFailed();
+    return;
+  }
 
   // refresh table state vector, begin election
   dbStateRefresh();
@@ -914,11 +940,18 @@ void DB::stop_2()
 
   // stop backing data store
   m_store->stop([this](StopResult result) {
-    if (ZuUnlikely(result.is<Event>())) {
+    bool ok = !result.is<Event>();
+    if (ZuUnlikely(!ok)) {
       ZiLogEvent(ZuMv(result).p<Event>());
       ZiLOG(Fatal, "Zdb", "data store stop failed");
     }
-    run([this]() { drainShards(0, [this]() { stopped(true); }); });
+    run([this, ok]() {
+      drainShards(0, [this, ok]() {
+	if (ok) clearFailed();
+	else m_failed = true;
+	stopped(ok);
+      });
+    });
   });
 }
 
@@ -990,7 +1023,7 @@ void DB::holdElection()
 
   using namespace HostState;
 
-  if (state() != Electing) return;
+  if (m_failed || state() != Electing) return;
 
   appActive = m_appActive;
 
@@ -1044,6 +1077,7 @@ void DB::fail()
 {
   ZmAssert(invoked());
 
+  m_failed = true;
   // Do not replace an already-failing activation's startup completion.
   if (m_sagaState == SagaState::Inactive && m_sagaDrainFn) return;
   if (m_sagaState == SagaState::Rebuilding) {
@@ -1056,7 +1090,12 @@ void DB::fail()
     return;
   }
 
+  auto state = this->state();
+  if (state == HostState::Initialized || state == HostState::Stopping) return;
+  bool electing = state == HostState::Electing;
+  if (electing) m_mx->del(&m_electTimer);
   deactivate(true);
+  if (electing) electionDone();
 }
 
 void DB::deactivate(bool failed)
@@ -1105,6 +1144,8 @@ void DB::reactivate(Host *host)
   ZmAssert(invoked());
 
   if (auto cxn = host->cxn()) cxn->hbSend();
+
+  if (m_failed) return;
 
   bool appActive = m_appActive;
   if (!appActive && m_sagaCatalogFn) {
@@ -1463,6 +1504,7 @@ void DB::disconnected(Cxn *cxn)
   if (host == m_leader) {
     switch (state()) {
       case Inactive:
+	if (m_failed) break;
 	state(Electing);
 	holdElection();
 	break;
@@ -1581,6 +1623,8 @@ void DB::repStart()
 {
   ZmAssert(invoked());
 
+  if (m_failed) return;
+
   ZiLOG(Info, "Zdb", ([id = ZeString{m_next->id()}](auto &s) {
     s << "host " << id << " is next in line";
   }));
@@ -1670,6 +1714,7 @@ void AnyTable::recNext(
 Cxn *DB::recoveryCxn(uint64_t epoch) const
 {
   ZmAssert(invoked());
+  if (m_failed) return nullptr;
   auto cxn = m_next ? m_next->cxn() : nullptr;
   return m_recovering && cxn && cxn->recoveryEpoch() == epoch && cxn->up() ?
     cxn : nullptr;
@@ -1825,7 +1870,7 @@ void Cxn_::msgRead3(ZmRef<IOBuf> buf)
       break;
     case Msg::Tag::Replication:
     case Msg::Tag::Recovery:
-      repRecordRcvd(ZuMv(buf));
+      m_db->repRecordRcvd(m_host, ZuMv(buf));
       break;
     case Msg::Tag::Commit:
       repCommitRcvd(ZuMv(buf));
@@ -1933,6 +1978,7 @@ void DB::vote(Host *host)
 bool DB::replicate(ZmRef<IOBuf> buf)
 {
   ZmAssert(invoked());
+  if (m_failed) return false;
   if (m_next)
     if (auto cxn = m_next->cxn()) {
       cxn->send(ZuMv(buf));
@@ -2020,28 +2066,28 @@ void DB::dbStateRefresh()
 }
 
 // process received replicated record
-void Cxn_::repRecordRcvd(ZmRef<IOBuf> buf)
+void DB::repRecordRcvd(Host *host, ZmRef<IOBuf> buf)
 {
-  ZmAssert(m_db->invoked());
+  ZmAssert(invoked());
 
-  if (!m_host) return;
-  if (m_db->repStore()) return; // backing data store is replicated
+  if (!host || m_failed) return;
+  if (repStore()) return; // backing data store is replicated
   auto record = Zdb_::record(msg_(buf->hdr())); // caller verified msg
   if (!record) return;
   ZuCSpan id = record.get<Msg::ZfField(Record, table)>();
-  AnyTable *table = m_db->table(id);
+  AnyTable *table = this->table(id);
   if (ZuUnlikely(!table)) return;
 
   auto shard = record.get<Msg::ZfField(Record, shard)>();
-  if (ZuUnlikely(shard >= m_db->nShards())) return;
+  if (ZuUnlikely(shard >= nShards())) return;
   if (ZuUnlikely(!table->rowVerify(record))) return;
 
-  ZdbDEBUG(m_db, (ZeString{}
-    << "repRecordRcvd(host=" << m_host->id() << ", "
+  ZdbDEBUG(this, (ZeString{}
+    << "repRecordRcvd(host=" << host->id() << ", "
     << Record_Print{record, table}));
 
-  m_db->replicated(
-    m_host, id, shard, record.get<Msg::ZfField(Record, un)>(),
+  replicated(
+    host, id, shard, record.get<Msg::ZfField(Record, un)>(),
     record.get<Msg::ZfField(Record, sn)>());
   table->invoke(shard, [table, shard, buf = ZuMv(buf)]() mutable {
     table->repRecordRcvd(shard, ZuMv(buf));
@@ -2053,7 +2099,7 @@ void Cxn_::repCommitRcvd(ZmRef<IOBuf> buf)
 {
   ZmAssert(m_db->invoked());
 
-  if (!m_host) return;
+  if (!m_host || m_db->m_failed) return;
   auto commit = Zdb_::commit(msg_(buf->hdr())); // caller verified msg
   auto id = commit.get<Msg::ZfField(Commit, table)>();
   AnyTable *table = m_db->table(id);

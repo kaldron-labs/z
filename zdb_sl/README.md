@@ -44,8 +44,13 @@ Writes and their delete/high-water metadata use one transaction. Completion
 callbacks run asynchronously on the configured store thread after commit or
 rollback. Busy/locked, read-only, I/O, corruption, and constraint errors are
 returned through the normal Zdb result callbacks; the backend does not retry or
-wait. Shutdown fences new operations, drains queued scheduler work, finalizes
-statements, and closes the connection before its completion callback.
+wait. The store latches a write error on its worker thread before completing
+the request. Queued and subsequent writes on every table receive errors,
+including duplicates. Rollback preserves the durable rows and high-water marks
+from prior successful transactions. Shutdown fences new operations, drains
+queued scheduler work, finalizes statements, and closes the connection.
+Successful close clears the latch so the same DB, store, and table handles can
+reopen.
 
 ## Storage format
 
@@ -106,5 +111,7 @@ CLI inspection and dump/restore, persistence and recovery, saga failure/crash
 paths, and Zdb replication/promotion between two distinct SQLite files. The replication
 fixture forces fragmented network receives in debug builds, restarts the
 promoted follower and evicts its cached row before checking persisted replicated
-data through the store. The
-integration databases are disposable and are modified by the tests.
+data through the store. The write-failure fixture vetoes one commit while the
+DB thread is held, checks rejection of subsequent writes, and verifies the
+durable rows and write admission after reopening. The tests modify disposable
+integration databases.

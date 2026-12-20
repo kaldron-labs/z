@@ -5,10 +5,15 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <math.h>
+#include <sqlite3.h>
+#include <string.h>
 
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtPlatform.hh>
@@ -26,6 +31,7 @@
 #include <zof/ZiMxConfig.hh>
 
 #include <zof/Zdb.hh>
+#include <zof/ZdbSL.hh>
 
 #include "ZdbTest.hh"
 #include "ZdbRepairTest.hh"
@@ -569,6 +575,168 @@ static void storeSize()
   done.wait();
 }
 
+static void latchedWrites()
+{
+  ZuTestScopeRT(latchedWrites);
+  using namespace Zdb_;
+  const auto firstID = "latch_first";
+  const auto otherID = "latch_other";
+  auto store = dynamic_cast<ZdbSL::Store *>(db->store());
+  ZuCheckRT(store);
+  if (!store) return;
+
+  auto alloc = allTypes->bufAllocFn(0);
+  ZuCheckRT(alloc.allocator());
+  if (!alloc.allocator()) return;
+  SchemaBuf schemaBuf;
+  auto schema = Schema::generate<AllTypes>(schemaBuf);
+  using KeyIDs = ZuStructKeyIDs<AllTypes>;
+  ZuArray<ZfVFieldSpan, KeyIDs::N> keys(KeyIDs::N, false);
+  ZuUnroll::all<KeyIDs>([&keys](auto I) {
+    keys[I] = SplitKey<AllTypes, I>::storeFields();
+  });
+  auto open = [store, schema, &keys, &alloc](const char *id) {
+    return ZmBlock<OpenResult>{}([store, id, schema, &keys, &alloc](auto wake) {
+      store->open(false, IDString{id}, ZfVFields<AllTypes>(), keys,
+	schema, alloc, ZuMv(wake));
+    });
+  };
+  auto close = [](StoreTbl *table) {
+    ZmBlock<>{}([table](auto wake) { table->close(ZuMv(wake)); });
+  };
+  auto first = open(firstID);
+  auto other = open(otherID);
+  ZuCheckRT(first.is<OpenData>() && other.is<OpenData>());
+  if (!first.is<OpenData>() || !other.is<OpenData>()) {
+    if (first.is<OpenData>()) close(first.p<OpenData>().storeTbl);
+    if (other.is<OpenData>()) close(other.p<OpenData>().storeTbl);
+    return;
+  }
+  auto &firstData = first.p<OpenData>();
+  auto &otherData = other.p<OpenData>();
+  auto table = firstData.storeTbl;
+  auto second = otherData.storeTbl;
+  ZuCheckRT(firstData.count == 0 && otherData.count == 0);
+  const UN base = firstData.un[0] == nullUN() ? 0 : firstData.un[0] + 1;
+  const SN baseSN = firstData.sn == nullSN() ? 0 : firstData.sn + 1;
+  auto buffer = [&alloc](const char *id, uint64_t key, UN un, SN sn, VN vn, Shard shard) {
+    Builder builder{alloc.allocator()->allocBuf(), Zfb::BufferAlign<AllTypes>::N};
+    auto nested = builder.startNested();
+    auto data = builder.endNested(nested, Zfb::save(builder, AllTypes{.id = key}));
+    builder.finish(saveMsg(builder,
+      saveRecord(builder, id, un, sn, vn, shard, data), Msg::Tag::Replication));
+    return saveHdr(builder);
+  };
+  auto drain = [store] {
+    ZmBlock<>{}([store](auto wake) { store->run(ZuMv(wake)); });
+  };
+  struct Completion {
+    unsigned		calls = 0;
+    CommitResult	result;
+
+    bool ok() const { return calls == 1 && result.is<void>(); }
+    bool failed() const { return calls == 1 && result.is<Event>(); }
+  };
+  auto write = [](Completion &completion, StoreTbl *table, ZmRef<IOBuf> buf) {
+    table->write(ZuMv(buf), [&completion](ZmRef<IOBuf>, CommitResult result) {
+      ++completion.calls;
+      completion.result = ZuMv(result);
+    });
+  };
+  auto submit = [&write, &drain](StoreTbl *table, ZmRef<IOBuf> buf) {
+    Completion completion;
+    write(completion, table, ZuMv(buf));
+    drain();
+    return completion;
+  };
+  ZuCheckRT(submit(table, buffer(firstID, 1, base, baseSN, 0, 0)).ok());
+
+  Completion completions[5];
+  bool dbHeld = false;
+  ZmSemaphore dbRelease;
+  ZmBlock<>{}([&dbHeld, &dbRelease](auto wake) {
+    db->run([&dbHeld, &dbRelease, wake = ZuMv(wake)]() mutable {
+      wake();
+      dbHeld = dbRelease.timedwait(Zm::now(30)) == 0;
+    });
+  });
+  unsigned commits = 0;
+  bool storeHeld = false;
+  ZmSemaphore storeRelease;
+  ZmBlock<>{}([store, &commits, &storeHeld, &storeRelease](auto wake) {
+    store->run([store, &commits, &storeHeld, &storeRelease, wake = ZuMv(wake)]() mutable {
+      sqlite3_commit_hook(store->conn(), [](void *arg) -> int {
+	return ++*static_cast<unsigned *>(arg) == 1;
+      }, &commits);
+      wake();
+      storeHeld = storeRelease.timedwait(Zm::now(30)) == 0;
+    });
+  });
+  for (unsigned i = 0; i < 3; ++i)
+    write(completions[i], table,
+      buffer(firstID, i + 2, base + i + 1, baseSN + i + 1, 0, 0));
+  storeRelease.post();
+  drain();
+
+  // Also exercise the duplicate shortcut and a different table and shard.
+  write(completions[3], table, buffer(firstID, 1, base, baseSN, 0, 0));
+  const UN otherUN = otherData.un[1] == nullUN() ? 0 : otherData.un[1] + 1;
+  write(completions[4], second, buffer(otherID, 5, otherUN, baseSN + 4, 0, 1));
+  bool rolledBack = ZmBlock<bool>{}([store](auto wake) {
+    store->run([store, wake = ZuMv(wake)]() mutable {
+      sqlite3_commit_hook(store->conn(), nullptr, nullptr);
+      wake(sqlite3_get_autocommit(store->conn()));
+    });
+  });
+  dbRelease.post();
+  ZmBlock<>{}([](auto wake) { db->run(ZuMv(wake)); });
+
+  ZuCheckRT(dbHeld && storeHeld);
+  ZuCheckRT(rolledBack && commits == 1, log_("one commit veto and no later commit"));
+  for (const auto &completion : completions) ZuCheckRT(completion.failed());
+  if (completions[0].result.is<Event>()) {
+    ZeString diagnostic;
+    diagnostic << completions[0].result.p<Event>();
+    ZuCheckRT(strstr(diagnostic.data(), "commit transaction failed"));
+  }
+
+  close(table);
+  close(second);
+  if (!db->stop())
+    throw ZeEXCEPT(Fatal, "zdbsltest", "latched store stop failed");
+  ZuCheckRT(submit(table, buffer(firstID, 6, base + 1, baseSN + 1, 0, 0)).failed());
+  if (!db->start())
+    throw ZeEXCEPT(Fatal, "zdbsltest", "latched store restart failed");
+  auto reopened = open(firstID);
+  auto otherReopened = open(otherID);
+  ZuCheckRT(reopened.is<OpenData>() && otherReopened.is<OpenData>());
+  if (!reopened.is<OpenData>() || !otherReopened.is<OpenData>()) {
+    if (reopened.is<OpenData>()) close(reopened.p<OpenData>().storeTbl);
+    if (otherReopened.is<OpenData>()) close(otherReopened.p<OpenData>().storeTbl);
+    return;
+  }
+  const auto &durable = reopened.p<OpenData>();
+  const auto &otherDurable = otherReopened.p<OpenData>();
+  ZuCheckRT(durable.storeTbl == table && otherDurable.storeTbl == second);
+  ZuCheckRT(durable.count == 1 && durable.un[0] == base && durable.sn == baseSN);
+  ZuCheckRT(otherDurable.count == 0 && otherDurable.un[1] == otherData.un[1]);
+
+  auto row = ZmBlock<RowResult>{}([table, base](auto wake) {
+    table->recover(0, base, ZuMv(wake));
+  });
+  ZuCheckRT(row.is<RowData>());
+  if (row.is<RowData>()) {
+    auto record = record_(msg_(row.p<RowData>().buf->hdr()));
+    auto value = Zdb_::data<AllTypes>(record);
+    ZuCheckRT(value && value.get<ZfField(AllTypes, id)>() == 1);
+  }
+  ZuCheckRT(submit(table, buffer(firstID, 6, base + 1, baseSN + 1, 0, 0)).ok());
+  ZuCheckRT(submit(table, buffer(firstID, 1, base + 2, baseSN + 2, -1, 0)).ok());
+  ZuCheckRT(submit(table, buffer(firstID, 6, base + 3, baseSN + 3, -1, 0)).ok());
+  close(table);
+  close(second);
+}
+
 int main(int argc_, char **argv)
 {
   ZiTest::init("zdbsltest");
@@ -861,6 +1029,7 @@ int main(int argc_, char **argv)
     ZuTestCall(nonUnique);
     ZuTestCall(types);
     ZuTestCall(storeSize);
+    ZuTestCall(latchedWrites);
 
     db->stop(); // closes all tables
 

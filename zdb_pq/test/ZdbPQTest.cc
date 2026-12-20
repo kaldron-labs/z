@@ -777,6 +777,186 @@ static void ipOffset()
   }
 }
 
+namespace ZdbPQ {
+
+struct FailureUnitTest {
+  static ZmRef<Store> fixture(ZiMultiplex *mx) {
+    auto cf = ZfCf::scan("thread: 3, connect: unused", {}, new ZfCf::Defines{});
+    auto iface = ZdbStore();
+    auto store = ZmRef<Store>{static_cast<Store *>(iface)};
+    if (!iface->init(cf.p<1>().ptr(), mx, 1, {}).is<Zdb_::InitData>()) Zm::exit(1);
+    return store;
+  }
+
+  // The scheduler barriers retire callbacks before their captured state.
+  // @z{push; disable: escaping_callback_borrow}
+  static void loopFailure() {
+    ZuTestScopeRT(loopFailure);
+    ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &s) { s.nThreads(3); })
+      .rxThread(1).txThread(2)};
+    bool started = mx.start();
+    ZuCheckRT(started);
+    if (!started) return;
+    ZuGuard stopMx{[&mx] { mx.stop(); }};
+
+    enum { Submitter, Owner, Send };
+    for (auto source : {Submitter, Owner, Send}) {
+      auto store = fixture(&mx);
+      ZmSemaphore entered, release, done;
+      unsigned callbacks = 0, wakes = 0;
+      uint64_t generation = 0;
+      bool latchOrder = false, notifiedOnOwner = false;
+      store->run([
+	store = store.ptr(), source, &mx, &generation, &callbacks,
+	&notifiedOnOwner, &done, &latchOrder, &wakes, &entered, &release
+      ]() {
+	generation = store->m_loopGeneration;
+	// The invalid option creates a PGconn without any socket or server.
+	store->m_conn = PQconnectStart("zdbpq_invalid_connection_option=1");
+	if (!store->m_conn) Zm::exit(1);
+	store->m_failFn = [store, &mx, &callbacks, &notifiedOnOwner, &done](ZeException) {
+	  ++callbacks;
+	  notifiedOnOwner = mx.invoked(3) && store->m_failed;
+	  done.post();
+	};
+	if (source == Send) {
+	  store->m_startState.phase(StartState::Size);
+	  store->m_queue.push(Work::Task{Work::Start{}});
+	  store->send();
+	  latchOrder = store->m_failed && store->m_terminal && !callbacks &&
+	    store->m_queue.count_() == 1;
+	} else if (source == Owner) {
+	  store->loopFailed(generation, ZeEXCEPT(Fatal, "ZdbPQTest", "owner loop failure"));
+	  latchOrder = store->m_failed && !callbacks;
+	  store->loopFailed(generation, ZeEXCEPT(Fatal, "ZdbPQTest", "duplicate owner failure"));
+	} else {
+	  mx.wakeFn(3, [&wakes] { ++wakes; });
+	  entered.post();
+	  release.wait();
+	  latchOrder = !store->m_failed && !callbacks;
+	}
+      });
+      if (source == Submitter) {
+	entered.wait();
+	store->loopFailed(generation, ZeEXCEPT(Fatal, "ZdbPQTest", "scheduler wake failure"));
+	store->loopFailed(generation, ZeEXCEPT(Fatal, "ZdbPQTest", "duplicate wake failure"));
+	release.post();
+      }
+      if (done.timedwait(Zm::now() + ZuTime{10})) Zm::exit(1);
+      ZmBlock<>{}([store = store.ptr(), &mx, &latchOrder](auto wake) {
+	mx.push([store, &mx, &latchOrder, wake = ZuMv(wake)]() mutable {
+	  mx.wakeFn(3, {});
+	  latchOrder &= !store->m_queue.count_() && !store->m_sent.count_();
+	  PQfinish(store->m_conn);
+	  store->m_conn = nullptr;
+	  wake();
+	}, 3);
+      });
+      store->final();
+      ZuCheckRT(latchOrder && notifiedOnOwner && callbacks == 1 && wakes == 0);
+    }
+  }
+
+  static void startupFailures() {
+    ZuTestScopeRT(startupFailures);
+    ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &s) { s.nThreads(3); })
+      .rxThread(1).txThread(2)};
+    bool running = mx.start();
+    ZuCheckRT(running);
+    if (!running) return;
+    ZuGuard stopMx{[&mx] { mx.stop(); }};
+    for (bool paired : {true, false}) {
+      auto store = fixture(&mx);
+      unsigned starts = 0, runtime = 0;
+      bool original = false, closed = false;
+      ZmSemaphore ready, loopReady;
+      store->run([
+	store = store.ptr(), &mx, paired, &runtime, &starts,
+	&original, &closed, &ready, &loopReady
+      ]() {
+	store->m_conn = PQconnectStart("zdbpq_invalid_connection_option=1");
+	if (!store->m_conn) Zm::exit(1);
+	store->m_eventLoop.init(&mx, 3, {});
+	store->m_failFn = [&runtime](ZeException) { ++runtime; };
+	store->m_startFn = [store, &starts, &original, &closed, &ready](
+	    Zdb_::StartResult result) {
+	  ++starts;
+	  if (result.is<Zdb_::Event>()) {
+	    ZtString<> diagnostic;
+	    diagnostic << result.p<Zdb_::Event>();
+	    original = strstr(diagnostic.data(), "original startup diagnostic");
+	  }
+	  closed = !store->m_conn && !store->m_failed && !store->m_startError;
+	  ready.post();
+	};
+	auto originalError = [] {
+	  return ZeEXCEPT(Fatal, "ZdbPQTest", "original startup diagnostic");
+	};
+	if (paired) {
+	  store->m_loopSetup = true;
+	  store->loopFailed(store->m_loopGeneration, originalError());
+	  store->loopFailed(store->m_loopGeneration,
+	    ZeEXCEPT(Fatal, "ZdbPQTest", "duplicate setup error"));
+	  store->start_failed(false, ZeEXCEPT(Fatal, "ZdbPQTest", "generic start error"));
+	} else {
+	  store->m_eventLoop.start(
+	    [store, originalError, &loopReady](ZiEvent::StartResult result) {
+	      if (result.is<ZeException>()) Zm::exit(1);
+	      store->loopFailed(store->m_loopGeneration, originalError());
+	      loopReady.post();
+	    });
+	}
+      });
+      if (!paired) {
+	if (loopReady.timedwait(Zm::now() + ZuTime{10})) Zm::exit(1);
+	store->run([] {});
+      }
+      if (ready.timedwait(Zm::now() + ZuTime{10})) Zm::exit(1);
+      ZmBlock<>{}([store = store.ptr()](auto wake) { store->run(ZuMv(wake)); });
+      store->final();
+      ZuCheckRT(starts == 1 && !runtime && original && closed);
+    }
+  }
+
+  // @z{pop}
+
+  static void sizeResult() {
+    ZuTestScopeRT(sizeResult);
+    auto measure = [](ExecStatusType status, int oid, int format, int columns,
+	int rows, unsigned valueBytes, bool null) {
+      auto res = PQmakeEmptyPGresult(nullptr, status);
+      if (!res) Zm::exit(1);
+      ZuGuard clear{[res] { PQclear(res); }};
+      PGresAttDesc attr[2]{};
+      for (int i = 0; i < columns; ++i) {
+	attr[i].typid = oid;
+	attr[i].typlen = sizeof(uint64_t);
+	attr[i].format = format;
+      }
+      if (!PQsetResultAttrs(res, columns, attr)) Zm::exit(1);
+      char zero[sizeof(uint64_t)]{};
+      if (null) valueBytes = 0;
+      for (int i = 0; i < rows; ++i)
+	for (int j = 0; j < columns; ++j)
+	  if (!PQsetvalue(res, i, j, null ? nullptr : zero, valueBytes)) Zm::exit(1);
+      uint64_t bytes = 1;
+      return Store::loadSize(res, bytes) && !bytes;
+    };
+    constexpr unsigned width = sizeof(uint64_t);
+    ZuCheckRT(measure(PGRES_TUPLES_OK, 20, 1, 1, 1, width, false),
+      log_("zero is a valid binary int8 size"));
+    ZuCheckRT(!measure(PGRES_TUPLES_OK, 20, 1, 1, 0, width, false));
+    ZuCheckRT(!measure(PGRES_TUPLES_OK, 20, 1, 1, 2, width, false));
+    ZuCheckRT(!measure(PGRES_TUPLES_OK, 20, 1, 2, 1, width, false));
+    ZuCheckRT(!measure(PGRES_TUPLES_OK, 20, 1, 1, 1, width, true));
+    ZuCheckRT(!measure(PGRES_TUPLES_OK, 20, 1, 1, 1, width - 1, false));
+    ZuCheckRT(!measure(PGRES_TUPLES_OK, 20, 0, 1, 1, width, false));
+    ZuCheckRT(!measure(PGRES_TUPLES_OK, 17, 1, 1, 1, width, false));
+  }
+};
+
+} // ZdbPQ
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -797,5 +977,8 @@ int main(int argc, char **argv)
   ZuTestCall(catalogMatching);
   ZuTestCall(catalogScale);
   ZuTestCall(ipOffset);
+  ZuTestCall(ZdbPQ::FailureUnitTest::sizeResult);
+  ZuTestCall(ZdbPQ::FailureUnitTest::loopFailure);
+  ZuTestCall(ZdbPQ::FailureUnitTest::startupFailures);
   return 0;
 }

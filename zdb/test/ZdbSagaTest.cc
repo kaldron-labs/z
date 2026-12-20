@@ -410,15 +410,19 @@ static void repeatedLayout()
   ZuCheck(bool(catalog->error));
 }
 
-static ZuPtr<const ZfCf::AnyNode> cf(bool separate = false)
+static ZuPtr<const ZfCf::AnyNode> cf(bool separate = false, bool multiHost = false)
 {
   auto scan = ZfCf::scan(ZtString<>{} <<
     "zdb: {\n"
     "  thread: zdb,\n" <<
     (separate ? "  threads: [shard],\n" : "") <<
     "  store: {thread: store},\n"
-    "  hostID: self,\n"
-    "  hosts: {self: {standalone: true}},\n"
+    "  hostID: self,\n" <<
+    (multiHost ?
+      "  electionTimeout: 60,\n"
+      "  hosts: {self: {ip: 127.0.0.1, port: 1, priority: 10},\n"
+      "          peer: {ip: 127.0.0.1, port: 1, priority: 100}},\n" :
+      "  hosts: {self: {standalone: true}},\n") <<
     "  tables: {o: {cacheMode: All}}\n"
     "},\n"
     "mx: {\n"
@@ -890,6 +894,9 @@ static void collisions()
     configFields.zdb.p<const ZfCf::AnyNode *>()).ctor();
   auto init = store->init(storeFields.store.p<const ZfCf::AnyNode *>(), &mx, 1, {});
   ZuCheck(init.is<InitData>());
+  ZuCheck(ZmBlock<StartResult>{}([store = store.ptr()](auto wake) {
+    store->start(ZuMv(wake));
+  }).is<void>());
   StoreTbl *table = nullptr;
   ZmSemaphore opened;
   SchemaBuf schema = SchemaBuf(Zfb::SchemaOut::Schema<Order>::Size);
@@ -965,6 +972,9 @@ static void collisions()
   ZuCheck(position);
   table->close([&closed]() { closed.post(); });
   closed.wait();
+  ZuCheck(ZmBlock<StopResult>{}([store = store.ptr()](auto wake) {
+    store->stop(ZuMv(wake));
+  }).is<void>());
   store->final();
   store = {};
   ZuCheck(mx.stop());
@@ -1058,7 +1068,13 @@ static void repairBindings()
   auto storeFields = ZfCf::handler<zdbtest::ConfigFields>(
     configFields.zdb.p<const ZfCf::AnyNode *>()).ctor();
   ZuCheckRT(store->init(storeFields.store.p<const ZfCf::AnyNode *>(), &mx, 1, {}).is<InitData>());
+  ZuCheckRT(ZmBlock<StartResult>{}([store = store.ptr()](auto wake) {
+    store->start(ZuMv(wake));
+  }).is<void>());
   ZuTestCallRT((zdbtest::repairBindings<false>), store.ptr(), allocator, replacement);
+  ZuCheckRT(ZmBlock<StopResult>{}([store = store.ptr()](auto wake) {
+    store->stop(ZuMv(wake));
+  }).is<void>());
   store->final();
   store = {};
   ZuCheckRT(mx.stop());
@@ -2096,6 +2112,387 @@ static void scanFail(bool steps, bool stopPending)
   store = {};
 }
 
+namespace zdbtest {
+
+class LatchedFailureTest {
+public:
+  static bool failed(Zdb *db) { return db->m_failed; }
+
+  static void reactivate(Zdb *db) { db->reactivate(db->self()); }
+
+  static void finishElection(Zdb *db) { db->holdElection(); }
+
+  static void disableListener(Zdb *db) { db->m_cf.hostCf("self")->standalone = true; }
+
+  static bool blocksReplication(Zdb *db, Zdb_::AnyTable *table, ZdbHost *peer) {
+    auto sn = peer->dbState().sn;
+    db->repRecordRcvd(peer, record(table, 20, 0));
+    return sn == peer->dbState().sn;
+  }
+
+  static void lateSuccess(Zdb_::AnyTable *table, ZmRef<Zdb_::IOBuf> buf) {
+    table->committed(ZuMv(buf), Zdb_::CommitResult{});
+  }
+
+  static ZmRef<Zdb_::IOBuf> record(Zdb_::AnyTable *table, unsigned id, Zdb_::VN vn) {
+    using namespace Zdb_;
+    Order order{"IBM", id + 100, "FIX", "latched", id, Side::Buy, {100}, {1}};
+    Builder builder{table->allocBuf(0), table->rowAlign()};
+    auto nested = builder.startNested();
+    auto row = vn == 0 ? table->rowSave(builder, &order) :
+      vn > 0 ? table->rowSaveUpd(builder, &order) : table->rowSaveDel(builder, &order);
+    auto data = builder.endNested(nested, row);
+    builder.finish(saveMsg(builder,
+      saveRecord(builder, table->id(), id, id, vn, 0, data), Msg::Tag::Replication));
+    return saveHdr(builder, table);
+  }
+
+  static void write(Zdb_::AnyTable *table, unsigned id, Zdb_::VN vn = 0) {
+    table->store(0, record(table, id, vn));
+  }
+
+  static bool stored(Zdb_::AnyTable *table, Zdb_::UN un) {
+    using namespace Zdb_;
+    return ZmBlock<RowResult>{}([table, un](auto wake) {
+      table->run(0, [table, un, wake = ZuMv(wake)]() mutable {
+	table->m_storeTbl->recover(0, un, ZuMv(wake));
+      });
+    }).is<RowData>();
+  }
+};
+
+template <typename Base = Zdb>
+class FailureApp : public Base {
+public:
+  ZdbHandler handler() {
+    return {
+      .upFn = [](Zdb *db, ZdbHost *) { ++static_cast<FailureApp *>(db)->ups; },
+      .downFn = [](Zdb *db, bool error) {
+	auto app = static_cast<FailureApp *>(db);
+	++app->downs;
+	app->downFailed = error && db->invoked() && LatchedFailureTest::failed(db);
+	app->pendingWork = false;
+	app->retained = {};
+      }
+    };
+  }
+
+  ZdbRowRef<Order>	retained;
+  unsigned		ups = 0;
+  unsigned		downs = 0;
+  bool			downFailed = false;
+  bool			pendingWork = true;
+};
+
+} // zdbtest
+
+static void writeLatch(Zdb_::VN vn)
+{
+  ZuTestScopeRT(writeLatch);
+  using namespace Zdb_;
+  using zdbtest::LatchedFailureTest;
+  using zdbtest::Order;
+  auto config = cf(true);
+  auto fields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
+  ZiMultiplex mx{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
+  ZmRef<zdbtest::Store> store = new zdbtest::Store{};
+  ZmRef<zdbtest::FailureApp<>> db = new zdbtest::FailureApp<>{};
+  db->init(ZdbCf{fields.zdb.p<const ZfCf::AnyNode *>()}, &mx, db->handler(), store);
+  auto &retained = db->retained;
+  auto first = db->initTable<Order>("o");
+  auto second = db->initTable<Order>("other");
+  ZuCheckRT(mx.start());
+  ZuCheckRT(db->start());
+  bool committed = ZmBlock<bool>{}([table = first.ptr(), &retained](auto wake) {
+    table->run(0, [table, &retained, wake = ZuMv(wake)]() mutable {
+      retained = new ZdbRow<Order>{table, 0};
+      table->insert(retained, [wake = ZuMv(wake)](ZdbRow<Order> *row) mutable {
+	if (!row) { wake(false); return; }
+	new (row->ptr()) Order{"IBM", 1, "FIX", "1", 1, zdbtest::Side::Buy, {100}, {1}};
+	wake(bool(row->commit()));
+      });
+    });
+  });
+  store->sync();
+  ZuCheckRT(committed && LatchedFailureTest::stored(first, 0));
+
+  unsigned calls[6]{}, errors[6]{};
+  bool returnedBuffers = true;
+  store->commitObserve([&calls, &errors, &returnedBuffers](
+    ZuCSpan, IOBuf *original, IOBuf *buf, bool ok) {
+    auto un = record_(msg_(buf->hdr())).get<Msg::ZfField(Record, un)>();
+    returnedBuffers &= un < 6 && buf == original;
+    if (un >= 6) return;
+    ++calls[un];
+    errors[un] += !ok;
+  });
+  auto write = [](AnyTable *table, unsigned id, VN version = 0) {
+    ZmBlock<>{}([table, id, version](auto wake) {
+      table->run(0, [table, id, version, wake = ZuMv(wake)]() mutable {
+	LatchedFailureTest::write(table, id, version);
+	wake();
+      });
+    });
+  };
+
+  ZmSemaphore blocked, resume;
+  db->run([&blocked, &resume]() {
+    blocked.post();
+    resume.wait();
+  });
+  blocked.wait();
+  store->deferWork(true);
+  store->failWrites(!vn);
+  write(first, 1, vn);
+  store->failWrites(false);
+  write(first, 2);
+  write(first, 3);
+  store->deferWork(false);
+  store->performWork(); // includes the store owner barrier
+  write(second, 4); // different table first submitted after detection
+  write(first, 0); // a duplicate must also be rejected
+  store->sync();
+  const bool backlogRejected = returnedBuffers &&
+    calls[0] == 1 && errors[0] == 1 &&
+    calls[1] == 1 && errors[1] == 1 && calls[2] == 1 && errors[2] == 1 &&
+    calls[3] == 1 && errors[3] == 1 && calls[4] == 1 && errors[4] == 1;
+  const bool durable = LatchedFailureTest::stored(first, 0) &&
+    !LatchedFailureTest::stored(first, 1) && !LatchedFailureTest::stored(first, 2) &&
+    !LatchedFailureTest::stored(first, 3) && !LatchedFailureTest::stored(second, 4);
+  resume.post();
+  ZuCheckRT(backlogRejected && durable);
+
+  ZmBlock<>{}([db = db.ptr()](auto wake) { db->run(ZuMv(wake)); });
+  auto late = ZmBlock<ZmRef<IOBuf>>{}([table = first.ptr()](auto wake) {
+    table->run(0, [table, wake = ZuMv(wake)]() mutable {
+      wake(LatchedFailureTest::record(table, 0, 0));
+    });
+  });
+  store->run([table = first.ptr(), late = ZuMv(late)]() mutable {
+    LatchedFailureTest::lateSuccess(table, ZuMv(late));
+  });
+  store->sync();
+  bool remainedFailed = ZmBlock<bool>{}([db = db.ptr()](auto wake) {
+    db->run([db, wake = ZuMv(wake)]() mutable {
+      db->fail();
+      LatchedFailureTest::reactivate(db);
+      wake(LatchedFailureTest::failed(db) && !db->active());
+    });
+  });
+  ZuCheckRT(remainedFailed && db->ups == 1 && db->downs == 1);
+  ZuCheckRT(db->downFailed && !db->pendingWork && !retained);
+  store->commitObserve({});
+
+  ZmSemaphore stopping, stopped, started;
+  bool stopOK = false, startOK = false;
+  store->stopFn([store = store.ptr(), &stopping]() {
+    store->deferCallbacks(true);
+    stopping.post();
+  });
+  db->stop([&stopOK, &stopped](bool ok) { stopOK = ok; stopped.post(); });
+  stopping.wait();
+  store->sync();
+  db->start([&startOK, &started](bool ok) { startOK = ok; started.post(); });
+  const bool restartQueued = db->Engine::state() == ZmEngineState::StartPending;
+  store->stopFn({});
+  store->deferCallbacks(false);
+  store->performCallbacks();
+  stopped.wait();
+  started.wait();
+  ZuCheckRT(restartQueued && stopOK && startOK && db->ups == 2 && db->downs == 1);
+  ZuCheckRT(LatchedFailureTest::stored(first, 0));
+  write(first, 5);
+  store->sync();
+  ZuCheckRT(LatchedFailureTest::stored(first, 5));
+
+  ZuCheckRT(db->stop());
+  ZuCheckRT(db->start());
+  ZuCheckRT(LatchedFailureTest::stored(first, 0) && LatchedFailureTest::stored(first, 5));
+  ZuCheckRT(db->stop());
+  first = {}; second = {};
+  ZuCheckRT(mx.stop());
+  db->final();
+}
+
+static void openLatch()
+{
+  ZuTestScopeRT(openLatch);
+  using zdbtest::LatchedFailureTest;
+  auto config = cf();
+  auto fields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
+  ZiMultiplex mx{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
+  ZmRef<zdbtest::Store> store = new zdbtest::Store{};
+  using App = zdbtest::FailureApp<zdbtest::LiveDB>;
+  ZmRef<App> db = new App{};
+  unsigned reads = 0, writes = 0, starts = 0, opens = 0;
+  bool startOK = true;
+  db->init(ZdbCf{fields.zdb.p<const ZfCf::AnyNode *>()}, &mx, db->handler(), store);
+  auto table = db->initTable<zdbtest::Order>("o");
+  db->sagas({zdbtest::liveSagaDef()});
+  ZmSemaphore opening, started;
+  store->selectFn([&reads](ZuCSpan) { ++reads; });
+  store->writeFn([&writes](ZuCSpan) { ++writes; });
+  store->openFn([store = store.ptr(), &opening, &opens](ZuCSpan) {
+    if (++opens != 3) return; // application table, saga and saga_step
+    store->deferCallbacks(true);
+    opening.post();
+  });
+  ZuCheckRT(mx.start());
+  db->start([&startOK, &starts, &started](bool ok) {
+    startOK = ok; ++starts; started.post();
+  });
+  opening.wait();
+  store->fail(ZeEXCEPT(Fatal, "ZdbTest", "injected store failure during open"));
+  store->sync();
+  const bool latched = ZmBlock<bool>{}([db = db.ptr()](auto wake) {
+    db->run([db, wake = ZuMv(wake)]() mutable {
+      wake(LatchedFailureTest::failed(db) &&
+	db->Engine::state() == ZmEngineState::Starting &&
+	db->state() == Zdb_::HostState::Initialized);
+    });
+  });
+  store->deferCallbacks(false);
+  store->performCallbacks();
+  started.wait();
+  ZuCheckRT(latched && !startOK && starts == 1);
+  ZuCheckRT(opens == 3 && !db->ups && !reads && !writes);
+  store->openFn({});
+  ZuCheckRT(db->start());
+  ZuCheckRT(db->ups == 1);
+  ZuCheckRT(db->stop());
+  table = {};
+  ZuCheckRT(mx.stop());
+  db->final();
+}
+
+static void electionLatch(bool pendingStop)
+{
+  ZuTestScopeRT(electionLatch);
+  using zdbtest::LatchedFailureTest;
+  auto config = cf(false, true);
+  auto fields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
+  ZiMultiplex mx{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
+  ZmRef<zdbtest::Store> store = new zdbtest::Store{};
+  ZmRef<zdbtest::FailureApp<>> db = new zdbtest::FailureApp<>{};
+  unsigned writes = 0, starts = 0, stops = 0;
+  bool startOK = false, stopOK = false;
+  db->init(ZdbCf{fields.zdb.p<const ZfCf::AnyNode *>()}, &mx, db->handler(), store);
+  // Keep both registered hosts and drive the election without live peers.
+  LatchedFailureTest::disableListener(db);
+  auto table = db->initTable<zdbtest::Order>("o");
+  ZdbHost *peer = nullptr;
+  db->allHosts([self = db->self(), &peer](ZdbHost *host) {
+    if (host != self) peer = host;
+  });
+  ZuCheckRT(peer);
+  ZmSemaphore opening, started, stopped;
+  store->openFn([store = store.ptr(), &opening](ZuCSpan) {
+    store->deferCallbacks(true);
+    opening.post();
+  });
+  store->writeFn([&writes](ZuCSpan) { ++writes; });
+  ZuCheckRT(mx.start());
+  auto start = [&startOK, &starts, &started](bool ok) {
+    startOK = ok; ++starts; started.post();
+  };
+  db->start(start);
+  opening.wait();
+  ZmBlock<>{}([db = db.ptr()](auto wake) { db->run(ZuMv(wake)); });
+  store->deferCallbacks(false);
+  store->performCallbacks();
+  auto stop = [&stopOK, &stops, &stopped](bool ok) {
+    stopOK = ok; ++stops; stopped.post();
+  };
+  const bool interrupted = ZmBlock<bool>{}([
+    db = db.ptr(), table = table.ptr(), peer, pendingStop, &stop
+  ](auto wake) {
+    db->run([db, table, peer, pendingStop, &stop, wake = ZuMv(wake)]() mutable {
+      const bool electing = db->state() == Zdb_::HostState::Electing;
+      if (pendingStop) db->stop(stop);
+      db->fail();
+      db->fail();
+      LatchedFailureTest::finishElection(db);
+      wake(electing && LatchedFailureTest::failed(db) &&
+	LatchedFailureTest::blocksReplication(db, table, peer));
+    });
+  });
+  started.wait();
+  bool heldUntilStop = true;
+  if (!pendingStop) {
+    heldUntilStop = ZmBlock<bool>{}([db = db.ptr()](auto wake) {
+      db->run([db, wake = ZuMv(wake)]() mutable {
+	wake(LatchedFailureTest::failed(db) && db->state() == Zdb_::HostState::Inactive);
+      });
+    });
+    db->stop(stop);
+  }
+  stopped.wait();
+  ZuCheckRT(interrupted && heldUntilStop && startOK && starts == 1 &&
+    stopOK && stops == 1);
+  ZuCheckRT(!db->ups && !writes);
+
+  db->start(start);
+  opening.wait();
+  ZmBlock<>{}([db = db.ptr()](auto wake) { db->run(ZuMv(wake)); });
+  store->deferCallbacks(false);
+  store->performCallbacks();
+  db->run([db = db.ptr()]() { LatchedFailureTest::finishElection(db); });
+  started.wait();
+  store->openFn({});
+  ZuCheckRT(startOK && starts == 2 && db->ups == 1);
+  ZuCheckRT(db->stop());
+  table = {};
+  ZuCheckRT(mx.stop());
+  db->final();
+}
+
+static void independentLatch(bool coreOnly)
+{
+  ZuTestScopeRT(independentLatch);
+  using zdbtest::LatchedFailureTest;
+  auto config = cf();
+  auto fields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
+  ZiMultiplex mx{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
+  ZmRef<zdbtest::Store> store = new zdbtest::Store{};
+  ZmRef<zdbtest::FailureApp<>> db = new zdbtest::FailureApp<>{};
+  db->init(ZdbCf{fields.zdb.p<const ZfCf::AnyNode *>()}, &mx, db->handler(), store);
+  auto table = db->initTable<zdbtest::Order>("o");
+  ZuCheckRT(mx.start());
+  ZuCheckRT(db->start());
+  if (!coreOnly) {
+    store->fail(ZeEXCEPT(Fatal, "ZdbTest", "injected runtime store failure"));
+    store->sync();
+  }
+  const bool latched = ZmBlock<bool>{}([
+    db = db.ptr(), table = table.ptr(), coreOnly
+  ](auto wake) {
+    db->run([db, table, coreOnly, wake = ZuMv(wake)]() mutable {
+      if (coreOnly) db->fail();
+      const bool blocked = LatchedFailureTest::blocksReplication(db, table, db->self());
+      LatchedFailureTest::reactivate(db);
+      LatchedFailureTest::write(table, 1);
+      wake(blocked && LatchedFailureTest::failed(db) && !db->active());
+    });
+  });
+  store->sync();
+  ZuCheckRT(latched && db->ups == 1 && db->downs == 1 && db->downFailed);
+  ZuCheckRT(LatchedFailureTest::stored(table, 1) == coreOnly);
+  ZuCheckRT(!LatchedFailureTest::stored(table, 20));
+  store->failStop();
+  ZuCheckRT(!db->stop());
+  ZuCheckRT(!db->start());
+  ZuCheckRT(ZmBlock<bool>{}([db = db.ptr()](auto wake) {
+    db->run([db, wake = ZuMv(wake)]() mutable { wake(LatchedFailureTest::failed(db)); });
+  }));
+  // The mock failed before closing. Retire it explicitly for fixture teardown.
+  ZmBlock<Zdb_::StopResult>{}([store = store.ptr()](auto wake) {
+    store->stop(ZuMv(wake));
+  });
+  table = {};
+  ZuCheckRT(mx.stop());
+  db->final();
+}
+
 static void admission()
 {
   ZuTestScope(admission);
@@ -2913,6 +3310,14 @@ int main(int argc, char **argv)
   ZuTestCall(scanFail, true, false);
   ZuTestCall(scanFail, false, true);
   ZuTestCall(scanFail, true, true);
+  ZuTestCall(writeLatch, 0);
+  ZuTestCall(writeLatch, 1);
+  ZuTestCall(writeLatch, -1);
+  ZuTestCall(openLatch);
+  ZuTestCall(electionLatch, false);
+  ZuTestCall(electionLatch, true);
+  ZuTestCall(independentLatch, false);
+  ZuTestCall(independentLatch, true);
   ZuTestCall(admission);
   ZuTestCall(requiredAdmission);
   ZuTestCall(payloadAdmission, 0);

@@ -164,19 +164,27 @@ void Store::start(StartFn fn)
   // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
 
   m_mx->push([this, fn = ZuMv(fn)]() mutable {
+    if (m_conn || m_failed) {
+      fn(StartResult{ZeEXCEPT(Error, "ZdbPQ", "PostgreSQL store has not stopped")});
+      return;
+    }
     m_stopping = false;
     m_startState.reset();
     m_sizeBytes = 0;
-    m_sizeOpening = m_sizeMissing = 0;
+    m_sizeOpening = 0;
     m_sizeDirty = m_sizeValid = false;
     m_startFn = ZuMv(fn);
     m_stopFn = StopFn{};
     m_eventLoop.init(m_mx, m_sid,
-      [fn = m_failFn](ZiEvent::Exception e) mutable { fn(ZuMv(e)); });
-    if (!start_()) {
-      start_failed(false, ZeEXCEPT(Fatal, "ZdbPQ", "PostgreSQL start() failed"));
+      [this, generation = ++m_loopGeneration](ZeException e) {
+	loopFailed(generation, ZuMv(e));
+      });
+    auto e = start_();
+    if (!!e) {
+      start_failed(false, ZuMv(e));
       return;
     }
+    m_loopSetup = true;
     m_eventLoop.start(
       ZiEvent::StartFn{
 	this,
@@ -196,7 +204,8 @@ void Store::start(StartFn fn)
 	      ZeEXCEPT(Fatal, "ZdbPQ", "ZiEventLoop::addSocket() failed"));
 	    return;
 	  }
-	  store->getOIDs();
+	  store->m_loopSetup = false;
+	  if (!store->m_terminal) store->getOIDs();
 	}});
   }, m_sid);
 }
@@ -206,6 +215,78 @@ static ZeString connError(PGconn *conn)
   ZeString error = PQerrorMessage(conn);
   error.chomp();
   return error;
+}
+
+static ZeException transportError(PGconn *conn, ZuCSpan operation)
+{
+  return ZeEXCEPT(Fatal, "ZdbPQ", ([operation, e = connError(conn)](auto &s) {
+    s << operation << " failed: " << e;
+  }));
+}
+
+void Store::loopFailed(uint64_t generation, ZeException e)
+{
+  if (m_mx->invoked(m_sid)) {
+    if (generation != m_loopGeneration || m_terminal) return;
+    if (m_loopSetup) {
+      // Loop creation and socket registration also return a failure result.
+      m_failed = true;
+      if (!m_startError) m_startError = ZuMv(e);
+      return;
+    }
+    if (!latchTerminal()) return;
+    m_mx->push([store = ZmRef<Store>{this}, generation, e = ZuMv(e)]() mutable {
+      store->drainFailed(generation, ZuMv(e));
+    }, m_sid);
+    return;
+  }
+  // An off-thread error comes from the scheduler wake. A run() here would
+  // attempt the same wake again while it is still failing.
+  m_mx->push([store = ZmRef<Store>{this}, generation, e = ZuMv(e)]() mutable {
+    store->loopFailed_(generation, ZuMv(e));
+  }, m_sid);
+}
+
+void Store::loopFailed_(uint64_t generation, ZeException e)
+{
+  ZmAssert(m_mx->invoked(m_sid));
+  if (generation == m_loopGeneration && latchTerminal())
+    drainFailed(generation, ZuMv(e));
+}
+
+bool Store::latchTerminal()
+{
+  ZmAssert(m_mx->invoked(m_sid));
+  if (!m_conn || m_terminal || m_eventLoop.stopping()) return false;
+  m_failed = m_terminal = true;
+  m_sizeValid = false;
+  return true;
+}
+
+void Store::terminalFailed(ZeException e)
+{
+  if (!latchTerminal()) return;
+  // Leave the active libpq call and its request node before retiring queues.
+  run([store = ZmRef<Store>{this}, generation = m_loopGeneration, e = ZuMv(e)]() mutable {
+    store->drainFailed(generation, ZuMv(e));
+  });
+}
+
+void Store::drainFailed(uint64_t generation, ZeException e)
+{
+  ZmAssert(m_mx->invoked(m_sid));
+  if (generation != m_loopGeneration || !m_terminal) return;
+  while (auto work = m_sent.shift())
+    if (!work->data().is<Work::Start>()) failed(work, e);
+  while (auto work = m_queue.shift())
+    if (!work->data().is<Work::Start>()) failed(work, e);
+
+  if (m_startFn) {
+    start_failed(true, ZuMv(e));
+    return;
+  }
+  if (m_failFn) m_failFn(ZuMv(e));
+  if (m_stopFn) stop_();
 }
 
 static void notice_(void *this_, const PGresult *res) {
@@ -223,46 +304,30 @@ void Store::notice(const PGresult *res) {
     auto event = ZeEXCEPT(Fatal, "ZdbPQ", ([msg = ZuMv(msg), e](auto &s, const auto &) {
       s << msg << " (" << e << ')';
     }));
-    m_failFn(ZuMv(event));
+    terminalFailed(ZuMv(event));
+    return;
   }
 
   ZiLOG(Info, "ZdbPQ", ([msg = ZuMv(msg)](auto &s) { s << msg; }));
 }
 
-bool Store::start_()
+ZeException Store::start_()
 {
-  // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
-
   m_conn = PQconnectdb(m_connect);
-
-  if (!m_conn || PQstatus(m_conn) != CONNECTION_OK) {
-    ZiLOG(Fatal, "ZdbPQ", ([e = connError(m_conn)](auto &s) {
-      s << "PQconnectdb() failed: " << e;
-    }));
-    return false;
-  }
-
-  PQsetNoticeReceiver(m_conn, notice_, this);
+  if (!m_conn || PQstatus(m_conn) != CONNECTION_OK)
+    return transportError(m_conn, "PQconnectdb()");
 
   m_connFD = PQsocket(m_conn);
 
-  if (PQsetnonblocking(m_conn, 1) != 0) {
-    ZiLOG(Fatal, "ZdbPQ", ([e = connError(m_conn)](auto &s) {
-      s << "PQsetnonblocking() failed: " << e;
-    }));
-    return false;
-  }
+  if (PQsetnonblocking(m_conn, 1) != 0)
+    return transportError(m_conn, "PQsetnonblocking()");
 
-  if (PQenterPipelineMode(m_conn) != 1) {
-    ZiLOG(Fatal, "ZdbPQ", ([e = connError(m_conn)](auto &s) {
-      s << "PQenterPipelineMode() failed: " << e;
-    }));
-    return false;
-  }
+  if (PQenterPipelineMode(m_conn) != 1)
+    return transportError(m_conn, "PQenterPipelineMode()");
 
+  PQsetNoticeReceiver(m_conn, notice_, this);
   m_syncSRM = false;
-
-  return true;
+  return {};
 }
 
 void Store::stop(StopFn fn)
@@ -270,9 +335,14 @@ void Store::stop(StopFn fn)
   // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
 
   run([this, fn = ZuMv(fn)]() mutable {
+    if (!m_conn) {
+      if (fn) fn(StopResult{});
+      return;
+    }
     m_stopFn = ZuMv(fn);
     m_stopping = true; // store-thread admission fence
-    enqueue(Work::Stop{});
+    if (m_terminal) stop_();
+    else enqueue(Work::Stop{});
   });
 }
 
@@ -291,13 +361,12 @@ void Store::stop_0()
   m_eventLoop.stop(ZiEvent::StopFn{
     this,
     [](Store *store, ZiEvent::StopResult) {
-      // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { s << "pushing stop_1()"; }));
-
-      store->stop_1();
-
-      StopFn stopFn = ZuMv(store->m_stopFn);
-      store->m_stopFn = StopFn{};
-      if (stopFn) stopFn(StopResult{});
+      // The loop's last wake can queue a notification behind this callback.
+      store->m_mx->push([store]() {
+	store->stop_1();
+	StopFn stopFn = ZuMv(store->m_stopFn);
+	if (stopFn) stopFn(StopResult{});
+      }, store->m_sid);
     }});
 }
 
@@ -305,14 +374,17 @@ void Store::stop_1()
 {
   // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
 
+  StoreTbls::CIter iter{*m_storeTbls};
+  while (auto table = iter()) table->connectionClosed();
+
   // close PG connection
   if (m_conn) {
     PQfinish(m_conn);
     m_conn = nullptr;
     m_connFD = -1;
   }
-  StoreTbls::CIter iter{*m_storeTbls};
-  while (auto table = iter()) table->connectionClosed();
+  m_stopping = true;
+  m_failed = m_terminal = false;
 }
 
 void Store::wake()
@@ -325,6 +397,13 @@ static bool isSync(Work::Queue::Node *work)
   if (!work) return false;
   const auto &task = work->data();
   return task.is<Work::TblQuery>() ? task.p<Work::TblQuery>().sync : false;
+}
+
+static bool mayWrite(const Work::Task &task)
+{
+  if (!task.is<Work::TblQuery>()) return task.is<Work::Start>();
+  const auto &query = task.p<Work::TblQuery>().query;
+  return query.is<Work::Open>() || query.is<Work::Write>();
 }
 
 static bool isSRM(Work::Queue::Node *work)
@@ -353,21 +432,20 @@ void Store::recv()
 {
   // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
 
-  if (m_eventLoop.stopping()) return;
+  if (m_eventLoop.stopping() || m_terminal || !m_conn) return;
   bool stop = false;
 
   bool consumed;
   do {
     consumed = false;
     if (!PQconsumeInput(m_conn)) {
-      ZiLOG(Fatal, "ZdbPQ", ([e = connError(m_conn)](auto &s) {
-	s << "PQconsumeInput() failed: " << e;
-      }));
+      terminalFailed(transportError(m_conn, "PQconsumeInput()"));
       return;
     }
+    if (m_terminal) return;
     if (!PQisBusy(m_conn)) {
       PGresult *res = PQgetResult(m_conn);
-      while (res) {
+      while (res && !m_terminal) {
 	consumed = true;
 	if (auto pending = m_sent.headNode())
 	  switch (PQresultStatus(res)) { // ExecStatusType
@@ -386,31 +464,42 @@ void Store::recv()
 	    case PGRES_PIPELINE_SYNC: // pipeline sync
 	      if (m_syncSRM) { m_syncSRM = false; setSRM(); }
 	      break;
-	    case PGRES_NONFATAL_ERROR: // notice / warning
-	      failed(pending, ZeEXCEPT(Error, "ZdbPQ",
-		  ([e = connError(m_conn)](auto &s, const auto &) {
-		    s << "PQgetResult() query: " << e;
-		  })));
-	      break;
-	    case PGRES_FATAL_ERROR: // query failed
-	      failed(pending, ZeEXCEPT(Fatal, "ZdbPQ",
-		  ([e = connError(m_conn)](auto &s, const auto &) {
-		    s << "PQgetResult() query: " << e;
-		  })));
-	      break;
+	    case PGRES_EMPTY_QUERY:
+	    case PGRES_BAD_RESPONSE:
+	    case PGRES_NONFATAL_ERROR:
+	    case PGRES_FATAL_ERROR:
+	    case PGRES_PIPELINE_ABORTED: {
+	      ZeString message{PQresultErrorMessage(res)};
+	      message.chomp();
+	      if (!message) message = PQresStatus(PQresultStatus(res));
+	      auto e = ZeEXCEPT(Fatal, "ZdbPQ", ([message = ZuMv(message)](auto &s) {
+		s << "PostgreSQL query failed: " << message;
+	      }));
+	      if (PQstatus(m_conn) != CONNECTION_OK)
+		terminalFailed(ZuMv(e));
+	      else
+		failed(pending, ZuMv(e));
+	    } break;
 	    default: // ignore everything else
 	      break;
 	  }
 	PQclear(res);
-	if (PQisBusy(m_conn)) break; // nothing more to read (for now)
+	res = nullptr;
+	if (m_terminal || m_eventLoop.stopping()) return;
+	if (PQisBusy(m_conn)) goto done; // nothing more to read (for now)
 	res = PQgetResult(m_conn);
+      }
+      if (m_terminal) {
+	if (res) PQclear(res);
+	return;
       }
       if (!res) { // PQgetResult() returned nullptr, i.e. query completed
 	if (auto pending = m_sent.headNode()) {
 	  rcvd(pending, nullptr);
 	  bool syncing = isSync(pending);
 	  m_sent.shift();
-	  stop = stopping() && !m_queue.count_() && !m_sent.count_();
+	  if (m_terminal || m_eventLoop.stopping()) return;
+	  stop = m_stopFn && !m_queue.count_() && !m_sent.count_();
 	  if (!stop && isSRM(m_sent.headNode())) {
 	    if (syncing)
 	      m_syncSRM = true;
@@ -422,8 +511,10 @@ void Store::recv()
     }
   } while (consumed);
 
+done:
   publishSize();
   if (stop) stop_0();
+  else if (m_failed && m_queue.count_()) send();
 }
 
 void Store::rcvd(Work::Queue::Node *work, PGresult *res)
@@ -470,35 +561,38 @@ void Store::failed(Work::Queue::Node *work, ZeException e)
 
   using namespace Work;
 
+  bool first = !m_failed;
+  m_failed = true;
   switch (work->data().type()) {
     case Task::Index<Start>{}:
-      if (m_startState.phase() != StartState::Size) start_failed(true, ZuMv(e));
-      break;
+      start_failed(true, ZuMv(e));
+      return;
     case Task::Index<TblQuery>{}: {
       auto &tblQuery = work->data().p<TblQuery>();
       switch (tblQuery.query.type()) {
 	case Query::Index<Open>{}:
-	  if (tblQuery.tbl->m_openState.phase() != OpenState::Size)
-	    tblQuery.tbl->open_failed(ZuMv(e));
-	  break;
+	  tblQuery.tbl->open_failed(ZuMv(e));
+	  return;
 	case Query::Index<Count>{}:
-	  tblQuery.tbl->count_failed(tblQuery.query.p<Count>(), ZuMv(e));
+	  tblQuery.tbl->count_failed(tblQuery.query.p<Count>(), e);
 	  break;
 	case Query::Index<Select>{}:
-	  tblQuery.tbl->select_failed(tblQuery.query.p<Select>(), ZuMv(e));
+	  tblQuery.tbl->select_failed(tblQuery.query.p<Select>(), e);
 	  break;
 	case Query::Index<Find>{}:
-	  tblQuery.tbl->find_failed(tblQuery.query.p<Find>(), ZuMv(e));
+	  tblQuery.tbl->find_failed(tblQuery.query.p<Find>(), e);
 	  break;
 	case Query::Index<Recover>{}:
-	  tblQuery.tbl->recover_failed(tblQuery.query.p<Recover>(), ZuMv(e));
+	  tblQuery.tbl->recover_failed(tblQuery.query.p<Recover>(), e);
 	  break;
 	case Query::Index<Write>{}:
 	  tblQuery.tbl->write_failed(tblQuery.query.p<Write>(), ZuMv(e));
-	  break;
+	  return;
       }
     } break;
+    default: return;
   }
+  if (first && m_failFn) m_failFn(ZuMv(e));
 }
 
 // send() is called after every enqueue to prevent starvation; sequence is:
@@ -512,13 +606,17 @@ void Store::send()
 {
   // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
 
-  if (m_eventLoop.stopping()) return;
+  if (m_eventLoop.stopping() || m_terminal || !m_conn) return;
   int sendState = SendState::Unsent;
 
   using namespace Work;
 
   // the queue includes queries and non-query tasks such as Start, Stop
   while (auto work = m_queue.shift()) {
+    if (m_failed && mayWrite(work->data())) {
+      failed(work, ZeEXCEPT(Error, "ZdbPQ", "PostgreSQL store has failed"));
+      continue;
+    }
     switch (work->data().type()) {
       case Task::Index<Start>{}:
 	sendState = start_send();
@@ -550,6 +648,16 @@ void Store::send()
 	}
       } break;
     }
+    if (m_terminal ||
+	(sendState == SendState::Again && PQstatus(m_conn) != CONNECTION_OK)) {
+      // Make the current request visible to the deferred terminal drain.
+      if (sendState >= SendState::Sent) m_sent.pushNode(ZuMv(work).release());
+      else if (sendState == SendState::Again) m_queue.unshiftNode(ZuMv(work).release());
+      if (!m_terminal)
+	terminalFailed(transportError(m_conn, "PostgreSQL query send"));
+      return;
+    }
+    if (m_eventLoop.stopping()) return;
     if (sendState != SendState::Unsent) {
       if (sendState != SendState::Again) {
 	if (!m_sent.count_() && isSRM(work)) setSRM();
@@ -560,34 +668,29 @@ void Store::send()
     }
   }
 
+  if (m_terminal) return;
   // server-side flush or sync as required by the last sent query
   switch (sendState) {
     case SendState::Flush:
       if (PQsendFlushRequest(m_conn) != 1) {
-	ZiLOG(Fatal, "ZdbPQ", ([e = connError(m_conn)](auto &s) {
-	  s << "PQsendFlushRequest() failed: " << e;
-	}));
+	terminalFailed(transportError(m_conn, "PQsendFlushRequest()"));
 	return;
       }
       break;
     case SendState::Sync:
       if (PQpipelineSync(m_conn) != 1) {
-	ZiLOG(Fatal, "ZdbPQ", ([e = connError(m_conn)](auto &s) {
-	  s << "PQsendFlushRequest() failed: " << e;
-	}));
+	terminalFailed(transportError(m_conn, "PQpipelineSync()"));
 	return;
       }
       break;
   }
 
   // client-side flush unless already performed by PQpipelineSync()
-  if (sendState != SendState::Sync) {
+  if (!m_terminal && sendState != SendState::Sync) {
     // ... PQflush() regardless, to ensure client-side send buffer drainage
     // and correct write-readiness signalling through ZiEventLoop
     if (PQflush(m_conn) < 0) {
-      ZiLOG(Fatal, "ZdbPQ", ([e = connError(m_conn)](auto &s) {
-	s << "PQflush() failed: " << e;
-      }));
+      terminalFailed(transportError(m_conn, "PQflush()"));
       return;
     }
   }
@@ -631,13 +734,20 @@ void Store::start_failed(bool running, ZeException e)
 {
   // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
 
+  if (m_startState.phase() == StartState::Started) return;
+  m_failed = true;
+  m_stopping = true;
+  m_sizeValid = false;
+  m_loopSetup = false;
   m_startState.phase(StartState::Started);
   m_startState.setFailed();
 
   if (running) {
     m_eventLoop.stop(
       [store = this, e = ZuMv(e)](ZiEvent::StopResult) mutable {
-	store->start_failed_(ZuMv(e));
+	store->m_mx->push([store, e = ZuMv(e)]() mutable {
+	  store->start_failed_(ZuMv(e));
+	}, store->m_sid);
       });
     return;
   }
@@ -647,10 +757,12 @@ void Store::start_failed(bool running, ZeException e)
 
 void Store::start_failed_(ZeException e)
 {
+  m_queue.clean();
+  m_sent.clean();
   stop_1();
 
+  if (!!m_startError) e = ZuMv(m_startError);
   auto startFn = ZuMv(m_startFn);
-  m_startFn = StartFn{};
   if (startFn) startFn(StartResult{ZuMv(e)});
 }
 
@@ -1014,24 +1126,38 @@ int Store::size_send()
     "pg_catalog.pg_total_relation_size('zdb.mrd'::regclass)", Tuple{});
 }
 
-static bool loadSize(PGresult *res, int column, uint64_t &bytes)
+bool Store::loadSize(PGresult *res, uint64_t &bytes)
 {
-  if (PQgetisnull(res, 0, column) ||
-      PQgetlength(res, 0, column) != sizeof(UInt64)) return false;
-  bytes = uint64_t(reinterpret_cast<const UInt64 *>(PQgetvalue(res, 0, column))->v);
+  constexpr Oid Int8OID = 20;
+  if (PQntuples(res) != 1 || PQnfields(res) != 1 ||
+      PQftype(res, 0) != Int8OID || PQfformat(res, 0) != 1 ||
+      PQgetisnull(res, 0, 0) || PQgetlength(res, 0, 0) != sizeof(Int64))
+    return false;
+  auto value = int64_t(reinterpret_cast<const Int64 *>(PQgetvalue(res, 0, 0))->v);
+  if (value < 0) return false;
+  bytes = uint64_t(value);
   return true;
 }
 
 void Store::size_rcvd(PGresult *res)
 {
-  if (!res) {
-    publishSize();
+  if (res) {
+    if (!m_sizeValid && loadSize(res, m_sizeBytes)) {
+      m_sizeValid = true;
+      return;
+    }
+  } else if (m_sizeValid) {
+    // A restart must preserve the previous complete table observation
+    // until the next opening batch has measured its tables.
+    if (!m_storeTbls->count_()) {
+      m_sizeDirty = true;
+      publishSize();
+    }
     started();
     return;
   }
-  m_sizeValid = PQntuples(res) == 1 && PQnfields(res) == 1 &&
-    loadSize(res, 0, m_sizeBytes);
-  m_sizeDirty = m_sizeValid;
+  start_failed(true,
+    ZeEXCEPT(Fatal, "ZdbPQ", "Invalid PostgreSQL metadata size result"));
 }
 
 void Store::sizeChanged(uint64_t removed, uint64_t added)
@@ -1042,7 +1168,7 @@ void Store::sizeChanged(uint64_t removed, uint64_t added)
 
 void Store::publishSize()
 {
-  if (!m_sizeDirty || !m_sizeValid || m_sizeOpening || m_sizeMissing) return;
+  if (!m_sizeDirty || !m_sizeValid || m_sizeOpening) return;
   if (auto time = Zm::monotonicNS()) {
     m_size.set(m_sizeBytes, time);
     m_sizeDirty = false;
@@ -1063,10 +1189,10 @@ void Store::open(
     fields = ZuMv(fields), keyFields = ZuMv(keyFields),
     schema, bufAllocFn = ZuMv(bufAllocFn), openFn = ZuMv(openFn)
   ]() mutable {
-    if (stopping()) {
+    if (m_failed || stopping() || m_startFn) {
       openFn(OpenResult{ZeEXCEPT(Error, "ZdbPQ",
 	  ([id = ZuMv(id)](auto &s, const auto &) {
-	    s << "open(" << id << ") failed - DB shutdown in progress";
+	    s << "open(" << id << ") failed - store unavailable";
 	  }))});
       return;
     }
@@ -1502,6 +1628,9 @@ void StoreTbl::open_failed(Event e)
 {
   // ZiLOG(Debug, "ZdbPQ", ([](auto &s) { }));
 
+  if (!m_openFn) return;
+  m_store->m_failed = true;
+  m_store->m_sizeValid = false;
   m_openState.phase(OpenState::Opened);
   m_openState.setFailed();
   m_fieldMap.clean();
@@ -2460,25 +2589,20 @@ int StoreTbl::sizeOpen_send()
 
 void StoreTbl::sizeOpen_rcvd(PGresult *res)
 {
-  if (res) {
-    uint64_t size;
-    if (PQntuples(res) == 1 && PQnfields(res) == 1 && loadSize(res, 0, size)) {
-      m_store->sizeChanged(m_sizeBytes, size);
-      m_sizeBytes = size;
-      m_sizeObserved = true;
-    }
+  if (!res && m_sizeObserved) {
+    opened();
     return;
   }
-
-  // An unavailable measurement cannot fail the table open or turn a partial
-  // footprint into the next baseline. Keep the last published observation.
-  bool unavailable = !m_sizeObserved;
-  if (m_sizeUnavailable != unavailable) {
-    m_sizeUnavailable = unavailable;
-    if (unavailable) ++m_store->m_sizeMissing;
-    else --m_store->m_sizeMissing;
+  uint64_t size;
+  if (res && !m_sizeObserved && Store::loadSize(res, size)) {
+    m_store->sizeChanged(m_sizeBytes, size);
+    m_sizeBytes = size;
+    m_sizeObserved = true;
+    return;
   }
-  opened();
+  open_failed(ZeEXCEPT(Fatal, "ZdbPQ", ([id = m_id_](auto &s) {
+    s << "Invalid PostgreSQL relation size result for table " << id;
+  })));
 }
 
 void StoreTbl::close(CloseFn fn)
@@ -2501,9 +2625,9 @@ void StoreTbl::count(KeyID keyID, ZmRef<IOBuf> buf, CountFn countFn)
   m_store->run([
     this, keyID, buf = ZuMv(buf), countFn = ZuMv(countFn)
   ]() mutable {
-    if (m_store->stopping()) {
+    if (m_store->m_terminal || m_store->stopping()) {
       countFn(CountResult{ZeEXCEPT(Error, "ZdbPQ", ([id = m_id](auto &s, const auto &) {
-	s << "count(" << id << ") failed - DB shutdown in progress";
+	s << "count(" << id << ") failed - store unavailable";
       }))});
       return;
     }
@@ -2529,9 +2653,9 @@ void StoreTbl::select(
     this, selectRow, selectNext, inclusive,
     keyID, buf = ZuMv(buf), limit, tupleFn = ZuMv(tupleFn)
   ]() mutable {
-    if (m_store->stopping()) {
+    if (m_store->m_terminal || m_store->stopping()) {
       tupleFn(TupleResult{ZeEXCEPT(Error, "ZdbPQ", ([id = m_id](auto &s, const auto &) {
-	s << "select(" << id << ") failed - DB shutdown in progress";
+	s << "select(" << id << ") failed - store unavailable";
       }))});
       return;
     }
@@ -2594,7 +2718,7 @@ void StoreTbl::count_rcvd(Work::Count &count, PGresult *res)
 
   // PGgetResult() returns null after the result already delivered above.
   // Unlike select(), count() is a one-shot callback and has no EOR callback.
-  if (!res) return;
+  if (!res || !count.countFn) return;
 
   if (PQntuples(res) != 1 ||
       PQnfields(res) != 1 ||
@@ -2606,13 +2730,14 @@ void StoreTbl::count_rcvd(Work::Count &count, PGresult *res)
     return;
   }
 
-  count.countFn(CountResult{CountData{
+  auto countFn = ZuMv(count.countFn);
+  countFn(CountResult{CountData{
     .count = uint64_t(int64_t(reinterpret_cast<const Int64 *>(PQgetvalue(res, 0, 0))->v))
   }});
 }
 void StoreTbl::count_failed(Work::Count &count, ZeException e)
 {
-  count.countFn(CountResult{ZuMv(e)});
+  if (auto countFn = ZuMv(count.countFn)) countFn(CountResult{ZuMv(e)});
 }
 
 int StoreTbl::select_send(Work::Select &select)
@@ -2646,8 +2771,10 @@ void StoreTbl::select_rcvd(Work::Select &select, PGresult *res)
 {
   // ZiLOG(Debug, "ZdbPQ", ([v = m_openState.v](auto &s) { s << ZuBoxed(v).hex(); }));
 
+  if (!select.tupleFn) return;
   if (!res) {
-    select.tupleFn(TupleResult{});
+    auto tupleFn = ZuMv(select.tupleFn);
+    tupleFn(TupleResult{});
     return;
   }
 
@@ -2703,7 +2830,7 @@ ZmRef<IOBuf> StoreTbl::select_save(
 }
 void StoreTbl::select_failed(Work::Select &select, ZeException e)
 {
-  select.tupleFn(TupleResult{ZuMv(e)});
+  if (auto tupleFn = ZuMv(select.tupleFn)) tupleFn(TupleResult{ZuMv(e)});
 }
 
 void StoreTbl::find(KeyID keyID, ZmRef<IOBuf> buf, RowFn rowFn)
@@ -2714,9 +2841,9 @@ void StoreTbl::find(KeyID keyID, ZmRef<IOBuf> buf, RowFn rowFn)
 
   m_store->run(
     [this, keyID, buf = ZuMv(buf), rowFn = ZuMv(rowFn)]() mutable {
-      if (m_store->stopping()) {
+      if (m_store->m_terminal || m_store->stopping()) {
 	rowFn(RowResult{ZeEXCEPT(Error, "ZdbPQ", ([id = m_id](auto &s, const auto &) {
-	  s << "find(" << id << ") failed - DB shutdown in progress";
+	  s << "find(" << id << ") failed - store unavailable";
 	}))});
 	return;
       }
@@ -2750,7 +2877,10 @@ template <bool Recovery>
 void StoreTbl::find_rcvd_(RowFn &rowFn, bool &found, PGresult *res)
 {
   if (!res) {
-    if (!found) rowFn(RowResult{});
+    if (!found) {
+      auto fn = ZuMv(rowFn);
+      fn(RowResult{});
+    }
     return;
   }
 
@@ -2802,12 +2932,13 @@ void StoreTbl::find_rcvd_(RowFn &rowFn, bool &found, PGresult *res)
     }
     // res can go out of scope now - everything is saved in buf
     RowResult result{RowData{.buf = ZuMv(buf)}};
-    rowFn(ZuMv(result));
     found = true;
+    rowFn(ZuMv(result));
   }
   return;
 
 inconsistent:
+  if (found) return;
   if constexpr (!Recovery)
     find_failed_(ZuMv(rowFn),
       ZeEXCEPT(Error, "ZdbPQ", ([id = m_id_](auto &s, const auto &) {
@@ -2839,12 +2970,11 @@ ZmRef<IOBuf> StoreTbl::find_save(ZuSpan<const Value> tuple)
 }
 void StoreTbl::find_failed(Work::Find &find, ZeException e)
 {
-  find_failed_(ZuMv(find.rowFn), ZuMv(e));
+  if (!find.found) find_failed_(ZuMv(find.rowFn), ZuMv(e));
 }
 void StoreTbl::find_failed_(RowFn rowFn, ZeException e)
 {
-  RowResult result{ZuMv(e)};
-  rowFn(ZuMv(result));
+  if (rowFn) rowFn(RowResult{ZuMv(e)});
 }
 
 void StoreTbl::recover(Shard shard, UN un, RowFn rowFn)
@@ -2852,9 +2982,9 @@ void StoreTbl::recover(Shard shard, UN un, RowFn rowFn)
   using namespace Work;
 
   m_store->run([this, shard, un, rowFn = ZuMv(rowFn)]() mutable {
-    if (m_store->stopping()) {
+    if (m_store->m_terminal || m_store->stopping()) {
       rowFn(RowResult{ZeEXCEPT(Error, "ZdbPQ", ([id = m_id](auto &s, const auto &) {
-	s << "recover(" << id << ") failed - DB shutdown in progress";
+	s << "recover(" << id << ") failed - store unavailable";
       }))});
       return;
     }
@@ -2877,7 +3007,7 @@ void StoreTbl::recover_rcvd(Work::Recover &recover, PGresult *res)
 }
 void StoreTbl::recover_failed(Work::Recover &recover, ZeException e)
 {
-  find_failed_(ZuMv(recover.rowFn), ZuMv(e));
+  if (!recover.found) find_failed_(ZuMv(recover.rowFn), ZuMv(e));
 }
 
 void StoreTbl::write(ZmRef<IOBuf> buf, CommitFn commitFn)
@@ -2889,11 +3019,12 @@ void StoreTbl::write(ZmRef<IOBuf> buf, CommitFn commitFn)
   using namespace Work;
 
   m_store->run([this, buf = ZuMv(buf), commitFn = ZuMv(commitFn)]() mutable {
-    if (m_store->stopping()) {
-      commitFn(ZuMv(buf), CommitResult{
-	ZeEXCEPT(Error, "ZdbPQ", ([id = m_id](auto &s, const auto &) {
-	  s << "write(" << id << ") failed - DB shutdown in progress";
-	}))});
+    if (m_store->m_failed || m_store->stopping() || m_store->m_startFn) {
+      if (commitFn)
+	commitFn(ZuMv(buf), CommitResult{
+	  ZeEXCEPT(Error, "ZdbPQ", ([id = m_id](auto &s, const auto &) {
+	    s << "write(" << id << ") failed - store unavailable";
+	  }))});
       return;
     }
     m_store->enqueue(TblQuery{this,
@@ -3015,6 +3146,10 @@ void StoreTbl::write_rcvd(Work::Write &write, PGresult *res)
 	s << "VN=" << vn << " mrd=" << mrd;
       })); */
 
+    if (m_store->m_failed) {
+      write_failed(write, ZeEXCEPT(Error, "ZdbPQ", "PostgreSQL store has failed"));
+      return;
+    }
     using namespace Work;
     m_store->enqueue(TblQuery{this,
       Query{Write{ZuMv(write.buf), ZuMv(write.commitFn), true}}, true, false});
@@ -3034,7 +3169,10 @@ void StoreTbl::write_failed(Work::Write &write, ZeException e)
 {
   // ZiLOG(Debug, "ZdbPQ", ([e = ZuMv(e)](auto &s) { s << e; }));
 
-  write.commitFn(ZuMv(write.buf), CommitResult{ZuMv(e)});
+  m_store->m_failed = true;
+  auto buf = ZuMv(write.buf);
+  if (auto commitFn = ZuMv(write.commitFn))
+    commitFn(ZuMv(buf), CommitResult{ZuMv(e)});
 }
 
 } // ZdbPQ

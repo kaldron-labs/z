@@ -10,3 +10,4 @@
 - [007 · shared store field metadata](007_shared_xfield/index.md) · 2026-12-12
 - [008 · scan failure ordering](008_scan_failure_ordering/index.md) · 2026-12-15
 - [009 · typed saga catalog](009_typed_saga_catalog/index.md) · 2026-12-19
+- [010 · latched failure](010_latched_failure/index.md) · 2026-12-20
