@@ -419,9 +419,13 @@ headers under `files`, and parse calls, hits and misses under `cache`.
 
 Each authored C++ file is parsed at most once per run. Tree-sitter reads
 literal includes in conditional branches and follows quoted local paths,
-`zof/` headers, and unique module header names. Compiler options, expanded
-macros, and external or generated headers are outside the analysis. Review
-diagnostics identify unresolved project includes and syntax recovery sites.
+`zof/` headers, and unique module header names. Before parsing a named
+class, struct or union definition, `zverify` replaces a component export
+annotation such as `ZdfAPI` with spaces of the same width. Checks still
+use the original source and positions. Compiler options, general macro
+expansion and external or generated headers are outside the analysis.
+Review diagnostics identify unresolved project includes and syntax
+recovery sites where checks can miss declarations.
 Use `--jobs N` to schedule per-file checks concurrently.
 
 Setup uses pnpm when available and npm otherwise. Local installations live

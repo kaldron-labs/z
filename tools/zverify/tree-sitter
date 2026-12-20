@@ -8,8 +8,10 @@ const schema = 1;
 let identity;
 function fingerprint() {
   if (identity) return identity;
-  const artifacts = [import.meta.url, ...['web-tree-sitter', 'web-tree-sitter/web-tree-sitter.wasm',
-    'tree-sitter-cpp/tree-sitter-cpp.wasm'].map(name => import.meta.resolve(name))];
+  const artifacts = [import.meta.url, ...[
+    './source', 'web-tree-sitter', 'web-tree-sitter/web-tree-sitter.wasm',
+    'tree-sitter-cpp/tree-sitter-cpp.wasm'
+  ].map(name => import.meta.resolve(name))];
   return identity = digest(artifacts.map(url => digest(readFileSync(new URL(url)))).join(':'));
 }
 
@@ -19,6 +21,23 @@ export async function makeParser() {
   const grammar = fileURLToPath(import.meta.resolve('tree-sitter-cpp/tree-sitter-cpp.wasm'));
   const language = await Language.load(grammar);
   return new Parser().setLanguage(language);
+}
+
+// An unexpanded component export macro can be parsed as the record name,
+// losing the body and even following declarations. Locate it outside comments
+// and literals, then blank only that token so all original offsets still apply.
+function parserInput(source) {
+  const { text } = source;
+  if (!text.includes('API')) return text;
+  const record = /\b(?:class|struct|union)\s+(Z\w+API)\s+(?!final\b)(?:alignas\s*\([^)]*\)\s*)?[A-Za-z_]\w*(?:\s+final)?\s*(?:\{|:(?!:))/dg;
+  let input = '';
+  let previous = 0;
+  for (const match of source.cpp.masked.matchAll(record)) {
+    const [start, end] = match.indices[1];
+    input += text.slice(previous, start) + ' '.repeat(end - start);
+    previous = end;
+  }
+  return input + text.slice(previous);
 }
 
 // Preorder rows use the WASM binding's UTF-16 offsets into the original JS string.
@@ -102,7 +121,7 @@ export function syntaxStore(context) {
     context.cache.calls++;
     let tree;
     try {
-      tree = instance.parse(source.text);
+      tree = instance.parse(parserInput(source));
       if (!tree) throw new Error('Tree-sitter did not return a syntax tree');
     } catch (error) {
       instance.reset();

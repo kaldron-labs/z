@@ -4,6 +4,39 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fixture, windows } from './fixture';
 
+test('export annotations preserve class members and their source locations', t => {
+  const f = fixture(t);
+  const file = 'zdf/src/ZdfRead.hh';
+  const lines = [
+    '#ifndef ZdfRead_HH', '#define ZdfRead_HH',
+    'class ZdfAPI BoundRead : public ZmHeap<BoundRead>, public ZmObject {',
+    'friend inline ZuStringT<"Zdf.Read.Bound"> ZmHeapID(BoundRead *);',
+    '  BoundRead(unsigned);',
+    'public:',
+    '  ~BoundRead();',
+    'private:',
+    '  unsigned\tm_charge;',
+    '  unsigned\truns;',
+    '  unsigned m_count;',
+    '};',
+    'struct Ztls_API /* export */ Buffer final : Payload, ZmObject {};',
+    'class ZplainAPI final : public ZmObject { int m_value; };',
+    'class Next { int value; };',
+    'class ZuAPI alignas(uint64_t) Time { int m_value; };',
+    '#endif'
+  ];
+  f.write(file, lines.join('\r\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.diagnostics, []);
+  assert.deepEqual(report.findings.map(f => [f.rule, f.location.line, f.location.column]), [
+    ['private_member_prefix', 10, lines[9].indexOf('runs') + 1],
+    ['member_alignment', 11, lines[10].indexOf('m_count') + 1],
+    ['base_class_order', 13, lines[12].indexOf('Payload') + 1],
+    ['private_member_prefix', 15, lines[14].indexOf('value') + 1]
+  ]);
+});
+
 test('a shared header and include cycle use one parse per changed snapshot across CLI processes', t => {
   const f = fixture(t);
   const a = 'za/src/ZaFirst.cc';
