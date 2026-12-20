@@ -113,43 +113,131 @@ static bool sentinel(unsigned n)
 static bool growth()
 {
   FieldMeta fields[] = {{"code", ZfFieldTC::StringVec}};
-  ZuCSpan labels[256];
-  for (auto &label : labels) label = "a sufficiently long value";
+  constexpr unsigned Count = 256;
+  constexpr char Pattern[] = "dictionary label number 000";
+  char text[Count][sizeof(Pattern)];
+  ZuCSpan labels[Count];
+  for (unsigned i = 0; i < Count; ++i) {
+    memcpy(text[i], Pattern, sizeof(Pattern));
+    text[i][sizeof(Pattern) - 4] = '0' + i/100;
+    text[i][sizeof(Pattern) - 3] = '0' + i/10%10;
+    text[i][sizeof(Pattern) - 2] = '0' + i%10;
+    labels[i] = ZuCSpan{text[i], sizeof(Pattern) - 1};
+  }
   uint16_t index[] = {ZuCmp<uint16_t>::null()};
   auto empty = batch(1, indexed(index, {}));
   Bytes image;
   StreamWriter writer{collect(image)};
   if (!ok(writer.open(*empty, {fields}, -1, {})) ||
       !ok(writer.write(empty, {}))) return false;
-  for (unsigned i = 0; i < 256; ++i) {
+  for (unsigned i = 0; i < Count; ++i) {
     index[0] = i;
     if (!ok(writer.write(batch(1, indexed(index, {labels, i + 1})), {}))) return false;
   }
   if (!writer.write(empty, {}).is<ZeException>()) return false;
   unsigned reset[] = {0};
   if (!ok(writer.write(empty, {}, reset)) || !ok(writer.finish({}))) return false;
-  Batch first, middle, last;
-  unsigned calls = 0;
-  probe() = {};
-  {
-    StreamReader reader{{}, BatchFn{[&first, &middle, &last, &calls](Batch batch) {
-      if (calls == 1) first = batch;
-      if (calls == 80) middle = batch;
-      if (calls == 256) last = batch;
-      ++calls;
-    }}, {}};
-    if (!ok(reader.feed(Buffer{image}))) return false;
-  }
-  if (calls != 258) return false;
+
   auto strings = [](const Batch &batch) {
     return batch->columns[0]->dictionary->data.p<ZuSpan<ZuCSpan>>();
   };
-  auto a = strings(first), b = strings(middle), c = strings(last);
-  if (instrumented && (probe().dictLookups != 258 ||
-      probe().labelBytes != 256*labels[0].length() || probe().descriptors > 768)) return false;
-  return a.length() == 1 && b.length() == 80 && c.length() == 256 &&
-    a[0].data() == c[0].data() && b[79].data() == c[79].data() &&
-    values<uint16_t>(last, 0)[0] == 255 && c[255] == labels[255];
+  struct Retained {
+    Batch	batch;
+    const char	*bytes = nullptr;
+  };
+  ZtArray<Retained, BatchHeap> retained;
+  retained.length(Count);
+  unsigned calls = 0;
+  bool valid = true;
+  probe() = {};
+  {
+    StreamReader reader{{}, BatchFn{[&retained, &calls, &strings, &valid](Batch batch) {
+      auto count = calls++;
+      if (!count || count > Count) return;
+      auto labels = strings(batch);
+      if (labels.length() != count) {
+	valid = false;
+	return;
+      }
+      retained[count - 1] = Retained{ZuMv(batch), labels[count - 1].data()};
+    }}, {}};
+    if (!ok(reader.feed(Buffer{image}))) return false;
+  }
+  if (calls != Count + 2 || !valid) return false;
+  if (instrumented && (probe().dictLookups != Count + 2 ||
+      probe().labelBytes != Count*labels[0].length() ||
+      probe().descriptors != 2*Count - 1)) return false;
+
+  auto latest = strings(retained[Count - 1].batch);
+  for (unsigned i = 0; i < Count; ++i) {
+    auto &version = retained[i];
+    auto old = strings(version.batch);
+    if (old.length() != i + 1 || values<uint16_t>(version.batch, 0)[0] != i ||
+	old[i] != labels[i] || latest[i] != labels[i] ||
+	old[i].data() != version.bytes || latest[i].data() != version.bytes)
+      return false;
+    if (i) {
+      auto prior = strings(retained[i - 1].batch);
+      bool grown = !(i & (i - 1));
+      if ((prior.data() != old.data()) != grown) return false;
+    }
+  }
+  return true;
+}
+
+// Let a null slot cover a physical byte between two present delta labels.
+static bool deltaValidity()
+{
+  FieldMeta fields[] = {{"code", ZfFieldTC::StringVec}};
+  ZuCSpan labels[] = {"A", "B", {}, "CD"};
+  uint8_t first[] = {0}, last[] = {3};
+  auto base = batch(1, indexed(first, {labels, 1}));
+  Bytes image;
+  StreamWriter writer{collect(image)};
+  if (!ok(writer.open(*base, {fields}, Compression::Plain, {})) ||
+      !ok(writer.write(base, {}))) return false;
+  auto start = image.length();
+  if (!ok(writer.write(batch(1, indexed(last, labels)), {})) ||
+      !ok(writer.finish({}))) return false;
+
+  auto delta = image.data() + start;
+  auto meta = Zfb::read<uint32_t>(delta + 4);
+  auto ranges = Zfb::root(ZuBSpan{delta + 8, meta}).table(2).table(1).vector(2);
+  if (ranges.length() != 3) return false;
+  auto body = delta + 8 + meta;
+  auto bitmap = body + Zfb::read<int64_t>(ranges.data());
+  auto offsets = body + Zfb::read<int64_t>(ranges.data() + 16);
+  auto bytes = body + Zfb::read<int64_t>(ranges.data() + 32);
+  Zfb::write<int32_t>(offsets + 8, 2);
+  bytes[1] = 0xff;
+  auto check = [&image](bool valid) {
+    Batch saved[2];
+    unsigned calls = 0;
+    StreamReader reader{{}, BatchFn{[&saved, &calls](Batch batch) {
+      if (calls < 2) saved[calls] = ZuMv(batch);
+      ++calls;
+    }}, {}};
+    probe() = {};
+    auto result = reader.feed(Buffer{image});
+    if (calls != (valid ? 2U : 1U) || result.is<ZeException>() == valid) return false;
+    auto old = saved[0]->columns[0]->dictionary->data.p<ZuSpan<ZuCSpan>>();
+    if (old.length() != 1 || old[0] != "A") return false;
+    if (!valid) return !instrumented || (probe().labelBytes == 1 && probe().descriptors == 1);
+    auto all = saved[1]->columns[0]->dictionary->data.p<ZuSpan<ZuCSpan>>();
+    return all.length() == 4 && all[0].data() == old[0].data() && all[1] == "B" &&
+      !all[2] && all[3] == "D" && (!instrumented || probe().labelBytes == 3);
+  };
+  if (!check(true)) return false;
+  for (int32_t end : {0, 4}) {
+    Zfb::write<int32_t>(offsets + 8, end);
+    if (!check(false)) return false;
+  }
+  Zfb::write<int32_t>(offsets + 8, 2);
+  bytes[2] = 0xff;
+  if (!check(false)) return false;
+  bytes[2] = 'D';
+  *bitmap &= ~1U;
+  return check(false);
 }
 
 // Reuse the two index widths but point both fields at the same sparse wire ID.
@@ -250,6 +338,7 @@ int main(int argc, char **argv)
   ZuCHECK(latest.columns()[1].text(0) == "XNYS");
   ZuCHECK(retained.columns()[1].null(1) && latest.columns()[1].null(1));
   ZuCHECK(growth());
+  ZuCHECK(deltaValidity());
   ZuCHECK(shared());
   ZuCHECK(sentinel(256));
   ZuCHECK(sentinel(255));

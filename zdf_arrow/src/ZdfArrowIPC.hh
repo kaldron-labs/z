@@ -45,11 +45,93 @@ private:
   bool			m_unsupported = false;
 };
 
+inline bool bit(ZuBSpan span, uint64_t row)
+{
+  return span[row>>3] & (1U<<(row & 7));
+}
+
+struct Validity {
+  ZuBSpan	bitmap;
+  uint64_t	nulls = 0;
+#ifdef Zdf_TEST
+  uint64_t	tests = 0;
+#endif
+
+  bool present(uint64_t row) {
+    if (!bitmap) return true;
+#ifdef Zdf_TEST
+    ++tests;
+#endif
+    if (bit(bitmap, row)) return true;
+    ++nulls;
+    return false;
+  }
+
+  void count(uint64_t rows);
+  Result<> verify(uint64_t declared) const;
+};
+
+Result<Buffer> readValidity(BodyReader &body, uint64_t nulls);
+
+template <typename Offset>
+struct VarBuffers {
+  Buffer	offsets;
+  Buffer	payload;
+  Offset	start = 0;
+
+  Offset offset(uint64_t row) const {
+    auto bytes = offsets.bytes();
+    return bytes ? Zfb::read<Offset>(bytes.data() + row*sizeof(Offset)) : Offset(0);
+  }
+
+  Result<> read(BodyReader &body, unsigned heap) {
+    auto rows = body.rows();
+    if (rows >= INT64_MAX/sizeof(Offset))
+      return error(Error::Overflow, "IPC offsets", "row count");
+    auto n = (rows + 1)*sizeof(Offset);
+    auto off = body.buffer(rows ? n : 0, n, sizeof(Offset), heap);
+    if (off.is<ZeException>()) return off.p<ZeException>();
+    auto data = body.buffer(0, INT64_MAX, 1, heap);
+    if (data.is<ZeException>()) return data.p<ZeException>();
+    offsets = ZuMv(off.p<Buffer>());
+    payload = ZuMv(data.p<Buffer>());
+    if (offsets.bytes() && offsets.bytes().length() != n)
+      return error(Error::Invalid, "IPC offsets", "offset extent");
+    start = offset(0);
+    if (start < 0 || uint64_t(start) > payload.bytes().length())
+      return error(Error::Invalid, "IPC offsets", "initial offset", 0);
+    return {};
+  }
+
+  template <bool Text, typename Fn>
+  Result<> scan(uint64_t rows, Validity &valid, uint64_t &length, Fn &&fn) const {
+    auto bytes = payload.bytes();
+    auto prev = start;
+    for (uint64_t i = 0; i < rows; ++i) {
+      auto next = offset(i + 1);
+      if (next < prev || uint64_t(next) > bytes.length())
+	return error(Error::Invalid, "IPC offsets", "offset range", i);
+      auto extent = next - prev;
+      auto present = valid.present(i);
+      uint64_t size = present ? extent : 0;
+      if (size > INT32_MAX - length)
+	return error(Error::Overflow, "IPC offsets", "normalized payload", i);
+      auto value = subspan(bytes, prev, size);
+      if constexpr (Text)
+	if (size && !utf8(value))
+	  return error(Error::Invalid, "IPC text", "UTF-8", i);
+      fn(i, length, value, !present && extent);
+      length += size;
+      prev = next;
+    }
+    return {};
+  }
+};
+
 Result<> append(Wire::Body &body, Codecs &codecs, ZuBSpan bytes);
 Result<> decode(
   BodyReader &body, const Wire::Layout &layout, uint64_t nulls,
-  ZfVArray *native, ArrayView *view, ZmRef<const ZfVArray> labels = {},
-  unsigned heap = Heap::Batch);
+  ZfVArray *native, ArrayView *view, ZmRef<const ZfVArray> labels = {});
 Result<> encode(
   Wire::Body &body, Codecs &codecs, const Wire::Layout &layout,
   const ZfVArray &column, uint64_t first, uint64_t rows);

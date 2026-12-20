@@ -22,43 +22,42 @@ unsigned buffers(const Wire::Layout &layout)
   return variable(layout) ? 3 : 2;
 }
 
-static bool bit(ZuBSpan span, uint64_t row)
-{
-  return span[row>>3] & (1U<<(row & 7));
-}
-
 static void setBit(ZuSpan<uint8_t> span, uint64_t row)
 {
   span[row>>3] |= 1U<<(row & 7);
 }
 
-struct Validity {
-  ZuBSpan	bitmap;
-  uint64_t	nulls = 0;
-#ifdef Zdf_TEST
-  uint64_t	tests = 0;
-#endif
+void Validity::count(uint64_t rows)
+{
+  if (!bitmap) return;
+  uint64_t n = 0, i = 0;
+  for (; i + 8 <= rows>>3; i += 8)
+    n += Zu_popcnt64(load<uint64_t>(bitmap.data() + i));
+  for (; i < rows>>3; ++i) n += Zu_popcnt64(bitmap[i]);
+  if (rows & 7) n += Zu_popcnt64(bitmap[i] & ((1U<<(rows & 7)) - 1));
+  nulls = rows - n;
+}
 
-  bool present(uint64_t row) {
-    if (!bitmap) return true;
+Result<> Validity::verify(uint64_t declared) const
+{
 #ifdef Zdf_TEST
-    ++tests;
+  probe().presence += tests;
 #endif
-    if (bit(bitmap, row)) return true;
-    ++nulls;
-    return false;
-  }
+  if (nulls != declared)
+    return error(Error::Invalid, "IPC validity", "bitmap null count");
+  return {};
+}
 
-  void count(uint64_t rows) {
-    if (!bitmap) return;
-    uint64_t n = 0, i = 0;
-    for (; i + 8 <= rows>>3; i += 8)
-      n += Zu_popcnt64(load<uint64_t>(bitmap.data() + i));
-    for (; i < rows>>3; ++i) n += Zu_popcnt64(bitmap[i]);
-    if (rows & 7) n += Zu_popcnt64(bitmap[i] & ((1U<<(rows & 7)) - 1));
-    nulls = rows - n;
-  }
-};
+Result<Buffer> readValidity(BodyReader &body, uint64_t nulls)
+{
+  auto bits = (body.rows() + 7)>>3;
+  auto result = body.buffer(nulls ? bits : 0, bits, 1, Heap::IPC);
+  if (result.is<ZeException>()) return result;
+  auto bitmap = result.p<Buffer>().bytes();
+  if (bitmap && bitmap.length() != bits)
+    return error(Error::Invalid, "IPC validity", "bitmap size");
+  return result;
+}
 
 template <typename T>
 static T *install(ZfVArray &column, uint64_t rows, Allocation dst)
@@ -76,66 +75,50 @@ static Result<> text(
   ZfVArray *native, ArrayView *view, unsigned heap)
 {
   auto rows = body.rows();
-  if (rows >= INT64_MAX/sizeof(Offset) || rows > INT64_MAX/sizeof(Span))
+  if (rows > INT64_MAX/sizeof(Span))
     return error(Error::Overflow, "IPC offsets", "row count");
-  auto n = (rows + 1)*sizeof(Offset);
-  auto offsets = body.buffer(rows ? n : 0, n, sizeof(Offset), native ? Heap::IPC : heap);
-  if (offsets.is<ZeException>()) return offsets.p<ZeException>();
-  auto payload = body.buffer(0, INT64_MAX, 1, native ? Heap::IPC : heap);
-  if (payload.is<ZeException>()) return payload.p<ZeException>();
-  auto &off = offsets.p<Buffer>(), &data = payload.p<Buffer>();
-  auto bytes = off.bytes();
-  if (bytes && bytes.length() != n)
-    return error(Error::Invalid, "IPC offsets", "offset extent");
-  auto get = [bytes](uint64_t i) {
-    return bytes ? Zfb::read<Offset>(bytes.data() + i*sizeof(Offset)) : Offset(0);
-  };
-  auto start = get(0), prev = start;
-  if (start < 0 || uint64_t(start) > data.bytes().length())
-    return error(Error::Invalid, "IPC offsets", "initial offset", 0);
+  VarBuffers<Offset> buffers;
+  auto result = buffers.read(body, native ? Heap::IPC : heap);
+  if (result.template is<ZeException>()) return result;
+  auto start = buffers.start;
+  auto &data = buffers.payload;
 
   Span *dst = nullptr;
   Allocation normalized, packed;
   int32_t *out = nullptr;
   if (native)
     dst = install<Span>(*native, rows, allocate(heap, rows ? rows*sizeof(Span) : 1));
-  else if (sizeof(Offset) != 4 || !bytes || start || valid.bitmap) {
+  else if (sizeof(Offset) != 4 || !buffers.offsets.bytes() || start || valid.bitmap) {
     normalized = allocate(heap, (rows + 1)<<2);
     out = reinterpret_cast<int32_t *>(normalized.bytes.data());
     out[0] = 0;
   }
   uint64_t length = 0;
-  for (uint64_t i = 0; i < rows; ++i) {
-    auto next = get(i + 1);
-    if (next < prev || uint64_t(next) > data.bytes().length())
-      return error(Error::Invalid, "IPC offsets", "offset range", i);
-    auto present = valid.present(i);
-    uint64_t size = present ? next - prev : 0;
-    if (size > INT32_MAX - length)
-      return error(Error::Overflow, "IPC offsets", "normalized payload", i);
-    auto value = subspan(data.bytes(), prev, size);
-    if constexpr (ZuIsSame<Span, ZuCSpan>{})
-      if (size && !utf8(value)) return error(Error::Invalid, "IPC text", "UTF-8", i);
-    if (native) {
-      if (!size) new (dst + i) Span{};
-      else if constexpr (ZuIsSame<Span, ZuCSpan>{})
-	new (dst + i) Span{reinterpret_cast<const char *>(value.data()), size};
-      else new (dst + i) Span{value};
-    } else if (out) {
-      // A null with nonempty physical storage leaves a hole in the payload.
-      if (!present && next != prev && !packed.owner) {
-	auto limit = data.bytes().length() - start;
-	packed = allocate(heap, limit > INT32_MAX ? INT32_MAX : limit);
-	if (length) memcpy(packed.bytes.data(), data.bytes().data() + start, length);
+  result = buffers.template scan<ZuIsSame<Span, ZuCSpan>{}>(
+    rows, valid, length,
+    [dst, out, &data, &packed, heap, start](
+      uint64_t i, uint64_t length, ZuBSpan value, bool hole)
+    {
+      auto size = value.length();
+      if (dst) {
+	if (!size) new (dst + i) Span{};
+	else if constexpr (ZuIsSame<Span, ZuCSpan>{})
+	  new (dst + i) Span{reinterpret_cast<const char *>(value.data()), size};
+	else new (dst + i) Span{value};
+      } else if (out) {
+	// A null with nonempty physical storage leaves a hole in the payload.
+	if (hole && !packed.owner) {
+	  auto limit = data.bytes().length() - start;
+	  packed = allocate(heap, limit > INT32_MAX ? INT32_MAX : limit);
+	  if (length) memcpy(packed.bytes.data(), data.bytes().data() + start, length);
+	}
+	if (packed.owner && size) memcpy(packed.bytes.data() + length, value.data(), size);
+	out[i + 1] = length + size;
       }
-      if (packed.owner && size) memcpy(packed.bytes.data() + length, value.data(), size);
-      out[i + 1] = length + size;
-    }
-    length += size;
-    prev = next;
-  }
+    });
+  if (result.template is<ZeException>()) return result;
   if (native) body.hold(ZuMv(data));
-  else *view = ArrayView{layout.type, rows, out ? normalized.view() : ZuMv(off),
+  else *view = ArrayView{layout.type, rows, out ? normalized.view() : ZuMv(buffers.offsets),
     packed.owner ? packed.view().slice(0, length) : data.slice(start, length)};
   return {};
 }
@@ -387,24 +370,15 @@ struct Destination {
 
 Result<> decode(
   BodyReader &body, const Wire::Layout &layout, uint64_t nulls,
-  ZfVArray *native, ArrayView *view, ZmRef<const ZfVArray> labels, unsigned heap)
+  ZfVArray *native, ArrayView *view, ZmRef<const ZfVArray> labels)
 {
-  auto rows = body.rows();
-  auto bits = (rows + 7)>>3;
-  auto validity = body.buffer(nulls ? bits : 0, bits, 1, Heap::IPC);
+  auto validity = readValidity(body, nulls);
   if (validity.is<ZeException>()) return validity.p<ZeException>();
   Validity valid{validity.p<Buffer>().bytes()};
-  if (valid.bitmap && valid.bitmap.length() != bits)
-    return error(Error::Invalid, "IPC validity", "bitmap size");
-  Destination dst{native, view, ZuMv(labels), heap};
+  Destination dst{native, view, ZuMv(labels), Heap::Batch};
   auto result = layout.decode(dst, body, layout, valid, nulls);
   if (result.is<ZeException>()) return result;
-#ifdef Zdf_TEST
-  probe().presence += valid.tests;
-#endif
-  if (valid.nulls != nulls)
-    return error(Error::Invalid, "IPC validity", "bitmap null count");
-  return {};
+  return valid.verify(nulls);
 }
 
 template <typename T, bool Bool = false>

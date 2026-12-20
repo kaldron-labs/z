@@ -20,13 +20,17 @@ friend inline ZuStringT<"ZdfArrow.Dictionary"> ZmHeapID(LabelBlock *);
 struct Labels : public ZmHeap<Labels>, public ZmPolymorph {
 friend inline ZuStringT<"ZdfArrow.Dictionary"> ZmHeapID(Labels *);
 
+  // Descriptor generations share byte blocks without relocating published bytes.
   using Blocks = ZtArray<ZmRef<LabelBlock>, DictHeap>;
   Blocks	blocks;
   LabelViews	views;
   uint64_t	bytes = 0;
 
-  ZuCSpan store(ZuCSpan value) {
-    if (!value) return {};
+  void append(ZuBSpan value) {
+    if (!value) {
+      new (views.push()) ZuCSpan{};
+      return;
+    }
     auto n = value.length();
     auto tail = blocks.length() ? blocks[blocks.length() - 1].ptr() : nullptr;
     if (!tail || n > tail->bytes.size() - tail->bytes.length()) {
@@ -35,12 +39,8 @@ friend inline ZuStringT<"ZdfArrow.Dictionary"> ZmHeapID(Labels *);
       blocks.push(ZmRef<LabelBlock>{tail});
     }
     auto start = tail->bytes.length();
-    tail->bytes.append(value.data(), n);
-    bytes += n;
-#ifdef Zdf_TEST
-    probe().labelBytes += n;
-#endif
-    return {tail->bytes.data() + start, n};
+    tail->bytes.append(reinterpret_cast<const char *>(value.data()), n);
+    new (views.push()) ZuCSpan{tail->bytes.data() + start, n};
   }
 };
 
@@ -51,6 +51,58 @@ static ZmRef<const ZfVArray> publish(ZmRef<Labels> labels)
   version->data = ZuSpan<ZuCSpan>{labels->views.data(), version->size};
   version->owner = ZuMv(labels);
   return version;
+}
+
+template <typename Offset>
+static Result<> extend(
+  BodyReader &body, uint64_t nulls, ZmRef<Labels> labels, Wire::Slot &slot)
+{
+  auto validity = readValidity(body, nulls);
+  if (validity.is<ZeException>()) return validity.p<ZeException>();
+  Validity valid{validity.p<Buffer>().bytes()};
+  VarBuffers<Offset> input;
+  Result<> ok = input.read(body, Heap::IPC);
+  if (ok.is<ZeException>()) return ok;
+  auto rows = body.rows();
+  auto prior = labels->bytes;
+  auto total = prior;
+  ok = input.template scan<true>(
+    rows, valid, total, [](uint64_t, uint64_t, ZuBSpan, bool) { });
+  if (ok.is<ZeException>()) return ok;
+  ok = valid.verify(nulls);
+  if (ok.is<ZeException>()) return ok;
+
+  auto first = labels->views.length();
+  auto count = first + rows;
+  if (count > labels->views.size()) {
+    auto capacity = labels->views.size()<<1;
+    ZmRef<Labels> next = new Labels;
+    next->views.size(count > capacity ? count : capacity);
+    if (first) {
+      next->blocks = labels->blocks;
+      next->views.append(labels->views.data(), first);
+#ifdef Zdf_TEST
+      probe().descriptors += first;
+#endif
+    }
+    labels = ZuMv(next);
+  }
+  // Reuse the checked wire offsets and validity bitmap to place bytes directly.
+  auto bytes = input.payload.bytes();
+  auto prev = input.start;
+  for (uint64_t i = 0; i < rows; ++i) {
+    auto next = input.offset(i + 1);
+    labels->append(!valid.bitmap || bit(valid.bitmap, i) ?
+      subspan(bytes, prev, next - prev) : ZuBSpan{});
+    prev = next;
+  }
+#ifdef Zdf_TEST
+  probe().labelBytes += total - prior;
+  probe().descriptors += rows;
+#endif
+  labels->bytes = total;
+  slot.labels = publish(ZuMv(labels));
+  return {};
 }
 
 Result<> dictionary(
@@ -79,37 +131,9 @@ Result<> dictionary(
     return error(Error::Overflow, "IPC dictionary", "label count", id);
   auto nulls = body.nulls(0);
   if (nulls.is<ZeException>()) return nulls.p<ZeException>();
-  ZfVArray suffix;
-  ok = decode(body, slot.layout, nulls.p<uint64_t>(), &suffix, nullptr, {}, Heap::Dictionary);
-  if (ok.is<ZeException>()) return ok;
-  auto added = suffix.data.p<ZuSpan<ZuCSpan>>();
-  auto total = labels->bytes;
-  for (auto value : added) {
-    if (value.length() > INT32_MAX - total)
-      return error(Error::Overflow, "IPC dictionary", "delta extent", id);
-    total += value.length();
-  }
-  auto count = first + added.length();
-  if (count > labels->views.size()) {
-    auto capacity = labels->views.size() << 1;
-    ZmRef<Labels> next = new Labels;
-    next->views.size(count > capacity ? count : capacity);
-    if (first) {
-      next->blocks = labels->blocks;
-      next->bytes = labels->bytes;
-      next->views.append(labels->views.data(), first);
-#ifdef Zdf_TEST
-      probe().descriptors += first;
-#endif
-    }
-    labels = ZuMv(next);
-  }
-  for (auto value : added) labels->views.push(labels->store(value));
-#ifdef Zdf_TEST
-  probe().descriptors += added.length();
-#endif
-  slot.labels = publish(ZuMv(labels));
-  return {};
+  if (slot.layout.width == 8)
+    return extend<int64_t>(body, nulls.p<uint64_t>(), ZuMv(labels), slot);
+  return extend<int32_t>(body, nulls.p<uint64_t>(), ZuMv(labels), slot);
 }
 
 Result<> record(

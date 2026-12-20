@@ -12,13 +12,20 @@ static bool metadata(Metadata meta)
 {
   using namespace ZfFieldTC;
   auto f = meta.fields;
+  unsigned missing = 0, prices = 0, unique = 0;
+  for (auto &field : f) {
+    missing += field.name == "missing";
+    prices += field.name == "price";
+    unique += field.name == "unique";
+  }
   return f.length() == 4 && f[0].name == "" && f[1].name == "price" &&
-    f[2].name == "price" && f[3].name == "unique" &&
+    f[2].name == "price" && f[3].name == "unique" && !missing && prices == 2 && unique == 1 &&
     f[0].type == StringVec && f[1].type == StringVec && f[2].type == StringVec &&
+    f[3].type == Int32Vec &&
     !f[0].ordered && !f[1].ordered && !f[2].ordered &&
     f[0].indexType == -1 && f[1].indexType == UInt8Vec && f[2].indexType == Int16Vec &&
-    f[3].keys.length() == 1 && f[3].keys[0].value == "XNAS" &&
-    meta.keys.length() == 1 && meta.keys[0].key == "exchange";
+    f[3].keys.length() == 1 && f[3].keys[0].key == "unit" && f[3].keys[0].value == "lots" &&
+    meta.keys.length() == 1 && meta.keys[0].key == "exchange" && meta.keys[0].value == "XNAS";
 }
 
 static Batch make(unsigned rows)
@@ -34,22 +41,28 @@ template <typename Writer>
 static bool emit(Bytes &image, bool records)
 {
   using namespace ZfFieldTC;
-  auto layout = make(0);
-  char name[] = "price", value[] = "XNAS", key[] = "exchange";
-  KeyValue keys[] = {{key, value}};
-  FieldMeta fields[] = {
-    {"", StringVec}, {name, StringVec}, {name, StringVec}, {"unique", Int32Vec, keys}
-  };
+  bool opened = false;
   DoneFn pending;
   Writer writer{[&pending, &image](Buffer frame, DoneFn done) {
     auto bytes = frame.bytes();
     image.append(bytes.data(), bytes.length());
     pending = ZuMv(done);
   }};
-  if (!ok(writer.open(*layout, {fields, keys}, Compression::Plain, {}))) return false;
-  layout = nullptr;
-  name[0] = value[0] = key[0] = '!';
-  fields[3].name = "";
+  {
+    auto layout = make(0);
+    char price[] = "price", unique[] = "unique";
+    char exchange[] = "exchange", venue[] = "XNAS", unit[] = "unit", lots[] = "lots";
+    KeyValue schemaKeys[] = {{exchange, venue}}, fieldKeys[] = {{unit, lots}};
+    FieldMeta fields[] = {
+      {"", StringVec}, {price, StringVec}, {price, StringVec}, {unique, Int32Vec, fieldKeys}
+    };
+    if (!ok(writer.open(*layout, {fields, schemaKeys}, Compression::Plain,
+      [&opened](Result<> result) { opened = ok(ZuMv(result)); }))) return false;
+    for (auto ptr : {price, unique, exchange, venue, unit, lots}) ptr[0] = '!';
+    schemaKeys[0] = fieldKeys[0] = {};
+    fields[3] = {};
+  }
+  if (!pending || opened) return false;
   auto drain = [&pending] {
     while (pending) {
       auto ack = ZuMv(pending);
@@ -57,6 +70,7 @@ static bool emit(Bytes &image, bool records)
     }
   };
   drain();
+  if (!opened) return false;
   if (records) {
     if (!ok(writer.write(make(1), {}))) return false;
     drain();
