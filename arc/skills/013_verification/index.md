@@ -1,8 +1,8 @@
 # Implementation verification
 
-The [verification skill](../../../skills/verification/SKILL.md) combines
+The [verification skill](../../../skills/verify-implementation/SKILL.md) combines
 implementation review and plan audits. Reviews report findings unless the
-user requests fixes. [Plan audits](../../../skills/verification/SKILL.md#change-verification)
+user requests fixes. [Plan audits](../../../skills/verify-implementation/SKILL.md#change-verification)
 check every audit flag within the selected work and repair demonstrated
 violations unless the user requests a report only.
 

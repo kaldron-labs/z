@@ -131,7 +131,7 @@ fixture made 1,600 vector getter calls for 3,200 rows, compared with
 
 ### Verification and audit
 
-The audit used the [verification skill](../../../skills/verification/SKILL.md)
+The audit used the [verification skill](../../../skills/verify-implementation/SKILL.md)
 against local baseline `425f6133e`. The checkout already contained the
 phase documents and changes excluding C strings. The following repairs
 came from tracing the new paths and checking them with the fixtures.

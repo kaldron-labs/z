@@ -1,5 +1,5 @@
 ---
-name: plan-verification
+name: verify-plan
 description: Review an implementation plan before coding for scope creep, API and naming consistency, validation, runtime costs, and verifiable acceptance criteria.
 ---
 
@@ -12,10 +12,10 @@ Key implementation plan questions:
 4. Is any unnecessary validation or processing introduced?
 5. Are any performance impairments introduced?
 6. Is any O(N) (or worse) processing introduced that could be O(log(N)) or O(1)?
-7. Is any excessive or over-elaborated validation or contingency handling introduced?
+7. Is any excessive, repeated or over-elaborated validation or contingency handling introduced?
 8. Is any unnecessary copying or dynamic memory allocation introduced?
 
-APIs must defend against abuse, however the following are prohibited:
+APIs must prevent exploitation, however the following are prohibited:
 - Elaborate complex code for exceptional, unintended, malicious or byzantine contingencies
 - Conformance policing (rejecting valid intelligible inputs for purely technical non-conformance)
 All genuinely invalid API uses should result in rapid and deterministic error/failure

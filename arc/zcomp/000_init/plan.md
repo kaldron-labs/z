@@ -223,7 +223,7 @@ Follow the [file inventory](port_details.md#file-inventory) and record
 the baseline commit, changes, checks and outstanding platform work in
 the [phase index](index.md). Keep each slice buildable. At each handoff
 run focused tests and follow the repository's
-[change verification](../../../skills/verification/SKILL.md#change-verification)
+[change verification](../../../skills/verify-implementation/SKILL.md#change-verification)
 and [audit](../../../skills/audit/SKILL.md) guidance.
 
 ### 1. Load Snappy and round-trip a byte span

@@ -1,6 +1,6 @@
 # Implementation review
 
-The [implementation review](../../../skills/verification/SKILL.md#review-questions)
+The [implementation review](../../../skills/verify-implementation/SKILL.md#review-questions)
 checks API evolution, scope, redundant work, performance, naming and handling
 of misuse. It asks reviewers to identify when a deterministic failure safely
 resolves misuse and to support recommendations with evidence from the change.

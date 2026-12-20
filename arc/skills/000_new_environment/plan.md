@@ -40,7 +40,7 @@ An overly broad check can also create work or introduce defects. The formatter
 cannot express every Z layout convention. Moving an owner can keep its storage
 alive through a different handle. The same name may refer to different declarations in conditional branches.
 The verification layer must make these limits visible. [Formatter guidance](../../../.clang-format) ·
-[Implementation audit](../../../skills/verification/SKILL.md)
+[Implementation audit](../../../skills/verify-implementation/SKILL.md)
 
 ## Goals
 
@@ -632,7 +632,7 @@ eight-column tab stops, and the filename exceptions in the candidate table.
 - **Modify** `tools/zverify/cpp`,
   `tools/zverify/test/cpp-test`,
   `skills/discovery/SKILL.md`,
-  `skills/verification/SKILL.md`.
+  `skills/verify-implementation/SKILL.md`.
 
 Extend `cpp` and `cpp-test` with the language, naming, encapsulation,
 and framework rows of the candidate table. Use source tokens for spelling,
@@ -666,7 +666,7 @@ cites both the selected declaration and the external alias. Exercise the missing
 source file. Gate the slice on correctly reporting the declaration and use,
 identifying ambiguous source evidence, and leaving layout or public API
 changes for review. Update `skills/discovery/SKILL.md` with the Global navigation
-commands and `skills/verification/SKILL.md` with change-scoped checking.
+commands and `skills/verify-implementation/SKILL.md` with change-scoped checking.
 
 ### 4. Add lifetime, performance, and shard inspection
 

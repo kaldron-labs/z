@@ -40,7 +40,7 @@ $egm-review-loop Review plan.md against the applicable repository guidelines and
 Use the installed skill's convergence and approval rules. Before implementation,
 obtain approval of `plan.md`, with requirements, design, phased work, tests,
 acceptance criteria, and resolved blocking questions all recorded in the
-document. [Verify the implementation](../verification/SKILL.md) separately.
+document. [Verify the implementation](../verify-implementation/SKILL.md) separately.
 
 Apply the [planning and clarification workflow](../planning-clarification/SKILL.md) and, for protocol work, the [protocol requirements](../protocol-validation/SKILL.md).
 

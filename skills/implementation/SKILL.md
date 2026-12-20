@@ -42,6 +42,6 @@ IMPORTANT
 - If uncertain, stop and output open questions so the user can amend the plan with clarifications
 
 At each planned slice handoff, run
-[change verification](../verification/SKILL.md#change-verification)
+[change verification](../verify-implementation/SKILL.md#change-verification)
 for the slice. Use [build-and-test](../build-and-test/SKILL.md) for the
 framework suites specified by the plan.

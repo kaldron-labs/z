@@ -1,5 +1,5 @@
 ---
-name: verification
+name: verify-implementation
 description: Review a Z implementation or diff for API consistency, scope and performance, or audit a plan's implementation for repository violations, storage costs and thread ownership.
 ---
 
@@ -23,16 +23,17 @@ Trace representative calls through the changed code and check the relevant tests
 
 Key implementation verification questions:
 1. Was there any scope creep?
-2. Is this a clean and consistent evolution of the API surface?
-3. Is the naming clean and consistent?
+2. Is this a clean and consistent evolution of the API surfaces and internal design?
+3. Is the naming clean, consistent and aligned with guidelines?
 4. Was any unnecessary validation or processing introduced?
 5. Were any performance impairments introduced?
 6. Was any O(N) (or worse) processing introduced that could be O(log(N)) or O(1)?
-7. Was any excessive or over-elaborated validation or contingency handling introduced?
+7. Was any excessive, repeated or over-elaborated validation or contingency handling introduced?
+8. Was any unnecessary copying or dynamic memory allocation introduced?
 
-APIs must defend against abuse, however the following are prohibited:
+APIs must prevent exploitation, however the following are prohibited:
 - Elaborate complex code for exceptional, unintended, malicious or byzantine contingencies
-- Conformance policing (rejecting valid, intelligible inputs for purely technical non-conformance)
+- Conformance policing (rejecting valid intelligible inputs for purely technical non-conformance)
 All genuinely invalid API uses should result in rapid and deterministic error/failure
 
 ### Evidence for each question
