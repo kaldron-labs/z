@@ -335,6 +335,22 @@ static bool nanoOffsets()
   return reader.offset() == 4;
 }
 
+static bool indexEndpoints()
+{
+  using namespace Zdf;
+  SeriesBlk<TimeDecoder> time;
+  for (auto ns : {int64_t(0), int64_t(1), int64_t(INT64_MAX)}) {
+    auto value = TimeSeries::decimalOffset(ns);
+    time.init(0, 1, value);
+    if (time.last<int128_t>() != value.value) return false;
+  }
+  time.init(0, 1, ZuDecimal::null());
+  if (time.last<int128_t>() != ZuDecimal::null()) return false;
+  SeriesBlk<FloatDecoder> price;
+  price.init(0, 1, -0.0);
+  return ZuPun<double, uint64_t>(price.last<double>()).out == (uint64_t(1)<<63);
+}
+
 static bool directFraming()
 {
   using namespace Zdf;
@@ -589,6 +605,7 @@ int main(int argc, char **argv)
   ZuTestCall((testCodec<DecimalDecoder>));
   ZuCHECK(scaleChoices(), "one scale choice per new block, preserved across resume");
   ZuCHECK(nanoOffsets(), "direct nanosecond offsets preserve nulls and both limits");
+  ZuCHECK(indexEndpoints(), "compact block indexes preserve timestamps and signed zero");
   using DecimalDelta = DeltaDecoder<DecimalDecoder>;
   ZuCHECK((scaledBlocks<DecimalDecoder, Scale::Price>()), "scaled plain decimal blocks");
   ZuCHECK((scaledBlocks<DecimalDelta, Scale::Price>()), "scaled delta decimal blocks");

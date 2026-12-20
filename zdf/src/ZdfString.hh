@@ -211,7 +211,9 @@ private:
   ZmRef<Reader> subscribe(Offset, ReadFn, ErrorFn, CaughtUpFn, bool) const;
   ZmRef<Writer> claimWriter(ErrorFn);
   void prepareWriter(ZmRef<Writer>, WriteFn, ErrorFn);
-  void frameOwner(DataFrame *owner) { m_codes->frameOwner(owner); }
+  void frameOwner(DataFrame *owner, SeriesIndex index = NoSeries) {
+    m_codes->frameOwner(owner, index);
+  }
   void afterEdit(StopFn fn) const { m_codes->afterEdit(ZuMv(fn)); }
   void invalidate() { m_codes->invalidate(); }
   void failUsers(const Event &event) { m_codes->failUsers(event); }

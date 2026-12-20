@@ -146,14 +146,13 @@ struct Last {
   int128_t integer() const { return int128_t((uint128_t(hi)<<64) | lo); }
 };
 
-struct Blk {
+struct BlkCache {
   ZmRef<BlkData>	blkData;
-  Last			endpoint;		// last value in block
   uint64_t		oc = 0;			// offset/count, high five bits unused
 
-  Blk() = default;
-  Blk(const Blk &src) : endpoint{src.endpoint}, oc{src.oc} { }
-  ~Blk() { cache(nullptr); }
+  BlkCache() = default;
+  BlkCache(const BlkCache &src) : oc{src.oc} { }
+  ~BlkCache() { cache(nullptr); }
 
   void cache(ZmRef<BlkData> row) {
     if (blkData && blkData->data().blk == this) blkData->data().blk = nullptr;
@@ -164,6 +163,13 @@ struct Blk {
     }
     blkData = ZuMv(row);
   }
+};
+
+// Keep the eviction link independent of the codec-specific endpoint.
+template <typename Endpoint>
+struct BlkT : public BlkCache {
+  [[no_unique_address]]
+  Endpoint		endpoint{};
 
   static constexpr uint64_t OffsetMask = (uint64_t(1)<<47) - 1;
   enum { CountShift = 47 };
@@ -180,7 +186,14 @@ struct Blk {
   template <typename Value>
   void init(uint64_t offset_, uint64_t count_, Value last_) {
     init(offset_, count_);
-    if constexpr (ZuIsSame<Value, ZuDecimal>{})
+    if constexpr (ZuIsSame<Endpoint, int64_t>{}) {
+      int128_t raw;
+      if constexpr (ZuIsSame<Value, ZuDecimal>{}) raw = last_.value;
+      else raw = last_;
+      endpoint = raw == ZuDecimal::null() ? INT64_MIN : int64_t(Scale::pack(raw, Scale::Nano));
+    } else if constexpr (ZuIsSame<Endpoint, double>{})
+      endpoint = last_;
+    else if constexpr (ZuIsSame<Value, ZuDecimal>{})
       endpoint.set(last_.value);
     else if constexpr (ZuIsSame<Value, int128_t>{})
       endpoint.set(last_);
@@ -190,7 +203,11 @@ struct Blk {
 
   template <typename PValue>
   PValue last() const {
-    if constexpr (ZuIsSame<PValue, int128_t>{})
+    if constexpr (ZuIsSame<Endpoint, int64_t>{})
+      return endpoint == INT64_MIN ? ZuDecimal::null() : Scale::unpack(endpoint, Scale::Nano);
+    else if constexpr (ZuIsSame<Endpoint, double>{})
+      return endpoint;
+    else if constexpr (ZuIsSame<PValue, int128_t>{})
       return endpoint.integer();
     else
       return ZuPun<uint64_t, double>(endpoint.lo).out;
@@ -235,7 +252,7 @@ struct Blk {
   template <typename Decoder>
   static unsigned splice(
     ZuBSpan bytes, unsigned count, unsigned rank, typename Decoder::Value value,
-    Blk &left, DB::BlkDataBuf &leftBuf, Blk &right, DB::BlkDataBuf &rightBuf)
+    BlkT &left, DB::BlkDataBuf &leftBuf, BlkT &right, DB::BlkDataBuf &rightBuf)
   {
     if (!count || count > MaxBlkCount || rank > count ||
 	!bytes.length() || bytes.length() > BlkSize) return 0;
@@ -256,7 +273,7 @@ struct Blk {
     if constexpr (IsScaledDecoder<Decoder>{}) scale = decoder.scale();
     auto pack = [
       &values, &resets, rank, value, scale
-    ](unsigned first, unsigned end, Blk &out, DB::BlkDataBuf &buf) {
+    ](unsigned first, unsigned end, BlkT &out, DB::BlkDataBuf &buf) {
       static_cast<void>(resets);
       if (end - first > MaxBlkCount) return false;
       Encoder encoder = [&buf, scale] {
@@ -293,7 +310,11 @@ struct Blk {
   }
 };
 
+using Blk = BlkT<Last>;
 ZuAssert(sizeof(Blk) == 32);
+ZuAssert(sizeof(BlkT<int64_t>) == 24);
+ZuAssert(sizeof(BlkT<double>) == 24);
+ZuAssert(sizeof(BlkT<ZuVoid>) == 16);
 
 inline void DB::BlkDataEvict::evict(BlkDataTable_Row *row)
 {

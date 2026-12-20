@@ -132,7 +132,7 @@ private:
   ZmRef<Series> makeSeries(ZdbRowRef<DB::Series> row, Compression::T compression)
   {
     if constexpr (Series::Direct)
-      return new Series{this, ZuMv(row), false, compression};
+      return new Series{this, ZuMv(row), compression};
     else
       return new Series{this, ZuMv(row)};
   }
@@ -206,7 +206,7 @@ private:
     });
   }
 public:
-  template <typename Decoder, bool Create>
+  template <typename Decoder, bool Create, ZuIfT<!ZuIsSame<Decoder, TimeDecoder>{}, int> = 0>
   void openSeries(
     Shard shard, IDString name,
     OpenSeriesFn<Series<Decoder>> fn)
@@ -314,6 +314,15 @@ template <typename Decoder>
 inline bool Series<Decoder>::invoked() const
 {
   return m_store->invoked(m_shard);
+}
+
+template <typename Decoder>
+inline void Series<Decoder>::extended(Offset end, bool inserted)
+{
+  // A frame insertion publishes its new extent once all starts have settled.
+  if (!m_frameOwner || m_frameOwner->m_editing) return;
+  if (inserted) ++m_frameOwner->m_revision;
+  m_frameOwner->extend(m_frameOwner->start(m_frameIndex) + end);
 }
 
 template <typename Decoder>

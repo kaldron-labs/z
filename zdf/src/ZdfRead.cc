@@ -16,29 +16,6 @@ static Event readError(const char *message) {
   return ZeEXCEPT(Error, "Zdf", ([message](auto &s) { s << message; }));
 }
 
-static Offset seriesEnd(const DataFrame::SeriesInfo &info) {
-  return info.end();
-}
-
-bool DataFrame::needsRepair() const
-{
-  if (!m_repair) return false;
-  if (m_writing || m_editing || !opened()) return true;
-  // An interrupted creation can be completed by repairing a missing
-  // component directly. Wait for every component writer to drain.
-  auto end = count();
-  for (const auto &info : m_series) {
-    if (info.end() != end || info.series.cdispatch([](auto, const auto &s) {
-      if (!s->opened()) return true;
-      using Series = typename ZuDecay<decltype(s)>::T;
-      if constexpr (ZuIsSame<Series, SymSeries>{}) return !!s->m_codes->m_writer;
-      else return !!s->m_writer;
-    })) return true;
-  }
-  m_repair = false;
-  return false;
-}
-
 Offset DataFrame::SeriesInfo::retained() const {
   auto head = series.cdispatch([](auto, const auto &s) { return s->firstOffset(); });
   return head ? start + head : 0;
@@ -178,7 +155,7 @@ void DataFrame::locateTime(ZuDateTime time, LocateFn fn) const
     return;
   }
   if (!timeKey(info, time, key)) {
-    auto end = seriesEnd(info);
+    auto end = info.end();
     fn(end, end);
     return;
   }
@@ -208,7 +185,7 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
 
   struct Position {
     Offset			  start;
-    Offset			  inserted;
+    Offset			  count;
   };
 
   ZmRef<const DataFrame>	frame;
@@ -217,6 +194,7 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
   Event				error;
   Offset			request;
   Offset			limit;
+  Offset			revision = 0;
   Offset			head = 0;
   Offset			end = MaxOffset;
   Offset			capacity = MaxOffset;
@@ -228,6 +206,7 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
   ReadBatch			*batch;
   DeliveryRuns			*receiver;
   DeliveryRuns			pins;
+  ZmRef<const BoundRead>	bound;
   ReadColumns			local;
   ZuSpan<const ReadColumn>	columns;
   unsigned			runs = 0;
@@ -269,8 +248,7 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
       auto editing = series->editing();
       if (editing && join)
 	series->afterEdit({ZmRef{join}, ZmFnPtr<&ReadJoin::resume>{}});
-      return ReadSource::State{
-	series->inserted(), series->firstOffset(), series->count(), editing};
+      return ReadSource::State{series->firstOffset(), series->count(), editing};
     };
   }
 
@@ -297,12 +275,18 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
       frame->m_waiting.push(DataFrame::TaskFn{ZmRef{this}, ZmFnPtr<&ReadJoin::resume>{}});
       return true;
     }
+    if (checking && revision != frame->m_revision) {
+      resume();
+      return true;
+    }
     if (!checking) {
       head = 0;
 #ifdef Zdf_TEST
       if (auto test = testState()) head = test->readHead;
 #endif
-      end = limit;
+      revision = frame->m_revision;
+      end = frame->count();
+      if (limit < end) end = limit;
     }
     for (unsigned i = 0; i < positions.length(); ++i) {
       auto state = source(i).state(this);
@@ -310,16 +294,13 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
       auto start = input(i).start;
       auto retained = state.head ? start + state.head : 0;
       if (checking) {
-	if (positions[i].start != start || positions[i].inserted != state.inserted ||
-	    retained > head) {
+	if (retained > head) {
 	  resume();
 	  return true;
 	}
       } else {
-	positions[i] = {start, state.inserted};
+	positions[i] = {start, state.count};
 	if (retained > head) head = retained;
-	if (state.count < MaxOffset - start && start + state.count < end)
-	  end = start + state.count;
       }
     }
     return false;
@@ -336,16 +317,17 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
     progress = {};
     if (index == NoSeries) fill(request);
     else {
-      auto start = frame->seriesList()[index].start;
-      lookup.search(lookup.series, start, 0, lookup.end(start), key,
+      auto [start, count] = positions[columns.length()];
+      lookup.search(lookup.series, start, head, start + count, key,
 	{ZmRef{this}, ZmFnPtr<&ReadJoin::located>{}});
     }
   }
 
-  void located(Offset, LocateResult result) {
+  void located(Offset lookupEnd, LocateResult result) {
     if (wait(true)) return;
     if (result.type()) { fail(ZuMv(result.p<1>())); return; }
-    fill(result.p<0>());
+    // A miss at a short index's end must not select its implicit suffix.
+    fill(result.p<0>() == lookupEnd ? MaxOffset : result.p<0>());
   }
 
   void complete() {
@@ -399,13 +381,16 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
     auto dest = static_cast<T *>(column.data);
     auto first = join.progress.next;
     auto count = join.progress.inRows;
-    auto start = join.positions[i].start;
+    auto [start, stored] = join.positions[i];
     Offset prefix = first < start ? start - first : 0;
     if (prefix > count) prefix = count;
     for (Offset j = 0; j < prefix; ++j) dest[j] = ZuCmp<T>::null();
     if (prefix == count) return;
     auto physical = first + prefix - start;
-    auto length = count - prefix;
+    auto length = physical < stored ? stored - physical : 0;
+    if (length > count - prefix) length = count - prefix;
+    for (Offset j = prefix + length; j < count; ++j) dest[j] = ZuCmp<T>::null();
+    if (!length) return;
     using Reader = typename Series::Reader;
     auto cursor = join.batch ? join.batch->cursor<Reader>(i) : nullptr;
     ++join.pending;
@@ -427,9 +412,12 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
 	physical, {dest + prefix, length}, ZuMv(callback), cursor, join.pins[column.slot]);
     else if constexpr (ZuIsSame<T, typename Series::Value>{})
       series->read(physical, {dest + prefix, length}, ZuMv(callback), cursor);
-    else
-      series->read_(physical, {dest + prefix, length, Reader::template decode<T, Convert>},
-	ZuMv(callback), cursor, nullptr);
+    else {
+      typename Reader::FixedDest target{
+	dest + prefix, length, Reader::template decode<T, Convert>};
+      if constexpr (ZuIsSame<T, float>{}) target.counts = &join.progress;
+      series->read_(physical, target, ZuMv(callback), cursor, nullptr);
+    }
   }
 
   template <typename Series, typename T>
@@ -450,11 +438,15 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
 	return readInteger(value, out);
       }>;
     } else if constexpr (ZuIsSame<Value, double>{} && ZuIsSame<T, float>{}) {
-      return launch<Series, T, [](const Series *, double value, T &out) {
+      return launch<Series, T, [](SeriesIOContext &counts, double value, T &out) {
 	if (ZuNull(value)) out = ZuCmp<T>::null();
 	else {
 	  if (value > FLT_MAX || value < -FLT_MAX) return false;
 	  out = T(value);
+	  if (double(out) != value) {
+	    if (out == 0) ++counts.zeroed;
+	    else ++counts.rounded;
+	  }
 	}
 	return true;
       }>;
@@ -553,16 +545,21 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
     ZuSpan<const ReadSeries> selection, DFReadFn fn,
     ReadBatch *batch = nullptr, DeliveryRuns *receiver = nullptr,
     const FollowCtrl *follow = nullptr, SeriesIndex index = NoSeries,
-    SeriesValue key = {}, ZfVBatch *output = nullptr)
+    SeriesValue key = {}, ZfVBatch *output = nullptr, const BoundRead *bound = nullptr)
   {
     ZmRef<ReadJoin> join = new ReadJoin{
       &frame, first, end, ZuMv(fn), batch, receiver, index, key
     };
     join->progress.next = first;
     join->output = output;
+    if (bound) {
+      join->bound = bound;
+      join->columns = bound->columns();
+      join->runs = bound->runs();
+    }
     auto n = output ? frame.seriesList().length() : selection.length();
     auto bytes = (n + (index != NoSeries)) * sizeof(Position);
-    if (!follow) bytes += n * sizeof(ReadColumn);
+    if (!follow && !bound) bytes += n * sizeof(ReadColumn);
     if (!frame.m_store->reserveRead(frame.shard(), bytes, 0)) {
       join->fail(readError("dataframe read descriptor limit exceeded"));
       return;
@@ -571,7 +568,7 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
     if (follow) {
       join->columns = follow->m_columns;
       join->runs = follow->m_runs;
-    } else {
+    } else if (!bound) {
       if (!bind(frame, join->local, join->runs, selection, output)) {
 	join->fail(readError("incompatible dataframe destination"));
 	return;
@@ -607,6 +604,51 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
     complete();
   }
 };
+
+BoundRead::BoundRead(
+  const DataFrame *frame, Store *store, Offset end, ZmRef<ZfVBatch> output, uint64_t charge)
+:
+  m_frame{frame}, m_store{store}, m_charge{charge}, m_end{end}, m_output{ZuMv(output)}
+{ }
+
+BoundRead::~BoundRead()
+{
+  ZmAssert(m_frame->invoked());
+  m_store->releaseRead(m_frame->shard(), m_charge, 0);
+}
+
+bool BoundRead::bind()
+{
+  return ReadJoin::bind(*m_frame, m_columns, m_runs, {}, m_output.ptr());
+}
+
+void BoundRead::read(Offset first, DFReadFn fn)
+{
+  ZmAssert(m_frame->invoked());
+  m_output->rows = 0;
+  auto remaining = first < m_end ? m_end - first : 0;
+  for (const auto &column : m_columns) {
+    auto &output = *column.column;
+    output.size = remaining < column.capacity ? remaining : column.capacity;
+    column.publish(output, 0);
+  }
+  ReadJoin::read(*m_frame, first, m_end, {}, ZuMv(fn),
+    nullptr, nullptr, nullptr, NoSeries, {}, m_output.ptr(), this);
+}
+
+ZuUnion<ZmRef<BoundRead>, Event> DataFrame::bindRead(Offset end, ZmRef<ZfVBatch> output) const
+{
+  ZmAssert(invoked());
+  if (!opened()) return reopenError();
+  if (!output || output->columns.length() != seriesList().length())
+    return readError("invalid dataframe batch read");
+  auto bytes = uint64_t(seriesList().length()) * sizeof(ReadColumn);
+  if (!m_store->reserveRead(shard(), bytes, 0))
+    return readError("dataframe read descriptor limit exceeded");
+  ZmRef<BoundRead> bound = new BoundRead{this, m_store, end, ZuMv(output), bytes};
+  if (!bound->bind()) return readError("incompatible dataframe destination");
+  return bound;
+}
 
 static void readNative(
   const DataFrame &frame, Offset first, ZfVBatch *output, DFReadFn fn,
@@ -694,20 +736,17 @@ void DataFrame::readTime(
     return;
   }
   SeriesValue key;
-  if (needsRepair()) { readFailed(fn, readError("dataframe requires repair")); return; }
   if (!timeKey(seriesList()[index], time, key)) {
-    if (m_editing) {
-      m_waiting.push(TaskFn{[this, index, fn = ZuMv(fn)]() mutable {
-	DFReaderContext result;
-	if (needsRepair()) result.error = readError("dataframe requires repair");
-	else result.next = seriesList()[index].end();
-	fn(result);
-      }});
-      return;
-    }
-    DFReaderContext result;
-    result.next = seriesEnd(seriesList()[index]);
-    fn(result);
+    // No representable timestamp can match. Avoid reserving a join.
+    auto finish = [this, fn = ZuMv(fn)]() mutable {
+      if (!opened()) { readFailed(fn, reopenError()); return; }
+      if (needsRepair()) { readFailed(fn, readError("dataframe requires repair")); return; }
+      DFReaderContext result;
+      result.next = count();
+      fn(result);
+    };
+    if (m_editing) m_waiting.push(TaskFn{ZuMv(finish)});
+    else finish();
     return;
   }
   readBy(index, ZuMv(key), selection, ZuMv(fn));
@@ -773,8 +812,11 @@ void FollowCtrl::seek(Offset first) {
   ZmRef<FollowCtrl> hold{this};
   m_live = false;
   m_index = NoSeries;
+  m_searchEnd = MaxOffset;
   m_impossible = false;
-  m_context.next = first == MaxOffset && m_valid ? end() : first;
+  while (!m_gaps.empty()) dropGap();
+  m_replayEnd = m_frame->count();
+  m_context.next = first == MaxOffset && m_valid ? m_replayEnd : first;
   discard();
   m_repositioned = m_pending;
   pump();
@@ -818,6 +860,7 @@ void FollowCtrl::settle() {
   m_buffers.null();
   m_columns.null();
   m_pins = {};
+  m_gaps.clean();
   if (m_charge) {
     frame->m_store->releaseRead(frame->shard(), m_charge, 0);
     m_charge = 0;
@@ -887,25 +930,22 @@ void FollowCtrl::start() {
   pump();
 }
 
-Offset FollowCtrl::end() const {
+Offset FollowCtrl::liveEnd() const {
   const auto &list = m_frame->seriesList();
   // Only the final component can establish a complete row, even when
   // the follower projects an earlier field and flushes after a failure.
-  auto last = m_frame->lastWrite();
-  auto end = m_started ? m_last.end(list[last].start) : list[last].end();
-  if (m_index != NoSeries) {
-    const auto &info = list[m_index];
-    auto n = m_started ? m_lookup.end(info.start) : info.end();
-    if (n < end) end = n;
-  }
-  if (m_started) {
-    for (const auto &column : m_columns)
-      if (auto n = column.end(list[column.index].start); n < end) end = n;
-  } else {
-    for (const auto &entry : m_selection)
-      if (auto n = list[entry.p<0>()].end(); n < end) end = n;
-  }
+  auto end = m_last.end(list[m_frame->lastWrite()].start);
+  if (m_index != NoSeries)
+    if (auto n = m_lookup.end(list[m_index].start); n < end) end = n;
+  for (const auto &column : m_columns)
+    if (auto n = column.end(list[column.index].start); n < end) end = n;
   return end;
+}
+
+void FollowCtrl::dropGap() {
+  m_gaps.shift();
+  m_charge -= sizeof(Gaps::Node);
+  m_frame->m_store->releaseRead(m_frame->shard(), sizeof(Gaps::Node), 0);
 }
 
 void FollowCtrl::locate() {
@@ -913,6 +953,8 @@ void FollowCtrl::locate() {
   m_searchEnd = m_lookup.end(info.start);
   m_pending = true;
   auto first = m_context.next == MaxOffset ? 0 : m_context.next;
+  for (const auto &column : m_columns)
+    if (auto head = column.retained(m_frame->start(column.index)); head > first) first = head;
   m_lookup.search(m_lookup.series, info.start, first, m_searchEnd, m_key,
     {ZmRef<FollowCtrl>{this}, ZmFnPtr<&FollowCtrl::located>{}});
 }
@@ -934,6 +976,7 @@ void FollowCtrl::located(Offset, LocateResult result) {
   }
   m_context.next = result.p<0>();
   m_matched = m_context.next != m_searchEnd;
+  while (!m_gaps.empty() && m_gaps.head().end <= m_context.next) dropGap();
   pump();
 }
 
@@ -1009,6 +1052,7 @@ void FollowCtrl::deliver(Offset offset, unsigned pos, ZuSpan<const SeriesValue> 
 }
 
 void FollowCtrl::caughtUp() {
+  m_replayEnd = 0;
   m_live = true;
   m_caughtUp = true;
   if (!m_caughtUpFn) return;
@@ -1140,7 +1184,17 @@ void FollowCtrl::pump() {
       deliver(first, first - m_base);
       continue;
     }
-    auto limit = m_caughtUp ? end() : m_replayEnd;
+    auto limit = m_caughtUp && first >= m_replayEnd ? liveEnd() : m_replayEnd;
+    // Drain accepted rows before crossing a gap that opened while behind.
+    if (!m_gaps.empty()) {
+      auto gap = m_gaps.head();
+      if (first >= gap.first) {
+	if (first < gap.end) m_context.next = gap.end;
+	dropGap();
+	continue;
+      }
+      if (gap.first < limit) limit = gap.first;
+    }
     if (first < limit) {
       auto count = limit - first;
       load(first, count < m_capacity ? count : m_capacity);
@@ -1153,10 +1207,64 @@ void FollowCtrl::pump() {
   m_pumping = false;
 }
 
-void DataFrame::edited(bool success)
+// Filling a short series makes older rows readable without accepting
+// them as new tuples. Preserve any earlier batch awaiting delivery.
+void DataFrame::skipPadding(Offset first, Offset end)
 {
   for (auto reader = m_readers; reader; reader = reader->m_nextReader) {
+    if (reader->m_impossible || end <= reader->m_replayEnd) continue;
+    auto &next = reader->m_context.next;
+    auto cursor = reader->m_liveBatch ? reader->m_buffered + reader->m_shift : next;
+    auto from = first < reader->m_replayEnd ? reader->m_replayEnd : first;
+    if (cursor < from || (reader->m_pending && !reader->m_matched &&
+	reader->m_index != NoSeries)) {
+      // Only a lagging reader needs to remember the range. Its existing
+      // read budget bounds the number of gaps held while paused.
+      if (auto tail = reader->m_gaps.tailPtr(); tail && from <= tail->data().end) {
+	auto &gap = tail->data();
+	if (from < gap.first) gap.first = from;
+	if (end > gap.end) gap.end = end;
+	continue;
+      }
+      if (reader->reserve(sizeof(FollowCtrl::Gaps::Node)))
+	reader->m_gaps.push(FollowCtrl::Gap{from, end});
+      else {
+	reader->m_paused = true;
+	run([hold = ZmRef{reader}] { hold->stop(); });
+      }
+      continue;
+    }
+    if (cursor >= end) continue;
+    if (reader->m_index != NoSeries && !reader->m_matched) {
+      // An unspecified suffix of the index still awaits its first real key.
+      if (reader->m_lookup.end(start(reader->m_index)) < end) continue;
+      reader->m_searchEnd = end;
+    }
+    if (reader->m_liveBatch) reader->m_shift += end - cursor;
+    else next = end;
+  }
+}
+
+void DataFrame::edited(bool success, Offset rank)
+{
+  if (success) {
+    ++m_count;
+    ++m_revision;
+  }
+  for (auto reader = m_readers; reader; reader = reader->m_nextReader) {
+    if (success && !reader->m_gaps.empty() && rank < reader->m_gaps.tail().end) {
+      auto gaps = reader->m_gaps.iter();
+      while (auto node = gaps()) {
+	auto &gap = node->data();
+	if (rank <= gap.first) ++gap.first;
+	if (rank < gap.end) ++gap.end;
+      }
+    }
     if (success && reader->m_live) {
+      // An implicit null inserted past an unmatched index leaves its
+      // physical search cursor unchanged.
+      if (!reader->m_matched && reader->m_searchEnd != MaxOffset &&
+	  reader->m_lookup.end(start(reader->m_index)) == reader->m_searchEnd) continue;
       if (reader->m_liveBatch) ++reader->m_shift;
       else if (reader->m_context.next < MaxOffset) ++reader->m_context.next;
       if (reader->m_pending && !reader->m_matched) {
@@ -1296,7 +1404,7 @@ ZmRef<FollowCtrl> DataFrame::follow_(
   ctrl->m_caughtUpFn = ZuMv(caughtUp);
   ctrl->m_error = ZuMv(error);
   if (ctrl->m_valid) {
-    ctrl->m_replayEnd = ctrl->end();
+    ctrl->m_replayEnd = count();
     if (ctrl->m_index == NoSeries || ctrl->m_impossible)
       ctrl->m_context.next = first == MaxOffset ? ctrl->m_replayEnd : first;
   }

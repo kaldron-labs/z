@@ -70,9 +70,11 @@ the other. In particular, the owned path should never call
   retain all assigned codes. The Arrow writer releases the labels with
   the input. Readers hash the wire ID at binding and on dictionary
   messages. Each encoded column reads its bound slot directly. Append
-  new label bytes in owned `ZtArray` blocks
-  using offsets. Create `ZuCSpan` descriptors only for publication. Share
-  earlier payloads across deltas and preserve each retained view's length.
+  new label bytes in owned `ZtArray` blocks. Validate the incoming offsets,
+  validity and byte extent before appending. Copy each present label
+  directly from its checked byte range and construct its final
+  `ZuCSpan` in the descriptor storage. Share earlier payloads across
+  deltas and preserve each retained view's length.
 * Keep borrowing, slices, offsets, validity bitmaps and dictionary
   emission local to IPC. Count bitmap nulls during conversion. Only
   count bits separately when a raw column needs no value loop.
@@ -97,22 +99,19 @@ For the current x86-64 Clang debug headers at `190bb7f65`, a compile-only
 | `RecordBatch` plus 16 inline `Array` entries | 40 + 16 × 80 = 1,320 |
 | `ZfVBatch` plus 16 references and 16 `ZfVArray` objects | 48 + 16 × (8 + 56) = 1,072 |
 
-These exclude value storage, allocator overhead and context metadata. The capacity decision adds one `uint64_t` per
-column, or 128 bytes of fields across 16 columns. Measure the resulting
-layout after implementation. Zf uses separately referenced columns. Fresh allocation
-and reference traffic on every small batch could outweigh the descriptor
-savings. Reuse bindings and writable destinations where possible.
+These exclude value storage, allocator overhead and context metadata.
+The capacity decision adds one `uint64_t` per column, or 128 bytes of
+fields across 16 columns. Zf uses separately referenced columns. Fresh
+allocation and reference traffic on every small batch could outweigh the
+descriptor savings. Reuse bindings and writable destinations where possible.
 
-Exercise direct Zf input and output at 2 and 16 columns,
-32 and 65,536 rows. Use aligned raw integers, nullable doubles, packed
-Booleans and compressed data. Include a borrowed callback that discards
-most rows and a retained slice. Count allocations, copied value bytes,
-descriptor construction, peak pinned bytes and type selections through
-delivery and settlement. Require no extra value copy for a
-compatible owned conversion, no second column list on direct export,
-and no added materialization for the borrowed callback. If descriptor
-allocation dominates small batches, check reuse before adding another
-representation.
+The [existing integration matrix](../../../zdf_arrow/itest/README.md)
+exercises direct Zf input and output at 2 and 16 columns, 32 and 65,536
+rows, with raw integers, nullable doubles, packed Booleans and both
+codecs. Use [framework heap telemetry](../../../zm/src/ZtcHeap.hh#L36)
+and memory diagnostics to investigate allocation and owner release.
+The [repair scope](repair.md#scope-and-sequence) retires the separate
+measurement slice.
 
 The existing Clang debug [batch tests](../../../zdf_arrow/test/ZdfArrowBatchTest.cc#L44)
 and [integration tests](../../../zdf_arrow/itest/README.md) passed with

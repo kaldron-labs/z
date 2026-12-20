@@ -28,6 +28,13 @@ owners. A changed physical
 representation requires a new binding for the affected column. A changed
 logical layout must also satisfy the frame schema.
 
+Parquet export captures the frame end and binds the stored series to one
+set of output arrays on the frame shard. Each fill refreshes the writable
+extents and clears published lengths through the bound operations. The
+export holds the destination descriptors across fills. Each join still
+checks the current range and retained head and owns its positions and
+delivery pins. Constant fields bind in the exporter.
+
 ## A range read with a late column
 
 Read from logical row 10. The price series has retained rows
@@ -66,7 +73,7 @@ after release publishes only one element per span.
 | [ZdfArrow import](../../../zdf_arrow/src/ZdfArrowConvert.cc#L307) | The converted path calls [`scalar`](../../../zdf_arrow/src/ZdfArrowConvert.cc#L198) inside the loop. Choose the conversion loop, width and signedness at column binding. Count source nulls while checking each value. |
 | [Arrow dictionary lookup](../../../zdf_arrow/src/ZdfArrowDictionary.cc#L96) | [Bind IPC IDs](plan.md#arrow-dictionary-updates) with a `ZmHashKV`. Use it again on dictionary messages. Record decoding accesses each bound slot directly. |
 | [ZdfArrow export](../../../zdf_arrow/src/ZdfArrowConvert.cc#L321) | The validity loop calls [`Array::null`](../../../zdf_arrow/src/ZdfArrow.cc#L325), which dispatches on fixed types. Select a typed validity scan for the column. |
-| [Parquet save](../../../zdf_pq/src/ZdfPqWrite.cc#L262) | The exporter already binds an encoder per column. Its [per-value call](../../../zdf_pq/src/ZdfPqWrite.cc#L514) is a separate cost when measuring end-to-end latency. |
+| [Parquet save](../../../zdf_pq/src/ZdfPqWrite.cc) | The exporter binds an encoder per output column and [Zdf destinations](../../../zdf/src/ZdfRead.hh) once per nonempty export. Each fill still checks for shifts and calls the chosen encoders. |
 
 Run the same binary against both layouts. Reorder a file's columns, change
 the batch addresses, split input across turns and reopen by key before

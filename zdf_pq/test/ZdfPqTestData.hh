@@ -22,7 +22,8 @@ namespace ZdfPqTest {
 
 enum {
   Good, Repeated, BadCodec, BadDictionary, BadLevels, BadCompression, BadEncoding,
-  BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy, ShortSnappy, WrongPrefix,
+  BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy, BadLaterSnappy,
+  ShortSnappy, WrongPrefix,
   StopFailure, Alternating, Growing, Numeric, Legacy, BadIndex, FirstIndex,
   BadLength, BadWidth, ShortRun,
   NoDictionary, LateDictionary, DuplicateDictionary, LongRun
@@ -285,13 +286,13 @@ inline bool appendPage(
   return true;
 }
 
-inline unsigned codec(unsigned column, unsigned group, int fault)
+inline unsigned codec(unsigned column, unsigned group, int fault, bool badSnappy)
 {
   if (column == Symbol)
     return !group && (fault == Mixed || fault == ShortSnappy || fault == WrongPrefix) ? 1 : 6;
   if (column != Signal) return 0;
   if (fault == BadCodec) return 2; // GZIP
-  if ((fault == Mixed && group) || (fault == BadSnappy && !group)) return 1;
+  if (badSnappy || (fault == Mixed && group)) return 1;
   return 6;
 }
 
@@ -304,10 +305,11 @@ inline bool writeFixture(const Zi::Path &path, int fault)
   unsigned rows = fault == StopFailure ? 3 : Rows;
   Chunk chunks[Groups][Fields];
   for (unsigned group = 0; group < groups; ++group) {
+    bool badSnappy = (fault == BadSnappy && !group) || (fault == BadLaterSnappy && group);
     for (unsigned column = 0; column < Fields; ++column) {
       auto &chunk = chunks[group][column];
       chunk.start = file.length();
-      chunk.codec = codec(column, group, fault);
+      chunk.codec = codec(column, group, fault, badSnappy);
       if (column == Symbol) {
 	Bytes dictionary;
 	unsigned entries = fault == Alternating ? 2 : 1;
@@ -362,7 +364,7 @@ inline bool writeFixture(const Zi::Path &path, int fault)
 	}
 	if (column == Signal && fault == BadEncoding) encoding = 9;
 	bool corrupt = column == Signal &&
-	  (fault == BadCompression || (fault == BadSnappy && !group && first == pageRows));
+	  (fault == BadCompression || (badSnappy && first == pageRows));
 	if (!appendPage(file, chunk, payload, false, pageRows, encoding, corrupt)) return false;
       }
     }

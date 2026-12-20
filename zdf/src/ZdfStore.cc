@@ -904,8 +904,7 @@ bool Store::Open::encode(const DataFrame *prior)
     }
     ZfJSON::save(m_json, *data);
   }
-  if (!decode(m_json, *m_frame) || !compare(m_supplied, m_frame->seriesList(), false))
-    return false;
+  if (!decode(m_json, *m_frame)) return false;
   const ZfVSchema *input = m_schema;
   auto values = m_values;
   if (!values && prior && prior->constants()) {
@@ -1041,11 +1040,13 @@ void Store::Open::opened(SeriesIndex i, bool creating, ZmRef<Series> series)
 {
   if (!series || !admitting()) { fail("component open failed"); return; }
   auto &info = m_frame->editSeries()[i];
-  if (series->count() >= MaxOffset - info.start) {
+  auto count = series->count();
+  if (count >= MaxOffset - info.start) {
     fail("component offset exceeds the logical range");
     return;
   }
-  series->frameOwner(m_frame);
+  m_frame->extend(info.start + count);
+  series->frameOwner(m_frame, i);
   info.series = ZuMv(series);
   step(i + 1, creating);
 }
@@ -1066,15 +1067,7 @@ void Store::Open::inspected()
     return;
   }
   auto &list = m_frame->editSeries();
-  Offset next = 0;
-  if (m_row && m_existing < list.length()) {
-    next = list[0].end();
-    for (unsigned i = 1; i < m_existing; ++i)
-      if (list[i].end() != next) {
-	fail("stored series require repair before adding a series");
-	return;
-      }
-  }
+  const auto next = m_frame->count();
   m_starts.size(list.length());
   for (unsigned i = 0; i < list.length(); ++i) {
     auto &info = list[i];
@@ -1108,11 +1101,6 @@ void Store::Open::create(SeriesIndex i)
     ++i;
   }
   if (i == list.length()) {
-    for (unsigned j = 1; j < list.length(); ++j)
-      if (list[j].end() != list[0].end()) {
-	m_frame->m_repair = true;
-	break;
-      }
     m_store->publishDF(m_frame);
     finish(ZuMv(m_frame));
     return;

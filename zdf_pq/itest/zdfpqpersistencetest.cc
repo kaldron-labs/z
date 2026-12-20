@@ -30,6 +30,7 @@
 #include "../../zi/test/ZiTest.hh"
 
 #include <zof/ZdfStore.hh>
+#include <zof/ZdfTest.hh>
 #include <zof/ZdfPq.hh>
 
 using namespace ZuTestUtil;
@@ -89,6 +90,20 @@ ZfStruct(, Bare,
   (price,	(Ctor<3>, Series),				Float),
   (close,	(Ctor<4>, Series),				Decimal));
 
+struct NoClose {
+  FrameString	symbol;
+  FrameString	currency;
+  ZuDateTime	timestamp;
+  int128_t	tradeCount;
+  double	price;
+};
+ZfStruct(, NoClose,
+  (symbol,	(Ctor<0>, Keys<0>),				String),
+  (currency,	(Ctor<1>),					String),
+  (timestamp,	(Ctor<2>, Series, Index),			DateTime),
+  (tradeCount,	(Ctor<3>, Series, Name<"trade_count">),		Int128),
+  (price,	(Ctor<4>, Series),				Float));
+
 struct Wide {
   FrameString	symbol;
   ZuDateTime	timestamp;
@@ -120,7 +135,7 @@ ZfStruct(, Boundary,
 static const ZuDateTime Epoch{2020, 1, 1};
 static constexpr ZuSemVer Version{1, 0, 0};
 
-enum { CodecRows = 2049, Omitted = -1 };
+enum { CodecRows = 2049, PaddedRows = (ReadBatch::Size<<1) + 1, Omitted = -1 };
 
 struct CodecCase {
   const char		*file;
@@ -277,12 +292,12 @@ static void dictionaryRow(Native &row, unsigned i)
   row.close = {};
 }
 
-static void codecRow(Native &row, unsigned i)
+template <typename Row>
+static void codecRow(Row &row, unsigned i)
 {
   row.timestamp = Epoch + ZuTime{0, i};
   row.tradeCount = int64_t(uint64_t(i + 1) * 0x9e3779b97f4a7c15ULL);
   row.price = i & 1 ? ZuCmp<double>::null() : i & 2 ? double(i) : -0.;
-  row.close = {};
 }
 
 template <typename Row>
@@ -327,6 +342,20 @@ static ZdfPq::ConvModes modes(const FrameKey &key, ConvMode::T mode)
     while (n--) result.push(mode);
   }
   return result;
+}
+
+static void seedPadded(Store &store)
+{
+  FrameKey key{"native", "PADDED"};
+  seed(store, key, NoClose{"PADDED", "USD", {}, 0, 0.}, PaddedRows, codecRow<NoClose>);
+  auto start = wait<Offset>([&store, &key](auto done) {
+    store.openDF(key, {1, 1, 0}, ZfSchema<Native>::instance(), OpenMode::CreateIfMissing,
+      [done](FrameRef frame) {
+	auto close = frame ? frame->seriesIndex("close") : NoSeries;
+	done(close != NoSeries ? frame->start(close) : MaxOffset);
+      });
+  });
+  require(start == PaddedRows, "implicit null prefix setup");
 }
 
 static void save(
@@ -419,12 +448,53 @@ static void rejectSave(
 }
 
 #ifdef Zdf_TEST
+static void saveBudget(Store &store, const Zi::Path &path)
+{
+  const FrameKey key{"native", "PADDED"};
+  auto shard = store.shard(key);
+  constexpr unsigned width = 4;
+  auto check = [&store, &path, &key, shard](uint64_t limit, unsigned bindings, bool ok) {
+    TestState state;
+    state.readBytes = limit;
+    auto before = ZdfPq::Test::exportCounts();
+    auto result = wait<DFIOContext>([&store, &path, &key, &state, shard](auto done) {
+      store.run(shard, [&store, &path, &key, &state, done] {
+	testState() = &state;
+	ZdfPq::save(path, store, key, {}, [done](DFIOContext result) {
+	  testState() = nullptr;
+	  done(ZuMv(result));
+	}, PqCompression::Raw);
+      });
+    });
+    require(state.counts.readBindings == bindings &&
+      !state.counts.readBytes && !state.counts.readFills,
+      "export destination binds and budget release");
+    if (ok) {
+      if (result.error.type()) throw ZuMv(result.error.p<1>());
+      auto after = ZdfPq::Test::exportCounts();
+      require(result.inRows == PaddedRows && result.outRows == PaddedRows,
+	"bound export across two full fills and a one-row tail");
+      require(after.bindings == before.bindings + width + 2 &&
+	after.ranges == before.ranges + width * 3, "export encoder binds and fills");
+    } else {
+      require(result.error.type() && result.inRows == PaddedRows && !result.outRows,
+	"export budget rejection");
+      auto message = ZeString{} << result.error.p<ZeException>();
+      require(ZuCSpan{message}.find("dataframe read descriptor limit exceeded") >= 0,
+	"export budget diagnostic");
+    }
+  };
+  check(1, 0, false);
+  check(width * sizeof(ReadColumn), width, false);
+  check(0, width, true);
+}
+
 static void saveAcrossEdit(Store &store, const Zi::Path &path, bool append)
 {
   FrameKey key{"native", append ? "GROW" : "EDIT"};
   Native row{key.name, "USD", Epoch, 0, 0., {}};
   constexpr unsigned count = ReadBatch::Size<<1;
-  seed(store, key, row, count, codecRow);
+  seed(store, key, row, count, codecRow<Native>);
   bool acquired = false, inserted = false;
   // @z{push; disable: escaping_callback_borrow}
   auto result = wait<DFIOContext>([
@@ -490,7 +560,7 @@ static void load(
   require(bool(result.issue.event) == bool(field), "Parquet load status");
   require(bool(result.io.error.type()) == bool(field) && result.io.outRows == expected &&
     (field || result.io.inRows == expected), "load context");
-  if (mutations == MaxOffset) mutations = field && ZuCSpan{field} == "timestamp" ? 1 : expected;
+  if (mutations == MaxOffset) mutations = expected;
   require(result.rowsSubmitted == mutations && result.rowsCompleted == (field ? 0 : mutations),
     "Parquet load count");
   if (field)
@@ -558,7 +628,7 @@ static void checkWide(Store &store, const char *ns, bool clamp)
 
 static void checkCodec(
   Store &store, const char *ns, const char *id = "CODEC", unsigned rows = CodecRows,
-  void (*prepare)(Native &, unsigned) = codecRow)
+  void (*prepare)(Native &, unsigned) = codecRow<Native>)
 {
   using namespace ZfFieldTC;
   unsigned seen = 0;
@@ -674,7 +744,8 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
       seed(store, {"native", "DICT"}, Native{"DICT", "USD", {}, 0, 0., {}},
 	1024, dictionaryRow);
       seed(store, {"native", "CODEC"}, Native{"CODEC", "USD", {}, 0, 0., {}},
-	CodecRows, codecRow);
+	CodecRows, codecRow<Native>);
+      seedPadded(store);
     } else if (phase == "save-native") {
       save(store, {"native", "AAPL"}, path(root, "native-aapl.pq"), 2);
       auto output = path(root, "native-msft.pq");
@@ -702,6 +773,12 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
       for (const auto &test : Cases)
 	save(store, key, path(root, test.file), CodecRows, test.codec);
       auto failure = path(root, "failure.pq");
+      auto padded = path(root, "padded.pq");
+#ifdef Zdf_TEST
+      saveBudget(store, padded);
+#else
+      save(store, {"native", "PADDED"}, padded, PaddedRows, PqCompression::Raw);
+#endif
       mixedModes(store, failure);
       requiredPrefix(store, failure);
       rejectSave(store, key, failure, invalidCalls, ConvMode::Clamp, PqCompression::N);
@@ -720,6 +797,7 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
 #endif
     } else if (phase == "reload-native") {
       load(store, path(root, "dict.pq"), "reload", true, 1024);
+      load(store, path(root, "padded.pq"), "padded", true, PaddedRows);
       load(store, path(root, "clamp.pq"), "clamp", false, 3);
       load(store, path(root, "null.pq"), "null", false, 3);
       load(store, path(root, "many.pq"), "clamp", false, 1026);
@@ -732,6 +810,7 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
       checkWide(store, "clamp", true);
       checkWide(store, "null", false);
       checkCodec(store, "reload", "DICT", 1024, dictionaryRow);
+      checkCodec(store, "padded", "PADDED", PaddedRows);
       checkCount(store, {"reload", "AAPL"}, 2);
       checkCount(store, {"reload", "MSFT"}, 2);
       for (const auto &test : Cases) checkCodec(store, test.ns);

@@ -102,8 +102,11 @@ The source frame stays unchanged.
 
 The codec applies to every chunk. Pass `Compression::Raw`, `Snappy`,
 `Lz4` or `Zstd`. Invalid selections fail before opening an output file.
-`inRows` counts the retained input range. `outRows` counts fully
-processed rows even if a later flush fails. After setup, the writer
+`inRows` counts the retained range captured at startup. Save binds its
+Zdf destinations once and fills them in batches of up to 32 rows. The
+export stops at the captured end even if appends follow. A change that
+shifts positions or removes unread rows fails the export. `outRows`
+counts fully processed rows even if a later flush fails. After setup, the writer
 creates or truncates the requested path. An interrupted export may
 leave an incomplete file. Check `error` before reading the result.
 

@@ -1047,7 +1047,7 @@ ZfStruct(, PrefixTick,
 struct PrefixTest {
   Zdf::FrameKey		key{"test", "prefixInsert"};
   FrameRef		frame;
-  ZfVBatch		batch;
+  ZmRef<ZfVBatch>	batch = new ZfVBatch;
   Zdf::TestState	probe;
   unsigned		errors = 0;
   bool			acquired = false;
@@ -1093,11 +1093,13 @@ struct PrefixTest {
     });
   }
 
-  bool guarded() {
+  bool checkGuard(bool blocked) {
     using namespace Zdf;
-    return onShard<bool>(frame->shard(), [this](auto done) {
+    return onShard<bool>(frame->shard(), [this, blocked](auto done) {
       frame->read<Tick>(0, 7, [](Offset, const Tick &) { },
-	[done](const DFReaderContext &ctx) { done(ctx.error.type() && !ctx.outRows); });
+	[blocked, done](const DFReaderContext &ctx) {
+	  done(bool(ctx.error.type()) == blocked && ctx.outRows == (blocked ? 0U : 7U));
+	});
     });
   }
 
@@ -1114,11 +1116,11 @@ struct PrefixTest {
     acquired = observed = false;
     errors = 0;
     return onShard<bool>(frame->shard(), [this, fault, missing](auto done) {
-      batch.rows = 1;
-      zdftest::column<double>(batch, 1).data()[0] = -1.;
-      zdftest::column<int64_t>(batch, 1).data()[0] = ZuCmp<int64_t>::null();
-      zdftest::column<uint64_t>(batch, 1).data()[0] = 99;
-      zdftest::column<int64_t>(batch, 1).data()[0] = 88;
+      batch->rows = 1;
+      zdftest::column<double>(*batch, 1).data()[0] = -1.;
+      zdftest::column<int64_t>(*batch, 1).data()[0] = ZuCmp<int64_t>::null();
+      zdftest::column<uint64_t>(*batch, 1).data()[0] = 99;
+      zdftest::column<int64_t>(*batch, 1).data()[0] = 88;
       constexpr WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}, {3, 3}};
       auto ready = [this, fault, missing, done](ZmRef<DFWriter> w) {
 	acquired = true;
@@ -1138,7 +1140,7 @@ struct PrefixTest {
 	      ctx.inRows == 1 && !ctx.outRows);
 	  } else finish(!errors && !ctx.error.type() && ctx.outRows == 1 && aligned(fault));
 	};
-	bool admitted = w->insertAt(1, &batch, 0, callback);
+	bool admitted = w->insertAt(1, batch, 0, callback);
 	if (!admitted) finish(false);
       };
       auto error = [this, fault, missing, done](Event) {
@@ -1146,7 +1148,7 @@ struct PrefixTest {
 	++errors;
 	if (!missing) observed = aligned(fault);
       };
-      bool admitted = frame->write(batch, bindings, ready, error);
+      bool admitted = frame->write(*batch, bindings, ready, error);
       if (!admitted) done(false);
     });
   }
@@ -1180,13 +1182,13 @@ static void prefixInsert()
     if (!run.frame) return;
     ZuCheckRT(run.attempt(fault));
     ZuCheckRT(run.inspect(fault));
-    if (fault != NoSeries) ZuCheckRT(run.guarded());
+    if (fault != NoSeries) ZuCheckRT(run.checkGuard(true));
     run.frame = {};
     run.frame = open(run.key);
     ZuCheckRT(run.frame);
     if (!run.frame) return;
     ZuCheckRT(run.inspect(fault));
-    if (fault != NoSeries) ZuCheckRT(run.guarded());
+    if (fault != NoSeries) ZuCheckRT(run.checkGuard(false));
     else ZuCheckRT(run.verify());
   }
 }
@@ -1530,9 +1532,19 @@ static void compatibility()
   namespace Prop = ZfVFieldProp;
   enum {
     Base, Missing, Added, Renamed, Reordered, Inserted, Width,
-    Sign, Codec, Index, Primary, EnumValue, LabelType, FlagBit, Ignored, Precision
+    Sign, Codec, Index, Primary, EnumValue, EnumMissing, EnumName, LabelType, FlagBit,
+    Ignored, Precision, MapOrder
   };
-  auto schema = [](unsigned change) {
+  // A factory-owned map always enumerates in ordinal order, even after reversed inserts.
+  struct ReverseSides : public ZfVFieldEnum {
+    const char *id() const final { return "Side"; }
+    void all(const Fn &fn) const final { fn("Sell", 1); fn("Buy", 0); }
+    ZuCSpan print(int i) const final {
+      return i == 1 ? ZuCSpan{"Sell"} : i == 0 ? ZuCSpan{"Buy"} : ZuCSpan{};
+    }
+    int scan(ZuCSpan s) const final { return s == "Sell" ? 1 : s == "Buy" ? 0 : -1; }
+  } reversed;
+  auto schema = [&reversed](unsigned change) {
     ZfFactory factory;
     auto add = [&factory](unsigned code, ZuCSpan id, ZfVFieldProp::T props = {}) {
       return factory.addField(factory.addType(code), id, Prop::Series() | props);
@@ -1555,12 +1567,18 @@ static void compatibility()
       if (change == Ignored) factory.addField(factory.addType(TC::Float), "ignored");
       if (change != Missing) addDecimal();
     }
-    ZfVSchemaEnum sides{"Side"};
-    (void)sides.map.add("Sell", change == EnumValue ? 2 : 1);
-    auto side = factory.addEnum(ZuMv(sides));
+    ZfVFieldEnum *side = &reversed;
+    if (change != MapOrder) {
+      ZfVSchemaEnum sides{"Side"};
+      (void)sides.map.add("Sell", change == EnumValue ? 2 : 1);
+      if (change != EnumMissing)
+	(void)sides.map.add(change == EnumName ? "Bid" : "Buy", 0);
+      side = factory.addEnum(ZuMv(sides));
+    }
     factory.addField(
       factory.addType(TC::UInt8, Prop::Enum(), {.enum_ = side}), "side", Prop::Series());
     ZfVSchemaFlags permissions{"Permissions"};
+    (void)permissions.map.add("Write", 0);
     (void)permissions.map.add("Read", change == FlagBit ? 2 : 1);
     auto bits = factory.addFlags(ZuMv(permissions));
     factory.addField(
@@ -1596,6 +1614,8 @@ static void compatibility()
   ZuCheck(supplied(ignored).ptr() == frame.ptr());
   auto precision = schema(Precision);
   ZuCheck(supplied(precision).ptr() == frame.ptr());
+  auto order = schema(MapOrder);
+  ZuCheck(supplied(order).ptr() == frame.ptr());
   frame = {};
   for (unsigned variant = Missing; variant <= FlagBit; ++variant) {
     auto candidate = schema(variant);
@@ -1603,6 +1623,7 @@ static void compatibility()
   }
   ZuCheck(supplied(ignored));
   ZuCheck(supplied(precision));
+  ZuCheck(supplied(order));
   ZuCheck(catalogJSON() == original);
 }
 
@@ -2177,7 +2198,7 @@ ZfStruct(, FollowRow,
 struct FollowTest {
   FrameRef				frame;
   Zdf::TestState			probe;
-  ZfVBatch				input;
+  ZmRef<ZfVBatch>			input = new ZfVBatch;
   ZmRef<Zdf::FollowCtrl>		tuples, batches;
   Zdf::FrameWriter<FollowRow>		*scalar = nullptr;
   Zdf::Offset				nextTuple = 1, nextBatch = 1;
@@ -2192,16 +2213,16 @@ struct FollowTest {
   unsigned				started = 0;
 
   void init() {
-    input.rows = 7;
-    auto values = zdftest::column<uint128_t>(input, 7);
-    auto indices = zdftest::column<uint8_t>(input, 7);
-    auto data = zdftest::column<ZuBSpan>(input, 7);
-    ZfVBatch dict;
-    dict.rows = 2;
-    auto labels = zdftest::column<ZuCSpan>(dict, 2);
+    input->rows = 7;
+    auto values = zdftest::column<uint128_t>(*input, 7);
+    auto indices = zdftest::column<uint8_t>(*input, 7);
+    auto data = zdftest::column<ZuBSpan>(*input, 7);
+    ZmRef<ZfVBatch> dict = new ZfVBatch;
+    dict->rows = 2;
+    auto labels = zdftest::column<ZuCSpan>(*dict, 2);
     labels[0] = "XNAS";
     labels[1] = "ARCX";
-    input.columns[1]->dictionary = dict.columns[0];
+    input->columns[1]->dictionary = dict->columns[0];
     for (unsigned i = 0; i < 7; ++i) {
       values[i] = i == 3 ? uint128_t(ZuCmp<int128_t>::maximum()) + 1 : i;
       indices[i] = i & 1;
@@ -2276,7 +2297,7 @@ struct FollowTest {
 	  else ok &= probe.counts.readSegments > reads;
 	  finish(ok);
 	};
-	if (!writer->write(at, &input, at, count, result)) finish(false);
+	if (!writer->write(at, input, at, count, result)) finish(false);
       };
       testState() = &probe;
       acquired = false;
@@ -2287,7 +2308,7 @@ struct FollowTest {
 	  done(false);
 	}
       };
-      if (!frame->write(input, bindings, ready, error)) {
+      if (!frame->write(*input, bindings, ready, error)) {
 	testState() = nullptr;
 	done(false);
       }

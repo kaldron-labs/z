@@ -380,6 +380,7 @@ private:
 	finish(error({}, "scalar writer unavailable"));
       return;
     }
+    if (m_probe && m_probe->bind) m_probe->bind(*m_frame, m_bindings);
 #endif
     auto admitted = m_frame->write(*m_batch.native, m_bindings, ZuMv(ready), ZuMv(failed));
     if (!admitted) finish(error({}, "dataframe writer is already in use"));

@@ -13,6 +13,7 @@
 #include <zof/ZdfPqLib.hh>
 #endif
 
+#include <zof/ZuSpan.hh>
 #include <zof/ZmFn.hh>
 #include <zof/ZtArray.hh>
 #include <zof/ZtEnum.hh>
@@ -95,6 +96,8 @@ namespace Test {
   ZdfPqAPI void saveAcrossEdit(Zi::Path, Zdf::Store &, Zdf::FrameKey, EditFn, SaveFn);
 
   enum { Tuple, Direct, Bulk };
+  using BindFn = ZmFn<void(const Zdf::DataFrame &, ZuSpan<const Zdf::WriteSeries>),
+    ZmFnHeapID<"ZdfPq.Test.Bind">>;
   struct Probe {
     enum { MaxSamples = 128 };
     int		mode;
@@ -108,6 +111,7 @@ namespace Test {
     unsigned	turnCount = 0;
     uint64_t	batches[MaxSamples]{};
     uint64_t	turns[MaxSamples]{};
+    BindFn	bind;
   };
   ZdfPqAPI void measure(Zi::Path, Zdf::Store &, LoadOptions, Probe &, LoadFn);
 }

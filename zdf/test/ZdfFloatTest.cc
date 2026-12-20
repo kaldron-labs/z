@@ -582,15 +582,28 @@ struct Test {
     auto tail = frame->series<ByteSeries>(attachmentID);
     ZdfTestCheck(tail->write([this](auto writer) {
       ZdfTestCheck(writer->write({}) && writer->write({}));
-      writer->stop([this] { unmatched(); });
+      writer->stop([this] { shortMatch(); });
     }, ZmFnPtr<&Test::error>{}));
+  }
+
+  void shortMatch() {
+    ZdfTestCheck(frame->count() == 102);
+    const ReadSeries inputs[]{
+      {seqID, ZuSpan<int128_t>{quantities, 3}}, {priceID, ZuSpan<double>{bids, 3}}
+    };
+    frame->readBy(seqID, int128_t{99}, inputs, [this](const DFReaderContext &result) {
+      ZdfTestCheck(!result.error.type() && result.next == 102 && result.outRows == 3);
+      ZdfTestCheck(quantities[0] == 99 && ZuNull(quantities[1]) && ZuNull(quantities[2]));
+      ZdfTestCheck(bids[0] == price(99) && bids[1] == price(100) && bids[2] == price(101));
+      unmatched();
+    });
   }
 
   void unmatched() {
     const ReadSeries inputs[]{{priceID, ZuSpan<double>{prices}}};
     frame->readBy(seqID, int128_t{100}, inputs, [this](const DFReaderContext &result) {
       ZdfTestCheck(!result.error.type() && !result.inRows && !result.outRows &&
-	result.next == 100 && !result.rounded && !result.clamped &&
+	result.next == 102 && !result.rounded && !result.clamped &&
 	!result.nulled && !result.zeroed);
       projected = handoffs = 0;
       const SeriesIndex ids[]{priceID};

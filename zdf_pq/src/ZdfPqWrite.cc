@@ -149,11 +149,9 @@ friend inline ZuStringT<"ZdfPq.Output"> ZmHeapID(Output *);
 struct ExportColumn {
   using Encode = bool (*)(
     ExportColumn &, const void *, unsigned, unsigned, Zdf::SeriesIOContext &);
-  using Reset = void (*)(ZfVArray &, unsigned);
 
   const ZfVField	*field = nullptr;
   ZfVArray		*input = nullptr;
-  Reset			reset = nullptr;
   int128_t		minimum = INT64_MIN;
   int128_t		maximum = INT64_MAX;
   int128_t		epoch = 0;
@@ -301,11 +299,6 @@ static void bind(ExportColumn &column, ZfVBatch &batch)
     column.input = new ZfArray<T>{
       ZuSpan<T>{owner->values, 0}, owner, Zdf::ReadBatch::Size};
     batch.columns.push(column.input);
-    column.reset = [](ZfVArray &array, unsigned size) {
-      auto &span = array.data.p<ZuSpan<T>>();
-      span = ZuSpan<T>{span.data(), 0};
-      array.size = size;
-    };
     column.encode = column.clamp ? encode<Code, true, true> : encode<Code, true, false>;
   }
 }
@@ -439,6 +432,11 @@ public:
     m_end = m_frame->count();
     m_io.inRows = first < m_end ? m_end - first : 0;
     if (auto event = schema(first); !!event) { finish(ZuMv(event)); return; }
+    if (m_io.inRows) {
+      auto result = m_frame->bindRead(m_end, m_batch);
+      if (result.type()) { finish(ZuMv(result.p<1>())); return; }
+      m_read = ZuMv(result.p<0>());
+    }
     if (m_codec != Codec::Raw) {
       auto result = Zcomp::Codec::load(Codec::kind(m_codec), m_codecDir);
       if (result.type()) { finish(ZuMv(result.p<1>())); return; }
@@ -464,21 +462,16 @@ private:
 
   void read(Zdf::Offset first) {
     if (first >= m_end) { complete(m_io.outRows); return; }
-    auto size = m_end - first < Zdf::ReadBatch::Size ?
-      unsigned(m_end - first) : unsigned(Zdf::ReadBatch::Size);
-    m_batch->rows = 0;
-    for (auto &column : m_columns)
-      if (column.series) column.reset(*column.input, size);
-    m_frame->read(first, m_batch.ptr(), [self = ZmRef{this}, first](
+    m_read->read(first, [self = ZmRef{this}, first](
       const Zdf::DFReaderContext &result)
     {
-      if (result.error.type()) { self->finish(result.error.p<1>()); return; }
+      if (result.error.type()) { self->readFailed(result.error.p<1>()); return; }
       if (!result.outRows || result.next != first + result.outRows || self->shifted()) {
-	self->finish(ZeEXCEPT(Error, "ZdfPq", "frame range changed during export"));
+	self->readFailed(ZeEXCEPT(Error, "ZdfPq", "frame range changed during export"));
 	return;
       }
       if (auto event = self->append(first, result.outRows); !!event) {
-	self->finish(ZuMv(event));
+	self->readFailed(ZuMv(event));
 	return;
       }
 #ifdef Zdf_TEST
@@ -488,6 +481,13 @@ private:
       }
 #endif
       self->m_frame->run([self, next = result.next] { self->read(next); });
+    });
+  }
+
+  void readFailed(Event event) {
+    // Let the join release its positions and pins before reporting completion.
+    m_frame->run([self = ZmRef{this}, event = ZuMv(event)]() mutable {
+      self->finish(ZuMv(event));
     });
   }
 
@@ -922,6 +922,7 @@ private:
   }
   void finish(Event event) {
     if (event) m_io.error = ZuMv(event);
+    m_read = nullptr;
     m_file.close();
     auto done = ZuMv(m_done);
     done(ZuMv(m_io));
@@ -935,6 +936,7 @@ private:
   Zdf::SeriesIOContext	m_constantCounts;
   Zdf::Offset		m_end = 0;
   ZmRef<ZfVBatch>	m_batch{new ZfVBatch};
+  ZmRef<Zdf::BoundRead>	m_read;
   Columns		m_columns;
   Page			m_plain;
   Page			m_dict;

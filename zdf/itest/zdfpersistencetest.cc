@@ -310,6 +310,15 @@ public:
       next == first + count && result.next == next;
   }
 
+  ZdbVN catalogVN(const FrameKey &key) {
+    return on<ZdbVN>(m_store.shard(key), [this, &key](auto complete) {
+      m_store.frameTbl()->find<0>(
+	m_store.shard(key), ZuFwdTuple(key.ns, key.name), [complete](auto row) {
+	  complete(row ? row->vn() : -1);
+	});
+    });
+  }
+
   DB::Frame catalog(const FrameKey &key) {
     return on<DB::Frame>(m_store.shard(key), [this, &key](auto complete) {
       m_store.frameTbl()->find<0>(
@@ -842,12 +851,15 @@ static void resumePopulated(Fixture &fixture)
   tupleMetadata(*frame);
   fixture.checkIDs("first", {seriesID<Series<FloatDecoder>>(*frame, 0)});
   double value = -1.;
-  auto blocked = fixture.on<DFReaderContext>(frame->shard(), [&frame, &value](auto done) {
+  auto projection = fixture.on<DFReaderContext>(frame->shard(), [&frame, &value](auto done) {
     const ReadSeries first[]{{0, ZuSpan<double>{&value, 1}}};
     frame->read(0, first, ZuMv(done));
   });
-  require(blocked.error.type() && !blocked.outRows && value == -1.,
-    "reject a projection omitting the incomplete component before repair");
+  require(!projection.error.type() && projection.outRows == 1 && value == 1.,
+    "read the populated component before backfill");
+  require(fixture.read(*frame, schema, 0, 1, [](Offset, const Sample &tuple) {
+    return tuple.foo == 1. && ZuNull(tuple.bar);
+  }), "read a null for the missing component");
   auto second = frame->series<Series<FloatDecoder>>(1);
   require(second && fixture.on<bool>(frame->shard(), [&second](auto complete) {
     if (second->count() != 0) { complete(false); return; }
@@ -1664,6 +1676,7 @@ static void mixedInsert(Fixture &fixture)
 {
   auto frame = fixture.open(MixedKey);
   require(frameInfo(frame, V10, MixedSeedCount), "reopen mixed frame before inserting");
+  auto vn = fixture.catalogVN(MixedKey);
   ZfVSchema *schema = ZfSchema<Mixed>::instance();
   bool acquired = false;
   require(fixture.on<bool>(frame->shard(), [frame, schema, &acquired](auto complete) {
@@ -1681,6 +1694,8 @@ static void mixedInsert(Fixture &fixture)
       if (!acquired) complete(false);
     })) complete(false);
   }), "insert a distinct tuple at the first duplicate and drain saves");
+  require(vn >= 0 && fixture.catalogVN(MixedKey) == vn,
+    "inserting without changing series starts must leave the catalog row untouched");
 }
 
 static void mixedInsertResume(Fixture &fixture)
@@ -1946,30 +1961,30 @@ static void wideReplay(Fixture &fixture, bool seed)
 {
   using zdftest::column;
   constexpr unsigned Rows = MaxBlkCount + 1;
+  ZmRef<ZfVBatch> batch = new ZfVBatch;
+  ZmRef<ZfVBatch> out = new ZfVBatch;
+  batch->rows = Rows;
   for (auto width : {2U, 16U}) {
     FrameKey key{"native", width == 2 ? "narrow" : "wide"};
     ZfFactory factory;
-    auto time = factory.addType(ZfFieldTC::DateTime);
-    auto price = factory.addType(ZfFieldTC::Float);
-    auto integer = factory.addType(ZfFieldTC::Int32);
-    ZfVBatch batch;
-    batch.rows = Rows;
+    batch->columns.clear();
     WriteSeries mapping[16];
     for (unsigned i = 0; i < width; ++i) {
       FrameString name;
       name << "series" << ZuBoxed(i);
       auto props = ZfVFieldProp::Series();
       if (!i) props |= ZfVFieldProp::Index();
-      factory.addField(!i ? time : i & 1 ? price : integer, name, props);
+      auto code = !i ? ZfFieldTC::DateTime : i & 1 ? ZfFieldTC::Float : ZfFieldTC::Int32;
+      require(factory.addField(factory.addType(code), name, props), "add native range field");
       mapping[i] = {i, i};
       if (!i) {
-	auto slots = column<ZuDateTime>(batch, Rows);
+	auto slots = column<ZuDateTime>(*batch, Rows);
 	for (unsigned j = 0; j < Rows; ++j) slots[j] = timestamp(j);
       } else if (i & 1) {
-	auto slots = column<double>(batch, Rows);
+	auto slots = column<double>(*batch, Rows);
 	for (unsigned j = 0; j < Rows; ++j) slots[j] = i + j * .125;
       } else {
-	auto slots = column<int32_t>(batch, Rows);
+	auto slots = column<int32_t>(*batch, Rows);
 	for (unsigned j = 0; j < Rows; ++j) slots[j] = int32_t(i * 10000 + j);
       }
     }
@@ -1977,10 +1992,10 @@ static void wideReplay(Fixture &fixture, bool seed)
     auto frame = seed ? create(fixture, key, &factory) : fixture.open(key);
     require(frameInfo(frame, V10, seed ? 0 : Rows), "open native range frame");
     require(fixture.on<bool>(frame->shard(), [
-      frame, &batch, &mapping, width, seed
+      frame, batch, &mapping, width, seed
     ](auto done) {
-      if (!frame->write(batch, {mapping, width}, [&batch, done, seed](ZmRef<DFWriter> w) {
-	if (!w->write(0, &batch, 0, Rows, [w, done, seed](const DFWriteContext &ctx) {
+      if (!frame->write(*batch, {mapping, width}, [batch, done, seed](ZmRef<DFWriter> w) {
+	if (!w->write(0, batch, 0, Rows, [w, done, seed](const DFWriteContext &ctx) {
 	  bool ok = ctx.outRows == Rows && !ctx.error.type();
 	  w->stop([w, ok, seed, done] {
 	    auto n = seed ? Rows : 0;
@@ -1989,20 +2004,21 @@ static void wideReplay(Fixture &fixture, bool seed)
 	})) done(false);
       }, [done](Event) { done(false); })) done(false);
     }), "native range append and covered replay");
-    ZfVBatch out;
-    column<ZuDateTime>(out, Rows);
+    out->rows = 0;
+    out->columns.clear();
+    column<ZuDateTime>(*out, Rows);
     for (unsigned i = 1; i < width; ++i) {
-      if (i & 1) column<double>(out, Rows);
-      else column<int32_t>(out, Rows);
+      if (i & 1) column<double>(*out, Rows);
+      else column<int32_t>(*out, Rows);
     }
-    auto ctx = fixture.on<DFReaderContext>(frame->shard(), [frame, &out](auto done) {
-      frame->read(0, &out, ZuMv(done));
+    auto ctx = fixture.on<DFReaderContext>(frame->shard(), [frame, out](auto done) {
+      frame->read(0, out, ZuMv(done));
     });
-    require(!ctx.error.type() && ctx.outRows == Rows && out.rows == Rows,
+    require(!ctx.error.type() && ctx.outRows == Rows && out->rows == Rows,
       "native range read after rollover");
     for (unsigned i = 0; i < width; ++i) {
-      auto &a = batch.columns[i]->data;
-      auto &b = out.columns[i]->data;
+      auto &a = batch->columns[i]->data;
+      auto &b = out->columns[i]->data;
       auto same = [&a, &b]<typename T>() {
 	return a.p<ZuSpan<T>>() == b.p<ZuSpan<T>>();
       };
@@ -2053,38 +2069,50 @@ static void replaySeed(Fixture &fixture)
   require(fixture.append(*frame, schema, [](auto append) {
     return append(Original{timestamp(1), 20.});
   }), "seed a complete row before interrupting an edit");
-  auto time = frame->series<TimeSeries>(0);
-  require(time && fixture.on<bool>(frame->shard(), [time](auto done) {
-    if (!time->write([done](auto writer) {
-      if (!writer->insertAt(0, ZuDecimal{1}, [writer, done](LocateResult result) {
-	writer->stop([done, ok = !result.type()] { done(ok); });
-      })) done(false);
-    }, [done](Event) { done(false); })) done(false);
-  }), "persist only the timestamp for the insertion at rank zero");
+  bool acquired = false;
+  require(fixture.on<bool>(frame->shard(), [frame, schema, &acquired](auto done) {
+    if (!frame->write(schema, [frame, schema, done, &acquired](ZmRef<DFWriter> writer) {
+      acquired = true;
+      // Stop the second writer so the timestamp shifts before the edit fails.
+      frame->series<Series<FloatDecoder>>(1)->stopWriting([writer, schema, done] {
+	Original tuple{timestamp(0), 10.};
+	writer->insertAt(0, schema, &tuple, [writer, done](LocateResult result) {
+	  writer->stop([done, failed = bool(result.type())] { done(failed); });
+	});
+      });
+    }, [done, &acquired](Event) { if (!acquired) done(false); })) done(false);
+  }), "interrupt a dataframe insertion after the timestamp shifts");
 }
 
 static void replayResume(Fixture &fixture, bool recovered)
 {
   auto frame = fixture.open(NativeKey);
-  require(bool(frame), "reopen the unequal series by key");
+  require(frameInfo(frame, V10, 10), "reopen with the longest series as the frame end");
+  if (!recovered)
+    require(fixture.read(*frame, ZfSchema<Replay>::instance(), 0, 10, [](
+      Offset i, const Replay &v
+    ) {
+      return ZuNull(v.a) && (i < 5 ? v.b == i + 10 : ZuNull(v.b)) &&
+	(i < 9 ? v.c == i + 20 : ZuNull(v.c)) && v.d == i + 30;
+    }), "read unequal series as a rectangle before replay");
   ZmRef<ReplayValues> values = new ReplayValues{};
-  ZfVBatch batch;
-  batch.rows = 10;
+  ZmRef<ZfVBatch> batch = new ZfVBatch;
+  batch->rows = 10;
   auto column = [&values](unsigned i) {
     for (unsigned j = 0; j < 10; ++j) values->data[i][j] = i * 10 + j;
     return ZmRef<ZfVArray>{new ZfArray<double>{values->data[i], values}};
   };
-  batch.columns = {column(0), column(1), column(2), column(3)};
+  batch->columns = {column(0), column(1), column(2), column(3)};
   for (unsigned pass = 0; pass < 2; ++pass) {
-    require(fixture.on<bool>(frame->shard(), [frame, &batch, pass, recovered](auto done) {
+    require(fixture.on<bool>(frame->shard(), [frame, batch, pass, recovered](auto done) {
       Offset earliest = 10;
       for (const auto &info : frame->seriesList())
 	if (info.end() < earliest) earliest = info.end();
       auto changed = 10 - earliest;
       if ((pass || recovered) && changed) { done(false); return; }
       const WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}, {3, 3}};
-      if (!frame->write(batch, bindings, [&batch, changed, done](ZmRef<DFWriter> writer) {
-	if (!writer->write(0, &batch, 0, 10, [
+      if (!frame->write(*batch, bindings, [batch, changed, done](ZmRef<DFWriter> writer) {
+	if (!writer->write(0, batch, 0, 10, [
 	  writer, changed, done
 	](const DFWriteContext &ctx) {
 	  auto ok = !ctx.error.type() && ctx.outRows == 10 &&
@@ -2103,21 +2131,24 @@ static void replayResume(Fixture &fixture, bool recovered)
 
   frame = fixture.open(QuotesKey);
   require(bool(frame), "reopen an interrupted insertion");
-  double value;
-  auto blocked = fixture.on<DFReaderContext>(frame->shard(), [frame, &value](auto done) {
-    const ReadSeries first[]{{1, ZuSpan<double>{&value, 1}}};
-    frame->read(0, first, ZuMv(done));
+  // The repair guard belongs to the original open handle. After restart
+  // these physical ends are indistinguishable from a short append.
+  double prices[2]{};
+  auto projection = fixture.on<DFReaderContext>(frame->shard(), [frame, &prices](auto done) {
+    const ReadSeries selection[]{{1, ZuSpan<double>{prices}}};
+    frame->read(0, selection, ZuMv(done));
   });
-  require(blocked.error.type() && !blocked.outRows, "withhold replay of an unknown edit");
+  require(!projection.error.type() && projection.outRows == 2 && projection.next == 2 &&
+    prices[0] == 20. && ZuNull(prices[1]), "read the short price series through the frame end");
   require(fixture.on<bool>(frame->shard(), [frame](auto done) {
     if (!frame->write(ZfSchema<Original>::instance(), [done](ZmRef<DFWriter> writer) {
       writer->stop([done] { done(false); });
     }, [done](Event) { done(true); })) done(false);
-  }), "reject ordinary edits while series ends differ");
+  }), "reject scalar writer acquisition with unequal series ends");
   require(fixture.on<bool>(frame->shard(), [frame](auto done) {
     done(frame->series<TimeSeries>(0)->count() == 2 &&
       frame->series<Series<FloatDecoder>>(1)->count() == 1);
-  }), "withholding replay preserves both ends");
+  }), "reading the implicit suffix preserves both physical ends");
 }
 
 struct LegacyFrame {

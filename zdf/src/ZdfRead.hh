@@ -19,6 +19,8 @@
 #include <zof/ZuUnroll.hh>
 #include <zof/ZmFn.hh>
 #include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
 #include <zof/ZmPolymorph.hh>
 #include <zof/ZmRef.hh>
 #include <zof/ZtArray.hh>
@@ -31,6 +33,7 @@ namespace Zdf {
 
 class DataFrame;
 class FollowCtrl;
+class Store;
 
 template <typename T>
 bool readInteger(int128_t value, T &integer)
@@ -60,7 +63,6 @@ using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 // without dispatching on the series or destination representation.
 struct ReadSource {
   struct State {
-    Offset		  inserted;
     Offset		  head;
     Offset		  count;
     bool		  editing;
@@ -105,6 +107,33 @@ struct ReadColumn : public ReadSource {
 };
 using ReadColumns = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.Read.Columns">>;
 
+// One frame and one batch with fixed columns and storage. Use and release on
+// the frame shard, with one read at a time. Borrow span values in the callback.
+class ZdfAPI BoundRead : public ZmHeap<BoundRead>, public ZmObject {
+friend inline ZuStringT<"Zdf.Read.Bound"> ZmHeapID(BoundRead *);
+friend DataFrame;
+friend struct ReadJoin;
+
+  BoundRead(const DataFrame *, Store *, Offset end, ZmRef<ZfVBatch>, uint64_t charge);
+
+public:
+  ~BoundRead();
+  void read(Offset first, DFReadFn);
+
+private:
+  bool bind();
+  ZuSpan<const ReadColumn> columns() const { return m_columns; }
+  unsigned runs() const { return m_runs; }
+
+  ZmRef<const DataFrame>	m_frame;
+  Store				*m_store;
+  uint64_t			m_charge;
+  Offset			m_end;
+  ZmRef<ZfVBatch>		m_output;
+  ReadColumns			m_columns;
+  unsigned			m_runs = 0;
+};
+
 class DeliveryRuns {
 public:
   void init(unsigned n) { m_runs.length(n); }
@@ -133,7 +162,7 @@ friend class FollowCtrl;
     ZmRef<Reader<DeltaDecoder<IntDecoder>>>,
     ZmRef<Reader<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
     ZmRef<SymSeries::Reader>,
-    ZmRef<StrSeries::Reader>, ZmRef<ByteSeries::Reader>>;
+    ZmRef<StrSeries::Reader>, ZmRef<ByteSeries::Reader>, ZmRef<TimeSeries::Reader>>;
 
 public:
   enum { Size = 32 };
@@ -219,6 +248,8 @@ friend struct ReadJoin;
 friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
   using Selection = ZtArray<ReadSeries, ZtArrayHeapID<"Zdf.Follow.Selection">>;
+  struct Gap { Offset first, end; };
+  using Gaps = ZmList<Gap, ZmListHeapID<"Zdf.Follow.Gaps">>;
 
   using DeliverFn = ZmFn<
     void(FollowCtrl &, Offset, unsigned, ZuSpan<const SeriesValue>),
@@ -247,7 +278,8 @@ private:
   void settle();
   void fail(ZeException);
   void pump();
-  Offset end() const;
+  Offset liveEnd() const;
+  void dropGap();
   void locate();
   void located(Offset, LocateResult);
   void load(Offset, Offset);
@@ -275,6 +307,7 @@ private:
   StopFn		m_stopFn;
   SeriesValue		m_key;
   DFReaderContext	m_context;
+  Gaps			m_gaps;
   uint64_t		m_charge = 0;
   Offset		m_shift = 0;
   bool			m_live = false;

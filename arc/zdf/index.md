@@ -18,4 +18,9 @@
 - [016 · Zdf terminology audit](016_terminology/index.md) · 2026-12-16
 - [017 · Zdf public API review](017_api_review/index.md) · 2026-12-17
 - [018 · Parquet compression through Zcomp](018_parquet_zcomp/index.md) · 2026-12-17
+- [019 · Arrow integration and bulk operations](019_arrow_integration/index.md) · 2026-12-17
 - [020 · WriteSeries bulk writes](020_write_series/index.md) · 2026-12-17
+- [021 · Native read and write counters](021_native_counters/index.md) · 2026-12-20
+- [022 · Native appends, block indexes and schema maps](022_native_appends/index.md) · 2026-12-20
+- [023 · Insertion into implicit null suffixes](023_suffix_insert/index.md) · 2026-12-20
+- [024 · Logical dataframe extent](024_logical_extent/index.md) · 2026-12-20

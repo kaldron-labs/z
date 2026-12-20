@@ -20,7 +20,7 @@
 #include <zof/ZdfTypes.hh>
 
 
-namespace Zdf { struct Blk; }
+namespace Zdf { struct BlkCache; }
 
 namespace Zdf::DB {
 
@@ -161,7 +161,7 @@ friend Zfb::AsTable<"Zdf.DB.fbs.BlkData"> ZfbFmt(BlkData *);
   BlkOffset		blkOffset;
   SeriesID		seriesID;
   BlkDataBuf		buf;
-  Blk			*blk = nullptr;	// shard-local, outside the wire schema
+  BlkCache		*blk = nullptr;	// shard-local, outside the wire schema
 };
 
 ZfStruct(ZdfAPI, (BlkData, FB),

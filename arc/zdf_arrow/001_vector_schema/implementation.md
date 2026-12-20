@@ -178,3 +178,157 @@ ctest --test-dir build/clang-debug --no-tests=error --output-on-failure \
 ```
 
 The final installation passed all four installed-df checks again.
+
+## Repair verification
+
+The [repair plan](repair.md) applies to `616dc43ed` plus the working tree
+through [Zdf phase 024](../../zdf/024_logical_extent/index.md). The results above
+predate the repair. Of the 18 items in the [dated drift report](2026-12-20_DRIFT_REPORT.md),
+13 were verified and five were explicitly excluded or retired. The
+[repair runs](#repair-runs) below cover the changes and the behavior
+behind the design corrections.
+
+| Item | Disposition and evidence |
+| --- | --- |
+| 1 | Import fixture covers missing file, duplicate positions, invalid mapping and invalid modes with zero submitted rows and unknown coordinates. Separate page failures distinguish group 0, row 0 and group 1, row 2. |
+| 2 | [Shared offset and validity handling](../../../zdf_arrow/src/ZdfArrowIPC.hh) validates only the incoming suffix before mutation. The dictionary copies new present bytes directly into stable blocks and constructs their final spans in place. |
+| 3 | The [growth fixture](../../../zdf_arrow/test/ZdfArrowDictionaryTest.cc) retained 256 versions through a reset. Label values and addresses survived byte-block and descriptor growth. It counted 256 final descriptors and 255 copies at capacity changes. |
+| 4 | Out of scope. [Mapping refresh](../../../zdf/src/Zdf.cc#L460) takes the current column and [range conversion](../../../zdf/src/Zdf.cc#L488) reads its labels. The report established no interchange defect. |
+| 5 | Source trace verified. See the writer result trace below. |
+| 6 | The [active design](plan.md#block-save-recovery) documents the shared SaveDrain owners. The Zdf reversed completion fixture exercises the documented ordering. |
+| 7 | The [import probe](../../../zdf_pq/test/ZdfPqLoadTest.cc) observed source slot, destination and mode at acquisition. Reversing the two decimal fields, swapping their modes and using defaults all passed with reopened data. Invalid mode counts and values were rejected. |
+| 8 | Scope decision. Use framework named heaps and [heap telemetry](../../../zm/src/ZtcHeap.hh#L36). Final leak checks cover changed ownership paths. |
+| 9 | The [export fixture](../../../zdf_pq/itest/zdfpqpersistencetest.cc) counted four stored series bound once across 32 + 32 + 1 rows. Only the exporter bound the two constants. Reopened implicit nulls, captured end, shift rejection, both budget failures and release at completion passed. |
+| 10 | The [Arrow fixture](../../../zdf_arrow/test/ZdfArrowBatchTest.cc) identified the empty name, two distinct `price` columns and a unique field by ordinal in both formats. There is no IPC name resolver. Consumers see zero, two and one matches for absent, duplicate and unique names. |
+| 11 | The persistence and affected unit fixtures use heap-owned batch headers and retain their backing for delivery. Memcheck covered the seed, resume and readback phases. |
+| 12 | The active design links the Zdf storage contract and limits positional replay to known appends under ordered persistence. Restart and positional replay passed. Historical inserts are excluded from the replay guarantee. |
+| 13 | Scope decision. Use framework allocator and [registry telemetry](../../../zm/src/ZmHash.hh#L1192). The separate measurement slice is retired. |
+| 14 | The active design describes acquisition-time native selection and runtime fallback. Zdf checks passed for both paths, including one call to each getter on successful staging, conversion failure before dispatch, write order and live delivery. |
+| 15 | The active design gives 32-byte general, 24-byte timestamp and float, and 16-byte direct entries. Static assertions, compression, endpoint, cold-cache and restart checks passed with unchanged layouts. |
+| 16 | Out of scope. Dictionary growth and bound range reads leave Zdf temporal arithmetic and Arrow duration mapping unchanged. |
+| 17 | Both writers are checked with a released layout and overwritten names and keys before delayed open acknowledgement. The fixture checks schema-only output, records from new storage and file metadata. |
+| 18 | Out of scope. The repair leaves Zdf timestamp optionality and epoch handling, and Arrow timestamp mapping, unchanged. |
+
+### Parquet writer result trace
+
+[DFWriter](../../../zdf/src/Zdf.cc) latches the first failure. A block
+failure uses the affected physical writer's block and clears source
+attribution. Writer completion releases native mapping storage before
+calling the consumer. [Import](../../../zdf_pq/src/ZdfPq.cc) passes the
+submission start to `writerIssue` for attributable writer failures.
+`writerIssue` preserves the event, path, frame key and block and maps a
+known failed series back to its source field. It leaves row and group at
+their unknown sentinels when attribution is absent. The drain path
+refreshes writer progress, preserves the first issue and mirrors its
+event into the completion context. Completion consumes the callback once.
+
+The legacy null-timestamp fixture now expects one submitted row and zero
+completed rows. The writer intercepts the required timestamp failure
+before dispatching that source row. Only the preceding range contributes
+to the submitted count. See [the fixture](../../../zdf_pq/test/ZdfPqLoadTest.cc#L226)
+and [writer accounting](../../../zdf/src/Zdf.cc#L1509).
+In the [persistence fixture](../../../zdf_pq/itest/zdfpqpersistencetest.cc),
+the same failure is the first row and therefore contributes zero
+submissions and zero completions.
+
+### Repair runs
+
+Memcheck found that the wide replay fixture held raw factory type
+pointers across schema array growth. The fixture now registers each
+field immediately after obtaining its type, while the pointer is valid.
+The change is confined to [wide replay setup](../../../zdf/itest/zdfpersistencetest.cc).
+
+The independent Arrow peer built in `build/zdf_arrow-peer` reports
+Apache Arrow 23.0.1 with LZ4 Frame and Zstandard support. The pinned
+AAPL fixture passed its [recorded SHA-256 check](../../zdf/006_parquet/mapping.md#the-aapl-input).
+The repair builds reuse `build/clang-debug` and use separate
+`build/vector-repair-asan` for Clang ASan. Both enable `Z_DF_TEST`.
+
+- The focused Clang Debug form of `ZdfPqLoadTest` passed all 22
+  top-level checks. The isolated export fixture passed 17 native, 14
+  mixed, and four pinned AAPL checks against the independent peer.
+- The dictionary delta check placed an invalid UTF-8 byte in a null
+  slot between two present labels. The decoder omitted that byte,
+  preserved the prefix and published the two other labels. Reversed
+  and out-of-range offsets, invalid UTF-8 in a present label and a
+  mismatched null count each failed before publication. Only the base
+  contributed label bytes and descriptors on failure.
+- The [final checks](#final-checks) commands above passed on the repaired
+  tree using `-j 4`. Debug built `all`, the Zdf examples and the affected
+  test targets. With the peer, verified AAPL fixture, `ZDF_PQ_BENCH=1`
+  and `ZDF_WRITE_BENCH=1`, all nine CTest labels passed. The Arrow heap
+  log recorded all 36 combinations. Running the peer wrappers directly
+  also confirmed all 18 Arrow matrix checks and the native, mixed and
+  AAPL Parquet round trips. The same nine labels passed in the Clang
+  ASan build with leak detection and both interoperability suites.
+- Installed Debug into `$PWD/build/vector-repair/sdk`. Configured
+  `packaging/tests/storage` with that `CMAKE_PREFIX_PATH` and
+  `Z_CONSUMER_PKG_CONFIG` set to OFF and ON in separate builds. Built
+  `df` in each and ran `ctest -R '^installed-df$' --no-tests=error
+  --output-on-failure` with `ZDF_LIBDIR` unset and set to the installed
+  `lib` directory. All four runs passed.
+- Memcheck used `--vgdb=no --track-origins=yes --error-exitcode=99
+  --leak-check=full --errors-for-leak-kinds=definite,indirect,possible`.
+  Dictionary growth and validity, IPC batch, conversion, cancellation,
+  file metadata, both codecs, heap checks, Parquet load and persistence,
+  Zdf native writes, float handling, replay and all 22 direct failure
+  cases in `ZDF_TEST_DIRECT=1 ZdfOpenFailureTest` reported zero errors
+  and zero definitely, indirectly or possibly lost bytes. Child tracing
+  covered all seven Parquet persistence processes including AAPL.
+  The Zdf persistence runs
+  used `ZdfPersistenceTest --phase PHASE DATABASE` with one SQLite file
+  for `replay-seed`, `replay-resume` and `replay-verify`, and another
+  for `wide-seed` and `wide-replay`.
+- With `--trace-children=yes`, the Arrow live subscriber initially
+  reached its first poll after the five-second handshake expired during
+  compilation. After the load dropped, the original executable passed
+  all 13 checks with `--trace-children=yes --enable-debuginfod=no
+  --read-inline-info=no`. Both processes reported zero memory errors
+  and zero lost bytes. The timeout was unchanged.
+
+The sanitizer build used the following commands with the same
+`ZDF_ARROW_PEER` and `ZDF_PQ_AAPL` as Debug.
+
+```sh
+./zconfig.sh --non-interactive -D --build-dir build/vector-repair-asan \
+  --components df_arrow,df_pq,db_sl --test-modules zf,zdf,zdf_arrow,zdf_pq \
+  --integration-modules zdf,zdf_arrow,zdf_pq --interop-modules zdf_arrow,zdf_pq
+cmake -S . -B build/vector-repair-asan -DZ_DF_TEST=ON
+cmake --build build/vector-repair-asan -j 4 --target zf-unit-tests \
+  zdf-unit-tests zdf-integration-tests zdf_arrow-unit-tests \
+  zdf_arrow-integration-tests zdf_arrow-interop-tests \
+  zdf_pq-unit-tests zdf_pq-integration-tests zdf_pq-interop-tests
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+  ctest --test-dir build/vector-repair-asan --no-tests=error --output-on-failure \
+  -L '^(zf-unit|zdf-(unit|integration)|zdf_(arrow|pq)-(unit|integration|interop))$'
+```
+
+### Source review
+
+Reviewed allocation, descriptor growth, lifetime through callbacks,
+error exits, per-fill pins and the separation between binding and
+refresh. The [checker regression](../../zverify/011_export_annotations/index.md)
+showed that unexpanded component export annotations could hide entire
+class bodies. Restoring the parsed body exposed six alignment issues in
+`BoundRead`, now corrected. The final scan reports zero scanner errors
+and no findings in the 18 selected files. It exits with status 1 for 57
+findings in five dependency headers. All 57 also occur on `616dc43ed`.
+The remaining 2,168 parser notices and six unresolved includes limit
+coverage. Six notices on changed lines were reviewed individually.
+
+Clang also accepted all 13 implementation and test translation units
+checked with `-UZdf_TEST -fsyntax-only` using the configured Debug
+compile flags. This covers the build without instrumentation. The
+documentation scan passed on 13 files. Local targets and code line
+bounds were checked for 75 links. `git diff --check` passed.
+
+```sh
+scripts/zverify --json --change 616dc43ed \
+  zdf/src/{Zdf,ZdfRead,ZdfTest}.hh zdf/src/ZdfRead.cc \
+  zdf/itest/zdfpersistencetest.cc zdf/test/Zdf{Store,WriteSeries}Test.cc \
+  zdf_arrow/src/ZdfArrow{IPC.hh,Convert.cc,Dictionary.cc} \
+  zdf_arrow/test/ZdfArrow{Batch,Dictionary}Test.cc \
+  zdf_pq/src/ZdfPq{.cc,.hh,Write.cc} zdf_pq/test/ZdfPq{LoadTest.cc,TestData.hh} \
+  zdf_pq/itest/zdfpqpersistencetest.cc
+git diff --check
+```

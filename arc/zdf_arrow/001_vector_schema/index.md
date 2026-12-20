@@ -7,6 +7,16 @@ tracks implementation and runtime verification. See the [removal audit](removals
 and [recovery experiments](recovery_checks.md) for the code paths checked
 and the storage failure model.
 
+The [December 20 drift report](2026-12-20_DRIFT_REPORT.md) identified
+18 follow-up items. The [revised repair plan](repair.md) focuses on
+dictionary decoding and Parquet destination binding. Following the
+[review](repair_verification.md), it leaves allocation accounting to the
+framework and backend recovery to Zdb. Checks follow production contracts.
+The [repair results](implementation.md#repair-verification) cover all
+18 dispositions, debug and sanitizer runs, and the
+[export annotation fix](../../zverify/011_export_annotations/index.md)
+that restored checks inside exported classes.
+
 The [original hypothesis](batch_hypothesis.md) led to a shared
 [`ZfVBatch`](../../../zf/src/ZfArray.hh#L99) with just `rows` and
 `columns`. Logical fields stay in the dataframe and format adapters. Bulk reads and writes use native spans and select
@@ -42,9 +52,11 @@ destructor initiates cleanup for every save.
 is closed. Register eight block-save types, expose Zdb's cached phase
 tables to derived sagas and allocate save IDs from Zdf's atomic counter.
 [Finding 5](round_4/goldfish_review_report.md#5-bound-the-queue-of-rolled-blocks)
-is closed. Restore the December 9 rollover, cached block access and
-stop logic. Remove the save counter, deferred edit slot and pending-row
-hash. Zdb drains its callbacks.
+is closed. Restore direct cached block access at rollover. The
+[`SaveDrain` owner](plan.md#block-save-recovery) defers Zdf writer stop
+completion until outstanding saves release. The
+[stop ordering audit](removals.md#stop-ordering) records the reverse-order
+fixture. Zdb owns callback scheduling and persistence.
 [Finding 6](round_4/goldfish_review_report.md#6-make-crash-fixtures-observe-the-persisted-state)
 is closed. The plan drops the saga crash test and retains Zdf and
 Parquet positional retry coverage.
@@ -94,8 +106,9 @@ Zdf read declarations and checks.
 The [third implementation readiness review](round_3/goldfish_review_report.md)
 used [46 verified inputs](round_3/inputs.md). All 16 findings are closed.
 [Finding 1](round_3/goldfish_review_report.md#1-state-what-must-be-true-before-replay)
-is closed. A [one-shot Zdb saga](plan.md#block-save-recovery) recovers
-the header and payload together. [Finding 2](round_3/goldfish_review_report.md#2-complete-the-writer-migration-before-removing-the-old-api)
+is closed. Zdb recovers block save phases under the
+[storage contract](../../../zdf/README.md#storage-and-caching).
+Positional replay requires a known append and ordered persistence. [Finding 2](round_3/goldfish_review_report.md#2-complete-the-writer-migration-before-removing-the-old-api)
 is closed. Slice 1 binds all fixed-width writers and updates batch
 callers before the first checkpoint. [Finding 3](round_3/goldfish_review_report.md#3-locate-a-late-row-before-any-series-appends-past-it)
 is closed. All series stop at the same late row and resume after Zdf

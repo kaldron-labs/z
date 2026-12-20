@@ -15,12 +15,14 @@
 
 #include <zof/ZuSemVer.hh>
 #include <zof/ZuPtr.hh>
+#include <zof/ZuUnroll.hh>
 
 #include <zof/ZmHeap.hh>
 #include <zof/ZmRef.hh>
 
 #include <zof/ZtArray.hh>
 #include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
 
 #include <zof/ZfArray.hh>
 #include <zof/ZfTuple.hh>
@@ -111,7 +113,11 @@ public:
   ZfFactory *factory() { return &m_factory; }
   const ZfVSchema *schema() const { return &m_factory; }
   const SeriesList &seriesList() const { return m_series; }
-  Offset count() const { return m_series[0].end(); }
+  // The longest logical series determines the extent of every projection.
+  Offset count() const {
+    ZmAssert(invoked());
+    return opened() ? m_count : MaxOffset;
+  }
   Offset start(SeriesIndex index) const { return m_series[index].start; }
   SeriesIndex seriesIndex(ZuCSpan id) const;
   // A component reference retains the series independently of the frame.
@@ -126,6 +132,7 @@ public:
   }
 
   void read(Offset first, ZfVBatch *, DFReadFn) const;
+  ZuUnion<ZmRef<BoundRead>, Event> bindRead(Offset end, ZmRef<ZfVBatch>) const;
   void readBy(SeriesIndex, SeriesValue, ZfVBatch *, DFReadFn) const;
   void readTime(ZuDateTime, ZfVBatch *, DFReadFn) const;
   void read(Offset first, ZuSpan<const ReadSeries>, DFReadFn) const;
@@ -400,17 +407,20 @@ private:
   }
   void invalidate();
   using SaveStartsFn = ZmFn<void(bool), ZmFnHeapID<"Zdf.Frame.SaveStarts">>;
+  void extend(Offset end) { if (end > m_count) m_count = end; }
   void saveStarts(Starts, SaveStartsFn);
-  void edited(bool);
-  bool needsRepair() const;
+  void skipPadding(Offset first, Offset end);
+  void edited(bool, Offset rank);
+  bool needsRepair() const { return m_repair; }
   void editFailed(const Event &);
   void failUsers(const Event &);
   void indexSeries();
   // Move the primary series to the front without changing schema slots.
-  SeriesIndex writeIndex(unsigned pos) const {
-    if (!pos) return m_firstWrite;
-    return pos <= m_firstWrite ? pos - 1 : pos;
+  static constexpr SeriesIndex writeIndex(unsigned pos, SeriesIndex first) {
+    if (!pos) return first;
+    return pos <= first ? pos - 1 : pos;
   }
+  SeriesIndex writeIndex(unsigned pos) const { return writeIndex(pos, m_firstWrite); }
   SeriesIndex lastWrite() const { return writeIndex(m_series.length() - 1); }
   void notify(Offset, ZuSpan<const SeriesValue>, ZuSpan<const DirectSlot> = {});
   bool following() const { return m_readers; }
@@ -434,6 +444,8 @@ private:
   ZuPtr<ZfVTuple>	m_constants;
   const ZfVField	*m_idField = nullptr;
   SeriesList		m_series;
+  Offset		m_count = 0;
+  Offset		m_revision = 0;
   using Slots = ZtArray<SeriesIndex, ZtArrayHeapID<"Zdf.SeriesSlots">>;
   Slots			m_slots;
   SeriesIndex		m_firstWrite = 0;
@@ -441,7 +453,7 @@ private:
   Dispatch		*m_dispatch = nullptr;
   bool			m_writing = false;
   bool			m_editing = false;
-  mutable bool		m_repair = false;
+  bool			m_repair = false;
   bool			m_failed = false;
 };
 
@@ -475,7 +487,8 @@ private:
     ZmRef<Writer<IntDecoder>>,
     ZmRef<Writer<DeltaDecoder<IntDecoder>>>,
     ZmRef<Writer<DeltaDecoder<DeltaDecoder<IntDecoder>>>>,
-    ZmRef<SymSeries::Writer>, ZmRef<StrSeries::Writer>, ZmRef<ByteSeries::Writer>>;
+    ZmRef<SymSeries::Writer>, ZmRef<StrSeries::Writer>, ZmRef<ByteSeries::Writer>,
+    ZmRef<TimeSeries::Writer>>;
   using DirectInputs = ZtArray<BArray, ZtArrayHeapID<"Zdf.Writer.DirectInputs">>;
   struct BoundWriter {
     using Write = bool (*)(const WriterRef &, const SeriesValue &);
@@ -524,7 +537,9 @@ private:
   void position(unsigned &);
   void insert();
   void clearPosition();
-  bool append(Offset, Values &);
+  Offset beginTuple(const ZfVSchema *, const void *);
+  bool rejectTuple(Event);
+  bool finishAppend(Offset, Values &, Event);
   void fail(Event);
   void fail(SeriesIndex, Event);
   template <typename W>
@@ -534,6 +549,135 @@ private:
   void clearLabels(Values * = nullptr);
   Event appendTuple(Offset, const Values &);
   void bindDirect(Values &, DirectSlots &, Offset);
+
+  static Event conversionError(const DataFrame::SeriesInfo &, Offset, const char *);
+  template <unsigned Code, typename T, typename Out>
+  static Event convert(const DataFrame::SeriesInfo &info, Offset offset, T raw, Out &value) {
+    if constexpr (Code == ZfFieldTC::Bool)
+      value = int128_t(bool(raw));
+    else if constexpr (ZuIsSame<T, ZuDateTime>{}) {
+      int64_t ns;
+      if (!info.series.p<ZmRef<TimeSeries>>()->timeOffset(raw, ns))
+	return conversionError(info, offset, "invalid timestamp offset");
+      if constexpr (ZuIsSame<Out, int64_t>{}) value = ns;
+      else value = TimeSeries::decimalOffset(ns);
+    } else if constexpr (ZuIsSame<T, ZuTime>{})
+      value = raw.as_decimal();
+    else if constexpr (ZuIsSame<T, ZuDecimal>{}) {
+      if (*raw && !ZuDecimal::valid(raw.value))
+	return conversionError(info, offset, "decimal out of range");
+      value = raw;
+    } else if constexpr (ZuIsSame<T, double>{} ||
+	ZuIsSame<T, ZuCSpan>{} || ZuIsSame<T, ZuBSpan>{})
+      value = raw;
+    else if (ZuNull(raw))
+      value = ZuCmp<int128_t>::null();
+    else {
+      if constexpr (ZuIsSame<T, uint128_t>{})
+	if (raw > uint128_t(ZuCmp<int128_t>::maximum()))
+	  return conversionError(info, offset, "UInt128 exceeds the integer series range");
+      value = int128_t(raw);
+    }
+    return {};
+  }
+
+  template <typename F>
+  using IsSeries = ZuBool<bool(F::vprops() & ZfVFieldProp::Series())>;
+  template <typename O>
+  using Fields = ZuTypeGrep<IsSeries, ZuActiveFields<O>>;
+
+  template <typename F>
+  static constexpr auto props() { return F::vprops() | F::Type::vprops(); }
+
+  template <typename F, typename D>
+  using Predicted = ZuIf<bool(props<F>() & ZfVFieldProp::Delta2()),
+    DeltaDecoder<DeltaDecoder<D>>, ZuIf<bool(props<F>() & ZfVFieldProp::Delta()),
+      DeltaDecoder<D>, D>>;
+  template <typename F>
+  using NativeWriter = Writer<ZuIf<F::Code == ZfFieldTC::DateTime, TimeDecoder,
+    ZuIf<F::Code == ZfFieldTC::Float, FloatDecoder,
+      Predicted<F, ZuIf<(F::Code <= ZfFieldTC::UInt128), IntDecoder, DecimalDecoder>>>>>;
+  template <typename F>
+  using NativeValue = ZuIf<F::Code == ZfFieldTC::DateTime,
+    int64_t, typename NativeWriter<F>::Value>;
+
+  template <typename O>
+  static constexpr bool fixedFields() {
+    if constexpr (!ZfReflected<O>{}) return false;
+    else if constexpr (!Fields<O>::N) return false;
+    else return ZuUnroll::all<Fields<O>>(true, []<typename F>(bool ok) {
+      return ok && F::Code >= ZfFieldTC::Bool && F::Code <= ZfFieldTC::DateTime;
+    });
+  }
+
+  template <typename O>
+  static constexpr unsigned firstField() {
+    auto first = ZuUnroll::all<Fields<O>::N>(NoSeries, [](auto i, unsigned prior) {
+      using F = ZuType<i, Fields<O>>;
+      if constexpr (bool(props<F>() & ZfVFieldProp::Index()))
+	if (prior == NoSeries || F::Code == ZfFieldTC::DateTime) return unsigned(i);
+      return prior;
+    });
+    return first == NoSeries ? 0 : first;
+  }
+
+  // A compatible schema can still use different predictors or a different index.
+  template <typename O>
+  bool bindNative(const ZfVSchema *schema) const {
+    if (schema != ZfSchema<O>::instance() || m_timeFn || m_writers.length() != Fields<O>::N ||
+	m_map.frame().writeIndex(0) != firstField<O>()) return false;
+    return ZuUnroll::all<Fields<O>::N>(true, [this](auto i, bool ok) {
+      using W = NativeWriter<ZuType<i, Fields<O>>>;
+      return ok && m_writers[i].ref.template is<ZmRef<W>>();
+    });
+  }
+
+  template <typename O>
+  bool writeNative(const ZfVSchema *schema, const O &tuple) {
+    ZmRef<DFWriter> self{this};
+    auto offset = beginTuple(schema, &tuple);
+    if (offset == MaxOffset) return false;
+    using List = Fields<O>;
+    ZuTypeApply<ZuTuple, ZuTypeMap<NativeValue, List>> staged;
+    auto &df = m_map.frame();
+    Event error;
+    // Evaluate every getter once before the first series can advance.
+    ZuUnroll::all<List::N>([this, &df, &tuple, &staged, &error, offset](auto pos) {
+      if (error || m_stopRequested || m_failed) return;
+      constexpr auto i = DataFrame::writeIndex(pos, firstField<O>());
+      using F = ZuType<i, List>;
+      m_seriesIndex = i;
+      ZfFieldTC::Type<F::Code> raw = F::get(tuple);
+      error = convert<F::Code>(df.seriesList()[i], offset, raw, staged.template p<i>());
+    });
+    if (error || m_stopRequested || m_failed) return rejectTuple(ZuMv(error));
+    m_seriesIndex = NoSeries;
+    if (!df.opened()) return rejectTuple(df.reopenError());
+    ZuUnroll::all<List::N>([this, &df, &staged, &error, offset](auto pos) {
+      if (error || m_failed) return;
+      constexpr auto i = DataFrame::writeIndex(pos, firstField<O>());
+      using F = ZuType<i, List>;
+      using W = NativeWriter<F>;
+      error = dispatch(i);
+      if (error || m_failed) return;
+      const auto &writer = m_writers[i].ref.template p<ZmRef<W>>();
+      auto value = staged.template p<i>();
+      bool ok;
+      if constexpr (F::Code == ZfFieldTC::DateTime) ok = writer->writeTime(value);
+      else ok = writer->write(value);
+      if (!ok) error = conversionError(df.seriesList()[i], offset, "tuple append failed");
+      else m_partial = true;
+    });
+    const bool notify = !error && !m_failed && df.following();
+    auto values = ZtScratch(Values, notify ? List::N : 0);
+    if (notify) ZuUnroll::all<List::N>([&values, &staged](auto i) {
+      auto value = staged.template p<i>();
+      if constexpr (ZuType<i, List>::Code == ZfFieldTC::DateTime)
+	values.push(SeriesValue{TimeSeries::decimalOffset(value)});
+      else values.push(SeriesValue{value});
+    });
+    return finishAppend(offset, values, ZuMv(error));
+  }
 
   DataFrame::Mapping	m_map;
   DataFrame::TimeFn	m_timeFn;
@@ -578,13 +722,18 @@ private:
 template <typename Object> class FrameWriter {
 public:
   FrameWriter(ZmRef<DFWriter> writer, const ZfVSchema *schema) :
-    m_writer{ZuMv(writer)}, m_schema{schema} { }
+    m_writer{ZuMv(writer)}, m_schema{schema}
+  {
+    if constexpr (DFWriter::fixedFields<Object>())
+      m_native = m_writer && m_writer->bindNative<Object>(schema);
+  }
   FrameWriter() = default;
   FrameWriter(FrameWriter &&) = default;
   FrameWriter &operator =(FrameWriter &&w) {
     stop();
     m_writer = ZuMv(w.m_writer);
     m_schema = w.m_schema;
+    m_native = w.m_native;
     return *this;
   }
   ~FrameWriter() { stop(); }
@@ -596,7 +745,11 @@ public:
     if (!m_writer) return false;
     if constexpr (ZuIsBase<Object, ZfVTuple>{} || ZuIsSame<Object, ZfVTuple>{})
       return m_writer->write(tuple.schema, &tuple);
-    else return m_writer->write(m_schema, &tuple);
+    else {
+      if constexpr (DFWriter::fixedFields<Object>())
+	if (m_native) return m_writer->writeNative(m_schema, tuple);
+      return m_writer->write(m_schema, &tuple);
+    }
   }
   void insertAt(Offset rank, const Object &tuple, DFWriter::InsertFn fn) {
     if (!m_writer) { fn(ZeEXCEPT(Error, "Zdf", "writer is closed")); return; }
@@ -614,6 +767,7 @@ public:
 private:
   ZmRef<DFWriter>	m_writer;
   const ZfVSchema	*m_schema = nullptr;
+  bool			m_native = false;
 };
 
 } // namespace Zdf

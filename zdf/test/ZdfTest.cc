@@ -411,9 +411,9 @@ struct Test {
     if (result.error.type()) return;
     auto filled = result.outRows;
     auto next = result.next;
-    ZdfTestCheck(filled == 1 && next == offset);
-    ZdfTestCheck(left[0] == int64_t(offset - 1));
-    ZdfTestCheck(right[0] == second(offset - 1));
+    ZdfTestCheck(filled == 2 && next == offset + 1);
+    ZdfTestCheck(left[0] == int64_t(offset - 1) && left[1] == int64_t(offset));
+    ZdfTestCheck(right[0] == second(offset - 1) && ZuNull(right[1]));
   }
 
   void tupleNotifyFailure() {

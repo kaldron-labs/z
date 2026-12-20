@@ -14,6 +14,14 @@ price nulls, negative zero and an entirely null decimal series. The log
 reports submission-to-completion time in nanoseconds and output bytes for
 the four explicit choices. These measurements have no pass threshold.
 
+The `PADDED` frame adds an optional decimal series after writing 65 rows.
+Its export reads two full fills and a one-row tail. Reopening the file
+through Zdf checks the original values and the new series's implicit nulls.
+With `Z_DF_TEST`, the test counts one destination binding per stored
+series. It also rejects a budget below the bound descriptor charge and
+one that covers the descriptors alone. The test checks that every charge
+has cleared when each save completes.
+
 The native scenario saves the same signed and unsigned 128-bit columns in
 both `Clamp` and `Null` mode. Three rows exercise the excluded 64-bit
 sentinels, a larger signed value, null and usable endpoints. Another 1,026

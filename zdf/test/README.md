@@ -28,7 +28,16 @@ a 32-row batch followed by seven rows in fresh buffers. The first six
 observations have duplicate keys. Historical reads must return rows
 5, 4, 1, 2, 3 and 6. Instrumented builds check bindings and
 interrupt a 35-row append on the second turn. A failed writer rejects
-further requests. Covered positions count toward output without a second
+further requests. A native read checks the three rows with null suffixes,
+and a follower projects only the short integer series. A new writer
+inserts at rank 34, leaves a historical null implicit and appends at
+the frame end. Active and paused followers keep the 32 accepted rows,
+skip the three padded positions and receive the append at offset 35.
+Other cases insert a late timestamp into a short index, append during
+a pending typed lookup and check an out-of-range time read with a
+one-byte read budget. A separate case fills a
+4,096-position gap in direct and dictionary text series.
+Covered positions count toward output without a second
 mutation. A dispatch probe checks a scalar write with
 the integer index last and a bulk append followed by a late insert with
 the primary timestamp declared after another index.
@@ -239,7 +248,9 @@ loss of the catalog during a prefix edit.
 
 
 The SQLite persistence suite seeds four series with 0, 5, 9 and 10
-values. A fresh process replays the same ten positions twice, then
-another process verifies the saved result by repeating the request.
-The fixture also persists only the timestamp side of an insertion and
-withholds positional replay for that frame.
+values. A fresh process checks the implicit null suffixes and replays
+the same ten positions twice. Another process verifies the saved result
+by repeating the request. A separate frame with an interrupted insertion
+shows that the in-memory guard expires across restart. The mixed insertion
+case checks that the catalog row version stays unchanged when all series
+starts stay fixed.

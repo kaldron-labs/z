@@ -111,16 +111,17 @@ ZfStruct(, Sample,
 
 template <typename T>
 using Input = ZtArray<T, ZtArrayHeapID<"Zdf.WriteTest.Input">>;
-struct Batch : public ZfVBatch {
+struct Batch {
+  ZmRef<ZfVBatch>	header = new ZfVBatch;
   ZuSpan<int64_t>	id;
   ZuSpan<uint8_t>	flag;
   ZuSpan<ZuDateTime>	stamp;
 
   Batch(unsigned first, unsigned count) {
-    rows = count;
-    id = zdftest::column<int64_t>(*this, count + 1);
-    flag = zdftest::column<uint8_t>(*this, count + 1);
-    stamp = zdftest::column<ZuDateTime>(*this, count + 1);
+    header->rows = count;
+    id = zdftest::column<int64_t>(*header, count + 1);
+    flag = zdftest::column<uint8_t>(*header, count + 1);
+    stamp = zdftest::column<ZuDateTime>(*header, count + 1);
     for (unsigned i = 0; i < count; ++i) {
       id[i] = first + i + 1;
       flag[i] = (first + i) & 1 ? 254 : 0;
@@ -148,26 +149,48 @@ struct Run {
       constexpr WriteSeries invalid[]{{0, 2}, {1, 0}, {2, 1, ConvMode::T(-1)}};
       auto ready = [](WriterRef w) { w->stop(); };
       auto error = [this](Event) { ++errors; };
-      done(frame->write(layout, duplicate, ready, error) &&
-	frame->write(layout, wrong, ready, error) &&
-	frame->write(layout, {wrong, 2}, ready, error) &&
-	frame->write(layout, invalid, ready, error) &&
+      done(frame->write(*layout.header, duplicate, ready, error) &&
+	frame->write(*layout.header, wrong, ready, error) &&
+	frame->write(*layout.header, {wrong, 2}, ready, error) &&
+	frame->write(*layout.header, invalid, ready, error) &&
 	errors == 4 && !frame->count());
     });
   }
 
   bool reject(unsigned reason) {
     Batch batch{0, 6};
-    if (!reason) batch.columns[1]->data = ZuSpan<uint8_t>{batch.flag.data(), 5};
-    if (reason == 1) batch.columns[1] = batch.columns[2];
-    if (reason == 2) batch.columns[0]->owner = nullptr;
+    if (!reason) batch.header->columns[1]->data = ZuSpan<uint8_t>{batch.flag.data(), 5};
+    if (reason == 1) batch.header->columns[1] = batch.header->columns[2];
+    ZmRef<ZmPolymorph> owner;
+    if (reason == 2) owner = ZuMv(batch.header->columns[0]->owner);
     Offset at = reason == 3 ? MaxOffset - 1 : reason == 4 ? 1 : 0;
     Offset first = reason == 5 ? 1 : 0;
-    return onShard<bool>(frame->shard(), [this, &batch, at, first](auto done) {
-      if (!writer->write(at, &batch, first, 6, [this, &batch, done](const DFWriteContext &ctx) {
+    return onShard<bool>(frame->shard(), [this, header = batch.header, at, first](auto done) {
+      if (!writer->write(at, header, first, 6, [this, header, done](const DFWriteContext &ctx) {
 	done(ctx.error.type() && ctx.inRows == 6 && !ctx.outRows &&
 	  !writer->rowsSubmitted() && !frame->count() &&
-	  !writer->write(0, &batch, 0, 1, [](const DFWriteContext &) {}));
+	  !writer->write(0, header, 0, 1, [](const DFWriteContext &) {}));
+      })) done(false);
+    });
+  }
+
+  bool missingStamp(unsigned pos) {
+    Batch batch{5, 64};
+    batch.stamp[pos] = ZuDateTime{};
+    return onShard<bool>(frame->shard(), [this, header = batch.header, pos](auto done) {
+      if (!writer->write(0, header, 0, header->rows, [
+	this, pos, done
+      ](const DFWriteContext &ctx) {
+	auto complete = pos - pos % 32;
+	bool ok = ctx.error.type() && ctx.series == 0 && ctx.position == pos &&
+	  ctx.outRows == complete && ctx.ends[0] == pos &&
+	  ctx.ends[1] == complete && ctx.ends[2] == complete;
+	writer->stop([this, pos, complete, ok, done] {
+#ifdef Zdf_TEST
+	  testState() = nullptr;
+#endif
+	  done(ok && writer->rowsSubmitted() == pos && writer->rowsCompleted() == complete);
+	});
       })) done(false);
     });
   }
@@ -175,50 +198,199 @@ struct Run {
   bool overlap() {
     Batch batch{0, 39}, next{39, 1};
     bool rejected = false;
-    return onShard<bool>(frame->shard(), [this, &batch, &next, &rejected](auto done) {
-      if (!writer->write(0, &batch, 0, 39, [
-	this, &batch, &next, &rejected, done
+    return onShard<bool>(frame->shard(), [
+      this, header = batch.header, tail = next.header, &rejected
+    ](auto done) {
+      if (!writer->write(0, header, 0, 39, [
+	this, header, tail, &rejected, done
       ](const DFWriteContext &ctx) {
-	if (batch.columns[0]->size != 40 ||
-	    batch.columns[0]->data.p<ZuSpan<int64_t>>().length() != 39) {
+	if (header->columns[0]->size != 40 ||
+	    header->columns[0]->data.p<ZuSpan<int64_t>>().length() != 39) {
 	  done(false);
 	  return;
 	}
-	batch.columns.null();
+	header->columns.null();
 	if (!rejected || ctx.error.type() || ctx.inRows != 39 || ctx.outRows != 39 ||
-	    !writer->write(39, &next, 0, 1, [done](const DFWriteContext &suffix) {
+	    !writer->write(39, tail, 0, 1, [done](const DFWriteContext &suffix) {
 	      done(!suffix.error.type() && suffix.inRows == 1 && suffix.outRows == 1);
 	    })) done(false);
       })) { done(false); return; }
       auto progress = writer->context().outRows;
-      rejected = !writer->write(39, &next, 0, 1, [](const DFWriteContext &) {}) &&
+      rejected = !writer->write(39, tail, 0, 1, [](const DFWriteContext &) {}) &&
 	writer->context().inRows == 39 && writer->context().outRows == progress;
     });
   }
 
 #ifdef Zdf_TEST
+  bool lookupSnapshot() {
+    Batch batch{5, 1};
+    bool appended = false;
+    return onShard<bool>(frame->shard(), [this, header = batch.header, &appended](auto done) {
+      probes.holdLookup = [this, header, &appended](TestReadFn resume) {
+	frame->run([this, header, &appended, resume = ZuMv(resume)] {
+	  probes.holdLookup = {};
+	  if (!writer->write(1, header, 0, 1, [&appended, resume](const DFWriteContext &ctx) {
+	    appended = !ctx.error.type() && ctx.outRows == 1;
+	    resume();
+	  })) resume();
+	});
+      };
+      frame->readTime<Sample>(ZuDateTime{10}, 2,
+	[this](Offset i, const Sample &row) {
+	  if (i || row.id != 1) ++mismatches;
+	}, [this, &appended, done](const DFReaderContext &ctx) {
+	  done(appended && !mismatches && !ctx.error.type() && ctx.inRows == 1 &&
+	    ctx.outRows == 1 && ctx.next == 1 && frame->count() == 2);
+	});
+    });
+  }
+
+  bool timeMiss() {
+    int128_t value = 99;
+    return onShard<bool>(frame->shard(), [this, &value](auto done) {
+      const ReadSeries input[]{{1, ZuSpan<int128_t>{&value, 1}}};
+      probes.readBytes = 1;
+      frame->readTime(ZuDateTime{int64_t(9223372036), 854775808}, input,
+	[this, &value, done](const DFReaderContext &ctx) {
+	  probes.readBytes = 0;
+	  done(!ctx.error.type() && !ctx.inRows && !ctx.outRows &&
+	    ctx.next == frame->count() && value == 99);
+	});
+    });
+  }
+
   bool interrupt() {
     Batch batch{5, 36};
+    batch.stamp[35] = ZuDateTime{30};
     bool yielded = false;
-    return onShard<bool>(frame->shard(), [this, &batch, &yielded](auto done) {
-      if (!writer->write(0, &batch, 1, 35, [
-	this, &batch, &yielded, done
+    return onShard<bool>(frame->shard(), [this, header = batch.header, &yielded](auto done) {
+      if (!writer->write(0, header, 1, 35, [
+	this, header, &yielded, done
       ](const DFWriteContext &ctx) {
 	done(yielded && ctx.error.type() && ctx.series == 1 && ctx.outRows == 32 &&
 	  ctx.ends.length() == 3 && ctx.ends[0] == 35 && ctx.ends[1] == 32 &&
-	  ctx.ends[2] == 32 &&
-	  !writer->write(0, &batch, 1, 35, [](const DFWriteContext &) {}));
+	  ctx.ends[2] == 32 && writer->rowsSubmitted() == 35 &&
+	  !writer->write(0, header, 1, 35, [](const DFWriteContext &) {}));
       })) { done(false); return; }
       yielded = writer->context().outRows == 32;
       probes.failWrite = 1;
     });
   }
 
+  bool liveSuffix(bool paused) {
+    ZmRef<FollowCtrl> follower;
+    TestReadFn resumed;
+    bool ready = onShard<bool>(frame->shard(), [this, &follower, &resumed, paused](auto done) {
+      follower = frame->follow<Sample>(MaxOffset, [this, &resumed](Offset i, const Sample &row) {
+	if (i < 32 ? row.id != int64_t(i + 7) : i != 35 || row.id != 102) ++mismatches;
+	if (i == 35) if (auto fn = ZuMv(resumed)) fn();
+      }, {}, [this, &resumed](Event) {
+	++mismatches;
+	if (auto fn = ZuMv(resumed)) fn();
+      });
+      frame->run([&follower, paused, done] {
+	if (paused) follower->pause();
+	done(!follower->stopped());
+      });
+    });
+    bool ok = ready && interrupt();
+    onShard<bool>(frame->shard(), [this](auto done) {
+      writer->stop([done] { testState() = nullptr; done(true); });
+    });
+    writer = nullptr;
+    if (ok && acquire()) {
+      ok = insertSuffix(35, 40, 102, 36);
+      if (ok && paused) ok = onShard<bool>(frame->shard(), [&follower, &resumed](auto done) {
+	if (follower->stopped() || follower->context().outRows || follower->offset()) {
+	  done(false);
+	  return;
+	}
+	resumed = [done] { done(true); };
+	follower->resume();
+      });
+      ok = stop(1) && ok;
+    } else ok = false;
+    return onShard<bool>(frame->shard(), [this, &follower, ok](auto done) {
+      follower->stop([this, &follower, ok, done] {
+	done(ok && errors == 1 && !mismatches && follower->context().outRows == 33 &&
+	  follower->offset() == 36);
+      });
+    });
+  }
+
+  bool readSuffix() {
+    ZmRef<ZfVBatch> output = new ZfVBatch;
+    auto stamp = zdftest::column<ZuDateTime>(*output, 4);
+    auto id = zdftest::column<int64_t>(*output, 4);
+    auto flag = zdftest::column<uint8_t>(*output, 4);
+    if (!onShard<bool>(frame->shard(), [this, output](auto done) {
+      frame->read(31, output, [this, done](const DFReaderContext &ctx) {
+	done(!ctx.error.type() && ctx.inRows == 4 && ctx.outRows == 4 && ctx.next == 35 &&
+	  frame->count() == 35 && frame->seriesList()[1].end() == 32 &&
+	  frame->seriesList()[2].end() == 32);
+      });
+    })) return false;
+    if (output->rows != 4 || id[0] != 38 || flag[0] != 1) return false;
+    for (unsigned i = 1; i < 4; ++i)
+      if (stamp[i] != ZuDateTime{i == 3 ? 30 : 20} || !ZuNull(id[i]) || flag[i] != 255)
+	return false;
+
+    // A projection containing only the short column still replays every row.
+    int128_t values[2]{};
+    Offset next = 32;
+    bool ok = true;
+    ZmRef<FollowCtrl> follower;
+    return onShard<bool>(frame->shard(), [this, &values, &next, &ok, &follower](auto done) {
+      const ReadSeries inputs[]{{1, ZuSpan<int128_t>{values}}};
+      follower = frame->follow(32, inputs, [&values, &next, &ok](FollowCtrl &, ReadRange range) {
+	ok &= range.next == next + range.filled && range.filled <= 2;
+	for (unsigned i = 0; i < range.filled && i < 2; ++i) ok &= ZuNull(values[i]);
+	next = range.next;
+      }, [&follower, &ok, &next, done] {
+	follower->stop([done, valid = ok && next == 35] { done(valid); });
+      }, [done](Event) { done(false); });
+    });
+  }
+
+  bool insertSuffix(Offset rank, unsigned time, int64_t id, Offset end) {
+    Batch batch{5, 1};
+    batch.stamp[0] = ZuDateTime{time};
+    batch.id[0] = id;
+    batch.flag[0] = ZuNull(id) ? 255 : 1;
+    return onShard<bool>(frame->shard(), [this, header = batch.header, rank, end](auto done) {
+      auto rows = frame->count() + 1;
+      if (!writer->insertAt(rank, header, 0, [rows, end, done](const DFWriteContext &ctx) {
+	done(!ctx.error.type() && ctx.outRows == 1 && ctx.ends[0] == rows &&
+	  ctx.ends[1] == end && ctx.ends[2] == end);
+      })) done(false);
+    });
+  }
+
+  bool verifySuffix() {
+    ZmRef<ZfVBatch> output = new ZfVBatch;
+    auto stamp = zdftest::column<ZuDateTime>(*output, 7);
+    auto id = zdftest::column<int64_t>(*output, 7);
+    auto flag = zdftest::column<uint8_t>(*output, 7);
+    if (!onShard<bool>(frame->shard(), [this, output](auto done) {
+      frame->read(31, output, [done](const DFReaderContext &ctx) {
+	done(!ctx.error.type() && ctx.outRows == 7 && ctx.next == 38);
+      });
+    })) return false;
+    const unsigned times[]{20, 20, 20, 25, 26, 30, 40};
+    const auto missing = ZuCmp<int64_t>::null();
+    const int64_t ids[]{38, missing, missing, 101, missing, missing, 102};
+    for (unsigned i = 0; i < 7; ++i) {
+      if (stamp[i] != ZuDateTime{times[i]} || id[i] != ids[i] ||
+	  flag[i] != (ids[i] == missing ? 255 : 1)) return false;
+    }
+    return true;
+  }
+
   bool unsaved() {
     Batch batch{0, 2};
-    return onShard<bool>(frame->shard(), [this, &batch](auto done) {
+    return onShard<bool>(frame->shard(), [this, header = batch.header](auto done) {
       probes.failStop = true;
-      if (!writer->insertAt(1, &batch, 1, [this, done](const DFWriteContext &ctx) {
+      if (!writer->insertAt(1, header, 1, [this, done](const DFWriteContext &ctx) {
 	const bool accepted = !ctx.error.type() && ctx.outRows == 1;
 	writer->stop([this, accepted, done] {
 	  testState() = nullptr;
@@ -230,10 +402,39 @@ struct Run {
   }
 #endif
 
+  bool lateShortIndex() {
+    // Extend only the ID column. The timestamp lookup ends at 1, the frame at 2.
+    if (!onShard<bool>(frame->shard(), [this](auto done) {
+      auto id = frame->series<Series<IntDecoder>>(1);
+      if (!id || !id->write([done](auto w) {
+	bool ok = w->write(88);
+	w->stop([done, ok] { done(ok); });
+      }, [done](Event) { done(false); })) done(false);
+    }) || !acquire()) return false;
+    Batch batch{1, 1};
+    batch.stamp[0] = ZuDateTime{5};
+    bool inserted = onShard<bool>(frame->shard(), [this, header = batch.header](auto done) {
+      if (!writer->write(1, header, 0, 1, [done](const DFWriteContext &ctx) {
+	done(!ctx.error.type() && ctx.outRows == 1 && ctx.ends[0] == 2 &&
+	  ctx.ends[1] == 3 && ctx.ends[2] == 2);
+      })) done(false);
+    });
+    if (!stop(1) || !inserted) return false;
+    return onShard<bool>(frame->shard(), [this](auto done) {
+      frame->readTime<Sample>(ZuDateTime{5}, 3, [this](Offset i, const Sample &row) {
+	if (i == 0 ? row.stamp != ZuDateTime{5} || row.id != 2 :
+	    i == 1 ? row.stamp != ZuDateTime{10} || row.id != 1 :
+	    !!*row.stamp || row.id != 88) ++mismatches;
+      }, [this, done](const DFReaderContext &ctx) {
+	done(!errors && !mismatches && !ctx.error.type() && ctx.outRows == 3 && ctx.next == 3);
+      });
+    });
+  }
+
   bool explicitRank() {
     Batch batch{0, 6};
-    return onShard<bool>(frame->shard(), [this, &batch](auto done) {
-      if (!writer->insertAt(0, &batch, 3, [this, done](const DFWriteContext &ctx) {
+    return onShard<bool>(frame->shard(), [this, header = batch.header](auto done) {
+      if (!writer->insertAt(0, header, 3, [this, done](const DFWriteContext &ctx) {
 	done(!ctx.error.type() && ctx.inRows == 1 && ctx.outRows == 1 && frame->count() == 4);
       })) done(false);
     });
@@ -256,15 +457,15 @@ struct Run {
 	  done(false);
 	} else ++errors;
       };
-      bool admitted = frame->write(layout, bindings, ready, error);
+      bool admitted = frame->write(*layout.header, bindings, ready, error);
       if (!admitted) done(false);
     });
   }
 
   bool send(unsigned first, unsigned count) {
     Batch batch{first, count};
-    return onShard<bool>(frame->shard(), [this, &batch, first, count](auto done) {
-      if (!writer->write(first, &batch, 0, count, [
+    return onShard<bool>(frame->shard(), [this, header = batch.header, first, count](auto done) {
+      if (!writer->write(first, header, 0, count, [
 	this, done, count
       ](const DFWriteContext &ctx) {
 	done(&ctx == &writer->context() && ctx.inRows == count && !ctx.rounded &&
@@ -276,8 +477,8 @@ struct Run {
 
   bool invalidRank(Offset rank) {
     Batch batch{3, 1};
-    return onShard<bool>(frame->shard(), [this, &batch, rank](auto done) {
-      if (!writer->insertAt(rank, &batch, 0, [this, done](const DFWriteContext &ctx) {
+    return onShard<bool>(frame->shard(), [this, header = batch.header, rank](auto done) {
+      if (!writer->insertAt(rank, header, 0, [this, done](const DFWriteContext &ctx) {
 	done(ctx.error.type() && !ctx.outRows && frame->count() == 3);
       })) done(false);
     });
@@ -330,36 +531,52 @@ ZfStruct(, KeyLast,
   (flag,	(Series),		Bool),
   (id,		(Series, Index),	Int64));
 
+struct DeltaKey {
+  bool		flag;
+  int64_t	id;
+};
+ZfStruct(, DeltaKey,
+  (flag,	(Series),		Bool),
+  (id,		(Series, Index, Delta),	Int64));
+
 static bool writeOrder()
 {
   TestState probes;
   Input<SeriesIndex> order;
   probes.write = [&order](SeriesIndex i) { order.push(i); };
   auto key = open<KeyLast>({"bulk", "keyLast"}, {1, 0, 0});
-  if (!key || !onShard<bool>(key->shard(), [&key, &probes](auto done) {
-    if (!key->write<KeyLast>([&probes, done](auto writer) {
-      testState() = &probes;
-      bool ok = writer.write(KeyLast{true, 1});
-      writer.stop([done, ok] { testState() = nullptr; done(ok); });
-    }, [done](Event) { if (!testState()) done(false); })) done(false);
-  })) return false;
-  if (order.length() != 2 || order[0] != 1 || order[1] != 0) return false;
+  auto scalar = [&key, &probes, &order]<typename O>(O tuple, unsigned getters) {
+    order.length(0);
+    if (!onShard<bool>(key->shard(), [&key, &probes, tuple](auto done) {
+      if (!key->write<O>([&probes, done, tuple](auto writer) {
+	testState() = &probes;
+	bool ok = writer.write(tuple);
+	writer.stop([done, ok] { testState() = nullptr; done(ok); });
+      }, [done](Event) { if (!testState()) done(false); })) done(false);
+    })) return false;
+    return order.length() == 2 && order[0] == 1 && order[1] == 0 &&
+      probes.counts.getters == getters;
+  };
+  // Matching native fields bypass runtime getters. A different predictor falls back.
+  if (!key || !scalar(KeyLast{true, 1}, 0) || !scalar(DeltaKey{false, 2}, 2)) return false;
   order.length(0);
   auto frame = open<TimeLast>({"bulk", "timeLast"}, {1, 0, 0},
     OpenMode::CreateIfMissing, ZuDateTime{0});
   Batch batch{0, 2};
   batch.stamp[0] = ZuDateTime{20};
   batch.id[0] = 3;
-  if (!frame || !onShard<bool>(frame->shard(), [&frame, &probes, &batch](auto done) {
+  if (!frame || !onShard<bool>(frame->shard(), [
+    &frame, &probes, header = batch.header
+  ](auto done) {
     constexpr WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}};
-    auto ready = [&probes, &batch, done](WriterRef writer) {
+    auto ready = [&probes, header, done](WriterRef writer) {
       testState() = &probes;
-      if (!writer->write(0, &batch, 0, 2, [writer, done](const DFWriteContext &ctx) {
+      if (!writer->write(0, header, 0, 2, [writer, done](const DFWriteContext &ctx) {
 	bool ok = !ctx.error.type() && ctx.outRows == 2;
 	writer->stop([done, ok] { testState() = nullptr; done(ok); });
       })) { testState() = nullptr; done(false); }
     };
-    if (!frame->write(batch, bindings, ready,
+    if (!frame->write(*header, bindings, ready,
 	[done](Event) { if (!testState()) done(false); })) done(false);
   })) return false;
   // The second timestamp forces a late insert. Both writes must lead with time.
@@ -384,7 +601,7 @@ struct WriterBench {
   ZmRef<FollowCtrl>	follower;
   TestState		probes;
   Input<WriteSeries>	bindings;
-  ZfVBatch		batch;
+  ZmRef<ZfVBatch>	batch = new ZfVBatch;
   using Spans = Input<ZuSpan<int64_t>>;
   Spans			values;
   ZuSpan<ZuDateTime>	stamps;
@@ -402,10 +619,10 @@ struct WriterBench {
 
   bool setup(unsigned sequence) {
     using namespace ZfFieldTC;
-    batch.rows = Rows;
-    stamps = zdftest::column<ZuDateTime>(batch, Rows);
+    batch->rows = Rows;
+    stamps = zdftest::column<ZuDateTime>(*batch, Rows);
     for (unsigned i = 1; i < width; ++i)
-      values.push(zdftest::column<int64_t>(batch, Rows));
+      values.push(zdftest::column<int64_t>(*batch, Rows));
     for (unsigned i = 0; i < width; ++i) {
       FrameString name;
       name << "field" << ZuBoxed(i);
@@ -460,7 +677,7 @@ struct WriterBench {
 	ZiLogEvent(ZuMv(e));
 	if (!writer) done(false);
       };
-      bool admitted = path == Columns ? frame->write(batch, bindings, ready, error) :
+      bool admitted = path == Columns ? frame->write(*batch, bindings, ready, error) :
 	frame->write(&source, ready, error);
       if (!admitted) done(false);
     });
@@ -496,7 +713,7 @@ struct WriterBench {
   template <typename End>
   void submit(End end) {
     if (path == Columns) {
-      if (!writer->write(frame->count(), &batch, 0, Rows, [end](const DFWriteContext &ctx) {
+      if (!writer->write(frame->count(), batch, 0, Rows, [end](const DFWriteContext &ctx) {
 	end(!ctx.error.type() && ctx.outRows == Rows);
       })) end(false);
       return;
@@ -620,10 +837,11 @@ static bool conversions()
 {
   auto frame = open<Measurements>({"bulk", "measurements"}, {1, 0, 0});
   if (!frame) return false;
-  ZfVBatch input, output;
-  input.rows = 256;
-  auto bytes = zdftest::column<uint8_t>(input, 256);
-  auto wide = zdftest::column<uint128_t>(input, 256);
+  ZmRef<ZfVBatch> input = new ZfVBatch;
+  ZmRef<ZfVBatch> output = new ZfVBatch;
+  input->rows = 256;
+  auto bytes = zdftest::column<uint8_t>(*input, 256);
+  auto wide = zdftest::column<uint128_t>(*input, 256);
   for (unsigned i = 0; i < 256; ++i) {
     bytes[i] = i;
     wide[i] = i + 1;
@@ -631,24 +849,24 @@ static bool conversions()
   wide[5] = uint128_t(1)<<127;
   wide[6] = ZuCmp<uint128_t>::null();
   constexpr WriteSeries bindings[]{{0, 0}, {1, 0}, {2, 1}, {3, 1, ConvMode::Null}};
-  auto writer = acquire(frame, input, bindings);
+  auto writer = acquire(frame, *input, bindings);
   if (!writer) return false;
   auto check = [](const DFWriteContext &ctx, Offset n) {
     return !ctx.error.type() && ctx.outRows == n && ctx.clamped == 1 &&
       ctx.nulled == 1 && !ctx.rounded && !ctx.zeroed;
   };
-  bool success = onShard<bool>(frame->shard(), [&input, writer, check](auto done) {
-    if (!writer->write(0, &input, 0, 8, [check, done](const DFWriteContext &ctx) {
+  bool success = onShard<bool>(frame->shard(), [input, writer, check](auto done) {
+    if (!writer->write(0, input, 0, 8, [check, done](const DFWriteContext &ctx) {
       done(check(ctx, 8));
     })) done(false);
   });
-  if (success) success = onShard<bool>(frame->shard(), [&input, writer](auto done) {
-    if (!writer->write(0, &input, 0, 256, [done](const DFWriteContext &ctx) {
+  if (success) success = onShard<bool>(frame->shard(), [input, writer](auto done) {
+    if (!writer->write(0, input, 0, 256, [done](const DFWriteContext &ctx) {
       done(!ctx.error.type() && ctx.outRows == 256 && !ctx.clamped && !ctx.nulled);
     })) done(false);
   });
-  if (success) success = onShard<bool>(frame->shard(), [&input, writer, check](auto done) {
-    if (!writer->insertAt(0, &input, 5, [check, done](const DFWriteContext &ctx) {
+  if (success) success = onShard<bool>(frame->shard(), [input, writer, check](auto done) {
+    if (!writer->insertAt(0, input, 5, [check, done](const DFWriteContext &ctx) {
       done(check(ctx, 1));
     })) done(false);
   });
@@ -657,12 +875,12 @@ static bool conversions()
       done(writer->rowsSubmitted() == 257 && writer->rowsCompleted() == 257);
     });
   }) || !success) return false;
-  auto flag = zdftest::column<uint8_t>(output, 257);
-  auto byte = zdftest::column<uint8_t>(output, 257);
-  auto high = zdftest::column<int128_t>(output, 257);
-  auto low = zdftest::column<int128_t>(output, 257);
-  if (!onShard<bool>(frame->shard(), [&frame, &output](auto done) {
-    frame->read(0, &output, [done](const DFReaderContext &ctx) {
+  auto flag = zdftest::column<uint8_t>(*output, 257);
+  auto byte = zdftest::column<uint8_t>(*output, 257);
+  auto high = zdftest::column<int128_t>(*output, 257);
+  auto low = zdftest::column<int128_t>(*output, 257);
+  if (!onShard<bool>(frame->shard(), [&frame, output](auto done) {
+    frame->read(0, output, [done](const DFReaderContext &ctx) {
       done(!ctx.error.type() && ctx.outRows == 257);
     });
   })) return false;
@@ -677,6 +895,102 @@ static bool conversions()
   return true;
 }
 
+struct Labels {
+  ZuCSpan	message;
+  int64_t	seq;
+  ZuCSpan	venue;
+};
+ZfStruct(, Labels,
+  (message,	(Series),		String),
+  (seq,		(Series, Index),	Int64),
+  (venue,	(Series, Keys<1>),	String));
+
+static bool labelSuffix()
+{
+  auto frame = open<Labels>({"bulk", "labels"}, {1, 0, 0});
+  if (!frame) return false;
+  // Only the index has data. Both text series start with a multi-block gap.
+  if (!onShard<bool>(frame->shard(), [&frame](auto done) {
+    auto seq = frame->series<Series<IntDecoder>>(1);
+    if (!seq || !seq->write([done](auto w) {
+      for (unsigned i = 0; i <= MaxBlkCount; ++i)
+	if (!w->write(i)) return;
+      w->stop([done] { done(true); });
+    }, [done](Event) { done(false); })) done(false);
+  })) return false;
+  ZmRef<ZfVBatch> input = new ZfVBatch;
+  ZmRef<ZfVBatch> output = new ZfVBatch;
+  input->rows = 1;
+  auto text = zdftest::column<ZuCSpan>(*input, 1);
+  auto number = zdftest::column<int64_t>(*input, 1);
+  auto label = zdftest::column<ZuCSpan>(*input, 1);
+  text[0] = "trade";
+  number[0] = MaxBlkCount;
+  label[0] = "XNAS";
+  constexpr WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}};
+  auto writer = acquire(frame, *input, bindings);
+  if (!writer) return false;
+  if (!onShard<bool>(frame->shard(), [input, writer](auto done) {
+    if (!writer->insertAt(MaxBlkCount, input, 0, [writer, done](const DFWriteContext &ctx) {
+      bool ok = !ctx.error.type() && ctx.outRows == 1 && ctx.ends[0] == MaxBlkCount + 1 &&
+	ctx.ends[1] == MaxBlkCount + 2 && ctx.ends[2] == MaxBlkCount + 1;
+      writer->stop([done, ok] { done(ok); });
+    })) done(false);
+  })) return false;
+  auto message = zdftest::column<ZuCSpan>(*output, 3);
+  auto seq = zdftest::column<int64_t>(*output, 3);
+  auto venue = zdftest::column<ZuCSpan>(*output, 3);
+  return onShard<bool>(frame->shard(), [&frame, output, message, seq, venue](auto done) {
+    frame->read(MaxBlkCount - 1, output, [
+      message, seq, venue, done
+    ](const DFReaderContext &ctx) {
+      done(!ctx.error.type() && ctx.outRows == 3 && ctx.next == MaxBlkCount + 2 &&
+	!message[0] && !venue[0] && seq[0] == MaxBlkCount - 1 &&
+	message[1] == "trade" && venue[1] == "XNAS" && seq[1] == MaxBlkCount &&
+	!message[2] && !venue[2] && seq[2] == MaxBlkCount);
+    });
+  });
+}
+
+struct Quote {
+  double	price;
+};
+ZfStruct(, Quote, (price, (Series), Float));
+
+static bool narrowFloat()
+{
+  auto frame = open<Quote>({"bulk", "float"}, {1, 0, 0});
+  if (!frame) return false;
+  ZmRef<ZfVBatch> input = new ZfVBatch;
+  ZmRef<ZfVBatch> output = new ZfVBatch;
+  input->rows = 6;
+  auto src = zdftest::column<double>(*input, 6);
+  src[0] = 16777217.;
+  src[1] = 1e-100;
+  src[2] = -1e-100;
+  src[3] = -0.;
+  src[4] = 1.5;
+  src[5] = ZuCmp<double>::null();
+  constexpr WriteSeries bindings[]{{0, 0}};
+  auto writer = acquire(frame, *input, bindings);
+  if (!writer) return false;
+  if (!onShard<bool>(frame->shard(), [input, writer](auto done) {
+    if (!writer->write(0, input, 0, input->rows, [writer, done](const DFWriteContext &ctx) {
+      bool ok = !ctx.error.type() && ctx.outRows == 6;
+      writer->stop([done, ok] { done(ok); });
+    })) done(false);
+  })) return false;
+  auto dst = zdftest::column<float>(*output, 6);
+  if (!onShard<bool>(frame->shard(), [&frame, output](auto done) {
+    frame->read(0, output, [done](const DFReaderContext &ctx) {
+      done(!ctx.error.type() && ctx.outRows == 6 && ctx.rounded == 1 &&
+	ctx.zeroed == 2 && !ctx.nulled && !ctx.clamped);
+    });
+  })) return false;
+  return dst[0] == 16777216.f && dst[1] == 0 && dst[2] == 0 &&
+    dst[3] == 0 && __builtin_signbit(dst[3]) && dst[4] == 1.5f && ZuNull(dst[5]);
+}
+
 static bool epochs(ConvMode::T mode)
 {
   FrameKey key{"bulk", mode == ConvMode::Null ? "null" : "clamp"};
@@ -684,29 +998,30 @@ static bool epochs(ConvMode::T mode)
   if (!frame) return false;
   const ZuDateTime times[]{
     {-1, 999999999}, {0}, {int64_t(9223372036), 854775807}, {int64_t(9223372036), 854775808}};
-  ZfVBatch input, output;
-  input.rows = 5;
-  auto required = zdftest::column<ZuDateTime>(input, 5);
-  auto optional = zdftest::column<ZuDateTime>(input, 5);
+  ZmRef<ZfVBatch> input = new ZfVBatch;
+  ZmRef<ZfVBatch> output = new ZfVBatch;
+  input->rows = 5;
+  auto required = zdftest::column<ZuDateTime>(*input, 5);
+  auto optional = zdftest::column<ZuDateTime>(*input, 5);
   for (unsigned i = 0; i < 4; ++i) required[i] = optional[i] = times[i];
   required[4] = times[2];
   optional[4] = ZuDateTime{};
   WriteSeries bindings[]{{0, 0, mode}, {1, 1, mode}, {2, 0, mode}};
-  auto writer = acquire(frame, input, bindings);
+  auto writer = acquire(frame, *input, bindings);
   if (!writer) return false;
   bool null = mode == ConvMode::Null;
-  if (!onShard<bool>(frame->shard(), [&input, writer, null](auto done) {
-    if (!writer->write(0, &input, 0, 5, [writer, done, null](const DFWriteContext &ctx) {
+  if (!onShard<bool>(frame->shard(), [input, writer, null](auto done) {
+    if (!writer->write(0, input, 0, 5, [writer, done, null](const DFWriteContext &ctx) {
       bool ok = !ctx.error.type() && ctx.outRows == 5 && ctx.clamped == (null ? 4 : 6) &&
 	ctx.nulled == (null ? 2 : 0);
       writer->stop([done, ok] { done(ok); });
     })) done(false);
   })) return false;
-  auto a = zdftest::column<ZuDateTime>(output, 5);
-  auto b = zdftest::column<ZuDateTime>(output, 5);
-  auto c = zdftest::column<ZuDateTime>(output, 5);
-  if (!onShard<bool>(frame->shard(), [&frame, &output](auto done) {
-    frame->read(0, &output, [done](const DFReaderContext &ctx) {
+  auto a = zdftest::column<ZuDateTime>(*output, 5);
+  auto b = zdftest::column<ZuDateTime>(*output, 5);
+  auto c = zdftest::column<ZuDateTime>(*output, 5);
+  if (!onShard<bool>(frame->shard(), [&frame, output](auto done) {
+    frame->read(0, output, [done](const DFReaderContext &ctx) {
       done(!ctx.error.type() && ctx.outRows == 5);
     });
   })) return false;
@@ -722,6 +1037,8 @@ static void bulk()
 {
   ZuTestScope(bulk);
   ZuCheck(conversions());
+  ZuCheck(labelSuffix());
+  ZuCheck(narrowFloat());
   ZuCheck(epochs(ConvMode::Clamp));
   ZuCheck(epochs(ConvMode::Null));
   {
@@ -745,6 +1062,31 @@ static void bulk()
     key.name << "split" << ZuBoxed(++sequence);
     return open<Sample>(key, {1, 0, 0}, OpenMode::CreateIfMissing, ZuDateTime{0});
   };
+  {
+    Run run{create()};
+    ZuCheck(run.frame && run.acquire());
+    if (!run.writer) return;
+    ZuCheck(run.send(0, 1));
+    ZuCheck(run.stop(1));
+    ZuCheck(run.lateShortIndex());
+  }
+#ifdef Zdf_TEST
+  {
+    Run run{create()};
+    ZuCheck(run.frame && run.acquire());
+    if (!run.writer) return;
+    ZuCheck(run.send(0, 1));
+    ZuCheck(run.lookupSnapshot());
+    ZuCheck(run.timeMiss());
+    ZuCheck(run.stop(2));
+  }
+  for (bool paused : {false, true}) {
+    Run run{create()};
+    ZuCheck(run.frame && run.acquire());
+    if (!run.writer) return;
+    ZuCheck(run.liveSuffix(paused));
+  }
+#endif
   for (unsigned reason = 0; reason < 6; ++reason) {
     Run run{create()};
     ZuCheck(run.frame && run.rejects());
@@ -753,6 +1095,13 @@ static void bulk()
     ZuCheck(run.reject(reason));
     ZuCheck(run.stop(0));
     ZuCheck(run.errors == 5);
+  }
+  for (unsigned pos : {0U, 1U, 33U}) {
+    Run run{create()};
+    ZuCheck(run.frame && run.acquire());
+    if (!run.writer) return;
+    ZuCheck(run.missingStamp(pos));
+    ZuCheck(run.errors == 1);
   }
   {
     Run run{create()};
@@ -815,6 +1164,15 @@ static void bulk()
     onShard<bool>(run.frame->shard(), [&run](auto done) {
       run.writer->stop([done] { testState() = nullptr; done(true); });
     });
+    run.writer = nullptr;
+    ZuCheck(run.readSuffix());
+    ZuCheck(run.acquire());
+    if (!run.writer) return;
+    ZuCheck(run.insertSuffix(34, 25, 101, 35));
+    ZuCheck(run.insertSuffix(35, 26, ZuCmp<int64_t>::null(), 35));
+    ZuCheck(run.insertSuffix(37, 40, 102, 38));
+    ZuCheck(run.stop(3));
+    ZuCheck(run.errors == 1 && run.verifySuffix());
   }
   {
     Run run{create()};

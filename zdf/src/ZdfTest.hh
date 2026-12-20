@@ -64,6 +64,7 @@ struct TestState {
   TestCounts		counts;
   TestSaveFn		save;
   TestHoldReadFn	holdRead;
+  TestHoldReadFn	holdLookup;
   TestWriteFn		write;
   uint64_t		readBytes = 0;
   unsigned		readFills = 0;

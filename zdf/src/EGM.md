@@ -52,16 +52,22 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
 ## Invariants
 
 - A failed bulk writer rejects further submissions. On positional replay
-  each series appends from its own logical end. A partial insert requires
-  operational repair before joined reads. [Zdf.cc:DFWriter::position]
+  each series appends from its own logical end. A partial historical
+  insertion blocks joined reads and dataframe writers on the open frame.
+  The guard is in memory. Only changes to series starts require a catalog
+  update during insertion. [Zdf.cc:DFWriter::position] [Zdf.cc:DFWriter::Insert]
+- The frame caches the maximum logical series end. Historical projections
+  fill implicit prefixes and suffixes with nulls and respect retained heads.
+  Index lookups search only stored values.
+  [Zdf.hh:DataFrame::count] [ZdfStore.hh:Series<Decoder>::extended] [ZdfRead.cc:ReadJoin]
 - Scalar and bulk writes and inserts lead with the indexed timestamp
   or, in its absence, the first indexed series. All other series retain
   declaration order. Frame followers use the last write in this order
-  as the completion boundary. [Zdf.cc:DataFrame::indexSeries] [Zdf.hh:DataFrame::writeIndex] [ZdfRead.cc:FollowCtrl::end]
+  as the completion boundary. [Zdf.cc:DataFrame::indexSeries] [Zdf.hh:DataFrame::writeIndex] [ZdfRead.cc:FollowCtrl::liveEnd]
 - Series append delivery can precede tuple acceptance. A frame follower
   receives only completed appends. Historical insertions change live
-  positions without producing appends. Historical joins validate
-  starts and insertion counts before publishing aligned buffers.
+  positions without producing appends. Historical joins recheck
+  the frame revision and retained heads before publishing aligned buffers.
   [ZdfSeries.hh:Reader] [ZdfRead.cc:ReadJoin] [ZdfRead.cc:FollowCtrl]
 - Each shard charges direct payloads and outstanding fills. Joined
   fills share the join's storage. A standalone operation owns its

@@ -197,6 +197,11 @@ New series IDs range from 1 through 2³²−2. At exhaustion, existing series
 can reopen and creation requests fail.
 
 Opening a series loads its headers into a sparse skip-list index.
+Each integer or decimal entry occupies 32 bytes. Float and timestamp
+entries occupy 24 bytes, and direct text and byte entries occupy 16.
+Timestamp entries keep the last epoch-relative offset in nanoseconds.
+The persisted header still stores decimal seconds. Use
+`TimeSeries::Reader` and `TimeSeries::Writer` for timestamp cursors.
 An indexed block holds a reference to its cached payload. On eviction
 Zdb clears the matching reference. A cache miss loads the payload on
 demand. Readers hold independent pins for delivery.
@@ -369,10 +374,14 @@ major. The same minor accepts a compatible ordered list of series at any
 patch. If a declared component is missing, `FindOnly` fails. A compatible
 schema-supplied `CreateIfMissing` open can create the missing component at
 its stored start. A higher-minor open, including `FindOnly`, may append
-new series once every previously declared component exists. It saves the
-extended definition during open. Existing tuples expose nulls in the new
-series. Versions stay fixed during an application run. Major-version
-migration is outside the catalog contract.
+new series once every previously declared component exists. Each new
+series starts at the longest existing logical end. The open saves the
+extended definition. Existing tuples expose nulls in the new series.
+Versions stay fixed during an application run. Major-version migration
+is outside the catalog contract.
+
+For enum and flag fields, the supplied names and ordinals must match
+the stored pairs exactly. Declaration order can differ.
 
 Declare a named frame ID with `Keys<0>` on a non-series `String` field.
 Use `String` for text constants too. `CString` is unsupported.
@@ -409,6 +418,12 @@ writer checks the complete ordered series list once at acquisition.
 Integer bindings can vary in width and sign. All other logical types
 must match. A text binding uses the frame's key membership to choose
 dictionary or direct storage.
+
+For native objects with only fixed-width series, the writer can call
+each getter and series writer directly when the codecs and write order
+match. It validates all values before appending the first one. Runtime
+tuples, external timestamps, variable-width series and other compatible
+bindings use the runtime mapping.
 
 ```cpp
 Tick tick{100, ZuDateTime{2026, 12, 16}, 101.5, 20, "XNAS", "New order", {}};
@@ -451,11 +466,14 @@ at the insertion rank and reads nulls up to the shifted old start. An ordered
 or time series rejects a present value in its implicit prefix.
 
 Live readers skip historical inserts and receive later appends once.
+A tail append that pads shorter series skips those padded positions
+for live readers. Paused readers receive earlier pending rows first.
 A fresh read includes the inserted rows. Historical joins recheck
-positions across edits. A partial insert blocks joined reads, even
-projections omitting the affected series, until the frame is repaired.
-Standalone series reads remain available. Insertion at the current end
-checks key order and sends the usual live notifications.
+positions across edits. A partial historical insert blocks joined reads
+and dataframe writers on the affected open frame. This includes projections
+that omit the affected series. Standalone series reads remain available.
+Insertion at the current end checks key order and sends the usual live
+notifications.
 
 The `LocateResult` callback can run inline, including on a successful
 append. Its `Offset` alternative gives the next rank after the inserted
@@ -506,6 +524,15 @@ order. Use `writer->insertAt(rank, &batch, row, done)` for an explicit
 rank. Historical insertions shift positions and require separate repair
 after an interruption.
 
+For an open frame with unequal series ends, an explicit insertion can
+reach the longest series' end. A present value beyond a shorter series'
+end materializes the intervening nulls. For example, inserting three
+present values at rank 34 with ends `[35, 32, 32]` gives `[36, 35, 35]`.
+The shorter series store nulls at offsets 32 and 33. A historical null
+in an implicit suffix leaves that suffix implicit. Zdf rejects gaps
+in ordered series before changing any series. An insertion updates
+the frame catalog only when a series start changes.
+
 ### Completion and retry
 
 A false return rejects the request without a callback. An admitted
@@ -523,12 +550,16 @@ Each series skips its covered prefix. A gap fails before mutation.
 For example, replaying ten rows at zero against ends five and nine
 appends five values to the first series and one to the second.
 Repeating this request returns ten covered rows and issues no writes.
-`rowsSubmitted()` and `rowsCompleted()` count positions requiring changes
-at dispatch and local settlement respectively. Zdb owns durability.
+`rowsSubmitted()` counts a position once when the first series attempts
+to write it, even if that write fails. A conversion failure before any
+series attempts the position leaves it uncounted. `rowsCompleted()`
+counts complete positions after local settlement. Zdb owns durability.
 
 Do not replay an interrupted insert or an operation of unknown kind.
-Keep the frame out of ordinary use until repaired. Joined reads remain
-blocked while series are misaligned.
+The repair guard lives in memory. After a fresh open, series lengths
+alone cannot distinguish an interrupted historical insert from an append
+that left a short series. If an insert may have been interrupted, verify
+row alignment and repair any shifted values before using the frame.
 
 ### Native range reads
 
@@ -536,13 +567,21 @@ Pass a writable `ZfVBatch *` to `read`, `readBy` or `readTime` with one
 owned column per series in frame order. Start with zero rows and spans
 `ZuSpan<T>{ptr, 0}` over separate regions with capacity in `size`.
 Keep the batch alive and the regions exclusive through completion.
-The smallest capacity, earliest series end and latest retained head
-bound the result. Later series starts produce a null prefix.
+The smallest capacity, dataframe end and latest retained head bound
+the result. Each column receives nulls before its start and after its
+last stored value.
 The callback receives `DFReaderContext` with `next` at the first
 undelivered position. Success publishes the same length on every span.
 Failure publishes zero rows even if a fill already changed some bytes.
 Capacities and pointers survive either result. Copy borrowed text and
 binary payloads during the callback before retaining them.
+
+Parquet export uses `DataFrame::bindRead` to select destinations for one
+frame, fixed batch storage and a captured end. Each fill resets the
+published lengths and limits the writable extent to the remaining range.
+Keep the store open and use and release the binding on the frame shard,
+with one fill outstanding at a time. The binding owns the frame and batch.
+The read callback has the same borrowed payload lifetime as a one-shot read.
 
 ## Conversion results
 
@@ -560,7 +599,10 @@ binary payloads during the callback before retaining them.
 | `zeroed` | A nonzero value loses all significant digits and becomes zero. |
 
 Exact conversions and source nulls contribute nothing. Each adjustment
-increments one counter. Count every occurrence of a repeated constant
+increments one counter. On a native read into a `float` span, a nonzero
+`double` that becomes zero increments `zeroed`. Other inexact finite
+conversions within range increment `rounded`.
+Count every occurrence of a repeated constant
 or dictionary value. Use `+=` to combine these counts
 without changing row progress or the error.
 
@@ -585,7 +627,10 @@ Pass an ordered selection to dataframe `read`. Each `ReadSeries` pairs a
 series index with a `SeriesBuffer` holding a typed span. Search keys use
 `SeriesValue`. Mismatched buffers and null or mistyped search keys are
 rejected. `readBy` looks up an ordered index and `readTime` uses
-the primary timestamp. Keep buffers alive through completion.
+the primary timestamp. Only stored index values can match. A match starts
+a read through the logical dataframe end, subject to capacity and retention.
+A miss returns zero rows with `next` at the dataframe end. Keep buffers
+alive through completion.
 
 Dataframe reads and scans complete with a `const DFReaderContext &`
 valid through callback return. The inherited `inRows` counts the
@@ -685,11 +730,16 @@ Use the actual object schema, including for a tuple from a custom factory.
 Keep that schema alive until the operation or subscription ends and through
 writer stop. Each operation retains its own field mapping.
 
-Dataframe offsets are logical. A direct series read starts at the first
-stored value or later. Before that first value, a dataframe read returns
-intrinsic nulls, including `ZuCmp<T>::null()` for integers,
-NaN for doubles and an empty span for text and binary fields. Purged tuples remain outside
-the retained range.
+`DataFrame::count()` is the maximum of each series' logical start plus
+its physical count. Every projection, scan and historical subscription
+uses that end. With ends `[35, 32, 32]`, rows 33 through 35 (offsets 32
+through 34) read as `value, null, null`. A projection of the second
+series alone also includes those three nulls.
+
+Implicit prefixes and suffixes use the destination's null value, including
+`ZuCmp<T>::null()` for integers, NaN for doubles and an empty span for
+text and binary fields. Reads leave physical series counts unchanged.
+Purged tuples remain outside the retained range.
 
 Use borrowed tuples, text and binary spans only during the callback
 that delivers them. For bulk reads, use the spans inside the completion
@@ -775,8 +825,9 @@ the end captured at entry if no value qualifies, or a `ZeException`.
 A file or recovery loader can use `df->locate(index, key, done)` to find
 the first logical tuple offset whose indexed value is at least the key.
 Use `df->locateTime(time, done)` to search the primary timestamp with a
-`ZuDateTime`. Both callbacks receive the captured end followed by a
-`LocateResult`. If the search succeeds, pass the returned offset to
+`ZuDateTime`. Both callbacks receive the indexed series' captured logical
+end followed by a `LocateResult`. This end can precede the dataframe end.
+If the search succeeds, pass the returned offset to
 `writer.insertAt(rank, tuple, done)`. A loader that already knows the
 rank can skip the search.
 
