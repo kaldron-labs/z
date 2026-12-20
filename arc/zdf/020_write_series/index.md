@@ -61,9 +61,9 @@ apply to both serial and bulk writes.
 
 ## Text input and output
 
-Q17 removes `CString` handling from [frame constants](../../../zdf/src/ZdfStore.cc#L382)
+Q17 removes `CString` handling from [frame constants](../../../zdf_db/src/ZdfDBStore.cc#L382)
 and [Parquet export](../../../zdf_pq/src/ZdfPqWrite.cc#L179).
-Use `String` with explicit byte lengths. The [store test](../../../zdf/test/ZdfStoreTest.cc#L481)
+Use `String` with explicit byte lengths. The [store test](../../../zdf_db/test/ZdfDBStoreTest.cc#L481)
 covers rejection. The Zdf and ZdfPq unit and integration suites and
 the Apache Parquet interoperability suite passed in Clang Debug.
 The initial readiness check used temporary headers. The verification
@@ -72,16 +72,16 @@ below uses the implementation and installed SDK.
 
 ## Implementation
 
-[DataFrame](../../../zdf/src/Zdf.hh) binds a finished vector schema once
+[DataFrame](../../../zdf_db/src/ZdfDBTable.hh) binds a finished vector schema once
 per writer. Its mapping resolves source fields and getters in destination
 order. Each submission refreshes borrowed views. The writer processes at
 most 32 source rows per turn, placing late timestamps by lower bound.
-The [writer test](../../../zdf/test/ZdfWriteSeriesTest.cc) splits a
+The [writer test](../../../zdf_db/test/ZdfWriteColumnTest.cc) splits a
 39-row sequence at every boundary and checks the six-row duplicate case.
 A saved context records the original rank and logical count. Recovery
 checks each component end before deciding which fields still need editing.
 
-The [reader](../../../zdf/src/ZdfRead.cc) tracks logical progress independently
+The [reader](../../../zdf_db/src/ZdfDBRead.cc) tracks logical progress independently
 of physical movement. Each direct selection retains bytes through delivery.
 See the [Zdf contract](../../../zdf/README.md) for borrowed spans, limits
 and retry lifetimes.
@@ -104,7 +104,7 @@ the pinned SHA-256
 
 ### Shard read limits
 
-The [held-fill test](../../../zdf/test/ZdfOpenFailureTest.cc) overlaps two
+The [held-fill test](../../../zdf_db/test/ZdfOpenFailureTest.cc) overlaps two
 1,024-row reads using 4,093-byte values. It charges retained payloads
 and descriptors until the consumers return.
 
@@ -138,10 +138,10 @@ came from tracing the new paths and checking them with the fixtures.
 
 | Trigger | Repair and evidence |
 | --- | --- |
-| Reacquiring writers or delivering nested direct values after moving arrays | [Writer drain and staging](../../../zdf/src/Zdf.cc) clear moved-from shadows. The writer tests interrupt each field twice and repeat acquisition with a saved context. |
+| Reacquiring writers or delivering nested direct values after moving arrays | [Writer drain and staging](../../../zdf_db/src/ZdfDBTable.cc) clear moved-from shadows. The writer tests interrupt each field twice and repeat acquisition with a saved context. |
 | An inline retry fails coverage again | Failed completions return through the shard queue. The writer test checks 100 retries and verifies another task can run. |
 | Explicit insert at the end followed by recovery or failed stop | Recovery rechecks ordered neighbors. A tail append receives local completion credit on drain. The writer test checks a descending key and an injected stop error. |
-| A projected follower flushes across an incomplete append or stops while waiting | [Joined readers](../../../zdf/src/ZdfRead.cc) bound replay by the final component and release queued callbacks and delivery storage. Float and direct-reader cases check publication and cancellation. |
+| A projected follower flushes across an incomplete append or stops while waiting | [Joined readers](../../../zdf_db/src/ZdfDBRead.cc) bound replay by the final component and release queued callbacks and delivery storage. Float and direct-reader cases check publication and cancellation. |
 | The decoder encounters a bad dictionary index on a batch boundary | [Import](../../../zdf_pq/src/ZdfPq.cc) keeps the decoded key and earlier outcomes on that row. Both batch splits report the same issue. Page growth releases the previous storage before allocation. |
 | An insertion changes ranks during a multi-batch save | [Export](../../../zdf_pq/src/ZdfPqWrite.cc) checks for changed starts and edit counts and discards the temporary file. The persistence driver inserts at rank zero after the first 32 rows. |
 | Repeated scans of previously bound columns | Projected duplicate checks use indexed scratch. The loader uses schema lookup to restore stored field order on a key switch. |
@@ -149,7 +149,7 @@ came from tracing the new paths and checking them with the fixtures.
 Both Zdf CTest suites and all three ZdfPq suites passed, including the
 SQLite scenarios and Apache peer. Raw, Snappy, LZ4_RAW and Zstd ran.
 The additional verified AAPL persistence run passed. All five
-[example invocations](../../../zdf/example/README.md) passed. The
+[example invocations](../../../zdf_db/example/README.md) passed. The
 instrumented store test also passed with `ZDF_FAIL_CATALOG=1`.
 
 A fresh install passed `installed-df` with CMake package discovery and

@@ -51,15 +51,15 @@ and the following 44 workspace files. Links point to the checkout.
 ### zdf
 
 * [`zdf/README.md`](../../../../zdf/README.md)
-* [`zdf/src/Zdf.cc`](../../../../zdf/src/Zdf.cc)
-* [`zdf/src/Zdf.hh`](../../../../zdf/src/Zdf.hh)
-* [`zdf/src/ZdfRead.cc`](../../../../zdf/src/ZdfRead.cc)
-* [`zdf/src/ZdfRead.hh`](../../../../zdf/src/ZdfRead.hh)
-* [`zdf/src/ZdfScale.hh`](../../../../zdf/src/ZdfScale.hh)
-* [`zdf/src/ZdfSchema.hh`](../../../../zdf/src/ZdfSchema.hh)
-* [`zdf/src/ZdfSeries.hh`](../../../../zdf/src/ZdfSeries.hh)
-* [`zdf/src/ZdfStore.cc`](../../../../zdf/src/ZdfStore.cc)
-* [`zdf/test/ZdfWriteSeriesTest.cc`](../../../../zdf/test/ZdfWriteSeriesTest.cc)
+* [`zdf/src/Zdf.cc`](../../../../zdf_db/src/ZdfDBTable.cc)
+* [`zdf/src/Zdf.hh`](../../../../zdf_db/src/ZdfDBTable.hh)
+* [`zdf/src/ZdfRead.cc`](../../../../zdf_db/src/ZdfDBRead.cc)
+* [`zdf/src/ZdfRead.hh`](../../../../zdf_db/src/ZdfDBRead.hh)
+* [`zdf/src/ZdfScale.hh`](../../../../zdf_db/src/ZdfDBScale.hh)
+* [`zdf/src/ZdfSchema.hh`](../../../../zdf_db/src/ZdfDBSchema.hh)
+* [`zdf/src/ZdfSeries.hh`](../../../../zdf_db/src/ZdfDBColumn.hh)
+* [`zdf/src/ZdfStore.cc`](../../../../zdf_db/src/ZdfDBStore.cc)
+* [`zdf/test/ZdfWriteSeriesTest.cc`](../../../../zdf_db/test/ZdfWriteColumnTest.cc)
 
 ### zdf_pq
 
@@ -72,12 +72,12 @@ and the following 44 workspace files. Links point to the checkout.
 
 ### zf
 
-* [`zf/src/ZfArray.hh`](../../../../zf/src/ZfArray.hh)
+* [`zf/src/ZfArray.hh`](../../../../zdf/src/ZdfTable.hh)
 * [`zf/src/ZfSchemaData.cc`](../../../../zf/src/ZfSchemaData.cc)
 * [`zf/src/ZfStruct.hh`](../../../../zf/src/ZfStruct.hh)
 * [`zf/src/ZfTuple.cc`](../../../../zf/src/ZfTuple.cc)
 * [`zf/src/ZfTuple.hh`](../../../../zf/src/ZfTuple.hh)
-* [`zf/test/ZfArrayTest.cc`](../../../../zf/test/ZfArrayTest.cc)
+* [`zf/test/ZfArrayTest.cc`](../../../../zdf/test/ZdfTableTest.cc)
 
 ### zt
 

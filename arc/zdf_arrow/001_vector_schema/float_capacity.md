@@ -7,7 +7,7 @@ series roll over normally. These bounds are no longer required.
 
 ## Double values
 
-The [encoder](../../../zdf/src/ZdfCompress.hh#L709) XORs each value with its
+The [encoder](../../../zdf_db/src/ZdfDBCompress.hh#L709) XORs each value with its
 predecessor. Let `lz` be the rounded leading zero count and `tz` the trailing
 zero count of a nonzero XOR.
 
@@ -20,7 +20,7 @@ zero count of a nonzero XOR.
 
 For the current [bit writer](../../../zu/src/ZuBitStream.hh#L169), the
 remaining bits are `8 * (end - pos) - outBits`. Use the current position
-after any [resume marker](../../../zdf/src/ZdfCompress.hh#L694).
+after any [resume marker](../../../zdf_db/src/ZdfDBCompress.hh#L694).
 The capacity in values is at least the smaller of the following quantities.
 
 - `floor(remaining bits / 69)`
@@ -29,7 +29,7 @@ The capacity in values is at least the smaller of the following quantities.
 A 32-row turn needs at most 2,208 free bits per double column, or 276 bytes
 when byte-aligned. With 276 bytes left and one bit already used, the bound
 guarantees 31 values. Finalization writes a two-bit terminator only when
-it fits, as shown in [finish](../../../zdf/src/ZdfCompress.hh#L762).
+it fits, as shown in [finish](../../../zdf_db/src/ZdfDBCompress.hh#L762).
 
 I checked the arithmetic for all 2,080 possible nonzero XOR leading and
 trailing zero count pairs, each of the eight previous rounded counts, and
@@ -37,18 +37,18 @@ all 32,769 free-bit counts in a 4 KiB block.
 
 ## Byte-aligned values
 
-The [integer and decimal encoder](../../../zdf/src/ZdfCompress.hh#L364)
+The [integer and decimal encoder](../../../zdf_db/src/ZdfDBCompress.hh#L364)
 writes at most one prefix byte and 16 payload bytes. A repeat consumes
-at most one byte. Each [delta layer](../../../zdf/src/ZdfCompress.hh#L483)
+at most one byte. Each [delta layer](../../../zdf_db/src/ZdfDBCompress.hh#L483)
 submits one difference to its base encoder, so the same 17-byte bound
 applies. A 32-row range needs at most 544 bytes after any header.
 
-For [scaled blocks](../../../zdf/src/ZdfScale.hh#L189), allow two extra
+For [scaled blocks](../../../zdf_db/src/ZdfDBScale.hh#L189), allow two extra
 bytes if automatic scale selection can still add the tag. For resumed
 blocks, count free space after the reset byte. Never deduct either twice.
 Check the remaining value count separately. The bound guarantees space
 only. In particular, nanosecond mode requires an exactly representable
-input, and the [timestamp check](../../../zdf/src/ZdfSeries.hh#L2106)
+input, and the [timestamp check](../../../zdf_db/src/ZdfDBColumn.hh#L2106)
 must succeed before a range can start.
 
 ## Isolated codec check

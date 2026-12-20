@@ -1,6 +1,6 @@
 # Writer measurements
 
-On 2026-12-18 the [writer test](../../../zdf/test/ZdfWriteSeriesTest.cc)
+On 2026-12-18 the [writer test](../../../zdf_db/test/ZdfWriteColumnTest.cc)
 ran the 24 cases below in the selected Clang Debug build. The host reported an Intel Xeon
 Platinum 8488C, CPUs 0–7 available and Ubuntu Clang 21.1.8. The run used
 the in-memory store, the test's default heap configuration and no

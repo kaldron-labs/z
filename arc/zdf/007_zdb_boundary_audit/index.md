@@ -43,7 +43,7 @@ Parquet catalog metadata. Ordinary series block writes bypass this code.
 The original oversized fixture expands a field name until the JSON alone
 exceeds the limit. It exercises the early rejection, while the narrow range
 that enters the replica-message builder remains a separate case.
-[Catalog admission](../../../zdf/src/ZdfStore.cc) ·
+[Catalog admission](../../../zdf_db/src/ZdfDBStore.cc) ·
 [Replication owner](../../../zdb/src/Zdb.cc)
 
 **2. Block-save cleanup assumes a retained pin survives an aborted update.**
@@ -56,7 +56,7 @@ metadata-row path in the same series already checks for `Aborted` before
 unpinning. Apply the Zdb row-lifetime rule to the payload too, and report
 the failed save to the writer while allowing stop to drain. This is Zdf
 error handling using the existing Zdb contract.
-[Save and stop callbacks](../../../zdf/src/ZdfSeries.hh) ·
+[Save and stop callbacks](../../../zdf_db/src/ZdfDBColumn.hh) ·
 [Aborted updates and commit acceptance](../../../zdb/README.md#ordinary-operations)
 
 **3. A schema-supplied find-only open can create missing series.**
@@ -73,8 +73,8 @@ without conflating it with that upgrade. This is a Zdf API permission issue.
 Zdb correctly executes the inserts Zdf requests.
 [Recorded decision 13](../004_runtime/decisions.md) ·
 [Upgrade acceptance cases](../004_runtime/plan.md) ·
-[Store open](../../../zdf/src/ZdfStore.cc) ·
-[Persistence scenarios](../../../zdf/itest/zdfpersistencetest.cc)
+[Store open](../../../zdf_db/src/ZdfDBStore.cc) ·
+[Persistence scenarios](../../../zdf_db/itest/zdfpersistencetest.cc)
 
 ## Changes that respect the boundary
 
@@ -92,18 +92,18 @@ Zdb correctly executes the inserts Zdf requests.
   before publishing its own index or admitting more work. The index stores
   Zdf block offsets and endpoints. Compressed payloads still use the Zdb row
   cache. [Scan investigation](../../zdb/008_scan_failure_ordering/index.md) ·
-  [Zdf storage and caching](../../../zdf/README.md#storage-and-caching)
+  [Zdf storage and caching](../../../zdf_db/README.md#storage-and-caching)
 - Zdf reopens its schema, component IDs and column starts to reconstruct a
   frame. A compatible create-if-missing retry can populate absent components
   from the catalog. These are documented dataframe operations. I found no
   Zdf-owned redo journal, transaction manager, replication worker or direct
   SQL storage path in production. [Runtime decisions](../004_runtime/decisions.md) ·
-  [Typed catalog](../../../zdf/src/ZdfSchema.hh)
+  [Typed catalog](../../../zdf_db/src/ZdfDBSchema.hh)
 
 The README's instruction to wait for writer stop before treating a block
 as durable predates the audit window. Clarify it alongside finding 2.
 Stop drains Zdf writer work. Zdb defines commit acceptance, persistence
-and replication. [Writer documentation](../../../zdf/README.md#storage-and-caching) ·
+and replication. [Writer documentation](../../../zdf_db/README.md#storage-and-caching) ·
 [Zdb completion semantics](../../../zdb/README.md#ordinary-operations)
 
 ## Verification before repair

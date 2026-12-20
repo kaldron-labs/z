@@ -13,19 +13,19 @@ Add `int128_t` as the third series value type alongside `ZuDecimal` and
 whether the application supplies a C++ row or a runtime tuple.
 
 Integer series store unscaled values with the existing `IntEncoder` and
-`IntDecoder` in [ZdfCompress.hh](../../../zdf/src/ZdfCompress.hh).
+`IntDecoder` in [ZdfCompress.hh](../../../zdf_db/src/ZdfDBCompress.hh).
 Decimal, time and floating-point series keep their current behavior.
 
 ## The Problem
 
-Today [Zdf.cc](../../../zdf/src/Zdf.cc) converts integer fields up to
+Today [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc) converts integer fields up to
 64 bits to decimals and rejects `Int128` and `UInt128` series. For example,
 a sequence number of 42 becomes a mantissa of 42 × 10¹⁸. This increases
 the size of small values and limits whole numbers to the integer range
 of a scale-18 decimal.
 
 The integer codec already handles unscaled values. The gap is in
-[ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh), where readers, writers and
+[ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh), where readers, writers and
 series interpret every `int128_t` supplied by a codec as a decimal mantissa.
 Applications need to append, retrieve and search integers without scaling
 them or losing precision.
@@ -105,7 +105,7 @@ them or losing precision.
 ### Separate the series value from the codec word
 
 Both integer and decimal decoders produce `int128_t`. Replace the checks
-against that primitive in [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh)
+against that primitive in [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh)
 with one compile-time mapping from decoder to series value, block row
 and stored type. A delta wrapper inherits its base's value and block row
 and selects the next predictor. Share the mapping across readers, writers,
@@ -139,7 +139,7 @@ Series name → zdf.series → check type → load the retained block index
 ### Persist identity once and keep block endpoints typed
 
 Replace `DB::SeriesDecimal` and `DB::SeriesFloat` in
-[ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh) with one `DB::Series` row.
+[ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh) with one `DB::Series` row.
 The six tables are `zdf.frame`, `zdf.series`, `zdf.blk_int`,
 `zdf.blk_decimal`, `zdf.blk_float` and `zdf.blk_data`.
 
@@ -174,8 +174,8 @@ existing payload key of series ID and block number.
 
 ### Open, create and recover
 
-In [ZdfStore.cc](../../../zdf/src/ZdfStore.cc) and
-[ZdfStore.hh](../../../zdf/src/ZdfStore.hh), register, initialize and
+In [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc) and
+[ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh), register, initialize and
 release a single series table and all three block tables. Recover the
 last allocated series ID from one descending maximum-ID scan. An empty
 table starts allocation at 1. Reserve the unsigned null sentinel. At the
@@ -197,8 +197,8 @@ A compatible reopen after the first callback reuses the active frame.
 
 ### Append and project integer fields
 
-Extend [Zdf.hh](../../../zdf/src/Zdf.hh) and
-[Zdf.cc](../../../zdf/src/Zdf.cc) with three integer series and writer
+Extend [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh) and
+[Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc) with three integer series and writer
 alternatives. Derive the stored code from the reflected field and its
 predictor once during schema description. Keep exact field type, index,
 enum and flag compatibility checks. Select writers by their concrete type,
@@ -225,8 +225,8 @@ fraction checks from the integer path.
 
 ### Read, search and resume
 
-In [ZdfRead.hh](../../../zdf/src/ZdfRead.hh) and
-[ZdfRead.cc](../../../zdf/src/ZdfRead.cc), add `int128_t` to `ColumnValue`,
+In [ZdfRead.hh](../../../zdf_db/src/ZdfDBRead.hh) and
+[ZdfRead.cc](../../../zdf_db/src/ZdfDBRead.cc), add `int128_t` to `ColumnValue`,
 `ZuSpan<int128_t>` to `ColumnBuffer` and `integer(i)` to `RowView`.
 Use the same three value types in selection checks, row access, historical
 batches, live notifications and lookup keys. Replace two-way float tests
@@ -235,7 +235,7 @@ buffer type for each batch. Fill rows preceding a column's logical start
 with its typed null. Reject mismatched buffers and null or mistyped index
 keys before dispatch.
 
-In [ZdfBlk.hh](../../../zdf/src/ZdfBlk.hh), use the existing 128-bit
+In [ZdfBlk.hh](../../../zdf_db/src/ZdfDBBlk.hh), use the existing 128-bit
 storage for either an integer endpoint or a decimal mantissa. Convert
 only decimal endpoints to `ZuDecimal`. Compare signed integer values
 directly for the retained index, the active block and decoded runs.
@@ -314,7 +314,7 @@ restart steps. Databases written before the schema change are out of scope.
 
 **Implementation scope.** Freeze all files outside `zdf/` except for
 changes to Zdf dependents required by this work and repairs for verified
-audit findings. The [installed Zdf test](../../../packaging/tests/storage/df.cc)
+audit findings. The [installed Zdf test](../../../packaging/tests/storage/df_db.cc)
 is a dependent. Keep the archive and unrelated files unchanged during
 implementation. Preserve existing working-tree changes.
 
@@ -342,11 +342,11 @@ in the first phase audit. Verify and repair them before phase 1 handoff.
    series type alongside the other Zdf vocabulary types. Assign codes
    1–3 to plain, delta and delta-of-delta integer, 4–6 to the corresponding
    decimal modes, 7 to float and 8 to time. Reject every other code.
-   In [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh), replace both metadata
+   In [ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh), replace both metadata
    rows, their reflection and their table declarations with the five-field
    `DB::Series` schema above. Keep the primary key descending so startup
    can request just one key.
-2. In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh), centralize the decoder
+2. In [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh), centralize the decoder
    mapping for existing families and both delta depths. Give `TimeSeries`
    its own stored type. Use a common pinned series row and table throughout.
    Delete the first-value write and the preceding-block dependency in
@@ -362,7 +362,7 @@ in the first phase audit. Verify and repair them before phase 1 handoff.
    Release the handles and reopen normally to acquire a fresh row and pin.
    A failed reopen completes with a null handle. Follow the
    [Zdb update contract](../../../zdb/README.md#ordinary-operations).
-3. In [ZdfStore.cc](../../../zdf/src/ZdfStore.cc), replace both registrations
+3. In [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc), replace both registrations
    for native and FlatBuffers rows, default table configuration, initialization
    and teardown. Collapse the two maximum-ID queries into one, followed by
    frame-major recovery. Check database activity at both completions so a
@@ -375,35 +375,35 @@ in the first phase audit. Verify and repair them before phase 1 handoff.
    `cmpXch(last + 1, last)`. Retry with the returned value on contention.
    Never decrement the counter on insertion failure. Keep the existing
    interrupted-frame retry rules if allocation fails after catalog commit.
-4. In [ZdfStore.hh](../../../zdf/src/ZdfStore.hh) and
-   [ZdfStore.cc](../../../zdf/src/ZdfStore.cc), expose `seriesTbl()`, write
+4. In [ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh) and
+   [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc), expose `seriesTbl()`, write
    the type at insertion and compare it before constructing a series.
    Keep the reserved-prefix check and start standalone lookup directly
    on the requested shard. Check admission before lookup and again on
    completion. Complete each request once on success, a find-only miss,
    type conflict, commit failure or shutdown.
-5. In [Zdf.hh](../../../zdf/src/Zdf.hh), associate each dataframe codec
+5. In [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh), associate each dataframe codec
    with its stored type explicitly. In `Store::Open`, replace the paired
    component lookups with a single row reference. Check the expected type,
    column position and time epoch before opening a block index. Use the same
    mapping for creation and recovery, including retries after partial creation.
-6. In [ZdfOpenFailureTest.cc](../../../zdf/test/ZdfOpenFailureTest.cc),
+6. In [ZdfOpenFailureTest.cc](../../../zdf_db/test/ZdfOpenFailureTest.cc),
    seed the shared table and inject startup failure there. In
-   [ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc), update the epoch
+   [ZdfStoreTest.cc](../../../zdf_db/test/ZdfDBStoreTest.cc), update the epoch
    fixture and cover unknown codes, time versus decimal delta, conflicting
    predictors, reserved names, sequential reopens and opens at close.
    Keep the two-shard test for different frame keys. Reopen one key
    after its callback with a different proposed epoch and check the
    original handle and epoch. For standalone series, create then reopen
    on the same shard, checking the ID, type and unchanged table count.
-   In [zdfpersistencetest.cc](../../../zdf/itest/zdfpersistencetest.cc),
+   In [zdfpersistencetest.cc](../../../zdf_db/itest/zdfpersistencetest.cc),
    reopen mixed series with the highest ID in different families and check
    the next allocation and retained offsets.
 7. In `ZdfOpenFailureTest.cc`, seed the penultimate usable ID before
    startup. Create distinct names on two shards. Exactly one receives
    the final ID. In `zdfpersistencetest.cc`, repeat at the limit after
    restart. Existing opens succeed, a new name fails and no row is added.
-8. In [ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc), reach
+8. In [ZdfSeriesTest.cc](../../../zdf_db/test/ZdfColumnTest.cc), reach
    `IndexBlkSize + 1` blocks and purge from the last block. Test both
    success and abort. For the failure case, take a row reference from
    `dbSeries()` on the owning shard. In `seriesTbl()->update`, assign
@@ -428,32 +428,32 @@ and append resumes at the saved end. Startup and component failures propagate.
 - `zdf/test/ZdfSeriesTest.cc`, `zdf/itest/zdfpersistencetest.cc`
 
 1. Add `DB::BlkInt` and its reflected table in
-   [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh). Mirror the decimal block
+   [ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh). Mirror the decimal block
    key grouped by series ID and ordered by block number. Keep mutable
    offset and count and give `last` the signed `Int128` field type.
    Register both row formats and configure, initialize, expose and release
-   `zdf.blk_int` in [ZdfStore.cc](../../../zdf/src/ZdfStore.cc) and
-   [ZdfStore.hh](../../../zdf/src/ZdfStore.hh).
-2. Extend the mapping in [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh)
+   `zdf.blk_int` in [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc) and
+   [ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh).
+2. Extend the mapping in [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh)
    to `IntDecoder` and its two delta variants. Carry the mapped value type
    through writer input, scalar and vector reads, callbacks and search.
-   In [ZdfBlk.hh](../../../zdf/src/ZdfBlk.hh), share the 128-bit endpoint
+   In [ZdfBlk.hh](../../../zdf_db/src/ZdfDBBlk.hh), share the 128-bit endpoint
    storage. Set and recover integer endpoints directly during initialization,
    synchronization, rollover, save and reload. Compare signed endpoints
    consistently for active and persisted blocks.
-3. In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh), use byte positions
+3. In [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh), use byte positions
    for integer resume and keep partial-byte handling specific to float.
    Restore predictor state from the saved payload. Exercise count-limited
    and byte-limited rollover independently, including retry of the value
    that did not fit.
-4. In [ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc), exercise
+4. In [ZdfSeriesTest.cc](../../../zdf_db/test/ZdfColumnTest.cc), exercise
    all three integer modes with null, both usable signed limits, repeated
    values, wrapping deltas and a difference equal to the null bit pattern.
    Use sorted fixtures for lower bounds before, within and beyond the
    retained range. Split duplicate runs across blocks and repeat after
    eviction, purge and writer reacquisition. Exercise cancellation during
    a load. Keep the original decimal cases.
-5. In [zdfpersistencetest.cc](../../../zdf/itest/zdfpersistencetest.cc),
+5. In [zdfpersistencetest.cc](../../../zdf_db/itest/zdfpersistencetest.cc),
    write a partial last block for each mode, reopen in another process,
    check saved endpoints and offsets, append and read the combined sequence.
    Try conflicting family and predictor opens before the valid reopen.
@@ -474,13 +474,13 @@ second series. The decimal, time and float suites still pass.
 - `zdf/itest/zdfpersistencetest.cc`
 
 1. Extend `DataFrame::Codec`, `SeriesRef` and `DFWriter::WriterRef` in
-   [Zdf.hh](../../../zdf/src/Zdf.hh). In [Zdf.cc](../../../zdf/src/Zdf.cc),
+   [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh). In [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc),
    select the integer mode in `describe` for all ten signed and unsigned
    field types. Preserve exact schema checks in `compatible`. Add matching
    component open and create dispatch in
-   [ZdfStore.cc](../../../zdf/src/ZdfStore.cc). Select writers by concrete
+   [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc). Select writers by concrete
    type so time still uses decimal delta independently of union ordering.
-2. In [Zdf.hh](../../../zdf/src/Zdf.hh) and [Zdf.cc](../../../zdf/src/Zdf.cc),
+2. In [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh) and [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc),
    bind native and runtime integer accessors in `RowBinding`. Record
    `UInt128` positions and size reusable checked-value storage when the
    writer acquires the binding. Under `m_appending`, map nulls first,
@@ -496,23 +496,23 @@ second series. The decimal, time and float suites still pass.
    the guard and return false without touching the stopped writers.
    During append use the next cached result at each recorded position.
    Never call the ordinary `Field::Get` for those positions.
-3. In [ZdfRead.hh](../../../zdf/src/ZdfRead.hh), extend `ColumnValue`,
+3. In [ZdfRead.hh](../../../zdf_db/src/ZdfDBRead.hh), extend `ColumnValue`,
    `ColumnBuffer`, `RowView` and follower storage with the signed integer
    alternative. Keep value and buffer tags consistent. In
-   [ZdfRead.cc](../../../zdf/src/ZdfRead.cc), dispatch validation, lookup,
+   [ZdfRead.cc](../../../zdf_db/src/ZdfDBRead.cc), dispatch validation, lookup,
    batch reads and follow by value type. Use typed nulls before a column's
    start. Capture `m_replayEnd` when following starts and `m_searchEnd`
    for each indexed lookup. Clamp the lookup to its captured end.
    An exhausted search resumes there if the index grows. Replay ends
    at the original boundary. Deliver a qualifying live append once.
-4. In [Zdf.cc](../../../zdf/src/Zdf.cc), have `ReadContext` allocate only
+4. In [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc), have `ReadContext` allocate only
    the selected typed buffers. In `populate`, restore destination nulls and
    check non-null values against the field's usable bounds before conversion.
    Reject negative unsigned projections, overflow and narrowing into a
    reserved sentinel before calling the row consumer.
    For `UInt128` reject negative non-null values and convert nonnegative
    values to unsigned. Never cast the unsigned maximum to `int128_t`.
-5. In [ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc), round-trip
+5. In [ZdfStoreTest.cc](../../../zdf_db/test/ZdfDBStoreTest.cc), round-trip
    null and both accepted limits for each width through native and runtime
    bindings. Write out-of-range values through direct integer handles to
    test projection failure. Put multiple `UInt128` fields after other
@@ -521,18 +521,18 @@ second series. The decimal, time and float suites still pass.
    one getter call per checked field and verify that a rejected row
    changes no count and triggers no notification. Repeat with a leading
    external timestamp and with a getter that stops its writer.
-6. In [ZdfTest.cc](../../../zdf/test/ZdfTest.cc), separate integer and
+6. In [ZdfTest.cc](../../../zdf_db/test/ZdfTest.cc), separate integer and
    decimal callbacks, spans and keys for mixed frames. Check retained
    offsets, duplicates, wrong buffer and key types, null keys, reentrant
-   stop and follow. In [ZdfFloatTest.cc](../../../zdf/test/ZdfFloatTest.cc),
+   stop and follow. In [ZdfFloatTest.cc](../../../zdf_db/test/ZdfFloatTest.cc),
    use integer sequence and quantity columns while retaining float price
    checks in native, runtime and live projections.
-7. In [ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc), use integer
+7. In [ZdfSeriesTest.cc](../../../zdf_db/test/ZdfColumnTest.cc), use integer
    handles for the runtime writer-load and cold cancellation fixtures.
-   In [ZdfOpenFailureTest.cc](../../../zdf/test/ZdfOpenFailureTest.cc),
+   In [ZdfOpenFailureTest.cc](../../../zdf_db/test/ZdfOpenFailureTest.cc),
    target the integer index for the `Int64` frame and keep a decimal
    index failure case so both dispatch paths remain covered.
-8. In [zdfpersistencetest.cc](../../../zdf/itest/zdfpersistencetest.cc),
+8. In [zdfpersistencetest.cc](../../../zdf_db/itest/zdfpersistencetest.cc),
    switch the added quantity field to integer handles, reads, keys and
    callbacks in extension, follow and interrupted-creation scenarios.
    Reopen an extended mixed frame from the catalog, check its null prefix,
@@ -565,15 +565,15 @@ in fresh processes.
 - `zdf/README.md`, `zdf/example/README.md`, `zdf/test/README.md`,
   `zdf/EGM.md`, `zdf/src/EGM.md`
 
-1. In [zdfprojection.cc](../../../zdf/example/zdfprojection.cc), use a
+1. In [zdfprojection.cc](../../../zdf_db/example/zdfprojection.cc), use a
    signed 128-bit sequence key and print `RowView::integer` with `ZuBoxed`.
    Keep the example's output stable. The test program
-   [df.cc](../../../packaging/tests/storage/df.cc) builds against installed
+   [df.cc](../../../packaging/tests/storage/df_db.cc) builds against installed
    Zdf headers and libraries. Add an integer round trip alongside its
    decimal delta-of-delta case to check linking and signed arithmetic.
 2. Update the [module README](../../../zdf/README.md) with the mapping,
    typed reads and searches, unsigned bounds, name rules, retention and
-   six tables. Update the [example README](../../../zdf/example/README.md)
+   six tables. Update the [example README](../../../zdf_db/example/README.md)
    to explain the sequence key and the [test README](../../../zdf/test/README.md)
    to describe boundary and restart coverage. Record public invariants in
    [Zdf's EGM guide](../../../zdf/EGM.md) and storage, dispatch and failure
@@ -614,7 +614,7 @@ check at handoff.
   Require all seven unit tests and the SQLite persistence test to run and
   pass. Investigate skipped tests and new diagnostics before continuing.
 - At the final milestone, rebuild dependents and the `zdf-examples` target.
-  Run the [documented examples](../../../zdf/example/README.md) and compare
+  Run the [documented examples](../../../zdf_db/example/README.md) and compare
   their output. Stage the SDK from the same build and run `installed-df`
   through both CMake and pkg-config.
 - Run the final Valgrind memory check on series, binding and follower

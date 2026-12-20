@@ -166,7 +166,7 @@ A [Zdf series block](../../../zdf/src/ZdfTypes.hh) holds up to 4 KiB.
 The scan decodes rows before export. For example, 1,024 timestamps take
 8 KiB as PLAIN INT64 values. Keep the current maximum of 1,024 rows per
 group and the 4 MiB estimate across columns that reduces the group size
-to as few as one row. A [catalog constant](../../../zdf/README.md#opening-a-dataframe)
+to as few as one row. A [catalog constant](../../../zdf_db/README.md#opening-a-table)
 can still be large. Check its encoded size before copying a string into
 export storage. Check the finished body again after flushing the last
 definition run.

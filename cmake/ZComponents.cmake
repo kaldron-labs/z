@@ -1,5 +1,5 @@
 # The names are the module suffixes, used in both selectors and installed targets.
-set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sl db_sl_inspect db_pq df df_pq df_arrow
+set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sl db_sl_inspect db_pq df df_db df_pq df_arrow
   tc tc_app tc_tools um um_cli um_daemon
   tcp tls quic http ws rest jrpc mcp fix_fmt fix rl gtk dash
   pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp
@@ -43,17 +43,17 @@ set(Z_PRIVATE_db_sl_inspect m)
 set(Z_ROLE_DEPENDENCIES_integration_db_sl db_mem db_sl_inspect)
 set(Z_PUBLIC_db_pq db)
 set(Z_ROLE_DEPENDENCIES_integration_db_pq db_mem)
-set(Z_PUBLIC_df db)
-set(Z_PRIVATE_df comp)
-set(Z_ROLE_DEPENDENCIES_unit_df db_mem comp_snappy comp_lz4 comp_zstd)
-set(Z_ROLE_DEPENDENCIES_integration_df db_sl comp_snappy comp_lz4 comp_zstd)
-set(Z_ROLE_DEPENDENCIES_examples_df db_mem)
-set(Z_PUBLIC_df_arrow df)
+set(Z_PUBLIC_df e)
+set(Z_PUBLIC_df_db df db)
+set(Z_PRIVATE_df_db comp)
+set(Z_ROLE_DEPENDENCIES_unit_df_db df_arrow db_mem comp_snappy comp_lz4 comp_zstd)
+set(Z_ROLE_DEPENDENCIES_integration_df_db db_sl comp_snappy comp_lz4 comp_zstd)
+set(Z_ROLE_DEPENDENCIES_examples_df_db db_mem)
+set(Z_PUBLIC_df_arrow df i)
 set(Z_PRIVATE_df_arrow fb comp)
-set(Z_ROLE_DEPENDENCIES_unit_df_arrow db_mem)
 set(Z_ROLE_DEPENDENCIES_integration_df_arrow comp_lz4 comp_zstd)
 set(Z_ROLE_DEPENDENCIES_interop_df_arrow comp_lz4 comp_zstd)
-set(Z_PUBLIC_df_pq df)
+set(Z_PUBLIC_df_pq df df_db)
 set(Z_PRIVATE_df_pq comp)
 set(Z_RUNTIME_df_pq comp_snappy comp_lz4 comp_zstd)
 set(Z_ROLE_DEPENDENCIES_unit_df_pq db_mem)

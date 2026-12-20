@@ -162,8 +162,8 @@ struct Body;
 struct Layout {
   using Decode = Result<> (*)(
     Destination &, BodyReader &, const Layout &, Validity &, uint64_t);
-  using Encode = Result<> (*)(Body &, Codecs &, const ZfVArray &, uint64_t, uint64_t);
-  using Valid = bool (*)(const ZfVArray &, uint64_t);
+  using Encode = Result<> (*)(Body &, Codecs &, const Zdf::VColumn &, uint64_t, uint64_t);
+  using Valid = bool (*)(const Zdf::VColumn &, uint64_t);
 
   Decode	decode = nullptr;
   Encode	encode = nullptr;
@@ -182,7 +182,7 @@ struct Layout {
 
 struct Slot {
   Layout			layout;
-  ZmRef<const ZfVArray>		labels;
+  ZmRef<const Zdf::VColumn>		labels;
 };
 
 using DictIDs = ZmHashKV<int64_t, unsigned,
@@ -193,7 +193,7 @@ friend inline ZuStringT<"ZdfArrow.Dictionaries"> ZmHeapID(Dictionaries *);
 
   DictIDs		ids;
   List<Slot>		slots;
-  ZmRef<const ZfVArray>	empty;
+  ZmRef<const Zdf::VColumn>	empty;
 };
 
 struct Binding {
@@ -221,8 +221,8 @@ constexpr uint64_t padded(uint64_t n) { return (n + 7U) & ~uint64_t(7); }
 Result<uint64_t> prefix(ZuBSpan bytes);
 Result<Frame> frame(ZuBSpan metadata);
 Result<Binding> bind(Table schema);
-Result<Binding> bind(const ZfVBatch &layout, Metadata metadata);
-bool matches(const Binding &binding, const ZfVBatch &batch);
+Result<Binding> bind(const Zdf::Table &layout, Metadata metadata);
+bool matches(const Binding &binding, const Zdf::Table &batch);
 bool sameKeys(ZuSpan<const KeyValue> a, ZuSpan<const KeyValue> b);
 bool sameSchema(const Binding &a, const Binding &b);
 Result<Buffer> schemaFrame(const Binding &schema, int codec, bool file);

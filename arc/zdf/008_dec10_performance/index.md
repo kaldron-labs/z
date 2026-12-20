@@ -19,10 +19,10 @@ library code. The audit did not modify the implementation.
    This measurement excludes reader allocation, cache lookups, and row
    callbacks. A retained decoder per selected series would keep the
    bounded batching and remove the repeated seeks.
-   [Batch driver](../../../zdf/src/Zdf.cc#L834) ·
-   [Follower replay](../../../zdf/src/ZdfRead.cc#L538) ·
-   [Reader creation](../../../zdf/src/ZdfSeries.hh#L565) ·
-   [In-block seek](../../../zdf/src/ZdfSeries.hh#L1988)
+   [Batch driver](../../../zdf_db/src/ZdfDBTable.cc#L834) ·
+   [Follower replay](../../../zdf_db/src/ZdfDBRead.cc#L538) ·
+   [Reader creation](../../../zdf_db/src/ZdfDBColumn.hh#L565) ·
+   [In-block seek](../../../zdf_db/src/ZdfDBColumn.hh#L1988)
 
 2. **High · A historical series reader now looks up its block per row.**
    The decoder loop calls `block(m_blkOffset)`, which performs a skip
@@ -33,8 +33,8 @@ library code. The audit did not modify the implementation.
    additional cost even for a single continuous series scan. The
    index uses the no-lock policy. A block-local fast loop would need to
    preserve the current invalidation and reentrant callback semantics.
-   [Reader loop](../../../zdf/src/ZdfSeries.hh#L1923) ·
-   [Index lookup](../../../zdf/src/ZdfSeries.hh#L1342)
+   [Reader loop](../../../zdf_db/src/ZdfDBColumn.hh#L1923) ·
+   [Index lookup](../../../zdf_db/src/ZdfDBColumn.hh#L1342)
 
 3. **Medium · Timestamp and price payloads can get wider.** The old
    time series used 64-bit nanosecond deltas. The current one stores
@@ -46,8 +46,8 @@ library code. The audit did not modify the implementation.
    the increase depends on precision, variation, and how often RLE
    applies. The timestamp retains the same nanosecond resolution and
    is the clearer candidate for a narrower physical representation.
-   [Time-series representation](../../../zdf/src/ZdfSeries.hh#L1663) ·
-   [Decimal codec](../../../zdf/src/ZdfCompress.hh#L44)
+   [Time-series representation](../../../zdf_db/src/ZdfDBColumn.hh#L1663) ·
+   [Decimal codec](../../../zdf_db/src/ZdfDBCompress.hh#L44)
 
 4. **Medium · Native dataframe appends gained runtime dispatch and
    reference traffic.** The old native writer unrolled statically
@@ -58,21 +58,21 @@ library code. The audit did not modify the implementation.
    The reference protects against reentrant stop and failure, so reducing
    the overhead requires retaining that protection. The cost has not
    been measured at dataframe level.
-   [Append loop](../../../zdf/src/Zdf.cc#L455)
+   [Append loop](../../../zdf_db/src/ZdfDBTable.cc#L455)
 
 5. **Medium · The shared in-memory block index grew by a third.**
    On x86-64 the old field layout occupies 24 bytes per block and the
    current type occupies 32 bytes. With 512 entries per index slab that
    adds 4 KiB of entry storage per slab. Float series pay the same increase
    even though their endpoints remain 64 bits.
-   [Endpoint and block layout](../../../zdf/src/ZdfBlk.hh#L29) ·
-   [Index slab](../../../zdf/src/ZdfSeries.hh#L394)
+   [Endpoint and block layout](../../../zdf_db/src/ZdfDBBlk.hh#L29) ·
+   [Index slab](../../../zdf_db/src/ZdfDBColumn.hh#L394)
 
 An insertion ahead of the tail has cost proportional to the suffix
 block count. A one-block repack still updates each later header. A split
 also reads and copies the unchanged compressed payloads to their new
 dense keys, with a continuation for each move. This cost belongs to the
-new positional editing path. [Suffix movement](../../../zdf/src/ZdfSeries.hh#L1078)
+new positional editing path. [Suffix movement](../../../zdf_db/src/ZdfDBColumn.hh#L1078)
 
 ## Measurements and limits
 

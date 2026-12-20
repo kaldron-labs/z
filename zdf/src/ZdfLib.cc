@@ -10,12 +10,10 @@
 
 ZdfExtern const char ZdfLib[] = "@(#) Z DataFrame Library v" Z_VERNAME;
 
-#ifdef Zdf_TEST
-#include <zof/ZmSpecific.hh>
-#include <zof/ZdfTest.hh>
+#include <zof/ZdfTypes.hh>
 
-Zdf::TestState *&Zdf::testState()
-{
-  return ZmTLS<TestState *>();
-}
-#endif
+namespace Zdf {
+
+ZtEnumImplNS(ConvMode);
+
+} // namespace Zdf

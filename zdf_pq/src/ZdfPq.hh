@@ -20,20 +20,19 @@
 #include <zof/ZePlatform.hh>
 #include <zof/ZiFile.hh>
 #include <zof/ZdfTypes.hh>
-
-namespace Zdf { class Store; class DataFrame; }
+#include <zof/ZdfDBTable.hh>
 
 namespace ZdfPq {
 
 using ConstantNames =
-  ZtArray<Zdf::FrameString, ZtArrayHeapID<"ZdfPq.ConstantNames">>;
+  ZtArray<Zdf::TableString, ZtArrayHeapID<"ZdfPq.ConstantNames">>;
 
 ZtEnumNS(ZdfPqAPI, Compression, int8_t, Raw, Zstd, Snappy, Lz4);
 
 struct LoadIssue {
   ZeException		event;
-  Zdf::FrameKey		key;
-  Zdf::FrameString	field;
+  Zdf::TableKey		key;
+  Zdf::TableString	field;
   uint64_t		row = Zdf::MaxOffset;
   unsigned		group = unsigned(-1);
   Zi::Path		path;
@@ -44,7 +43,7 @@ using DiagnosticFn = ZmFn<
   void(const LoadIssue &), ZmFnHeapID<"ZdfPq.DiagnosticFn">>;
 
 struct LoadPosition {
-  Zdf::FrameKey	key;
+  Zdf::TableKey	key;
   Zdf::Offset	at;
 };
 
@@ -52,10 +51,10 @@ using LoadPositions = ZtArray<LoadPosition, ZtArrayHeapID<"ZdfPq.LoadPositions">
 using ConvModes = ZtArray<Zdf::ConvMode::T, ZtArrayHeapID<"ZdfPq.ConvModes">>;
 
 struct LoadOptions {
-  Zdf::FrameString	nameSpace;
+  Zdf::TableString	nameSpace;
   ZuSemVer		version;
-  Zdf::FrameString	id;
-  Zdf::FrameString	time;
+  Zdf::TableString	id;
+  Zdf::TableString	time;
   ConstantNames		constants;
   Zdf::OpenEpoch	epoch;
   DiagnosticFn		diagnostic;
@@ -64,7 +63,7 @@ struct LoadOptions {
 };
 
 struct LoadReport {
-  Zdf::DFIOContext	io;
+  Zdf::TblIOContext	io;
   LoadIssue		issue;
   Zdf::Offset		rowsSubmitted = 0;
   Zdf::Offset		rowsCompleted = 0;
@@ -72,12 +71,17 @@ struct LoadReport {
 };
 
 using LoadFn = ZmFn<void(LoadReport), ZmFnHeapID<"ZdfPq.LoadFn">>;
-using SaveFn = ZmFn<void(Zdf::DFIOContext), ZmFnHeapID<"ZdfPq.SaveFn">>;
+using SaveFn = ZmFn<void(Zdf::TblIOContext), ZmFnHeapID<"ZdfPq.SaveFn">>;
+
+// Resolve an open table on its owning shard. A null schema requests lookup.
+using ResolveFn = ZmFn<void(
+  Zdf::TableKey, ZuSemVer, ZfVSchema *, Zdf::OpenEpoch, const void *,
+  ZdfDB::OpenTblFn), ZmFnHeapID<"ZdfPq.ResolveFn">>;
 
 ZdfPqAPI void load(
-  Zi::Path path, Zdf::Store &store, LoadOptions options, LoadFn done);
+  Zi::Path path, Zi::Path codecDir, ResolveFn resolve, LoadOptions options, LoadFn done);
 ZdfPqAPI void save(
-  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, ConvModes modes,
+  Zi::Path path, Zi::Path codecDir, ZmRef<ZdfDB::Table> table, ConvModes modes,
   SaveFn done, Compression::T compression = Compression::Snappy);
 
 #ifdef Zdf_TEST
@@ -92,11 +96,11 @@ namespace Test {
   };
   ZdfPqAPI WriteCounts exportCounts();
   using ResumeFn = ZmFn<void(), ZmFnHeapID<"ZdfPq.Test.Resume">>;
-  using EditFn = ZmFn<void(Zdf::DataFrame &, ResumeFn), ZmFnHeapID<"ZdfPq.Test.Edit">>;
-  ZdfPqAPI void saveAcrossEdit(Zi::Path, Zdf::Store &, Zdf::FrameKey, EditFn, SaveFn);
+  using EditFn = ZmFn<void(ZdfDB::Table &, ResumeFn), ZmFnHeapID<"ZdfPq.Test.Edit">>;
+  ZdfPqAPI void saveAcrossEdit(Zi::Path, Zi::Path, ZmRef<ZdfDB::Table>, EditFn, SaveFn);
 
-  enum { Tuple, Direct, Bulk };
-  using BindFn = ZmFn<void(const Zdf::DataFrame &, ZuSpan<const Zdf::WriteSeries>),
+  enum { Row, Direct, Bulk };
+  using BindFn = ZmFn<void(const ZdfDB::Table &, ZuSpan<const Zdf::WriteColumn>),
     ZmFnHeapID<"ZdfPq.Test.Bind">>;
   struct Probe {
     enum { MaxSamples = 128 };
@@ -113,7 +117,7 @@ namespace Test {
     uint64_t	turns[MaxSamples]{};
     BindFn	bind;
   };
-  ZdfPqAPI void measure(Zi::Path, Zdf::Store &, LoadOptions, Probe &, LoadFn);
+  ZdfPqAPI void measure(Zi::Path, Zi::Path, ResolveFn, LoadOptions, Probe &, LoadFn);
 }
 #endif
 

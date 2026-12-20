@@ -35,7 +35,7 @@ is covered by B1 and A1.
 *   **Discrepancy Description:** The original plan allowed a new writer to change the series compression setting. It also left a live reader's cursor unspecified when the tail buffer changed.
 *   **Rationale:** A borrowed value needs stable bytes through callback return. A live reader needs a valid decoder range when a pending load completes or a paused reader resumes.
 *   ***AI Suggestion:*** PROPOSE FIX
-*   ***Justification:*** [Reader::loaded](../../../zdf/src/ZdfSeries.hh#L1944) and [Reader::drain](../../../zdf/src/ZdfSeries.hh#L2044) must take their bounds from the same buffer. Stable bytes matter through delivery even when the writer changes policy on the next open.
+*   ***Justification:*** [Reader::loaded](../../../zdf_db/src/ZdfDBColumn.hh#L1944) and [Reader::drain](../../../zdf_db/src/ZdfDBColumn.hh#L2044) must take their bounds from the same buffer. Stable bytes matter through delivery even when the writer changes policy on the next open.
 *   **Disposition:** Resolved and revised. [Standalone series](plan.md#standalone-series) allow a new write policy on every open. [Read ownership](plan.md#read-ownership) follows the stored tag of each value. Even raw fallback shadows a pinned block. Encoded values decompress into owned arrays. [Step 2](plan.md#2-deliver-standalone-direct-series-with-optional-compression) tests mixed tags, delayed loads and paused readers. Implementation and runtime checks remain pending.
 
 ### [Issue 3] [`Zoom out, catalyst, comprehension, style and readiness · Z2, I2, C1, F1, M1, R4, K2`] - Severity: Major
@@ -57,9 +57,9 @@ is covered by B1 and A1.
 *   **Discrepancy Description:** [Compatibility and resource limits](plan.md#compatibility-and-resource-limits) says “Bound memory by reading in batches”.
 *   **Rationale:** This bounds result storage only. At 4,094 bytes per value, one million values need one million index entries, about 24 MB before page and container overhead. Compression preserves that count. Opening the series scans all retained entries.
 
-    [The page mask](../../../zdf/src/ZdfSeries.hh#L413) is unsigned. On a 32-bit `unsigned`, the complemented mask clears the high bits of a 64-bit block number. Use full-width page arithmetic in append, load and purge. Widen or explicitly bound [the retained count](../../../zdf/src/ZdfSeries.hh#L535) separately. Test a tiny retained window straddling block 2³².
+    [The page mask](../../../zdf_db/src/ZdfDBColumn.hh#L413) is unsigned. On a 32-bit `unsigned`, the complemented mask clears the high bits of a 64-bit block number. Use full-width page arithmetic in append, load and purge. Widen or explicitly bound [the retained count](../../../zdf_db/src/ZdfDBColumn.hh#L535) separately. Test a tiny retained window straddling block 2³².
 *   ***AI Suggestion:*** PROPOSE FIX
-*   ***Justification:*** The [page mask](../../../zdf/src/ZdfSeries.hh#L413) and [retained count](../../../zdf/src/ZdfSeries.hh#L535) narrow different numbers. A small retained count cannot prevent a high absolute page address after purging. The [block layout](../../../zdf/src/ZdfBlk.hh#L165) establishes the footprint.
+*   ***Justification:*** The [page mask](../../../zdf_db/src/ZdfDBColumn.hh#L413) and [retained count](../../../zdf_db/src/ZdfDBColumn.hh#L535) narrow different numbers. A small retained count cannot prevent a high absolute page address after purging. The [block layout](../../../zdf_db/src/ZdfDBBlk.hh#L165) establishes the footprint.
 *   ***Proposed Edit:***
 
     *   Location: [Line 564](plan.md#compatibility-and-resource-limits)
@@ -93,9 +93,9 @@ is covered by B1 and A1.
 
 *   **Affected Scope:** [Lines 426–440](plan.md#offline-insertion) (Offline insertion)
 *   **Discrepancy Description:** [Offline insertion](plan.md#offline-insertion) and the [step 2 packing formula](plan.md#2-deliver-standalone-direct-series-with-optional-compression) leave `G` implicit.
-*   **Rationale:** Reuse [the current calculation](../../../zdf/src/Zdf.cc#L809). For an insertion at rank 6 before old start 10, the first old value moves to 11. A present value at 6 makes 6 the new start, with four stored nulls at 7–10. A null insertion keeps that whole prefix implicit and moves the start to 11. Test both after reopening.
+*   **Rationale:** Reuse [the current calculation](../../../zdf_db/src/ZdfDBTable.cc#L809). For an insertion at rank 6 before old start 10, the first old value moves to 11. A present value at 6 makes 6 the new start, with four stored nulls at 7–10. A null insertion keeps that whole prefix implicit and moves the start to 11. Test both after reopening.
 *   ***AI Suggestion:*** PROPOSE FIX
-*   ***Justification:*** [DFWriter::Insert::apply](../../../zdf/src/Zdf.cc#L809) already computes the gap and holds the edit through completion. The three-output bound applies to a splice of one existing block. A long implicit prefix can require many blocks.
+*   ***Justification:*** [DFWriter::Insert::apply](../../../zdf_db/src/ZdfDBTable.cc#L809) already computes the gap and holds the edit through completion. The three-output bound applies to a splice of one existing block. A long implicit prefix can require many blocks.
 *   ***Proposed Edit:***
 
     *   Location: [Lines 434–440](plan.md#offline-insertion)
@@ -147,9 +147,9 @@ is covered by B1 and A1.
 
 *   **Affected Scope:** [Lines 192–207](plan.md#store-configuration-and-codec-lifetime) (Store configuration and codec lifetime)
 *   **Discrepancy Description:** [Store configuration and codec lifetime](plan.md#store-configuration-and-codec-lifetime) requires shard-local instances. [Step 2](plan.md#2-deliver-standalone-direct-series-with-optional-compression) says “Check each stored name during the scan.”
-*   **Rationale:** [SQLite select](../../../zdb_sl/src/ZdbSL.cc#L2076) delivers on its worker through [Zdb](../../../zdb/src/Zdb.hh#L2423). Keep one owned canonical name in scan state across all pages, ignoring raw entries and rejecting a second distinct name. On the shard in [openEnd](../../../zdf/src/ZdfStore.hh#L308), acquire or reuse the codec and compare before publishing the handle. Test a cold read-only reopen with separate workers and a compressed header beyond the first scan page.
+*   **Rationale:** [SQLite select](../../../zdb_sl/src/ZdbSL.cc#L2076) delivers on its worker through [Zdb](../../../zdb/src/Zdb.hh#L2423). Keep one owned canonical name in scan state across all pages, ignoring raw entries and rejecting a second distinct name. On the shard in [openEnd](../../../zdf_db/src/ZdfDBStore.hh#L308), acquire or reuse the codec and compare before publishing the handle. Test a cold read-only reopen with separate workers and a compressed header beyond the first scan page.
 *   ***AI Suggestion:*** PROPOSE FIX
-*   ***Justification:*** [SQLite select](../../../zdb_sl/src/ZdbSL.cc#L2076) and [Zdb delivery](../../../zdb/src/Zdb.hh#L2423) can run off the owning shard. [Series::openEnd](../../../zdf/src/ZdfStore.hh#L308) already crosses back to that shard before calling the application.
+*   ***Justification:*** [SQLite select](../../../zdb_sl/src/ZdbSL.cc#L2076) and [Zdb delivery](../../../zdb/src/Zdb.hh#L2423) can run off the owning shard. [Series::openEnd](../../../zdf_db/src/ZdfDBStore.hh#L308) already crosses back to that shard before calling the application.
 *   ***Proposed Edit:***
 
     *   Location: [Lines 192–207](plan.md#store-configuration-and-codec-lifetime)
@@ -199,8 +199,8 @@ is covered by B1 and A1.
 **Separate symbol operations from span types**
 
 *   **Affected Scope:** [Lines 762–777](plan.md#3-bind-direct-fields-to-dataframe-tuples) (Bind direct fields to dataframe tuples)
-*   **Discrepancy Description:** [Step 3](plan.md#3-bind-direct-fields-to-dataframe-tuples) says “Reserve label slots only for symbol codecs.” [Writer startup](../../../zdf/src/Zdf.cc#L358) and [insert dispatch](../../../zdf/src/Zdf.cc#L824) currently select code operations by `ZuCSpan`.
-*   **Rationale:** Direct text has that same type. Dispatch `writeCode` and `insertCode` by concrete symbol writer. Direct writers use `write` and `insertAt`. Exclude both span types from numeric neighbor instantiation, including [the insertion check](../../../zdf/src/Zdf.cc#L777). Exercise text, symbols and bytes together on both write paths.
+*   **Discrepancy Description:** [Step 3](plan.md#3-bind-direct-fields-to-dataframe-tuples) says “Reserve label slots only for symbol codecs.” [Writer startup](../../../zdf_db/src/ZdfDBTable.cc#L358) and [insert dispatch](../../../zdf_db/src/ZdfDBTable.cc#L824) currently select code operations by `ZuCSpan`.
+*   **Rationale:** Direct text has that same type. Dispatch `writeCode` and `insertCode` by concrete symbol writer. Direct writers use `write` and `insertAt`. Exclude both span types from numeric neighbor instantiation, including [the insertion check](../../../zdf_db/src/ZdfDBTable.cc#L777). Exercise text, symbols and bytes together on both write paths.
 *   ***AI Suggestion:*** PROPOSE FIX
 *   ***Justification:*** Both text writers accept `ZuCSpan`. Only the dictionary writer can consume a prepared code. A compile-time check on the writer also prevents instantiation of unsupported operations on binary spans.
 *   ***Proposed Edit:***
@@ -231,10 +231,10 @@ is covered by B1 and A1.
 **Read selected series without changing catalog identity**
 
 *   **Affected Scope:** [Lines 460–469](plan.md#frame-reads-and-writes) (Frame reads and writes)
-*   **Discrepancy Description:** [Frame reads and writes](plan.md#frame-reads-and-writes) says “Check the logical value type”. [DataFrame::Mapping](../../../zdf/src/Zdf.cc#L262) currently uses the same [codec comparison](../../../zdf/src/Zdf.cc#L196) as a catalog open.
+*   **Discrepancy Description:** [Frame reads and writes](plan.md#frame-reads-and-writes) says “Check the logical value type”. [DataFrame::Mapping](../../../zdf_db/src/ZdfDBTable.cc#L262) currently uses the same [codec comparison](../../../zdf_db/src/ZdfDBTable.cc#L196) as a catalog open.
 *   **Rationale:** Specify whether a projection lacking key metadata may read a symbol as a string. The stated logical binding rule supports allowing this while keeping strict representation checks for catalog opens. Test both cases and rejection of a binary destination for text.
 *   ***AI Suggestion:*** PROPOSE FIX
-*   ***Justification:*** [The reader](../../../zdf/src/Zdf.cc#L262) selects series by field ID. [DataFrame::write](../../../zdf/src/Zdf.cc#L319) requires a full ordered schema. The frame already knows how to decode a symbol. A read destination needs a string setter, while [catalog reopen](../../../zdf/src/ZdfStore.cc#L653) must preserve the storage decision.
+*   ***Justification:*** [The reader](../../../zdf_db/src/ZdfDBTable.cc#L262) selects series by field ID. [DataFrame::write](../../../zdf_db/src/ZdfDBTable.cc#L319) requires a full ordered schema. The frame already knows how to decode a symbol. A read destination needs a string setter, while [catalog reopen](../../../zdf_db/src/ZdfDBStore.cc#L653) must preserve the storage decision.
 *   ***Proposed Edit:***
 
     *   Location: [Line 469](plan.md#frame-reads-and-writes)
@@ -291,7 +291,7 @@ is covered by B1 and A1.
 **Define a reproducible storage comparison**
 
 *   **Affected Scope:** [Lines 879–884](plan.md#verification-plan) (Verification plan)
-*   **Discrepancy Description:** [Verification plan](plan.md#verification-plan) asks to “Report index and backend overhead separately.” The [phase 011 fixture](../../../zdf/test/ZdfOpenFailureTest.cc#L53) decodes integer payloads and measures nested FlatBuffers only.
+*   **Discrepancy Description:** [Verification plan](plan.md#verification-plan) asks to “Report index and backend overhead separately.” The [phase 011 fixture](../../../zdf_db/test/ZdfOpenFailureTest.cc#L53) decodes integer payloads and measures nested FlatBuffers only.
 *   **Rationale:** Add direct header accounting and sum used payload bytes by series and block. Report serialized header size separately. Define a fresh-store backend measurement or explicitly exclude it as phase 011 did. Keep the raw reference at 49,152 bytes across 13 blocks and require the same boundaries across codecs.
 *   ***AI Suggestion:*** PROPOSE FIX
 *   ***Justification:*** The [phase 011 samples](../011_strings/index.md) specify three exact inputs. Counting each final block once keeps rewritten tails from inflating the total. Separating the two measurements reveals the cost of storing the plugin name even if the payload shrinks.
@@ -395,7 +395,7 @@ is covered by B1 and A1.
 
 *   **Affected Scope:** [Lines 49–51](plan.md#goals) (Goals)
 *   **Discrepancy Description:** Distinguish series type, dictionary encoding and block compression.
-*   **Rationale:** Call 4,094 bytes the new direct value limit derived from the existing block capacity. Move the checksum caveat to plugin selection. Link the [example outputs](../../../zdf/example/README.md) and record how to capture baseline diagnostics before editing. Remove the duplicate build instruction and describe the staged-write risk as a consequence of the proposed label change. The baseline header is `zdf_pq/src/csnappy/csnappy.h`.
+*   **Rationale:** Call 4,094 bytes the new direct value limit derived from the existing block capacity. Move the checksum caveat to plugin selection. Link the [example outputs](../../../zdf_db/example/README.md) and record how to capture baseline diagnostics before editing. Remove the duplicate build instruction and describe the staged-write risk as a consequence of the proposed label change. The baseline header is `zdf_pq/src/csnappy/csnappy.h`.
 *   ***AI Suggestion:*** PROPOSE FIX
 *   ***Justification:*** Readers need to know which decision controls a series and which controls an individual block. Naming the inputs also makes the example and diagnostic checks repeatable. Link the four example outputs in the verification instructions.
 *   ***Proposed Edit:***
@@ -420,7 +420,7 @@ is covered by B1 and A1.
     *   Change: Replace this line.
 
         ```markdown
-        Change `DataFrame::Codec` selection in [Zdf.cc](../../../zdf/src/Zdf.cc) and series
+        Change `DataFrame::Codec` selection in [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc) and series
         ```
 
     *   Location: [Lines 357–358](plan.md#saving-and-loading-a-block)
@@ -468,7 +468,7 @@ is covered by B1 and A1.
     *   Change: Replace this line.
 
         ```markdown
-           and compare the four examples with their [documented output](../../../zdf/example/README.md).
+           and compare the four examples with their [documented output](../../../zdf_db/example/README.md).
         ```
 
     *   Location: [Lines 894–897](plan.md#verification-plan)

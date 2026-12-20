@@ -25,7 +25,7 @@ The importer uses event time as the primary index and exports each symbol
 in frame order. When a later file contains 09:31 and the frame already
 contains 09:30 and 09:32, Phase 0 inserts the complete bar between them.
 A scan after reopen yields 09:30, 09:31, 09:32 for both lookup and export.
-[Per-frame export order](mapping.md#mixed-keys) · [Zdf index contract](../../../zdf/README.md#field-and-codec-mapping)
+[Per-frame export order](mapping.md#mixed-keys) · [Zdf index contract](../../../zdf_db/README.md#field-and-codec-mapping)
 
 The importer retains both AAPL bars when their timestamps match and their
 trade counts differ. Export may return either bar first within that tie.

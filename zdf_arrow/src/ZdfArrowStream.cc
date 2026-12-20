@@ -23,7 +23,7 @@ public:
     m_codecs{ZuMv(options)} { }
 
   Result<> feed(Buffer input);
-  const Zdf::DFIOContext &context() const { return m_context; }
+  const Zdf::TblIOContext &context() const { return m_context; }
   Result<> finish();
   void cancel();
 
@@ -38,7 +38,7 @@ private:
   DoneFn		m_done;
   Codecs		m_codecs;
   Wire::Binding		m_binding;
-  Zdf::DFIOContext	m_context;
+  Zdf::TblIOContext	m_context;
   Allocation		m_stage;
   uint64_t		m_staged = 0;
   uint64_t		m_need = 8;
@@ -57,7 +57,7 @@ StreamReader::StreamReader(SchemaFn schema, ViewFn view, DoneFn done, Options op
 
 StreamReader::~StreamReader() { m_impl->cancel(); }
 
-const Zdf::DFIOContext &StreamReader::context() const { return m_impl->context(); }
+const Zdf::TblIOContext &StreamReader::context() const { return m_impl->context(); }
 
 Result<> StreamReader::feed(Buffer bytes)
 {
@@ -242,7 +242,7 @@ namespace Detail {
 static constexpr uint8_t magic[8] = {'A', 'R', 'R', 'O', 'W', '1', 0, 0};
 static constexpr uint8_t eos[8] = {255, 255, 255, 255, 0, 0, 0, 0};
 
-Result<> Writer::open(const ZfVBatch &layout, Metadata metadata, int codec, DoneFn done)
+Result<> Writer::open(const Zdf::Table &layout, Metadata metadata, int codec, DoneFn done)
 {
   if (!m_output || m_binding.schema || m_closed)
     return error(Error::Invalid, "IPC writer", "opening state or schema");
@@ -285,7 +285,7 @@ Result<> Writer::block(
 }
 
 Result<> Writer::write(
-  ZmRef<const ZfVBatch> batch, DoneFn done, ZuSpan<const unsigned> resets)
+  ZmRef<const Zdf::Table> batch, DoneFn done, ZuSpan<const unsigned> resets)
 {
   if (m_active || m_closed || !m_binding.schema || !batch || !Wire::matches(m_binding, *batch))
     return error(Error::Invalid, "IPC writer", "batch ownership, schema or writer state");
@@ -357,7 +357,7 @@ Result<> Writer::finish(DoneFn done)
   return submit(ZuMv(frames), {}, ZuMv(done));
 }
 
-Result<> Writer::submit(Frames frames, ZmRef<const ZfVBatch> batch, DoneFn done)
+Result<> Writer::submit(Frames frames, ZmRef<const Zdf::Table> batch, DoneFn done)
 {
   if (batch) m_context.inRows += batch->rows;
   m_frames = ZuMv(frames);
@@ -421,17 +421,17 @@ StreamWriter::StreamWriter(OutputFn output, Options options) :
 
 StreamWriter::~StreamWriter() { m_impl->cancel(); }
 
-const Zdf::DFIOContext &StreamWriter::context() const { return m_impl->context(); }
+const Zdf::TblIOContext &StreamWriter::context() const { return m_impl->context(); }
 
 Result<> StreamWriter::open(
-  const ZfVBatch &layout, Metadata metadata, int compression, DoneFn done)
+  const Zdf::Table &layout, Metadata metadata, int compression, DoneFn done)
 {
   auto impl = m_impl;
   return impl->open(layout, metadata, compression, ZuMv(done));
 }
 
 Result<> StreamWriter::write(
-  ZmRef<const ZfVBatch> batch, DoneFn done, ZuSpan<const unsigned> resets)
+  ZmRef<const Zdf::Table> batch, DoneFn done, ZuSpan<const unsigned> resets)
 {
   auto impl = m_impl;
   return impl->write(ZuMv(batch), ZuMv(done), resets);

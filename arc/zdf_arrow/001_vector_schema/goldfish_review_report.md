@@ -21,7 +21,7 @@ The linked headings point to the revised plan.
 **Discrepancy** The original plan left the source descriptors' lifetime
 undefined between writer acquisition and stop.
 
-**Rationale** The [current vector mapping](../../../zdf/src/Zdf.cc#L390)
+**Rationale** The [current vector mapping](../../../zdf_db/src/ZdfDBTable.cc#L390)
 caches source field pointers for getter calls. Removing those calls lets
 Zdf resolve bindings synchronously. The dataframe already owns its scalar
 factory.
@@ -74,15 +74,15 @@ covers a distinct case. Run them once per returned prefix.
 
 | Check | Why the exporter needs it |
 | --- | --- |
-| No rows before the captured end | [Zdf can return zero rows successfully](../../../zdf/src/ZdfRead.cc#L408) at the earliest series end. The [frame count](../../../zdf/src/Zdf.hh#L110) follows the first series. An interrupted append can leave another series shorter. Retrying the same offset could loop. |
+| No rows before the captured end | [Zdf can return zero rows successfully](../../../zdf_db/src/ZdfDBRead.cc#L408) at the earliest series end. The [frame count](../../../zdf_db/src/ZdfDBTable.hh#L110) follows the first series. An interrupted append can leave another series shorter. Retrying the same offset could loop. |
 | `next == first + outRows` | Zdf can advance the requested start to the retained head after purge. A successful read can therefore skip requested rows. The equality checks continuity, even when the returned count is positive. |
-| Unchanged series starts and insertion counts | [ReadJoin](../../../zdf/src/ZdfRead.cc#L295) restarts a single read after an edit. It cannot revise previously encoded rows. After rows 0–31, an insertion at zero moves old row 31 to 32. The second read can return 32 rows and next 64 while duplicating old row 31 and losing old row 63. |
+| Unchanged series starts and insertion counts | [ReadJoin](../../../zdf_db/src/ZdfDBRead.cc#L295) restarts a single read after an edit. It cannot revise previously encoded rows. After rows 0–31, an insertion at zero moves old row 31 to 32. The second read can return 32 rows and next 64 while duplicating old row 31 and losing old row 63. |
 
-An [implicit null insertion](../../../zdf/src/Zdf.cc#L1126) can change
-only the series start. A [physical insertion](../../../zdf/src/ZdfSeries.hh#L1497)
+An [implicit null insertion](../../../zdf_db/src/ZdfDBTable.cc#L1126) can change
+only the series start. A [physical insertion](../../../zdf_db/src/ZdfDBColumn.hh#L1497)
 can change only the insertion count. Comparing just the first series
 would assume every component always moves together. Zdf exposes
-[independent component handles](../../../zdf/src/Zdf.hh#L113).
+[independent component handles](../../../zdf_db/src/ZdfDBTable.hh#L113).
 Keep the existing comparison unless that stronger guarantee is established.
 Do not rescan rows, repeat the join's per-series fill checks, add a
 snapshot protocol or retry a changed export.
@@ -102,7 +102,7 @@ rule covers item 13.
 
 **Discrepancy** The constructor and void retain operation lack an error result.
 
-**Rationale** Define how an ownerless supplied span, retention overflow and invalid dictionary indexes fail. The [constructor](../../../zf/src/ZfArray.hh#L67) silently empties the span today. [Retention](plan.md#retaining-borrowed-payloads) returns void and [ZtArray](../../../zt/src/ZtArray.hh#L1015) reserves the high bit of length and capacity. Separate caller preconditions from recoverable errors, specify validation when buffers change and test whether failure leaves descriptors and destination untouched.
+**Rationale** Define how an ownerless supplied span, retention overflow and invalid dictionary indexes fail. The [constructor](../../../zdf/src/ZdfTable.hh#L67) silently empties the span today. [Retention](plan.md#retaining-borrowed-payloads) returns void and [ZtArray](../../../zt/src/ZtArray.hh#L1015) reserves the high bit of length and capacity. Separate caller preconditions from recoverable errors, specify validation when buffers change and test whether failure leaves descriptors and destination untouched.
 
 **AI suggestion** PROPOSE FIX · revised, applied and closed
 
@@ -150,7 +150,7 @@ No source rewrite or extra validation pass is required.
 
 **Discrepancy** The migration left the initial dictionary value unspecified.
 
-**Rationale** [ZfVArray](../../../zf/src/ZfArray.hh#L32) already reserves
+**Rationale** [ZfVArray](../../../zdf/src/ZdfTable.hh#L32) already reserves
 a null dictionary pointer for direct values. The [Arrow decoder](../../../zdf_arrow/src/ZdfArrowConvert.cc#L289)
 skips null indexes, so an empty dictionary handles this case naturally.
 
@@ -227,7 +227,7 @@ their existing normalization and export as `Timestamp(ns, UTC)`.
 **Discrepancy** Slice 2 asked Zdf to restore capacity for a future
 request after publishing a read result.
 
-**Rationale** Each [ReadJoin](../../../zdf/src/ZdfRead.cc#L223) serves
+**Rationale** Each [ReadJoin](../../../zdf_db/src/ZdfDBRead.cc#L223) serves
 one request. The reader chooses its destination independently. Tracking
 capacity in the column lets the reader start with zero published elements
 and keep the available extent through short reads, failures and writes.

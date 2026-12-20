@@ -33,7 +33,7 @@ repeated references. Unused entries contribute nothing.
 
 ## Z types to Zdf
 
-The mapping extends [Zdf's current field support](../../../zdf/README.md#field-and-codec-mapping)
+The mapping extends [Zdf's current field support](../../../zdf_db/README.md#field-and-codec-mapping)
 to `Bool` and `DateTime` while retaining six storage representations.
 The `DateTime` field takes over the timestamp role in
 [`SeriesType::Time`](../../../zdf/src/ZdfTypes.hh#L43). The `Time` field
@@ -48,7 +48,7 @@ independently of any dictionary in the source.
 | `Bool` | Signed 128-bit integer | Store false as 0 and true as 1. `Bool` has no distinct null sentinel. |
 | `Int8` through `Int128`, `UInt8` through `UInt128` | Signed 128-bit integer | Preserve the field's width and signedness in the schema. Store the value as `int128_t`. |
 | `Decimal` | 128-bit decimal | Store `ZuDecimal` with 38 significant digits and 18 decimal places. |
-| `DateTime` | 128-bit decimal | Store seconds relative to the series epoch at scale 18. The [offset in nanoseconds](../../../zdf/src/ZdfSeries.hh#L2026) must be nonnegative and fit in `int64_t`. |
+| `DateTime` | 128-bit decimal | Store seconds relative to the series epoch at scale 18. The [offset in nanoseconds](../../../zdf_db/src/ZdfDBColumn.hh#L2026) must be nonnegative and fit in `int64_t`. |
 | `Time` | 128-bit decimal | Store the signed duration in seconds with nanosecond precision at scale 18, without applying an epoch. |
 | `Float` | Double | Store the `double` value unchanged. |
 

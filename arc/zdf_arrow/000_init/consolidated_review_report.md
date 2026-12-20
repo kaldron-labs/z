@@ -30,8 +30,8 @@ starting at key 20 with two rows.
 | Insert key 15 before B | B moves to offset 2 | 2 |
 | Zdf repeats the lookup | B arrives again at offset 2 | The offset check accepts B |
 
-[Insertion resets the search](../../../zdf/src/ZdfRead.cc#L612).
-[The follower locates the match again](../../../zdf/src/ZdfRead.cc#L449).
+[Insertion resets the search](../../../zdf_db/src/ZdfDBRead.cc#L612).
+[The follower locates the match again](../../../zdf_db/src/ZdfDBRead.cc#L449).
 The client can count B twice. A rewind followed by a purge can also
 mask a change.
 

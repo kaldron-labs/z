@@ -25,8 +25,8 @@ Steps 2, 5, 9 and 18 · lines 769–772, 823–843, 919–925, 1107–1115
 A failed [lookup](../../../zdb/src/Zdb.cc#L2171-L2179) deactivates the
 database and returns an empty result. A failed
 [scan](../../../zdb/src/Zdb.hh#L2411-L2423) queues failure handling and
-sends the normal end marker. The [startup ID scan](../../../zdf/src/ZdfStore.cc#L98-L120)
-or [block index scan](../../../zdf/src/ZdfSeries.hh#L659-L689) could
+sends the normal end marker. The [startup ID scan](../../../zdf_db/src/ZdfDBStore.cc#L98-L120)
+or [block index scan](../../../zdf_db/src/ZdfDBColumn.hh#L659-L689) could
 publish incomplete state. An upgrade could save the wrong start offset.
 Stopping admission leaves these callbacks in flight.
 
@@ -36,7 +36,7 @@ Check the activation on the owner shard before mutation or publication.
 Settle each active and queued request once and release its claim before
 draining. Keep Zdb's callbacks unchanged.
 
-Extend [FaultTbl](../../../zdf/test/ZdfSeriesTest.cc#L73-L102) to inject
+Extend [FaultTbl](../../../zdf_db/test/ZdfColumnTest.cc#L73-L102) to inject
 backend errors for all three paths with separate database and shard workers.
 Include a queued request and late completion. Require one failure per open,
 no inserts or changed starts, no restart and a clean drain. Exercise a
@@ -91,9 +91,9 @@ for a valid factory is unnecessary.
 Steps 5, 7 and 17 · lines 837–838, 877–883, 1095–1105
 
 Clang rejected the date-string defaults in
-[HistoricalRow](../../../zdf/test/ZdfStoreTest.cc#L64-L70) and
-[Frame](../../../zdf/test/ZdfFloatTest.cc#L74-L82). The
-[old Store](../../../zdf/src/ZdfStore.hh#L136-L143) converted through
+[HistoricalRow](../../../zdf_db/test/ZdfDBStoreTest.cc#L64-L70) and
+[Frame](../../../zdf_db/test/ZdfFloatTest.cc#L74-L82). The
+[old Store](../../../zdf_db/src/ZdfDBStore.hh#L136-L143) converted through
 `ZuCSpan`. The [Zf constant getter](../../../zf/src/ZfStruct.hh#L2824-L2831)
 cannot implicitly convert the literal's `ZuString` to `ZuTime`.
 
@@ -141,7 +141,7 @@ Steps 5 and 9 · lines 839–843, 921–925
 A callback row allows an attempt. [commit()](../../../zdb/src/Zdb.hh#L1587-L1594)
 can still return empty. [Abort](../../../zdb/src/Zdb.cc#L2438-L2484)
 restores transaction metadata while the changed payload can remain cached.
-The [component path](../../../zdf/src/ZdfStore.hh#L283-L291) ignores
+The [component path](../../../zdf_db/src/ZdfDBStore.hh#L283-L291) ignores
 the result. Check every catalog and component commit. On rejection restore
 the old version, factory bytes and starts, stop further inserts and release
 the queue once. Test a cached retry and a fresh reopen.
@@ -169,7 +169,7 @@ Move the minimum full-row operation, finite bounds, selection, validity
 mask and result lifetime into milestone 1. A
 [tuple borrows its schema](../../../zf/src/ZfTuple.hh#L48-L69). Keep
 the frame alive through row destruction and direct operations. Specify
-which operations each handle may [stop](../../../zdf/src/Zdf.hh#L961-L980).
+which operations each handle may [stop](../../../zdf_db/src/ZdfDBTable.hh#L961-L980).
 Drop all handles during a held read, reopen the key and verify writer
 exclusivity and eventual release. Stop one of two concurrent followers.
 
@@ -179,8 +179,8 @@ exclusivity and eventual release. Stop one of two concurrent followers.
 
 Steps 11 and 16 · lines 956–965, 1052–1060, 1073–1082
 
-[Direct readers](../../../zdf/src/ZdfSeries.hh#L1451-L1463) use null or
-NaN for completion. Define whether [frame operations](../../../zdf/src/Zdf.hh#L944-L959)
+[Direct readers](../../../zdf_db/src/ZdfDBColumn.hh#L1451-L1463) use null or
+NaN for completion. Define whether [frame operations](../../../zdf_db/src/ZdfDBTable.hh#L944-L959)
 clamp seeks or return explicitly tagged absence. Specify logical offsets
 for search, repositioning, stop and resume. Test 98, 100 and 101 for a
 column starting at 100.
@@ -207,9 +207,9 @@ missing-value check with external time.
 
 | Major | Evidence and acceptance check |
 | --- | --- |
-| Numeric limits · steps 10 and 15 | [Rescaling](https://github.com/kaldron-labs/z/blob/f2f418fefa506c1309209f1faadd295d908ac3ab/zu/src/ZuFixed.hh#L86-L119), the [five-bit scale](../../../zdf/src/ZdfBlk.hh#L39-L50) and [signed deltas](../../../zdf/src/ZdfCompress.hh#L455-L483) need explicit bounds and rounding. Overflow the last column and verify unchanged tails and no notification. |
-| Short search index · steps 11 and 16 | An unmatched index ending at 100 can start [replay](../../../zdf/src/Zdf.hh#L671-L689) of selected prices ending at 102. Match [batch behavior](../../../zdf/src/Zdf.hh#L783-L805) and specify catch-up and delivery after repair. |
-| Purge evidence · step 12 | The 102-row fixture cannot cross the [512-block boundary](../../../zdf/src/ZdfSeries.hh#L366-L369). Force at least 513 blocks as in the [retention test](../../../zdf/test/ZdfTest.cc#L455-L479) and assert an advancing retained head. |
+| Numeric limits · steps 10 and 15 | [Rescaling](https://github.com/kaldron-labs/z/blob/f2f418fefa506c1309209f1faadd295d908ac3ab/zu/src/ZuFixed.hh#L86-L119), the [five-bit scale](../../../zdf_db/src/ZdfDBBlk.hh#L39-L50) and [signed deltas](../../../zdf_db/src/ZdfDBCompress.hh#L455-L483) need explicit bounds and rounding. Overflow the last column and verify unchanged tails and no notification. |
+| Short search index · steps 11 and 16 | An unmatched index ending at 100 can start [replay](../../../zdf_db/src/ZdfDBTable.hh#L671-L689) of selected prices ending at 102. Match [batch behavior](../../../zdf_db/src/ZdfDBTable.hh#L783-L805) and specify catch-up and delivery after repair. |
+| Purge evidence · step 12 | The 102-row fixture cannot cross the [512-block boundary](../../../zdf_db/src/ZdfDBColumn.hh#L366-L369). Force at least 513 blocks as in the [retention test](../../../zdf_db/test/ZdfTest.cc#L455-L479) and assert an advancing retained head. |
 
 Step 15 now scopes unchanged storage to incompatible opens and unchanged
 counts to conversion failures. This resolves round 1 finding 13. The

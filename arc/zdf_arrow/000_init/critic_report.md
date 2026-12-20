@@ -21,9 +21,9 @@ reasons for rejecting viable options.
 [Live follow](design_draft.md#live-follow), lines 114–116 and 140–155.
 Suppose the only trade matching an indexed subscription is at offset 5.
 After delivery, insert a nonmatching trade before it. Zdf
-[rewinds the follower](../../../zdf/src/ZdfRead.cc#L612),
-[repeats the search](../../../zdf/src/ZdfRead.cc#L553) and
-[resumes at the match](../../../zdf/src/ZdfRead.cc#L449).
+[rewinds the follower](../../../zdf_db/src/ZdfDBRead.cc#L612),
+[repeats the search](../../../zdf_db/src/ZdfDBRead.cc#L553) and
+[resumes at the match](../../../zdf_db/src/ZdfDBRead.cc#L449).
 The same trade now occupies offset 6, exactly the expected offset.
 Test this case. Either require an append-only source, obtain independent
 edit information or limit detection to visible jumps.
@@ -80,10 +80,10 @@ standard requires coverage and leaves heading names to the author.
   for external IPC, producer trust and memory growth from dictionaries
   and retained batches.
 - **S4 · Nit · Lines 28, 109, 134 and 140.** Refresh links to
-  [ColumnBuffer](../../../zdf/src/ZdfRead.hh#L35),
-  [follow](../../../zdf/src/Zdf.hh#L132),
-  [FollowCtrl](../../../zdf/src/ZdfRead.hh#L154) and
-  [inserted](../../../zdf/src/ZdfRead.cc#L612).
+  [ColumnBuffer](../../../zdf_db/src/ZdfDBRead.hh#L35),
+  [follow](../../../zdf_db/src/ZdfDBTable.hh#L132),
+  [FollowCtrl](../../../zdf_db/src/ZdfDBRead.hh#L154) and
+  [inserted](../../../zdf_db/src/ZdfDBRead.cc#L612).
 
 ## Style
 

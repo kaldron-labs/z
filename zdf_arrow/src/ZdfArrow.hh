@@ -28,7 +28,7 @@
 
 #include <zof/ZePlatform.hh>
 
-#include <zof/ZfArray.hh>
+#include <zof/ZdfTable.hh>
 #include <zof/ZfStruct.hh>
 
 #include <zof/ZiPlatform.hh>
@@ -110,7 +110,7 @@ public:
   ArrayView() = default;
   ArrayView(
     int type, uint64_t rows, Buffer values, Buffer payload = {},
-    ZmRef<const ZfVArray> labels = {}, int indexType = -1)
+    ZmRef<const Zdf::VColumn> labels = {}, int indexType = -1)
   :
     m_type{type}, m_rows{rows}, m_values{ZuMv(values)}, m_payload{ZuMv(payload)},
     m_labels{ZuMv(labels)}, m_indexType{indexType} { }
@@ -118,7 +118,7 @@ public:
   int type() const { return m_type; }
   uint64_t rows() const { return m_rows; }
   bool dictionary() const { return m_indexType >= 0; }
-  ZmRef<const ZfVArray> labels() const { return m_labels; }
+  ZmRef<const Zdf::VColumn> labels() const { return m_labels; }
   bool borrowed() const;
   bool null(uint64_t row) const;
   ZuBSpan bytes(uint64_t row) const;
@@ -166,7 +166,7 @@ private:
   uint64_t			m_rows = 0;
   Buffer			m_values;
   Buffer			m_payload;
-  ZmRef<const ZfVArray>		m_labels;
+  ZmRef<const Zdf::VColumn>		m_labels;
   int				m_indexType = -1;
 };
 
@@ -192,7 +192,7 @@ private:
   Views			m_columns;
 };
 
-using BatchFn = ZmFn<void(ZmRef<ZfVBatch>), ZmFnHeapID<"ZdfArrow.BatchFn">>;
+using BatchFn = ZmFn<void(ZmRef<Zdf::Table>), ZmFnHeapID<"ZdfArrow.BatchFn">>;
 using ViewFn = ZmFn<void(const BatchView &), ZmFnHeapID<"ZdfArrow.ViewFn">>;
 using SchemaFn = ZmFn<void(Metadata), ZmFnHeapID<"ZdfArrow.SchemaFn">>;
 using DoneFn = ZmFn<void(Result<>), ZmFnHeapID<"ZdfArrow.DoneFn">>;
@@ -238,7 +238,7 @@ public:
   ~StreamReader();
   StreamReader(const StreamReader &) = delete;
   StreamReader &operator =(const StreamReader &) = delete;
-  const Zdf::DFIOContext &context() const;
+  const Zdf::TblIOContext &context() const;
 
   // A supplied owner keeps the input alive until its last callback or discard.
   // A borrowed incomplete range is copied before returning.
@@ -263,11 +263,11 @@ public:
   ~StreamWriter();
   StreamWriter(const StreamWriter &) = delete;
   StreamWriter &operator =(const StreamWriter &) = delete;
-  const Zdf::DFIOContext &context() const;
+  const Zdf::TblIOContext &context() const;
 
   // One operation at a time. The transport settles each output exactly once.
-  Result<> open(const ZfVBatch &layout, Metadata metadata, int compression, DoneFn done);
-  Result<> write(ZmRef<const ZfVBatch> batch, DoneFn done,
+  Result<> open(const Zdf::Table &layout, Metadata metadata, int compression, DoneFn done);
+  Result<> write(ZmRef<const Zdf::Table> batch, DoneFn done,
     ZuSpan<const unsigned> resetDictionaries = {});
   Result<> finish(DoneFn done);
   void cancel();
@@ -287,7 +287,7 @@ public:
   Result<> open(const Zi::Path &path, uint64_t length);
   Metadata metadata() const;
   uint64_t batches() const;
-  const Zdf::DFIOContext &context() const;
+  const Zdf::TblIOContext &context() const;
   Result<> read(uint64_t index, BatchFn batch);
   Result<> read(uint64_t index, ViewFn view);
   void close();
@@ -303,10 +303,10 @@ public:
   ~FileWriter();
   FileWriter(const FileWriter &) = delete;
   FileWriter &operator =(const FileWriter &) = delete;
-  const Zdf::DFIOContext &context() const;
+  const Zdf::TblIOContext &context() const;
 
-  Result<> open(const ZfVBatch &layout, Metadata metadata, int compression, DoneFn done);
-  Result<> write(ZmRef<const ZfVBatch> batch, DoneFn done,
+  Result<> open(const Zdf::Table &layout, Metadata metadata, int compression, DoneFn done);
+  Result<> write(ZmRef<const Zdf::Table> batch, DoneFn done,
     ZuSpan<const unsigned> resetDictionaries = {});
   Result<> finish(DoneFn done);
   void cancel();

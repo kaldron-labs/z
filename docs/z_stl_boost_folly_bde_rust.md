@@ -6255,7 +6255,7 @@ is a database client, not an equivalent of [Zdb](https://github.com/kaldron-labs
 
 # Zdf - Embedded real-time time-series database
 
-[Zdf](../zdf/README.md) combines low-latency live subscriptions and compressed
+[ZdfDB](../zdf_db/README.md) combines low-latency live subscriptions and compressed
 history in one embedded database backed by [Zdb](../zdb/README.md). Its
 dataframe/series model maps naturally to NumPy arrays. Each series corresponds
 to a one-dimensional array of one type. A dataframe aligns named series by
@@ -6274,15 +6274,15 @@ logical offset, so a query can select just price and size from a stream of ticks
 </thead>
 <tbody>
 <tr valign="top">
-  <td><a href="../zdf/src/Zdf.hh"><code>Zdf::DataFrame</code></a> and <a href="../zdf/src/ZdfSeries.hh"><code>Series</code></a><br>➕ Standalone append-only series, typed series projections and native or runtime tuple bindings</td>
+  <td><a href="../zdf_db/src/ZdfDBTable.hh"><code>ZdfDB::Table</code></a> and <a href="../zdf_db/src/ZdfDBColumn.hh"><code>Column</code></a><br>➕ Standalone append-only series, typed series projections and native or runtime tuple bindings</td>
   <td>Partial: <code>std::vector</code>, <code>std::span</code></td>
   <td>Partial: Boost.MultiArray</td>
   <td>Partial: <code>folly::Range</code></td>
   <td>Partial: <code>bsl::vector</code></td>
-  <td>Partial: Polars <code>DataFrame</code> and <code>Series</code></td>
+  <td>Partial: Polars <code>Table</code> and <code>Column</code></td>
 </tr>
 <tr valign="top">
-  <td><a href="../zdf/src/ZdfStore.hh"><code>Zdf::Store</code></a> and <a href="../zdf/README.md#reading-tuples-and-series">readers</a><br>➕ Sparse block indexes, asynchronous persistence, offset and ordered value seeks, historical replay into live delivery and prefix purging<br>➖ One active writer per series</td>
+  <td><a href="../zdf_db/src/ZdfDBStore.hh"><code>ZdfDB::Store</code></a> and <a href="../zdf_db/README.md#reading-rows-and-columns">readers</a><br>➕ Sparse block indexes, asynchronous persistence, offset and ordered value seeks, historical replay into live delivery and prefix purging<br>➖ One active writer per series</td>
   <td>N/A</td>
   <td>N/A</td>
   <td>N/A</td>
@@ -6290,7 +6290,7 @@ logical offset, so a query can select just price and size from a stream of ticks
   <td>Partial: <code>rusqlite</code> for embedded persistence</td>
 </tr>
 <tr valign="top">
-  <td><a href="../zdf/src/ZdfStats.hh"><code>Stats</code> and <code>StatsTree</code></a><br>➕ Rolling mean, population variance and standard deviation, median, rank and extrema</td>
+  <td><a href="../zdf_db/src/ZdfDBStats.hh"><code>Stats</code> and <code>StatsTree</code></a><br>➕ Rolling mean, population variance and standard deviation, median, rank and extrema</td>
   <td>Partial: <code>std::accumulate</code></td>
   <td>Partial: Boost.Accumulators</td>
   <td>Partial: <code>folly::BucketedTimeSeries</code></td>
@@ -6300,13 +6300,13 @@ logical offset, so a query can select just price and size from a stream of ticks
 </tbody>
 </table>
 
-[Dataframe bulk reads](../zdf/README.md#reading-tuples-and-series) fill
+[Dataframe bulk reads](../zdf_db/README.md#reading-rows-and-columns) fill
 buffers of `int128_t`, `ZuDecimal`, `double`, `ZuCSpan` or `ZuBSpan`.
 Dataframes group named series by offset. Text and byte spans borrow
 storage through callback return. Copy the payload to retain it.
 Standalone direct series deliver the same borrowed spans.
-Use [`ZfVBatch`](../zf/src/ZfArray.hh) for native bulk reads and
-positional writes. Bind owned spans once with `Zdf::WriteSeries`.
+Use [`Zdf::Table`](../zdf/src/ZdfTable.hh) for native bulk reads and
+positional writes. Bind owned spans once with `Zdf::WriteColumn`.
 `ZuVArray` provides computed reflection views for tuple fields.
 Readers receive individual values from a series or tuples from
 a dataframe. Integer and decimal series have separate codecs, each with optional delta or

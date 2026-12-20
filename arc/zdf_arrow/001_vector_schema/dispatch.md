@@ -1,7 +1,7 @@
 # Where bulk type selection belongs
 
-An application can [read a single tuple](../../../zdf/src/Zdf.hh#L213)
-or [write a single tuple](../../../zdf/src/Zdf.cc#L796). Selecting an
+An application can [read a single tuple](../../../zdf_db/src/ZdfDBTable.hh#L213)
+or [write a single tuple](../../../zdf_db/src/ZdfDBTable.cc#L796). Selecting an
 operation per value is acceptable in both cases. A bulk API takes a
 runtime layout and native columns. The bulk implementation selects each
 column's operations once, even when a late row or end of block
@@ -42,8 +42,8 @@ from 12 onward. Size starts at 14 and still has its first physical row.
 Both series reach row 19. Start both spans at length zero. Set
 [`ZfVArray::size`](plan.md#column-capacity-and-published-length) to
 eight for the price column and five for the size column.
-The [retained head](../../../zdf/src/ZdfRead.cc#L42) and
-[shortest destination](../../../zdf/src/ZdfRead.cc#L408) select rows
+The [retained head](../../../zdf_db/src/ZdfDBRead.cc#L42) and
+[shortest destination](../../../zdf_db/src/ZdfDBRead.cc#L408) select rows
 12 through 16.
 
 | Output slot | 0 | 1 | 2 | 3 | 4 |
@@ -54,7 +54,7 @@ The [retained head](../../../zdf/src/ZdfRead.cc#L42) and
 
 Price may finish before size loads its block. Neither column is available
 to the consumer yet. If an edit changes a captured position,
-[`ReadJoin`](../../../zdf/src/ZdfRead.cc#L292) must recompute the range
+[`ReadJoin`](../../../zdf_db/src/ZdfDBRead.cc#L292) must recompute the range
 and refill the private destinations. Keep the typed operations for unchanged
 columns. Publish only the successful attempt. With no edit, the result has
 `rows = outRows = 5` and `next = 17`. Both published lengths are five.
@@ -65,15 +65,15 @@ after release publishes only one element per span.
 
 | Location | What to change or verify |
 | --- | --- |
-| [Zdf vector binding](../../../zdf/src/Zdf.cc#L418) | Bind the native span and typed operations. Avoid both the reflected vector getter and an element-by-element switch on `ZfVArrayData`. |
-| [Zdf persistence](../../../zdf/src/Zdf.cc#L972) | Keep the bound append loop through block rollover and one-row tails. Count indirect calls to an already chosen operation separately from type selection. |
-| [Zdf frame reads](../../../zdf/src/ZdfRead.cc#L430) | Fill typed destinations directly in series order. Keep the [scalar tuple projection](../../../zdf/src/Zdf.cc#L1484) separate from bulk delivery. |
-| [Zdf live batch delivery](../../../zdf/src/ZdfRead.cc#L857) | The live path currently switches on the span for each incoming value. Bind the destination operation at subscription and reuse it when replay reaches live data. |
-| [Scaled blocks](../../../zdf/src/ZdfScale.hh#L127) | A block may change between raw and compact encoding. Select the corresponding loop at block entry. The logical column and destination type stay bound across both. |
+| [Zdf vector binding](../../../zdf_db/src/ZdfDBTable.cc#L418) | Bind the native span and typed operations. Avoid both the reflected vector getter and an element-by-element switch on `ZfVArrayData`. |
+| [Zdf persistence](../../../zdf_db/src/ZdfDBTable.cc#L972) | Keep the bound append loop through block rollover and one-row tails. Count indirect calls to an already chosen operation separately from type selection. |
+| [Zdf frame reads](../../../zdf_db/src/ZdfDBRead.cc#L430) | Fill typed destinations directly in series order. Keep the [scalar tuple projection](../../../zdf_db/src/ZdfDBTable.cc#L1484) separate from bulk delivery. |
+| [Zdf live batch delivery](../../../zdf_db/src/ZdfDBRead.cc#L857) | The live path currently switches on the span for each incoming value. Bind the destination operation at subscription and reuse it when replay reaches live data. |
+| [Scaled blocks](../../../zdf_db/src/ZdfDBScale.hh#L127) | A block may change between raw and compact encoding. Select the corresponding loop at block entry. The logical column and destination type stay bound across both. |
 | [ZdfArrow import](../../../zdf_arrow/src/ZdfArrowConvert.cc#L307) | The converted path calls [`scalar`](../../../zdf_arrow/src/ZdfArrowConvert.cc#L198) inside the loop. Choose the conversion loop, width and signedness at column binding. Count source nulls while checking each value. |
 | [Arrow dictionary lookup](../../../zdf_arrow/src/ZdfArrowDictionary.cc#L96) | [Bind IPC IDs](plan.md#arrow-dictionary-updates) with a `ZmHashKV`. Use it again on dictionary messages. Record decoding accesses each bound slot directly. |
 | [ZdfArrow export](../../../zdf_arrow/src/ZdfArrowConvert.cc#L321) | The validity loop calls [`Array::null`](../../../zdf_arrow/src/ZdfArrow.cc#L325), which dispatches on fixed types. Select a typed validity scan for the column. |
-| [Parquet save](../../../zdf_pq/src/ZdfPqWrite.cc) | The exporter binds an encoder per output column and [Zdf destinations](../../../zdf/src/ZdfRead.hh) once per nonempty export. Each fill still checks for shifts and calls the chosen encoders. |
+| [Parquet save](../../../zdf_pq/src/ZdfPqWrite.cc) | The exporter binds an encoder per output column and [Zdf destinations](../../../zdf_db/src/ZdfDBRead.hh) once per nonempty export. Each fill still checks for shifts and calls the chosen encoders. |
 
 Run the same binary against both layouts. Reorder a file's columns, change
 the batch addresses, split input across turns and reopen by key before

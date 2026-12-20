@@ -39,10 +39,10 @@ decisions.
 ## Implementation status
 
 The runtime frame, catalog and row bindings are implemented in
-[Zdf.hh](../../../zdf/src/Zdf.hh), [Zdf.cc](../../../zdf/src/Zdf.cc) and
-[ZdfStore.cc](../../../zdf/src/ZdfStore.cc). Column reads and subscriptions
-are in [ZdfRead.cc](../../../zdf/src/ZdfRead.cc). The
-[SQLite driver](../../../zdf/itest/zdfpersistencetest.cc) exercises the
+[Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh), [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc) and
+[ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc). Column reads and subscriptions
+are in [ZdfRead.cc](../../../zdf_db/src/ZdfDBRead.cc). The
+[SQLite driver](../../../zdf_db/itest/zdfpersistencetest.cc) exercises the
 catalog across process boundaries.
 
 The full configured Clang Debug build and the explicit `zdf-examples`
@@ -70,8 +70,8 @@ active frame and 167.769 µs for a cold open. All Zdf-tagged live
 allocation counts matched after 20 warm-up cycles and a further 1,000
 subscribe, replay, stop and drain cycles.
 
-The follower allocates [32 values per selected series](../../../zdf/src/ZdfRead.hh)
-and reuses that storage throughout replay. [Row bindings](../../../zdf/src/Zdf.cc)
+The follower allocates [32 values per selected series](../../../zdf_db/src/ZdfDBRead.hh)
+and reuses that storage throughout replay. [Row bindings](../../../zdf_db/src/ZdfDBTable.cc)
 select fields, slot indexes and conversion functions at setup. Append and
 object delivery use those bound entries.
 

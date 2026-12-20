@@ -15,11 +15,11 @@ not order it behind the DB worker.
 required ordering for lookup failures: retain the context, post to the DB
 worker, call `fail()`, then post the null result to the lookup's shard.
 
-[`Series::open`](../../../zdf/src/ZdfSeries.hh#L659) treats the scan's empty
+[`Series::open`](../../../zdf_db/src/ZdfDBColumn.hh#L659) treats the scan's empty
 result as normal completion. With no rows in the current page it marks the
 series opened and posts its callback; with rows it issues the next page.
 A failed page can therefore publish an incomplete index or continue scanning.
-[`Series::count`](../../../zdf/src/ZdfSeries.hh#L472) derives its result from
+[`Series::count`](../../../zdf_db/src/ZdfDBColumn.hh#L472) derives its result from
 the loaded tail. The common-end/catalog-upgrade mutation described in the
 request belongs to planned Zdf runtime work, rather than the current
 DataFrame constructor.

@@ -44,9 +44,9 @@ friend inline ZuStringT<"ZdfArrow.Dictionary"> ZmHeapID(Labels *);
   }
 };
 
-static ZmRef<const ZfVArray> publish(ZmRef<Labels> labels)
+static ZmRef<const Zdf::VColumn> publish(ZmRef<Labels> labels)
 {
-  ZmRef<ZfVArray> version = new ZfVArray;
+  ZmRef<Zdf::VColumn> version = new Zdf::VColumn;
   version->size = labels->views.length();
   version->data = ZuSpan<ZuCSpan>{labels->views.data(), version->size};
   version->owner = ZuMv(labels);
@@ -138,7 +138,7 @@ Result<> dictionary(
 
 Result<> record(
   const Wire::Binding &binding, Wire::Table header, ZuBSpan bytes, Codecs &codecs,
-  Zdf::DFIOContext &io, BatchFn batch, ViewFn view)
+  Zdf::TblIOContext &io, BatchFn batch, ViewFn view)
 {
   uint64_t count = 0;
   for (const auto &field : binding.fields) count += buffers(field);
@@ -148,10 +148,10 @@ Result<> record(
   if (ok.is<ZeException>()) return ok;
   io.inRows += body.rows();
   Views views;
-  ZmRef<ZfVBatch> native;
+  ZmRef<Zdf::Table> native;
   if (view) views.length(binding.fields.length());
   else {
-    native = new ZfVBatch;
+    native = new Zdf::Table;
     native->rows = body.rows();
     native->columns.length(binding.fields.length());
   }
@@ -159,7 +159,7 @@ Result<> record(
   for (const auto &field : binding.fields) {
     auto nulls = body.nulls(i);
     if (nulls.is<ZeException>()) return nulls.p<ZeException>();
-    ZmRef<const ZfVArray> labels;
+    ZmRef<const Zdf::VColumn> labels;
     if (field.index) {
       auto &state = *binding.dicts;
       labels = state.slots[field.slot].labels;
@@ -170,9 +170,9 @@ Result<> record(
 	labels = state.empty;
       }
     }
-    ZfVArray *col = nullptr;
+    Zdf::VColumn *col = nullptr;
     // Each delivered native column has an independent lifetime.
-    if (native) native->columns[i] = col = new ZfVArray; // @z{suppress: allocation_in_loop}
+    if (native) native->columns[i] = col = new Zdf::VColumn; // @z{suppress: allocation_in_loop}
     ok = decode(body, field, nulls.p<uint64_t>(), col, view ? &views[i] : nullptr, ZuMv(labels));
     if (ok.is<ZeException>()) return ok;
     ++i;

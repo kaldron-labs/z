@@ -18,7 +18,7 @@ The [repair results](implementation.md#repair-verification) cover all
 that restored checks inside exported classes.
 
 The [original hypothesis](batch_hypothesis.md) led to a shared
-[`ZfVBatch`](../../../zf/src/ZfArray.hh#L99) with just `rows` and
+[`ZfVBatch`](../../../zdf/src/ZdfTable.hh#L99) with just `rows` and
 `columns`. Logical fields stay in the dataframe and format adapters. Bulk reads and writes use native spans and select
 types once per column.
 
@@ -107,7 +107,7 @@ The [third implementation readiness review](round_3/goldfish_review_report.md)
 used [46 verified inputs](round_3/inputs.md). All 16 findings are closed.
 [Finding 1](round_3/goldfish_review_report.md#1-state-what-must-be-true-before-replay)
 is closed. Zdb recovers block save phases under the
-[storage contract](../../../zdf/README.md#storage-and-caching).
+[storage contract](../../../zdf_db/README.md#storage-and-caching).
 Positional replay requires a known append and ordered persistence. [Finding 2](round_3/goldfish_review_report.md#2-complete-the-writer-migration-before-removing-the-old-api)
 is closed. Slice 1 binds all fixed-width writers and updates batch
 callers before the first checkpoint. [Finding 3](round_3/goldfish_review_report.md#3-locate-a-late-row-before-any-series-appends-past-it)
@@ -115,9 +115,9 @@ is closed. All series stop at the same late row and resume after Zdf
 inserts it. [Finding 4](round_3/goldfish_review_report.md#4-preserve-exact-parquet-adjustments-on-a-failed-save)
 is closed. Parquet writes directly to the destination and counts
 rows and adjustments for each completely encoded range.
-The [Zdf writer](../../../zdf/src/Zdf.cc#L110) now processes the indexed
+The [Zdf writer](../../../zdf_db/src/ZdfDBTable.cc#L110) now processes the indexed
 timestamp first, otherwise the first indexed series, preserving the
-relative order of the others. The [write order test](../../../zdf/test/ZdfWriteSeriesTest.cc)
+relative order of the others. The [write order test](../../../zdf_db/test/ZdfWriteColumnTest.cc)
 covers scalar writes, bulk appends and late insertion.
 
 [Finding 6](round_3/goldfish_review_report.md#6-retire-insert-retries-separately)

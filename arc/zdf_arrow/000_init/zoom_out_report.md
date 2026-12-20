@@ -28,7 +28,7 @@ state what the transport promises the peer.
 
 [Live follow](design_draft.md#live-follow), lines 140–146, observes
 offsets after the first callback. Link to
-[`DataFrame::inserted`](../../../zdf/src/ZdfRead.cc#L612). Indexed
+[`DataFrame::inserted`](../../../zdf_db/src/ZdfDBRead.cc#L612). Indexed
 followers may search again. Limit the claim to what a callback can reveal.
 
 ## Inventive catalyst
@@ -45,9 +45,9 @@ requires a cooperating transport or wrapper.
 
 [Live follow](design_draft.md#live-follow), step 4. Suppose the next
 expected offset is N. Pause and insert before the last delivered trade.
-If a [purge](../../../zdf/README.md#retention-and-purge) then advances
-the retained head to N, the [rewind](../../../zdf/src/ZdfRead.cc#L612)
-and subsequent [clamp](../../../zdf/src/ZdfRead.cc#L575) can yield
+If a [purge](../../../zdf_db/README.md#retention-and-purge) then advances
+the retained head to N, the [rewind](../../../zdf_db/src/ZdfDBRead.cc#L612)
+and subsequent [clamp](../../../zdf_db/src/ZdfDBRead.cc#L575) can yield
 exactly N, now containing the old row N − 1. A consecutive offset can
 repeat a trade. This is a design scenario. A test must choose N at an
 attainable block boundary after insertion.

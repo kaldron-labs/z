@@ -27,7 +27,7 @@ No temporal implementation or fixture work belongs in this repair.
 ### Scope correction · 5, 6 · Start at the writer result
 
 The proposed rollover injection crosses the scope of [Parquet import](repair.md#a--parquet-imports).
-[Series::saveFailed](../../../zdf/src/ZdfStore.hh#L352) invalidates the
+[Series::saveFailed](../../../zdf_db/src/ZdfDBStore.hh#L352) invalidates the
 frame and schedules database failure. Zdb handles backend failure and
 recovery. Trace how [Import](../../../zdf_pq/src/ZdfPq.cc#L522) translates
 the writer result into one load report. Document when Zdf completes
@@ -54,16 +54,16 @@ memory checks for diagnosis.
 ### Medium · 9 · Scope destination reuse to one export
 
 [Export](../../../zdf_pq/src/ZdfPqWrite.cc#L465) changes the writable
-length on the same arrays. [ReadJoin::bind](../../../zdf/src/ZdfRead.cc#L468)
+length on the same arrays. [ReadJoin::bind](../../../zdf_db/src/ZdfDBRead.cc#L468)
 reselects the series and destination types every fill. Keep the state
 local to one frame and one sequential export. A general facility for
 swapping arbitrary output arrays, concurrent fills or cross-frame reuse
 has no demonstrated caller. Do not expand the API to manufacture those cases.
 
 Bind once, refresh the actual writable extent, and keep [position and pin
-charges](../../../zdf/src/ZdfRead.cc#L554) per join. Verify that destination type selection
+charges](../../../zdf_db/src/ZdfDBRead.cc#L554) per join. Verify that destination type selection
 occurs once per stored series and never during refresh. [Shift detection](../../../zdf_pq/src/ZdfPqWrite.cc#L454)
-also calls [inserted()](../../../zdf/src/ZdfRead.cc#L24) per series.
+also calls [inserted()](../../../zdf_db/src/ZdfDBRead.cc#L24) per series.
 Keep the range check and limit the performance claim to destination
 binding. Require unchanged output, failure and budget release behavior.
 
@@ -83,12 +83,12 @@ pending. Historical results cannot close new work.
 | Items | Source-based disposition |
 | --- | --- |
 | 1 | The [import initializer](../../../zdf_pq/src/ZdfPq.cc#L614) sets both unknown markers. Setup errors precede the first read and add zero. [Reader::next](../../../zdf_pq/src/ZdfPqRead.cc#L654) assigns coordinates before page decoding. EOF takes the drain path and [writerIssue](../../../zdf_pq/src/ZdfPq.cc#L522) leaves them unknown without a source position. No setup fix is justified. |
-| 4 | [Refresh](../../../zdf/src/Zdf.cc#L460) takes the current column and [range](../../../zdf/src/Zdf.cc#L488) reads its current labels. No interchange defect was established. Exclude item 4 from the repair. |
+| 4 | [Refresh](../../../zdf_db/src/ZdfDBTable.cc#L460) takes the current column and [range](../../../zdf_db/src/ZdfDBTable.cc#L488) reads its current labels. No interchange defect was established. Exclude item 4 from the repair. |
 | 7 | [Import](../../../zdf_pq/src/ZdfPq.cc#L218) selects modes by source slot in destination order. Check that boundary by name. No new conversion or supported Parquet type is needed. |
 | 10, 17 | [Arrow metadata](../../../zdf_arrow/README.md#opening-from-a-layout) preserves duplicate names by ordinal. Uniqueness belongs to a consumer explicitly requesting a name. Avoid adding a lookup API or testing a resolver invented only for the fixture. Verify copied metadata through both outputs regardless of fixture location. |
 | 11 | The [allocation decision](round_4/goldfish_review_report.md#11-state-the-lifetime-of-caller-supplied-batch-headers) applies to surviving asynchronous batch headers. Keep backing storage alive independently of header ownership. |
-| 12 | [Storage recovery](../../../zdf/README.md#storage-and-caching) assumes ordered persistence. The [SQLite evidence](recovery_checks.md) supports compensation for ordered cuts and demonstrates the limit under selective rejection. Keep historical insert recovery outside positional replay. |
-| 14, 15 | Document [scalar selection and fallback](../../../zdf/src/Zdf.hh#L625) and [codec-specific sizes](../../../zdf/src/ZdfBlk.hh#L313). Getter staging stops on failure. No representation or wire change is needed. |
+| 12 | [Storage recovery](../../../zdf_db/README.md#storage-and-caching) assumes ordered persistence. The [SQLite evidence](recovery_checks.md) supports compensation for ordered cuts and demonstrates the limit under selective rejection. Keep historical insert recovery outside positional replay. |
+| 14, 15 | Document [scalar selection and fallback](../../../zdf_db/src/ZdfDBTable.hh#L625) and [codec-specific sizes](../../../zdf_db/src/ZdfDBBlk.hh#L313). Getter staging stops on failure. No representation or wire change is needed. |
 
 Static review only. Builds, runtime checks, interoperability and
 memory checks remain pending under the [execution deferral](repair.md#verification-and-closure).

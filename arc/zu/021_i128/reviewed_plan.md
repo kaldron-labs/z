@@ -50,7 +50,7 @@ reconstruct the original values even when a seek skips over that jump.
 - **Zdf build policy (Q10).** Apply `-fwrapv` to Zdf and its dependents.
   Propagate it through the CMake target and installed pkg-config metadata
   so application and test instantiations of the codec use signed wraparound.
-  Add a prominent comment at the top of [ZdfCompress.hh](../../../zdf/src/ZdfCompress.hh)
+  Add a prominent comment at the top of [ZdfCompress.hh](../../../zdf_db/src/ZdfDBCompress.hh)
   stating that the codec requires `-fwrapv` because its signed addition,
   subtraction and multiplication must wrap on overflow.
 - **Numeric range (Q1, Q7).** Both types accept raw mantissas from
@@ -253,7 +253,7 @@ target_compile_options(Zdf PUBLIC -fwrapv)
 ```
 
 Place this warning prominently above the codec description in
-[ZdfCompress.hh](../../../zdf/src/ZdfCompress.hh#L7).
+[ZdfCompress.hh](../../../zdf_db/src/ZdfDBCompress.hh#L7).
 
 ```cpp
 // REQUIRED: Compile every use of this codec with -fwrapv.
@@ -261,7 +261,7 @@ Place this warning prominently above the codec description in
 // during encoding, decoding, seeking and run-length multiplication.
 ```
 
-The [series templates](../../../zdf/src/ZdfSeries.hh#L326) call the
+The [series templates](../../../zdf_db/src/ZdfDBColumn.hh#L326) call the
 codec inline. Build and run an installed consumer that writes, seeks and
 reads through typed series handles, once with `Z::df` and once through
 `Zdf.pc`. Check effective compile commands for Zdf, codec tests and
@@ -275,32 +275,32 @@ must supply `-fwrapv` explicitly.
    prefix and any separate reset marker. A failed write must allow a
    retry on the next block without advancing the predictors.
 2. Keep the existing nested stages. Under Q10 each subtraction and
-   addition wraps modulo 2¹²⁸. Apply the same rule to [seek and search](../../../zdf/src/ZdfCompress.hh#L409),
+   addition wraps modulo 2¹²⁸. Apply the same rule to [seek and search](../../../zdf_db/src/ZdfDBCompress.hh#L409),
    including a skipped run’s product. Interpret the reconstructed value
    as signed. Intermediate differences may have the same bit patterns
    as numeric sentinels. Never apply Zu range checks to those differences.
-3. Widen [Fixed0](../../../zdf/src/ZdfTypes.hh#L66), [Last](../../../zdf/src/ZdfBlk.hh#L29),
-   block initialization and synchronization, reflected [first and last](../../../zdf/src/ZdfSchema.hh#L51)
-   fields and [writer specialization](../../../zdf/src/ZdfSeries.hh#L353).
+3. Widen [Fixed0](../../../zdf/src/ZdfTypes.hh#L66), [Last](../../../zdf_db/src/ZdfDBBlk.hh#L29),
+   block initialization and synchronization, reflected [first and last](../../../zdf_db/src/ZdfDBSchema.hh#L51)
+   fields and [writer specialization](../../../zdf_db/src/ZdfDBColumn.hh#L353).
    Update fixed-type dispatch on read, write and stop. Preserve block
    offsets, counts, the five-bit scale field, floating-point compression
    and time’s signed 64-bit nanosecond contract. Check the size and
    alignment of the block index after widening the union.
-4. In [Zdf.cc](../../../zdf/src/Zdf.cc#L78), accept runtime scales
+4. In [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc#L78), accept runtime scales
    through 19. Replace manual scaling and the 64-bit cast with checked
    wide conversion. Preserve the existing error path for a non-null
    input that overflows. Keep the series scale stable during a run.
-   On reopen retain the [schema check](../../../zdf/src/ZdfStore.cc#L495).
+   On reopen retain the [schema check](../../../zdf_db/src/ZdfDBStore.cc#L495).
    A supplied scale of 3 conflicts with a stored column at scale 2.
    After successful open, read each block at its stored scale.
 
-**Acceptance.** Extend [ZdfCompressTest](../../../zdf/test/ZdfCompressTest.cc)
+**Acceptance.** Extend [ZdfCompressTest](../../../zdf_db/test/ZdfCompressTest.cc)
 for all three integer modes. Alternate −M, M, −M, repeat after a jump,
 and test values either side of each length threshold. Check exact fit,
 a one-byte shortage, spill, seek through a repeat, search on sorted
 inputs and resumed append. Compare decoded values to original inputs
-independently of the predictor. Exercise [series](../../../zdf/test/ZdfSeriesTest.cc)
-and [fresh-process persistence](../../../zdf/itest/zdfpersistencetest.cc)
+independently of the predictor. Exercise [series](../../../zdf_db/test/ZdfColumnTest.cc)
+and [fresh-process persistence](../../../zdf_db/itest/zdfpersistencetest.cc)
 at runtime scales 0, 12 and 19 across multiple blocks. Verify endpoint
 metadata, count, order and scale. Compare bytes per value and latency
 for repetitions, small changes and extreme jumps in the same build.
@@ -579,14 +579,14 @@ integer representations and the full-width encoding.
 | Files | Work and reason |
 | --- | --- |
 | [zdf/src/CMakeLists.txt](../../../zdf/src/CMakeLists.txt), [cmake/ZTargets.cmake](../../../cmake/ZTargets.cmake) | Make `-fwrapv` a public Zdf compile option. In `z_install_pkg_config`, append it to `pc_cflags` for the `df` component so the installed `Zdf.pc` exports it. Check inherited flags for the codec unit and integration test targets linked to Zdf. |
-| [zdf/src/ZdfCompress.hh](../../../zdf/src/ZdfCompress.hh) | Put the warning from slice 4 at the top. Widen the integer encoder and decoder, signed predictor state, callbacks, `last()`, `base()`, seek products and intermediate differences. Preserve the short forms through 40 bits. Extend the full-width branch to one prefix and 16 little-endian payload bytes. Replace its old 8-byte copies, 9-byte availability checks and bit counts together. Use loads and stores valid at arbitrary byte offsets. Preserve the floating codec’s 64-bit operations. |
-| [zdf/src/ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh), [zdf/src/ZdfBlk.hh](../../../zdf/src/ZdfBlk.hh), [zdf/src/ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh) | Widen `Fixed0`, `Last::fixed`, block initialization and synchronization. Reflect `SeriesFixed.first` and `BlkFixed.last` as `Int128` with separate NDP. Preserve the packed offset/count/scale word. Check alignment, array stride and the cost of a 512-entry index block. |
-| [zdf/src/ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh), [zdf/src/ZdfSeries.cc](../../../zdf/src/ZdfSeries.cc) | Retarget integer reader and writer specializations, fixed detection and stop logic. Retain the existing block behavior. When resuming a partial block, seek its decoder to the stored count and seed the encoder from that decoder. At rollover, start a fresh encoder so the new block decodes independently. Preserve callbacks, pins, ownership and the 64-bit nanosecond range. |
-| [zdf/src/Zdf.cc](../../../zdf/src/Zdf.cc) | Accept runtime scales 0–19, use checked widening and remove the 64-bit mantissa cast. Distinguish source null from failed conversion. Preserve the target field’s integer range on projection and the existing column scale comparison on reopen. |
-| [zdf/test/ZdfCompressTest.cc](../../../zdf/test/ZdfCompressTest.cc) | Test the short-form boundaries, 17-byte form, exact fit and one-byte shortage. Alternate the two 38-digit extremes, include a run across a wrap, and compare sequential decode to seek and resumed append. Include a raw delta equal to the null bit pattern. |
-| [zdf/test/ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc), [zdf/test/ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc), [zdf/test/ZdfTest.cc](../../../zdf/test/ZdfTest.cc) | Exercise block rollover, partial-block append and monotone search. Build runtime tuple columns from independent metadata. Check scale-19 reads, changed-scale rejection, null handling, wide projections and unchanged epoch-relative keys. |
-| [zdf/itest/zdfpersistencetest.cc](../../../zdf/itest/zdfpersistencetest.cc) | Close the writer and reopen in a fresh process. Verify raw first and last values, block scale, middle reads and continuation at scales 0, 12 and 19 with fresh SQLite stores. |
-| [packaging/tests/storage/df.cc](../../../packaging/tests/storage/df.cc) | Exercise typed series writes, seeks and reads using the installed SDK. Build and run through both the CMake and pkg-config storage consumer modes. Confirm that each mode supplies `-fwrapv` through Zdf’s usage requirements. |
+| [zdf/src/ZdfCompress.hh](../../../zdf_db/src/ZdfDBCompress.hh) | Put the warning from slice 4 at the top. Widen the integer encoder and decoder, signed predictor state, callbacks, `last()`, `base()`, seek products and intermediate differences. Preserve the short forms through 40 bits. Extend the full-width branch to one prefix and 16 little-endian payload bytes. Replace its old 8-byte copies, 9-byte availability checks and bit counts together. Use loads and stores valid at arbitrary byte offsets. Preserve the floating codec’s 64-bit operations. |
+| [zdf/src/ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh), [zdf/src/ZdfBlk.hh](../../../zdf_db/src/ZdfDBBlk.hh), [zdf/src/ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh) | Widen `Fixed0`, `Last::fixed`, block initialization and synchronization. Reflect `SeriesFixed.first` and `BlkFixed.last` as `Int128` with separate NDP. Preserve the packed offset/count/scale word. Check alignment, array stride and the cost of a 512-entry index block. |
+| [zdf/src/ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh), [zdf/src/ZdfSeries.cc](../../../zdf_db/src/ZdfDBColumn.cc) | Retarget integer reader and writer specializations, fixed detection and stop logic. Retain the existing block behavior. When resuming a partial block, seek its decoder to the stored count and seed the encoder from that decoder. At rollover, start a fresh encoder so the new block decodes independently. Preserve callbacks, pins, ownership and the 64-bit nanosecond range. |
+| [zdf/src/Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc) | Accept runtime scales 0–19, use checked widening and remove the 64-bit mantissa cast. Distinguish source null from failed conversion. Preserve the target field’s integer range on projection and the existing column scale comparison on reopen. |
+| [zdf/test/ZdfCompressTest.cc](../../../zdf_db/test/ZdfCompressTest.cc) | Test the short-form boundaries, 17-byte form, exact fit and one-byte shortage. Alternate the two 38-digit extremes, include a run across a wrap, and compare sequential decode to seek and resumed append. Include a raw delta equal to the null bit pattern. |
+| [zdf/test/ZdfSeriesTest.cc](../../../zdf_db/test/ZdfColumnTest.cc), [zdf/test/ZdfStoreTest.cc](../../../zdf_db/test/ZdfDBStoreTest.cc), [zdf/test/ZdfTest.cc](../../../zdf_db/test/ZdfTest.cc) | Exercise block rollover, partial-block append and monotone search. Build runtime tuple columns from independent metadata. Check scale-19 reads, changed-scale rejection, null handling, wide projections and unchanged epoch-relative keys. |
+| [zdf/itest/zdfpersistencetest.cc](../../../zdf_db/itest/zdfpersistencetest.cc) | Close the writer and reopen in a fresh process. Verify raw first and last values, block scale, middle reads and continuation at scales 0, 12 and 19 with fresh SQLite stores. |
+| [packaging/tests/storage/df.cc](../../../packaging/tests/storage/df_db.cc) | Exercise typed series writes, seeks and reads using the installed SDK. Build and run through both the CMake and pkg-config storage consumer modes. Confirm that each mode supplies `-fwrapv` through Zdf’s usage requirements. |
 | [zdf/README.md](../../../zdf/README.md), [zdf/src/EGM.md](../../../zdf/src/EGM.md), [zdf/test/README.md](../../../zdf/test/README.md) | Correct the 64-bit mantissa limits and the integer projection table. Explain runtime series scales, time units, the propagated wraparound requirement and how to run the boundary cases. |
 
 ### 5. Close the change

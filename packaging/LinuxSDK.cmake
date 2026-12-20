@@ -8,7 +8,7 @@ endif()
 if("tls" IN_LIST Z_RESOLVED_COMPONENTS)
   list(APPEND licenses Apache-2.0)
 endif()
-if("df" IN_LIST Z_RESOLVED_COMPONENTS)
+if("df_db" IN_LIST Z_RESOLVED_COMPONENTS)
   list(APPEND licenses "(GPL-3.0-or-later WITH GCC-exception-3.1)" LicenseRef-IBM-HRL)
 endif()
 

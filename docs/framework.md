@@ -408,7 +408,7 @@ Use sagas for recoverable workflows.
 
 #### Embedded time-series database
 
-[Zdf](../zdf/README.md) embeds a low-latency, real-time time-series database
+[ZdfDB](../zdf_db/README.md) embeds a low-latency, real-time time-series database
 in the application. It uses Zdb for persistence and caching. Its series and
 dataframes follow a model familiar to NumPy users. A series is a homogeneous
 one-dimensional sequence. A dataframe is a collection of named series.
@@ -417,21 +417,21 @@ For example, the timestamp, price and size at offset `i` describe one tick.
 
 Individual series deliver values. Dataframes read and write tuples
 with the declared field types. Bulk reads and
-[subscriptions](../zdf/README.md#following-batches) use aligned
+[subscriptions](../zdf_db/README.md#following-batches) use aligned
 `int128_t`, `ZuDecimal`, `double`, `ZuCSpan` and `ZuBSpan` buffers.
 Integer fields retain their width and sign
 in the schema and use `int128_t` for searches. Time series store decimal
 seconds relative to an epoch and expose `ZuDateTime` in tuples.
 Use `ZuTime` for signed intervals. For native bulk transfers use
-[`ZfVBatch`](../zf/src/ZfArray.hh) and owned typed spans. Bind input
-slots to series with `WriteSeries`, then write at absolute offsets.
+[`Zdf::Table`](../zdf/src/ZdfTable.hh) and owned typed spans. Bind input
+slots to series with `WriteColumn`, then write at absolute offsets.
 Batch reads publish one common length in frame order. Reserve
 `ZuVArray` for computed tuple reflection views.
 
-For repeated labels, open a [`SymSeries`](../zdf/src/ZdfString.hh) with
-`Store::openSymSeries` or declare a reflected `String` series field in
-any key. Use `Store::openStrSeries` or an unkeyed `String` series field
-for direct text, and `Store::openByteSeries` or a `Bytes` series field
+For repeated labels, open a [`SymColumn`](../zdf_db/src/ZdfDBString.hh) with
+`Store::openSymColumn` or declare a reflected `String` series field in
+any key. Use `Store::openStrColumn` or an unkeyed `String` series field
+for direct text, and `Store::openByteColumn` or a `Bytes` series field
 for arbitrary bytes. Supply UTF-8 without a BOM for text. Zdf compares
 labels byte for byte and treats zero length as null.
 
@@ -452,12 +452,12 @@ of the series.
   persisted field with `Series`. Call `df->read<Tick>()` and `df->write<Tick>()`
   for native objects. Omit the type for the dataframe's `ZfVTuple` layout.
   Pass a `ZfVSchema *` for an explicit object schema.
-- Use [`read()`](../zdf/README.md#reading-tuples-and-series) to fill typed
+- Use [`read()`](../zdf_db/README.md#reading-rows-and-columns) to fill typed
   spans for selected series. Use `follow()` to replay history and receive
   live tuples on the same subscription. `caughtUp()` marks the end of replay.
 - Start at a tuple offset, an indexed value in a nondecreasing series or
   the primary timestamp. Series added later return nulls before their
   starting offsets. Prefix purging limits the retained history.
 
-See the [field and codec mapping](../zdf/README.md#field-and-codec-mapping)
+See the [field and codec mapping](../zdf_db/README.md#field-and-codec-mapping)
 for the distinction between a tuple field's type and its stored series type.

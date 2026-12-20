@@ -142,7 +142,8 @@ Zcomp plugins build private Snappy, LZ4, and Zstandard codec sources from
 the checkout. The common library requires only the Z foundation.
 [Zcomp plugin components](../zcomp/README.md#build-and-install)
 
-ZdfArrow links publicly to Zdf and privately to Zfb and Zcomp.
+ZdfArrow uses the native table API in Zdf. ZdfPq also uses the stored
+table API in ZdfDB. ZdfDB uses Zdb for persistence.
 Compressed IPC uses the
 configured in-tree LZ4 or Zstandard Zcomp module at runtime. The Apache Arrow
 SDK is used by the [separately built interoperability peer](../zdf_arrow/interop/README.md).

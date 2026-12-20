@@ -27,7 +27,7 @@ the same execution contract, across all modules and test languages.
 `ZdfTest` currently gives the helper the name `ZdfTest`, gives the logger
 the name `zdftest`, sets the log level, and asks the helper to install a sink.
 The two names can drift because the caller configures the same test twice.
-[ZdfTest startup](../../../zdf/test/ZdfTest.cc)
+[ZdfTest startup](../../../zdf_db/test/ZdfTest.cc)
 
 A shell redirection on `zprove x y z` sends diagnostics from all three tests
 to one destination. To keep a separate log for each program while running

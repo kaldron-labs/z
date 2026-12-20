@@ -34,7 +34,7 @@ The existing reader guard and the planned writer limits remain in place.
 [Step 8](plan.md#detailed-implementation-plan) (lines 371–381) validates the selection at the API boundary.
 [Step 10](plan.md#detailed-implementation-plan) (lines 412–418) checks callback count. Today
 [`save`](../../../zdf_pq/src/ZdfPqWrite.cc#L582-L585) goes through
-[`Store::openDF_`](../../../zdf/src/ZdfStore.cc#L1067-L1084), which
+[`Store::openDF_`](../../../zdf_db/src/ZdfDBStore.cc#L1067-L1084), which
 dispatches work to the frame shard. An early error could invoke the
 callback on the caller's stack, before the caller finishes setting up
 its state.

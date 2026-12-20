@@ -1,6 +1,6 @@
 # Typed CSV import
 
-[zdfimport](../../../zdf/example/zdfimport.cc) uses two ZuTime fields and
+[zdfimport](../../../zdf_db/example/zdfimport.cc) uses two ZuTime fields and
 [ZiCSV](../../../zi/src/ZiCSV.hh) for file reads. [ZfCSV](../../../zf/src/ZfCSV.hh)
 uses ISO scanning and printing on fields marked `CSV::ISO`. Unmarked
 fields retain the default CSV date syntax. Short rows use field defaults

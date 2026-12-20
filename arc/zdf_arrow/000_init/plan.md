@@ -176,7 +176,7 @@ instructions private to the reader and writer.
 #### Callback lifetimes
 
 Use the same by-value delivery pattern as
-[`Zdf::CArrayFn` and `Zdf::BArrayFn`](../../../zdf/src/ZdfSeries.hh#L111-L112).
+[`Zdf::CArrayFn` and `Zdf::BArrayFn`](../../../zdf_db/src/ZdfDBColumn.hh#L111-L112).
 Move each complete `RecordBatch` into the callback. Keep completion and
 errors separate. Decide ownership per buffer, since one column can
 have borrowed offsets and an owned payload.

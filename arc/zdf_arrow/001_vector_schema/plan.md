@@ -24,8 +24,8 @@ using the same executable. The file and the stored frame tell the
 application which columns exist. It should be able to move a range of
 rows in either direction without constructing a tuple for every row.
 
-Use [`ZfVArray`](../../../zf/src/ZfArray.hh#L57) to exchange a column
-across bulk reads, writes, loads and saves. [`ZfVBatch`](../../../zf/src/ZfArray.hh#L99)
+Use [`ZfVArray`](../../../zdf/src/ZdfTable.hh#L57) to exchange a column
+across bulk reads, writes, loads and saves. [`ZfVBatch`](../../../zdf/src/ZdfTable.hh#L99)
 groups column references and a row count. Logical field descriptions
 stay in the dataframe and format adapters. ZdfArrow decodes directly
 into native columns and encodes from their spans. A separate read-only
@@ -36,23 +36,23 @@ Zdb for recovery.
 ## The Problem
 
 Today [ZdfArrow's record batch](../../../zdf_arrow/src/ZdfArrow.hh#L196) carries
-an Arrow schema. Zdf has a [scalar frame schema](../../../zdf/src/Zdf.cc#L136)
+an Arrow schema. Zdf has a [scalar frame schema](../../../zdf_db/src/ZdfDBTable.cc#L136)
 and separate bulk interfaces. `ZfVBatch` carries a row count and column
 references alone. Given a byte span, a consumer cannot tell whether
 `2` means the number two or Boolean true. Bind that distinction once in the I/O context.
 A reopened dataframe supplies its own field definitions.
 
 The cost of crossing these interfaces grows with the number of values.
-Zdf [fetches a view per column](../../../zdf/src/Zdf.cc#L457), then
-[calls a getter for every element](../../../zdf/src/Zdf.cc#L263).
-In the other direction, the [projected reader](../../../zdf/src/ZdfRead.cc#L55)
+Zdf [fetches a view per column](../../../zdf_db/src/ZdfDBTable.cc#L457), then
+[calls a getter for every element](../../../zdf_db/src/ZdfDBTable.cc#L263).
+In the other direction, the [projected reader](../../../zdf_db/src/ZdfDBRead.cc#L55)
 expects an integer series to fill an `int128_t` span. Producing an
 `int32_t` column through that interface requires temporary storage and
 a second pass.
 
 An append failure can leave different series at different positions.
 A later process needs to write the same range without duplicating
-values already present. [Today's retry protocol](../../../zdf/README.md#completion-and-retry)
+values already present. [Today's retry protocol](../../../zdf_db/README.md#completion-and-retry)
 assumes at most one incomplete row. On reads, a fast column can finish
 before another column encounters an error. Consumers need a single
 answer about which rows are complete across all dataframe series.
@@ -80,7 +80,7 @@ answer about which rows are complete across all dataframe series.
   logical position. On error report progress and fail the writer.
   After operational intervention and Zdb recovery, a new process can
   resubmit a known positional append under the
-  [ordered persistence assumption](../../../zdf/README.md#storage-and-caching).
+  [ordered persistence assumption](../../../zdf_db/README.md#storage-and-caching).
 * **Preserve logical values.** For `BoolVec`, test
   `ZuCmp<uint8_t>::null()` first. Zero means false and 1–254 mean true.
   Decode true as 1. Preserve numeric values in `UInt8Vec`.
@@ -188,7 +188,7 @@ IPC fields and Parquet binds footer fields [in their own contexts](#column-metad
 Preserve original Arrow names by ordinal, including duplicates and
 empty names. A name-based mapping requires exactly one match.
 
-**Physical types.** Bind each [`ZfVArrayData`](../../../zf/src/ZfArray.hh#L36)
+**Physical types.** Bind each [`ZfVArrayData`](../../../zdf/src/ZdfTable.hh#L36)
 tag directly to its typed span. With a dictionary, `data` supplies the
 index type and `dictionary->data` supplies the label type. A byte span
 can hold either Boolean or numeric values. The logical field determines
@@ -198,7 +198,7 @@ when adding `BoolVec`.
 **Tuple access.** [`ZfSchema` and `ZfVSchema`](../../../zf/src/ZfStruct.hh#L4699)
 describe tuple fields. Their vector getters use `ZuVArray` because an
 element may be constructed on demand. Keep those getters and tuple
-object operations separate from [native column storage](../../../zf/src/ZfArray.hh).
+object operations separate from [native column storage](../../../zdf/src/ZdfTable.hh).
 The existing scalar dataframe interface continues to use its tuple schema.
 
 ### Heap identification
@@ -216,13 +216,13 @@ purpose and never depend on a frame key, column name or batch.
 * Supply `ZtArrayHeapID` for `ZtArray`, `ZtCArray` and `ZtBArray` and
   `ZtStringHeapID` for `ZtString`. Tag the underlying array for
   `ZtScratch` and `ZtBuiltin` heap fallback. Check nested storage too.
-  Reuse [`ZfVColumns`](../../../zf/src/ZfArray.hh#L97),
+  Reuse [`ZfVColumns`](../../../zdf/src/ZdfTable.hh#L97),
   [`Wire::List`](../../../zdf_arrow/src/ZdfArrowWire.hh#L149) and
   [Parquet scratch types](../../../zdf_pq/src/ZdfPqWrite.cc#L673)
   where applicable.
 * Use [`ZmFnHeapID`](../../../zm/src/ZmFn_.hh#L33) for callbacks
   that can allocate. Give lookup tables and independently allocated
-  nodes their own identities, following the [Zdf dictionary](../../../zdf/src/ZdfString.cc#L21).
+  nodes their own identities, following the [Zdf dictionary](../../../zdf_db/src/ZdfDBString.cc#L21).
   Verify the allocation behind aliases and fallback paths. A tagged
   outer object alone does not identify its dynamic members.
 * When borrowing or adopting a buffer, preserve the original allocator,
@@ -230,7 +230,7 @@ purpose and never depend on a frame key, column name or batch.
 
 ### Column capacity and published length
 
-Add `uint64_t size = 0` to [ZfVArray](../../../zf/src/ZfArray.hh#L57).
+Add `uint64_t size = 0` to [ZfVArray](../../../zdf/src/ZdfTable.hh#L57).
 It counts element slots available from the typed span's data pointer.
 The span length counts published elements. Maintain
 `span.length() <= size`. Each batch column must cover `rows` within
@@ -252,7 +252,7 @@ when decompressing a string. A consumer that needs borrowed bytes
 after return calls `retain` before returning, including for an
 asynchronous handoff. Retaining the column alone suffices for
 fixed-width storage. Clarify the
-[owner comment and constructor](../../../zf/src/ZfArray.hh#L56) and
+[owner comment and constructor](../../../zdf/src/ZdfTable.hh#L56) and
 require `ZmAssert_(owner_)` before installing supplied backing in the
 span constructor. Default empty construction remains valid.
 
@@ -266,7 +266,7 @@ region for each request. Neither operation requires allocation by Zf.
 ### Retaining borrowed payloads
 
 Add `template <typename Data> void retain(Data &data);` to
-[`ZfVArray`](../../../zf/src/ZfArray.hh#L57). The caller supplies a
+[`ZfVArray`](../../../zdf/src/ZdfTable.hh#L57). The caller supplies a
 [`ZtCArray` or `ZtBArray`](../../../zt/src/ZtArray.hh#L1808) with a
 [heap ID](#heap-identification), for example [`Zdf::CArray` or `Zdf::BArray`](../../../zdf/src/ZdfTypes.hh#L60).
 Keep the Zf template independent of Zdf.
@@ -291,7 +291,7 @@ source bytes. Keep the destination storage alive and stable while the
 updated spans are in use. Iterate exactly `span.length()` descriptors.
 After a short read this covers only the filled prefix.
 
-Extend [ZfArrayTest](../../../zf/test/ZfArrayTest.cc) to overwrite the
+Extend [ZfArrayTest](../../../zdf/test/ZdfTableTest.cc) to overwrite the
 original scratch after the call and verify payloads, offsets, lengths
 and unchanged ownership. Cover empty input, a short fill, reused capacity
 and a fixed-width column with a prefilled destination.
@@ -314,14 +314,14 @@ mapping in each module.
 Apply this rule through short reads, one-row remainders, block changes
 and read restarts. Count bound calls separately from type selections.
 Keep the single-tuple APIs independent. Neither module may invoke
-`ZuVArray`, even indirectly. Trace [configuration](../../../zdf/src/ZdfStore.cc#L71),
-[frame metadata](../../../zdf/src/ZdfSchema.hh#L43) and
+`ZuVArray`, even indirectly. Trace [configuration](../../../zdf_db/src/ZdfDBStore.cc#L71),
+[frame metadata](../../../zdf_db/src/ZdfDBSchema.hh#L43) and
 [wire metadata](../../../zdf_arrow/src/ZdfArrowWire.hh#L84) through their
 actual serializers. Verify that both modules use the bound spans directly.
 
 ### Zdf range reads
 
-Add these batch overloads to [DataFrame](../../../zdf/src/Zdf.hh#L127).
+Add these batch overloads to [DataFrame](../../../zdf_db/src/ZdfDBTable.hh#L127).
 
 ```cpp
 void read(Offset first, ZfVBatch *batch, DFReadFn done) const;
@@ -336,7 +336,7 @@ There is no selection argument or identity mapping to build. The index
 in `readBy` identifies the lookup series only. The smallest destination
 capacity limits the row count. Complete once through `DFReadFn`, including
 on an invalid request. Keep the existing typed-span entry points.
-Both paths feed [`ReadJoin`](../../../zdf/src/ZdfRead.cc#L223).
+Both paths feed [`ReadJoin`](../../../zdf_db/src/ZdfDBRead.cc#L223).
 Bind the physical types explicitly because `SeriesBuffer` and
 `ZfVArrayData` number their alternatives differently.
 
@@ -346,23 +346,23 @@ Bind the physical types explicitly because `SeriesBuffer` and
    Bind a private writable span from each destination pointer and
    `size`. Keep the existing typed-span API's length convention.
    Use direct output columns, including for logical labels.
-2. On the frame shard use the [existing range calculation](../../../zdf/src/ZdfRead.cc#L408).
+2. On the frame shard use the [existing range calculation](../../../zdf_db/src/ZdfDBRead.cc#L408).
    Respect the latest retained head, earliest series end and smallest
    destination capacity. The writer's turn budget does not
    limit reads. `MaxOffset` starts at the end. For
    each column fill any prefix before its series start with typed nulls,
    then subtract the start to obtain the first physical offset.
-3. At [`Reader::drain`](../../../zdf/src/ZdfSeries.hh#L2498), run the
+3. At [`Reader::drain`](../../../zdf_db/src/ZdfDBColumn.hh#L2498), run the
    bound loop once per contiguous segment. Decode, convert and store
    directly into the final span. For example, narrow a decoded
    `int128_t` into an `int32_t` slot after checking null and range.
    Keep the matching-type loop, cursor reuse, cold loads and cancellation
-   in this reader. Hoist the [scaled decoder choice](../../../zdf/src/ZdfScale.hh#L101)
+   in this reader. Hoist the [scaled decoder choice](../../../zdf_db/src/ZdfDBScale.hh#L101)
    outside the value loop. Each series may cross blocks independently.
 4. Drain every launched fill, including inline completions. Recheck edits,
    repeat stale lookups and recompute intervals with the same bindings.
    Verify both count and next physical offset for every fill. Charge
-   working storage and concurrent fills to [existing shard limits](../../../zdf/README.md#reader-limits).
+   working storage and concurrent fills to [existing shard limits](../../../zdf_db/README.md#reader-limits).
    On exhaustion stop launching work and drain before reporting failure.
 5. On success set `rows = outRows = inRows` and advance `next` once.
    A short interval chosen before decoding is valid. An unexpected short
@@ -375,14 +375,14 @@ Bind the physical types explicitly because `SeriesBuffer` and
    owner. Leave the delivered columns untouched after callback return.
 
 For subscriptions bind the destination stores once at registration.
-Reuse them for replay and [live appends](../../../zdf/src/ZdfRead.cc#L832).
+Reuse them for replay and [live appends](../../../zdf_db/src/ZdfDBRead.cc#L832).
 Preserve callback-scoped delivery and the subscriber's existing buffer
 reuse rules. Retaining storage does not prevent its producer from
 overwriting it on the next fill.
 
 ### Zdf range writes
 
-Keep the [WriteSeries mapping](../../../zdf/src/Zdf.cc#L396) from
+Keep the [WriteSeries mapping](../../../zdf_db/src/ZdfDBTable.cc#L396) from
 source slots to destination series. Rename `Zdf::ExportMode` to
 `Zdf::ConvMode` and select the conversion policy per mapping.
 
@@ -396,7 +396,7 @@ struct WriteSeries {
 };
 ```
 
-For [bulk writer acquisition](../../../zdf/src/Zdf.hh#L155) pass a
+For [bulk writer acquisition](../../../zdf_db/src/ZdfDBTable.hh#L155) pass a
 borrowed layout, which may have zero rows.
 
 ```cpp
@@ -421,7 +421,7 @@ caller supplies the same values for the same positions on replay.
 Preserve the zero-count case. Check the layout, owners, source slice,
 published lengths and destination arithmetic once before mutation.
 
-Preserve the [admission convention](../../../zdf/src/Zdf.cc#L1295).
+Preserve the [admission convention](../../../zdf_db/src/ZdfDBTable.cc#L1295).
 Return `false` without a callback or progress change if the writer
 cannot accept the request, including when busy, stopped or failed.
 Return `true` for an admitted write and invoke `done` exactly once,
@@ -431,7 +431,7 @@ gap fails the admitted write before mutation. Report zero rows and the
 error, and leave the writer failed.
 
 **Append by position.** For each mapped series use its own
-[logical end](../../../zdf/src/Zdf.cc#L86), including its start.
+[logical end](../../../zdf_db/src/ZdfDBTable.cc#L86), including its start.
 For a nonempty request let `stop = at + count`.
 
 | Series end | Action |
@@ -448,9 +448,9 @@ separate from positional append. An insertion changes positions and
 does not carry this replay guarantee.
 
 **One bulk operation.** Bind the typed append loop for each column
-once. Use the [frame shard pump](../../../zdf/src/Zdf.cc#L1385) and
+once. Use the [frame shard pump](../../../zdf_db/src/ZdfDBTable.cc#L1385) and
 its existing 32-row turn budget, including inline submissions. Each
-series appends its range through normal [block rollover](../../../zdf/src/ZdfSeries.hh#L1659).
+series appends its range through normal [block rollover](../../../zdf_db/src/ZdfDBColumn.hh#L1659).
 A block boundary can differ by column. Keep the binding through a
 one-row tail. No cross-series capacity proof, speculative encoding or
 switch to a row writer is required.
@@ -484,7 +484,7 @@ endpoint in either mode. For an optional timestamp use the bound policy.
 A missing required timestamp is an error. Preserve an optional null
 without counting it.
 
-**Write order.** Use the [same order](../../../zdf/src/Zdf.hh#L410)
+**Write order.** Use the [same order](../../../zdf_db/src/ZdfDBTable.hh#L410)
 for scalar writes, bulk writes and inserts. Process the indexed
 `DateTime` first. Without one, lead with the first series marked
 `Index`. Keep the other series in declaration order. If there is no
@@ -497,24 +497,24 @@ range first. Compare each adjusted timestamp with the current tail
 as it is converted. At the first earlier value, retain it for insertion.
 Append exactly the ordered prefix to the other series. Never scan the
 timestamp range separately or convert the late value twice. Wait for the
-[lookup and insertion](../../../zdf/src/Zdf.cc#L1449) to finish, count
+[lookup and insertion](../../../zdf_db/src/ZdfDBTable.cc#L1449) to finish, count
 the row once and resume the same batch in source order.
 
-**Frame delivery.** Use the last series in [write order](../../../zdf/src/Zdf.cc#L975).
+**Frame delivery.** Use the last series in [write order](../../../zdf_db/src/ZdfDBTable.cc#L975).
 For an ordinary append, the last series advances only after the earlier
 series have covered the same positions. Its end bounds the complete rows
 visible to frame readers.
-Keep the [scalar tuple notification](../../../zdf/src/Zdf.cc#L861).
+Keep the [scalar tuple notification](../../../zdf_db/src/ZdfDBTable.cc#L861).
 For a bulk append, account for the newly complete prefix and clear
 `m_writing` before waking followers. If the visible end advanced and
-the frame has followers, use the [existing dispatch traversal](../../../zdf/src/ZdfRead.cc#L999)
-to call [`FollowCtrl::notify()`](../../../zdf/src/ZdfRead.cc#L657) once
+the frame has followers, use the [existing dispatch traversal](../../../zdf_db/src/ZdfDBRead.cc#L999)
+to call [`FollowCtrl::notify()`](../../../zdf_db/src/ZdfDBRead.cc#L657) once
 per follower for that prefix. Skip dispatch when nobody follows the
 frame. No per-row tuple staging or separate range notification API is
 needed.
 
-Each follower's [pump](../../../zdf/src/ZdfRead.cc#L906) delivers buffered
-rows first, then reads from its cursor to [the visible end](../../../zdf/src/ZdfRead.cc#L708)
+Each follower's [pump](../../../zdf_db/src/ZdfDBRead.cc#L906) delivers buffered
+rows first, then reads from its cursor to [the visible end](../../../zdf_db/src/ZdfDBRead.cc#L708)
 in capacity-sized batches. Read the stored values after adjustment and
 preserve dictionary labels and reader-held byte pins. Keep pause, stop,
 detach and nested callback handling. A partial append exposes only the
@@ -553,7 +553,7 @@ writer context.
 **Restart.** After intervention and [block recovery](#block-save-recovery),
 the caller may replay a known positional append by submitting the original
 range in a new process. First confirm the
-[ordered persistence assumption](../../../zdf/README.md#storage-and-caching).
+[ordered persistence assumption](../../../zdf_db/README.md#storage-and-caching).
 Use the reopened series ends even when they differ. The failed process's
 counters are diagnostic only. Historical reads expose the longest logical
 end with implicit nulls for shorter series, as described in
@@ -567,8 +567,8 @@ operational repair and an alignment check.
 ### Block save recovery
 
 Zdb commits one row per operation. Zdf currently saves the
-[header](../../../zdf/src/ZdfSeries.hh#L1430) and
-[payload](../../../zdf/src/ZdfSeries.hh#L1880) separately. Keep both
+[header](../../../zdf_db/src/ZdfDBColumn.hh#L1430) and
+[payload](../../../zdf_db/src/ZdfDBColumn.hh#L1880) separately. Keep both
 tables and the header-only index load. For each save that writes both
 rows, submit a [one-shot Zdb saga](../../../zdb/README.md#submission-and-terminal-outcome) with
 deadline `ZuTime{0}`. The default `ZuTime{}` would permit forward replay.
@@ -598,13 +598,13 @@ Recovery never invokes the forward payload operation. No special
 Propagate ordinary open and writer preparation errors. Submit each
 rolled block directly to Zdb in series order. Zdb owns backend failure
 handling, durability, callback scheduling and recovery under the
-[storage contract](../../../zdf/README.md#storage-and-caching).
+[storage contract](../../../zdf_db/README.md#storage-and-caching).
 
-Each [codec-specific index entry](../../../zdf/src/ZdfBlk.hh#L149)
+Each [codec-specific index entry](../../../zdf_db/src/ZdfDBBlk.hh#L149)
 inherits the payload reference from `BlkCache`. Readers use that
 reference while cached and pin delivery independently. On stop, finish
 the encoder and save the tail. When saves overlap, the writer and save
-callbacks share a [`SaveDrain`](../../../zdf/src/ZdfSeries.hh#L498).
+callbacks share a [`SaveDrain`](../../../zdf_db/src/ZdfDBColumn.hh#L498).
 When stopping, the tail save takes the writer's reference. If there
 is no tail save, `savedBlk()` releases it. The last owner calls
 `savedBlk()` on the series shard and completes stop after save cleanup.
@@ -643,7 +643,7 @@ Zdf label lookup and re-export see the resulting null without counting
 it again.
 
 **Zdf symbol dictionaries are append-only.** Zdf writes cannot reset,
-replace or renumber a stored dictionary. [Existing codes remain valid](../../../zdf/README.md#symbol-series)
+replace or renumber a stored dictionary. [Existing codes remain valid](../../../zdf_db/README.md#symbol-column)
 for every stored reference. Resolve each non-null input index against its source
 dictionary, then look up the label in Zdf. Reuse the existing code or
 append a new label. An Arrow IPC stream reset changes only the source
@@ -752,8 +752,8 @@ block ends and observers.
 
 | Alternative | Benefit | Rejected by author |
 | --- | --- | --- |
-| Keep the existing interfaces alone | Existing producers could continue supplying computed elements. | The [vector writer](../../../zdf/src/Zdf.cc#L457) would still fetch reflected views. A producer with only getters must supply native storage to participate in bulk operations. Keep the useful series mappings and typed-span reads. |
-| Use reflected vector getters throughout | One reflection interface can describe native and computed values. | Even a single getter call per column can leave an [indirect call per element](../../../zdf/src/Zdf.cc#L263). The resulting view also gives no ownership guarantee. Tuple clients retain computed views. |
+| Keep the existing interfaces alone | Existing producers could continue supplying computed elements. | The [vector writer](../../../zdf_db/src/ZdfDBTable.cc#L457) would still fetch reflected views. A producer with only getters must supply native storage to participate in bulk operations. Keep the useful series mappings and typed-span reads. |
+| Use reflected vector getters throughout | One reflection interface can describe native and computed values. | Even a single getter call per column can leave an [indirect call per element](../../../zdf_db/src/ZdfDBTable.cc#L263). The resulting view also gives no ownership guarantee. Tuple clients retain computed views. |
 | Keep owned `RecordBatch` and convert to and from `ZfVBatch` | Existing Arrow callers could keep their current batch objects. | Even when buffers are shared, the adapter builds two sets of descriptors. Converting after storage has become a const byte view can also force another copy. Bind the encoder and decoder directly to Zf columns. |
 | Require owned Zf columns for every Arrow read | All callbacks could receive the same object type. | Inspecting one value in a borrowed million-row Float64 column could require copying 8 MB. Keep [borrowed slices](../../../zdf_arrow/README.md#reading-and-retention) for synchronous inspection. |
 
@@ -762,12 +762,12 @@ block ends and observers.
 **Read into temporary columns and convert afterwards.** This would leave
 the typed reader unchanged. For an `int32_t` destination, each integer
 would first be written and read back as a 16-byte `int128_t`. Converting
-in [the existing decoder loop](../../../zdf/src/ZdfSeries.hh#L2498)
+in [the existing decoder loop](../../../zdf_db/src/ZdfDBColumn.hh#L2498)
 avoids that extra pass and reuses the reader's block loading, cancellation
 and restart handling.
 
 **Stage each row before writing.** Even matching native values would
-pass through a temporary row and [one append call per field](../../../zdf/src/Zdf.cc#L985).
+pass through a temporary row and [one append call per field](../../../zdf_db/src/ZdfDBTable.cc#L985).
 The bound series loop consumes the supplied range directly.
 
 **Prove all series can finish a range before appending.** This preserved
@@ -801,12 +801,12 @@ untyped writer in this slice. Slice 2 adds converted reads.
 | --- | --- |
 | `zf/src/ZfArray.hh` | Add [column capacity](#column-capacity-and-published-length) and update ZfArray construction and assignment. Keep `ZfVBatch` unchanged. Remove the comment about borrowing a tuple view. Implement [`retain`](#retaining-borrowed-payloads) inline. Constrain the destination to the two array families including heap parameters. |
 | `zf/src/ZfStruct.hh` | For ordinary tuple fields, keep Boolean support independent of native arrays. Append `BoolVec` after existing codes. Add byte-valued view, getter, setter, field adapter, owned vector and vector traits. Map `Elem<BoolVec>` to UInt8 for nullable storage. Select Boolean semantics by the vector code. Extend `ZfVFieldGet::print` and vector scanning for nullable Boolean defaults. Extend `ZfVField_Codes` so generated accessors cover it. |
-| `zf/test/ZfArrayTest.cc` | Replace the [missing-owner expectation](../../../zf/test/ZfArrayTest.cc#L36) with subprocess abort tests as in ZfTupleTest. Cover a missing owner, length exceeding capacity, a null pointer with nonzero capacity and retention size overflow. Exercise default empty construction, owner lifetime, the two-pass copy, direct index and label spans, short fills and empty batches. |
+| `zf/test/ZfArrayTest.cc` | Replace the [missing-owner expectation](../../../zdf/test/ZdfTableTest.cc#L36) with subprocess abort tests as in ZfTupleTest. Cover a missing owner, length exceeding capacity, a null pointer with nonzero capacity and retention size overflow. Exercise default empty construction, owner lifetime, the two-pass copy, direct index and label spans, short fills and empty batches. |
 | `zf/test/ZfVectorTest.cc` and `zf/test/ZfTupleTest.cc` | Exercise typed and runtime Boolean vector access, copy and round trip through schema metadata. Check false, true and null for the default `[0,2,254,255]` before and after restoration. Accept `[0,1,1,255]`. Verify the logical field code and unchanged existing codes. |
 | `zf/README.md` and `zf/test/README.md` | Document native span access, valid column extents, owner and callback lifetimes, and focused regression coverage. |
 
 **Column construction.** Default an empty column to zero capacity.
-Keep the [two-argument constructor](../../../zf/src/ZfArray.hh#L67)
+Keep the [two-argument constructor](../../../zdf/src/ZdfTable.hh#L67)
 for populated columns, setting `size` to the supplied span length.
 Add an overload taking `(span, owner, size)` for empty or partially
 filled storage. Preserve the declared capacity in copy construction
@@ -833,11 +833,11 @@ backing assert the owner, `span.length() <= size` and a data pointer
 when `size` is nonzero. Keep the retention assertion for internal
 length overflow.
 
-A null [dictionary pointer](../../../zf/src/ZfArray.hh#L32) means direct
+A null [dictionary pointer](../../../zdf/src/ZdfTable.hh#L32) means direct
 values. Every dictionary-encoded column has a non-null dictionary,
 including a column with zero labels.
 
-Keep the [native sentinel convention](../../../zf/src/ZfArray.hh#L34).
+Keep the [native sentinel convention](../../../zdf/src/ZdfTable.hh#L34).
 Apply the [import rules](#dictionary-indices-across-formats) before
 publishing native indices. No separate native validity bitmap is needed.
 
@@ -848,7 +848,7 @@ remaining indices directly.
 
 #### Column metadata lifetime
 
-* Zdf retains its [frame schema](../../../zdf/src/Zdf.hh#L110).
+* Zdf retains its [frame schema](../../../zdf_db/src/ZdfDBTable.hh#L110).
   Resolve bulk operations from the frame, slot mapping and native span
   tags. Retain the resolved operations through writer use. A read uses
   frame order and the caller's destination tags.
@@ -1118,7 +1118,7 @@ encode successfully. A rejected write leaves the previous counts in place.
 Release the batch and labels before `done`. Never compare prior label
 bytes or retain them between writes.
 
-**Reader ID lookup.** Follow the [Zdf dictionary hash](../../../zdf/src/ZdfString.cc#L21)
+**Reader ID lookup.** Follow the [Zdf dictionary hash](../../../zdf_db/src/ZdfDBString.cc#L21)
 for incoming IPC IDs. Use the key-value form of `ZmHash` with separate
 hash and node heap IDs.
 
@@ -1132,7 +1132,7 @@ it in the reader's [heap-identified](#heap-identification) dictionary
 state through close. Transfer ownership of that state when opening a
 file. The [hash itself](../../../zm/src/ZmHash.hh#L681) stays in place.
 
-Use `findPtr` as in [Zdf](../../../zdf/src/ZdfString.cc#L183) so a hit
+Use `findPtr` as in [Zdf](../../../zdf_db/src/ZdfDBString.cc#L183) so a hit
 on slot zero is distinct from a miss. For a new wire ID, append one slot
 to a [`Wire::List`](../../../zdf_arrow/src/ZdfArrowWire.hh#L149) and map
 the ID to its slot number. Each slot holds the label layout and current
@@ -1209,7 +1209,7 @@ backing storage. Use the [allocation and copy probes](#performance-checks).
 | `zdf/src/ZdfSeries.hh` | Append each missing span through its bound fixed-width encoder. Preserve bindings through staggered block rollover and one-row tails. Expose the end reached on success or error. |
 | `zdf/src/ZdfScale.hh` | Bind the Raw, Price or Nano loop at block entry. Preserve the direct timestamp offset path and per-value representability checks. |
 | `zdf/src/ZdfStore.cc` | Rename the enum implementation to `ZtEnumImplNS(ConvMode)`. Preserve reopened series ends. A caller replaying a known append can complete unequal tails. The guard for a partially applied historical insertion lasts for the open frame. |
-| `zdf/src/ZdfRead.hh` and `zdf/src/ZdfRead.cc` | Rename [DFReadDoneFn](../../../zdf/src/ZdfRead.hh#L39) to `DFReadFn`, retaining `void(const DFReaderContext &)`. Feed the existing join directly in series order. Build private fill spans from `data()` and `size`. Publish lengths together on completion. Start with matching representations and share position tracking with typed-span reads. Route bulk dispatch through `FollowCtrl::notify()` and keep `onTuple` for scalar writes. |
+| `zdf/src/ZdfRead.hh` and `zdf/src/ZdfRead.cc` | Rename [DFReadDoneFn](../../../zdf_db/src/ZdfDBRead.hh#L39) to `DFReadFn`, retaining `void(const DFReaderContext &)`. Feed the existing join directly in series order. Build private fill spans from `data()` and `size`. Publish lengths together on completion. Start with matching representations and share position tracking with typed-span reads. Route bulk dispatch through `FollowCtrl::notify()` and keep `onTuple` for scalar writes. |
 | `zdf/test/ZdfTest.cc` | Migrate the explicit callback type with all read and scan declarations and definitions. Verify frame order, capacity limits and a single completion on error. |
 | `zdf/src/ZdfTest.hh` | Split shard-local counters for binding, buffer refresh, getter invocation, bound calls and copied bytes. Keep probes inside `Zdf_TEST`. |
 | `zdf_pq/src/ZdfPqWire.hh` and `zdf_pq/src/ZdfPqRead.cc` | Keep decoded blocks and outcomes in stable ref-counted storage. Expose owned spans over the decoded blocks. Preserve page and row-group limits and reuse slots only after consumption. |
@@ -1224,14 +1224,14 @@ backing storage. Use the [allocation and copy probes](#performance-checks).
 In the bulk `DataFrame::write` overload and its mapping constructor,
 replace the source schema pointer with the [native layout](#zdf-range-writes).
 Resolve each `(destination, sourceSlot, mode)` synchronously in the
-[existing mapping loop](../../../zdf/src/Zdf.cc#L396). Use the destination
+[existing mapping loop](../../../zdf_db/src/ZdfDBTable.cc#L396). Use the destination
 series for logical semantics and `layout.columns[sourceSlot]` for the
 physical span and any dictionary tags. Leave routing slots unmapped.
 Retain the frame and bound operations. Acquisition neither reads values
 nor retains the layout or its columns. On each write refresh addresses
 and owners and reject incompatible layouts before mutation.
 
-**Scalar selection.** [`FrameWriter`](../../../zdf/src/Zdf.hh#L625)
+**Scalar selection.** [`FrameWriter`](../../../zdf_db/src/ZdfDBTable.hh#L625)
 selects the direct path at acquisition for a nonempty reflected object
 whose reflected fields use supported fixed-width types. The schema,
 field count, first write slot and concrete codec writers must match, and the writer
@@ -1278,10 +1278,10 @@ the array is populated. On save use emitted column order and bind
 the effective policy in [schema setup](../../../zdf_pq/src/ZdfPqWrite.cc#L473).
 Keep required fields' existing clamp rules. Remove the writer-wide mode.
 
-Delete [DFWriter::submit](../../../zdf/src/Zdf.hh#L455) and its
-[definition](../../../zdf/src/Zdf.cc#L1279). Migrate the Parquet loader,
+Delete [DFWriter::submit](../../../zdf_db/src/ZdfDBTable.hh#L455) and its
+[definition](../../../zdf_db/src/ZdfDBTable.cc#L1279). Migrate the Parquet loader,
 Zdf tests and examples to `write(at, batch, first, count, done)`.
-Replace the [untyped rank overload](../../../zdf/src/Zdf.hh#L456) with
+Replace the [untyped rank overload](../../../zdf_db/src/ZdfDBTable.hh#L456) with
 `bool insertAt(Offset rank, const ZfVBatch *batch, Offset row, DoneFn done)`.
 Keep the scalar `write` and `insertAt` overloads. Update all read and scan uses of
 the callback type in Zdf.hh and Zdf.cc. Keep no compatibility aliases.
@@ -1297,10 +1297,10 @@ fields. Remove the saved writer snapshot, its recovery checks and the
 [extra call to `outcomes(m_first)`](../../../zdf_pq/src/ZdfPq.cc#L566)
 on writer failure.
 
-Convert only known append uses of [retry](../../../zdf/src/Zdf.hh#L457)
-and [recover](../../../zdf/src/Zdf.hh#L156) to [positional replay](#zdf-range-writes).
-Delete the [insert retry](../../../zdf/test/ZdfWriteSeriesTest.cc#L211)
-and [writer reacquisition](../../../zdf/test/ZdfWriteSeriesTest.cc#L688)
+Convert only known append uses of [retry](../../../zdf_db/src/ZdfDBTable.hh#L457)
+and [recover](../../../zdf_db/src/ZdfDBTable.hh#L156) to [positional replay](#zdf-range-writes).
+Delete the [insert retry](../../../zdf_db/test/ZdfWriteColumnTest.cc#L211)
+and [writer reacquisition](../../../zdf_db/test/ZdfWriteColumnTest.cc#L688)
 cases. Test invalid rank and ordering through the typed `insertAt`.
 Require an error, zero accepted rows and no change to any series.
 Check interrupted insert behavior in [slice 3](#3-append-ranges-by-position).
@@ -1315,12 +1315,12 @@ Bind range writes for Boolean, signed and unsigned integers through
 timestamp series. Feed symbol, string and byte inputs through the same
 native batch binding into their existing storage operations. Preserve
 [Zdf symbol codes](#dictionary-indices-across-formats) through the existing
-[label lookup and insertion](../../../zdf/src/ZdfString.cc#L173).
+[label lookup and insertion](../../../zdf_db/src/ZdfDBString.cc#L173).
 If source index zero changes from `XNAS` to `XNYS` after an Arrow stream
 reset, the two stored rows must still read back as `XNAS` and `XNYS`.
 Do not route fixed-width ranges through a temporary scalar row.
 
-Replace the [UInt128 conversion error](../../../zdf/src/Zdf.cc#L288)
+Replace the [UInt128 conversion error](../../../zdf_db/src/ZdfDBTable.cc#L288)
 in the batch path with the bound adjustment policy. In ZdfWriteSeriesTest
 write five ordinary values, then 2^127, the unsigned null sentinel and
 another ordinary value. In both modes require all eight rows accepted
@@ -1340,8 +1340,8 @@ Exercise both epoch endpoints and one nanosecond beyond each in both
 modes. Test the primary timestamp, an unmarked secondary timestamp and
 secondary timestamps marked `Optional` on the field or type. Check
 nulls and adjustment totals.
-For optional nulls, carry the decimal null through [time validation](../../../zdf/src/ZdfSeries.hh#L541)
-and [Nano encoding](../../../zdf/src/ZdfScale.hh#L198) without applying
+For optional nulls, carry the decimal null through [time validation](../../../zdf_db/src/ZdfDBColumn.hh#L541)
+and [Nano encoding](../../../zdf_db/src/ZdfDBScale.hh#L198) without applying
 offset arithmetic. Keep the required check at conversion. Split the
 [Parquet time cases](../../../zdf_pq/test/ZdfPqLoadTest.cc#L201).
 `BeforeEpoch` clamps to zero and counts one adjustment. With the earlier
@@ -1351,11 +1351,11 @@ the late row is inserted once, all values stay aligned and the final
 write triggers readers. Repeat without a timestamp using an indexed
 integer declared last to check write order alone.
 
-For a new Auto block, apply the [existing first-value rule](../../../zdf/src/ZdfScale.hh#L189).
+For a new Auto block, apply the [existing first-value rule](../../../zdf_db/src/ZdfDBScale.hh#L189).
 A null or a value with an exact price quotient selects Price. Otherwise
 select Raw. Encode the first value once and continue in the selected
 loop. For Nano, pass timestamp offsets directly to the compact encoder.
-On resume use the [decoded scale](../../../zdf/src/ZdfScale.hh#L161).
+On resume use the [decoded scale](../../../zdf_db/src/ZdfDBScale.hh#L161).
 Keep the mode across turns and submissions until rollover.
 
 Implement the [per-series overlap rules](#zdf-range-writes) in this
@@ -1379,14 +1379,14 @@ entries before any write. Verify a single traversal of `positions`,
 one cursor lookup per key run and no per-row search within the run.
 Retry with both original positions, including
 the nonzero start. Verify full coverage and no new writes.
-Exercise the [mixed time, integer and Boolean fixture](../../../zdf/test/ZdfWriteSeriesTest.cc#L100)
+Exercise the [mixed time, integer and Boolean fixture](../../../zdf_db/test/ZdfWriteColumnTest.cc#L100)
 and [indexed Parquet routing](../../../zdf_pq/src/ZdfPq.cc#L126).
 Run these tests with the old APIs removed.
 
 **Acceptance.** Read the same logical values back after reopening, export
 them through Arrow and check all published row counts. Release the acquisition
-layout and submit fresh columns with matching tags. Exercise [store configuration](../../../zdf/src/ZdfStore.cc#L71),
-[frame serialization](../../../zdf/src/ZdfSchema.hh#L43) and [Arrow metadata](../../../zdf_arrow/src/ZdfArrowWire.hh#L84)
+layout and submit fresh columns with matching tags. Exercise [store configuration](../../../zdf_db/src/ZdfDBStore.cc#L71),
+[frame serialization](../../../zdf_db/src/ZdfDBSchema.hh#L43) and [Arrow metadata](../../../zdf_arrow/src/ZdfArrowWire.hh#L84)
 and check for any `ZuVArray` access in generated handlers and direct uses.
 Check that unchanged bindings survive a one-row tail and block rollover. Verify
 that the Arrow reader hands its final column allocations to the consumer
@@ -1447,7 +1447,7 @@ delayed failures and replay in a new process.
 | File | Change and reason |
 | --- | --- |
 | `zdb/src/ZdbSaga.hh` and `zdb/README.md` | Expose the existing `AnySaga::phaseTable` to derived sagas and document its phase argument and borrowed result. |
-| `zdf/src/ZdfBlk.hh` and `zdf/src/ZdfSchema.hh` | Share the in-memory payload reference through `BlkCache` and release it through Zdb's eviction hook. [Assert codec-specific sizes](../../../zdf/src/ZdfBlk.hh#L313). Keep the persisted row layout unchanged. |
+| `zdf/src/ZdfBlk.hh` and `zdf/src/ZdfSchema.hh` | Share the in-memory payload reference through `BlkCache` and release it through Zdb's eviction hook. [Assert codec-specific sizes](../../../zdf_db/src/ZdfDBBlk.hh#L313). Keep the persisted row layout unchanged. |
 | `zdf/src/ZdfSeries.hh` | Delete `m_pendingSaves`, `m_afterSaves` and `m_pendingRows`. Use direct payload lookup in the block index and share `SaveDrain` across overlapping saves. Use the same two-step save for rollover, resumed tails and edits that write both rows. Keep header-only edits as single operations. |
 | `zdf/src/ZdfStore.hh` and `zdf/src/ZdfStore.cc` | Change the first parameter of `Store::init` and the stored DB pointer to `ZdbSagaDB *`. Add `static void Store::addSagas(Zdb_::SagaDefs &)` to append all eight block-save definitions. |
 | `zdf/src/ZdfSeries.cc` and `zdf/src/ZdfSchema.hh` | Define the [block save phases](#block-save-recovery), serialized compensation fields and decoder. Bind recovery to registered tables so it works without an open series or live writer. |
@@ -1458,7 +1458,7 @@ delayed failures and replay in a new process.
 | `zdf/test/ZdfOpenFailureTest.cc` and `zdf/itest/zdfpersistencetest.cc` | Test rollover, stop, delayed errors and positional replay after reopening series with different ends. |
 | `zdf/test/README.md`, `zdf/README.md` and `zdf/src/EGM.md` | Document direct block access, eviction, rollover, stop and restart fixtures. Zdb owns block durability. |
 
-**Saga registration.** Keep the [existing table IDs](../../../zdf/src/ZdfStore.cc#L127).
+**Saga registration.** Keep the [existing table IDs](../../../zdf_db/src/ZdfDBStore.cc#L127).
 For each of `zdf.blk_int`, `zdf.blk_decimal`, `zdf.blk_float` and
 `zdf.blk_bytes`, define an insert and an update saga. Append `.insert`
 or `.update` to the header table ID for the saga type. Each definition
@@ -1495,12 +1495,12 @@ This covers retained IDs during activation before new saves start, using
 the ID Zdb already restored. No extra journal scan or counter row is needed.
 
 **Rollover.** Restore `Series::write_` from `4af6577dc` in the current
-[block writer](../../../zdf/src/ZdfSeries.hh#L1657). Finish the block,
+[block writer](../../../zdf_db/src/ZdfDBColumn.hh#L1657). Finish the block,
 call `saveBlk()`, call `pushBlk()` and continue encoding. Submit the
 header and payload directly through the block saga. For an update
 retain the original header before the encoder changes it.
 
-**Block access.** [`BlkCache`](../../../zdf/src/ZdfBlk.hh#L149)
+**Block access.** [`BlkCache`](../../../zdf_db/src/ZdfDBBlk.hh#L149)
 holds the packed offset and count and the indexed payload reference.
 A reader uses a cached row when present and loads it through Zdb on a
 miss, holding the index page alive across the lookup. Eviction clears
@@ -1512,7 +1512,7 @@ On a 64-bit build, the shared base occupies 16 bytes. General integer
 and decimal entries add 16 bytes for the endpoint and total 32 bytes.
 Timestamp and float entries add eight bytes and total 24 bytes. Direct
 text and byte entries have no endpoint and total 16 bytes. The
-[size assertions](../../../zdf/src/ZdfBlk.hh#L313) cover all four layouts.
+[size assertions](../../../zdf_db/src/ZdfDBBlk.hh#L313) cover all four layouts.
 Time entries store the endpoint in epoch-relative nanoseconds in memory
 and retain the decimal seconds representation in persisted headers.
 Header layouts and payload codecs follow the existing storage formats.
@@ -1521,7 +1521,7 @@ Header layouts and payload codecs follow the existing storage formats.
 encoder and save the tail when needed. Each save owner settles its result
 and releases the payload pin. The [stop path](#block-save-recovery) waits
 for all outstanding owners. For
-[ordered insertion](../../../zdf/src/ZdfSeries.hh#L1178), continue from
+[ordered insertion](../../../zdf_db/src/ZdfDBColumn.hh#L1178), continue from
 sealing the tail directly into `editSealed()`.
 
 **Live completion.** Pass a [move-only callback](../../../zdb/src/Zdb.hh#L2743)
@@ -1557,15 +1557,15 @@ a value requiring Raw. Check one mode choice per block across split
 submissions. Verify the saved mode on resume, a fresh choice on
 rollover and direct Nano timestamp writes.
 
-For 35 rows start in a fresh [onShard](../../../zdf/test/ZdfWriteSeriesTest.cc#L73)
+For 35 rows start in a fresh [onShard](../../../zdf_db/test/ZdfWriteColumnTest.cc#L73)
 task. After submission returns, verify a 32-row turn and set the existing
-fault for the second series before the [queued continuation](../../../zdf/src/Zdf.cc#L1407).
+fault for the second series before the [queued continuation](../../../zdf_db/src/ZdfDBTable.cc#L1407).
 Check the actual ends of all
 series, the complete row count, one error, one completion and rejection
 of further submissions. Also fail a block save after input release and
 verify the failed state and error at stop, the affected block and
 exactly one input completion. Check both cumulative counters on a fully
-covered replay and a late insertion. Adapt the [rollover fixture](../../../zdf/test/ZdfOpenFailureTest.cc#L1275)
+covered replay and a late insertion. Adapt the [rollover fixture](../../../zdf_db/test/ZdfOpenFailureTest.cc#L1275)
 to check direct submission, cached reads, eviction, reload and one
 stop completion. Delete the pending-hash and save-count assertions.
 Exercise ordered insertion after rollover.
@@ -1646,12 +1646,12 @@ data page. Verify converted values and original error positions.
 **Load positions.** Look up the [cursor](#zdf-positional-writes-and-load-migration)
 once per contiguous key run. Reuse it for the run. For a supplied key,
 start at `LoadPosition::at`. On a miss, insert the key and initialize its cursor
-from [`DataFrame::count()`](../../../zdf/src/Zdf.hh#L113), the next append
+from [`DataFrame::count()`](../../../zdf_db/src/ZdfDBTable.hh#L113), the next append
 position on an aligned frame. A new frame starts at zero. Use the
 [existing positional write rules](#zdf-range-writes) for gaps and overlap.
 
 Submit each key's rows in source order at `start + accepted`, where
-`accepted` counts rows for that key [accepted by Zdf](../../../zdf/src/Zdf.cc#L1352)
+`accepted` counts rows for that key [accepted by Zdf](../../../zdf_db/src/ZdfDBTable.cc#L1352)
 in this load. Include late inserts and positions already covered on retry.
 Keep this cursor across pages, row groups and key changes. Resolve the
 start only once per key, even when a writer is reacquired.
@@ -1686,10 +1686,10 @@ referenced value so errors retain their original row. Preserve string
 length and UTF-8 checks during dictionary decoding. Avoid a second pass.
 
 **Save validation.** Check constants and required fields at setup.
-Reject an export interval that includes the [implicit null prefix](../../../zdf/src/ZdfRead.cc#L437)
+Reject an export interval that includes the [implicit null prefix](../../../zdf_db/src/ZdfDBRead.cc#L437)
 of a required timestamp by comparing its series start with the first
 exported position for a nonempty interval. Trust Zdf's validation of
-[stored timestamps and decimals](../../../zdf/src/ZdfSeries.hh#L1713).
+[stored timestamps and decimals](../../../zdf_db/src/ZdfDBColumn.hh#L1713).
 Propagate each read error. Before encoding a returned
 prefix, [check once](../../../zdf_pq/src/ZdfPqWrite.cc#L423) for zero
 progress before the captured end, `next != first + outRows` or a change
@@ -1742,7 +1742,7 @@ timestamp offsets, and `double` for floats. Bind each declared field,
 epoch and per-column `ConvMode` once. Apply `Clamp` or `Null` before narrowing,
 including for constants. For example, an Int32 field containing
 `INT32_MAX + 1` must reach the bound encoder at full width.
-Reuse the [32-row capacity](../../../zdf/src/ZdfRead.hh#L96),
+Reuse the [32-row capacity](../../../zdf_db/src/ZdfDBRead.hh#L96),
 reset lengths for each fill and encode only the returned rows.
 Bind stored destination arrays and typed operations once in
 [export-local read state](repair.md#e--parquet-export) with the captured
@@ -1856,7 +1856,7 @@ the slice paths and review generated code paths manually.
   * **Slices 2 and 3.** At both checkpoints build `zdf-unit-tests`,
     `zdf-integration-tests` and `zdf_arrow-unit-tests`. Run the
     `zdf-unit`, `zdf-integration` and `zdf_arrow-unit` labels.
-  * **Slice 3.** Also build [`zdf-examples`](../../../zdf/example/CMakeLists.txt)
+  * **Slice 3.** Also build [`zdf-examples`](../../../zdf_db/example/CMakeLists.txt)
     and check the [packaged storage consumer](../../../packaging/tests/storage/CMakeLists.txt#L26)
     against the updated installation. Build its `df` target and run
     `installed-df` in the consumer build.

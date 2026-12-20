@@ -9,7 +9,7 @@ every column. The other fixtures use dictionaries only on `symbol`. Groups
 hold at most two rows, so the symbol dictionary changes within `late`. The driver opens SQLite in separate
 processes and leaves all Apache Parquet calls to the peer.
 
-The suite verifies native frames with and without a currency constant, plus
+The suite verifies native tables with and without a currency constant, plus
 mixed symbols, late rows, duplicate times and exact duplicate rows. It also
 checks that a null timestamp or conflicting currency stops a file before
 the following valid row is submitted. The independent reader compares typed
@@ -25,7 +25,7 @@ only two positions. A second complete replay changes none. The `crossed`
 fixture places AAPL times 10 and 5 in one group, followed by MSFT and
 another AAPL at 20. Reopening verifies the three AAPL times in order.
 
-The peer reads the same 2,049-row frame saved with the default (Snappy)
+The peer reads the same 2,049-row table saved with the default (Snappy)
 and explicit Raw, Zstd, Snappy and LZ4_RAW selections. It checks the schema and
 every row in order, including alternating nulls, negative zero and an
 all-null decimal column. The footer must describe groups of 1,024, 1,024

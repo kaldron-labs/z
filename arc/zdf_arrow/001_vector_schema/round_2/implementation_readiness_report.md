@@ -22,7 +22,7 @@ The report groups 17 observations by action and uses the highest reported severi
 
 **readiness-2-1** · **codebase-2-1** · **style-2-1** · [Slice 4, lines 898–902](../plan.md#4-load-and-save-runtime-parquet-layouts-by-range)
 
-For one empty key, append timestamp 10, then insert 5. [Inserting at rank](../../../../zdf/src/Zdf.cc#L1437) moves the frame end to 2. The plan counts only “preceding append rows” and submits 20 at position 1. The [overlap rule](../plan.md#zdf-range-writes) treats that position as already present. A successful load can silently lose 20.
+For one empty key, append timestamp 10, then insert 5. [Inserting at rank](../../../../zdf_db/src/ZdfDBTable.cc#L1437) moves the frame end to 2. The plan counts only “preceding append rows” and submits 20 at position 1. The [overlap rule](../plan.md#zdf-range-writes) treats that position as already present. A successful load can silently lose 20.
 
 Specify how each successful insertion advances the next append position for its key. Mark where a new replayable run begins and keep the insert outside automatic replay. Test `[10, 5, 20]` across a page boundary with another key interleaved. Require `[5, 10, 20]` exactly once, including after restarting the append run following the insert.
 
@@ -42,7 +42,7 @@ Define how a caller supplies the original destination base for each key and appe
 
 **codebase-2-2** · [Slice 1, lines 779–785](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet) · [Slice 3, lines 838–843](../plan.md#3-append-ranges-by-position)
 
-[Reopening](../../../../zdf/src/ZdfStore.cc#L1101) marks unequal ends for repair. An [insert across series](../../../../zdf/src/Zdf.cc#L1121) can leave [the same state](../../../../zdf/src/Zdf.cc#L1201). Take one block per series with timestamps `[10, 20]` and values `[A, B]`. Suppose Zdb persists the timestamp block `[5, 10, 20]` and the value block write fails. The value block remains `[A, B]`. Appending the missing value at the tail would align the lengths while pairing the wrong values with the timestamps.
+[Reopening](../../../../zdf_db/src/ZdfDBStore.cc#L1101) marks unequal ends for repair. An [insert across series](../../../../zdf_db/src/ZdfDBTable.cc#L1121) can leave [the same state](../../../../zdf_db/src/ZdfDBTable.cc#L1201). Take one block per series with timestamps `[10, 20]` and values `[A, B]`. Suppose Zdb persists the timestamp block `[5, 10, 20]` and the value block write fails. The value block remains `[A, B]`. Appending the missing value at the tail would align the lengths while pairing the wrong values with the timestamps.
 
 The plan excludes insertions from idempotent replay. Specify how the caller establishes that the interrupted operation was an append and what happens when that precondition is unknown. Test a failed rank-zero insertion followed by reopen. Keep the frame unavailable for ordinary use until the shifted rows are dealt with. This needs no automatic insert recovery or new Zdf durability protocol.
 
@@ -54,7 +54,7 @@ The plan excludes insertions from idempotent replay. Specify how the caller esta
 
 **readiness-2-3** · **style-2-2** · [Slice 1, lines 762–796](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet) · [Slice 3, lines 838–863](../plan.md#3-append-ranges-by-position)
 
-Slice 1 removes retry and recovery, allows unequal ends and runs all four unit suites. Slice 3 assigns the per-series writes, terminal failure handling and store changes that make this possible. [Writer validation](../../../../zdf/src/Zdf.cc#L570) currently rejects unequal ends outside a one-row repair. The [Parquet restart test](../../../../zdf_pq/test/ZdfPqLoadTest.cc#L401) uses fields removed in slice 1, yet its file first appears in slice 4.
+Slice 1 removes retry and recovery, allows unequal ends and runs all four unit suites. Slice 3 assigns the per-series writes, terminal failure handling and store changes that make this possible. [Writer validation](../../../../zdf_db/src/ZdfDBTable.cc#L570) currently rejects unequal ends outside a one-row repair. The [Parquet restart test](../../../../zdf_pq/test/ZdfPqLoadTest.cc#L401) uses fields removed in slice 1, yet its file first appears in slice 4.
 
 Put the minimum working positional write, failure and reopen behavior in the same slice as API removal and all dependent test migrations. Identify the additional loop work and fault coverage left for slice 3. Verify the first milestone independently with the old interfaces gone.
 
@@ -64,7 +64,7 @@ Put the minimum working positional write, failure and reopen behavior in the sam
 
 **readiness-2-4** · **codebase-2-3** · [Slice 3, lines 838–855](../plan.md#3-append-ranges-by-position)
 
-[Frame count](../../../../zdf/src/Zdf.hh#L110) follows series zero. [ReadJoin](../../../../zdf/src/ZdfRead.cc#L275) rejects frames flagged for repair, then [bounds a fill](../../../../zdf/src/ZdfRead.cc#L408) by selected series. [Series notifications](../../../../zdf/src/ZdfSeries.hh#L1744) can run inside a turn. [Followers](../../../../zdf/src/ZdfRead.cc#L709) use the last series as evidence of row completion. [Frame notification](../../../../zdf/src/Zdf.cc#L823) currently depends on writing the last series. If that series already covers the range, completing the other series can make a row visible without triggering that signal.
+[Frame count](../../../../zdf_db/src/ZdfDBTable.hh#L110) follows series zero. [ReadJoin](../../../../zdf_db/src/ZdfDBRead.cc#L275) rejects frames flagged for repair, then [bounds a fill](../../../../zdf_db/src/ZdfDBRead.cc#L408) by selected series. [Series notifications](../../../../zdf_db/src/ZdfDBColumn.hh#L1744) can run inside a turn. [Followers](../../../../zdf_db/src/ZdfDBRead.cc#L709) use the last series as evidence of row completion. [Frame notification](../../../../zdf_db/src/ZdfDBTable.cc#L823) currently depends on writing the last series. If that series already covers the range, completing the other series can make a row visible without triggering that signal.
 
 Specify what count, projected reads and live observers see during a turn, after failure and during repair. Define when newly complete rows trigger frame delivery, keeping per-series notifications separate. Test a leading first series and a leading last series with a reentrant single-column read and a live observer. Require no incomplete rows and one delivery per newly complete row.
 
@@ -84,7 +84,7 @@ Give the read-only signatures for schema, dimensions, column selection, nulls, t
 
 **readiness-2-6** · [Slice 1, lines 762–785](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet) · [Slice 2, lines 802–816](../plan.md#2-decode-projected-ranges-into-their-final-types)
 
-The [read design](../plan.md#zdf-range-reads) refers to a request limit. [Existing read entry points](../../../../zdf/src/Zdf.hh#L124) have no such argument. For writes, [attempt](../../../../zdf/src/Zdf.cc#L1287) can reject before accepting a callback or report a refresh error after admission. Requiring input checks before mutation leaves the callback and writer state ambiguous.
+The [read design](../plan.md#zdf-range-reads) refers to a request limit. [Existing read entry points](../../../../zdf_db/src/ZdfDBTable.hh#L124) have no such argument. For writes, [attempt](../../../../zdf_db/src/ZdfDBTable.cc#L1287) can reject before accepting a callback or report a refresh error after admission. Requiring input checks before mutation leaves the callback and writer state ambiguous.
 
 Give the batch read and write signatures, including how to express a limit, selection, destination `at`, source `first, count` and input lifetime. Assign layout mismatch, short extents, overflow and gaps to their respective error paths. Test return value, callback count and writer state for rejection and admitted failure. Keep the terminal rule for append and save errors.
 
@@ -94,7 +94,7 @@ Give the batch read and write signatures, including how to express a limit, sele
 
 **codebase-2-6** · [Slice 2, lines 802–803 and 818–830](../plan.md#2-decode-projected-ranges-into-their-final-types)
 
-The delayed-fill test allows “aligned results or zero publication” without saying which interval survives a purge. [ReadJoin::stale](../../../../zdf/src/ZdfRead.cc#L309) compares starts and insert counts. A [purge](../../../../zdf/src/ZdfSeries.hh#L2020) can advance the [retained head](../../../../zdf/src/ZdfRead.cc#L42) independently after one column has filled while another is waiting.
+The delayed-fill test allows “aligned results or zero publication” without saying which interval survives a purge. [ReadJoin::stale](../../../../zdf_db/src/ZdfDBRead.cc#L309) compares starts and insert counts. A [purge](../../../../zdf_db/src/ZdfDBColumn.hh#L2020) can advance the [retained head](../../../../zdf_db/src/ZdfDBRead.cc#L42) independently after one column has filled while another is waiting.
 
 Define the point at which the retained interval is fixed. If a purge overtaking the requested start invalidates the read, specify restart or failure and account for that change in the existing lookup and completion checks. If already filled rows remain valid, document that guarantee. Assert the precise interval, lengths and `next` or the specified error in the delayed-fill test.
 
@@ -114,7 +114,7 @@ Move the reader limit under load validation. [Decode](../../../../zdf_pq/src/Zdf
 
 **style-2-4** · [Slice 1, lines 536 and 593–598](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet)
 
-The [existing test](../../../../zf/test/ZfArrayTest.cc#L36) expects an empty column when the owner is absent. Replace that expectation with the planned subprocess abort test. Include length exceeding capacity and a null pointer with nonzero capacity.
+The [existing test](../../../../zdf/test/ZdfTableTest.cc#L36) expects an empty column when the owner is absent. Replace that expectation with the planned subprocess abort test. Include length exceeding capacity and a null pointer with nonzero capacity.
 
 ### 11. Name the temporal type in the negative nanosecond tests
 

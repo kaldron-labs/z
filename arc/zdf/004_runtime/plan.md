@@ -26,7 +26,7 @@ columns retain their positions, meanings and time origin (epoch).
 
 ## The Problem
 
-Today, [opening a dataframe](../../../zdf/README.md#opening-a-dataframe)
+Today, [opening a dataframe](../../../zdf_db/README.md#opening-a-table)
 requires a compiled row type. An importer only learns the file's columns
 after it starts. Even if it writes the columns as standalone series, a
 later reader has no saved dataframe definition to tell it which columns
@@ -87,7 +87,7 @@ long as the stored columns keep their positions and meanings.
 the series have different next offsets. With 100 prices and 99 quantities,
 appending to both would pair the new quantity with the previous price at
 offset 99. The caller can supply the missing quantity through the existing
-[series writer](../../../zdf/test/ZdfTest.cc#L400-L421), stop it and
+[series writer](../../../zdf_db/test/ZdfTest.cc#L400-L421), stop it and
 request a dataframe writer again. The caller must supply the right values
 and stop at the intended offset. Equal counts alone cannot prove that the
 values belong together.
@@ -273,8 +273,8 @@ key + version + schema + optional epoch          key + optional minimum
                                         bound objects
 ```
 
-Use these operations on [Store](../../../zdf/src/ZdfStore.hh) and
-[DataFrame](../../../zdf/src/Zdf.hh). The argument lists describe the
+Use these operations on [Store](../../../zdf_db/src/ZdfDBStore.hh) and
+[DataFrame](../../../zdf_db/src/ZdfDBTable.hh). The argument lists describe the
 interface. All open paths retain the existing asynchronous completion
 with a frame reference on success and an empty reference on failure.
 
@@ -296,12 +296,12 @@ with a frame reference on success and an empty reference on failure.
 
 ### Persist the frame and isolate its columns
 
-Add a Zdf-owned catalog table in [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh).
+Add a Zdf-owned catalog table in [ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh).
 Use namespace and name as the composite primary key. Store the full
 version, schema JSON, effective epoch and ordered starting rows in the
 same record. Initially all starts are zero. Register, initialize and
 release the table alongside the five
-existing tables in [ZdfStore.cc](../../../zdf/src/ZdfStore.cc). Keep the
+existing tables in [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc). Keep the
 existing numeric series IDs and block tables.
 
 Derive each component name from a reserved prefix, the primary key and the
@@ -525,7 +525,7 @@ asynchronous block loads. Deliver a ready writer only after all are ready.
 
 After checking the binding, visit each series once in order. Fetch,
 convert and append its value immediately through the existing writer.
-Use [`TimeSeries::timeOffset`](../../../zdf/src/ZdfSeries.hh#L1211-L1223)
+Use [`TimeSeries::timeOffset`](../../../zdf_db/src/ZdfDBColumn.hh#L1211-L1223)
 when reaching a timestamp. Do not prevalidate or stage the whole row.
 On conversion or write failure stop at that series, report the field
 and offset once and suppress the partial row notification. Earlier
@@ -566,7 +566,7 @@ NaN. For the remainder subtract the start, read the physical series into
 the remaining span and translate the result back to frame offsets. A
 range entirely before a column starts needs no series I/O. Historical
 nulls count toward `filled` and advance `next`.
-Reuse the range join in [Zdf.hh](../../../zdf/src/Zdf.hh#L485-L562).
+Reuse the range join in [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh#L485-L562).
 Wait for every started read. Return one `ReadRange` with `filled` and
 `next` only if all ranges agree, otherwise return the error. Discard
 partial buffer contents on error.
@@ -594,7 +594,7 @@ Continue to deliver null and NaN as values. Finite reads complete via
 
 For subscriptions, copy the selection at setup. Return the control
 handle before starting callbacks. Reuse the
-[follower](../../../zdf/src/Zdf.hh#L575-L745)
+[follower](../../../zdf_db/src/ZdfDBTable.hh#L575-L745)
 with space for 32 values per selected column. Replay the retained range,
 advance the next offset before each callback and signal caught-up once.
 Each callback receives a borrowed row view with typed access by selection
@@ -618,9 +618,9 @@ or [scan](../../../zdb/src/Zdb.hh#L2424-L2442). The terminal callback
 allows the outstanding work to retire. An empty result alone cannot
 distinguish exhaustion from failure. Keep failure handling in Zdb.
 
-Update [zdfimport.cc](../../../zdf/example/zdfimport.cc) to write `event`
+Update [zdfimport.cc](../../../zdf_db/example/zdfimport.cc) to write `event`
 and `source` in one tuple, with only `event` indexed. Update
-[zdfprojection.cc](../../../zdf/example/zdfprojection.cc) to select by
+[zdfprojection.cc](../../../zdf_db/example/zdfprojection.cc) to select by
 index and receive a mixed row. Migrate the [Zdf tests](../../../zdf/test/README.md)
 and [public guide](../../../zdf/README.md) with the API. No codec format,
 network protocol, thread pool or timer changes are required.
@@ -761,7 +761,7 @@ together.
    require a nonzero scan consuming the entire input. Round-trip `0.0.0`,
    `1.0.0` and `2097151.2097151.2097151` in separate databases. Check
    the full packed value after reopening.
-   Keep the key fields separate in [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh).
+   Keep the key fields separate in [ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh).
    Declare `DB::Frame` with only namespace and name in primary key 0.
    Store the full version, schema JSON and ordered starting rows
    (`UInt64Vec`) as mutable attributes. Keep the
@@ -771,11 +771,11 @@ together.
    floating-point and block records unchanged.
 
 2. **Register the catalog.** Modify
-   [ZdfStore.cc](../../../zdf/src/ZdfStore.cc) to define the native and
+   [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc) to define the native and
    FlatBuffers reflection for the new row, register `zdf.frame` in
    `dbCf`, initialize its table and release it in `final`. Add the table
    reference and runtime open declarations to
-   [ZdfStore.hh](../../../zdf/src/ZdfStore.hh). Keep the startup search
+   [ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh). Keep the startup search
    for the greatest numeric series ID across both series tables. The
    catalog does not consume a series ID. Keep the existing Zdb, Zf and
    Zfb dependencies. Zdb derives the table schema from the row declaration.
@@ -803,12 +803,12 @@ together.
 
 4. **Compile the ordered series list once per schema.** Replace the
    field packs, synthetic time field and template-specific aliases in
-   [Zdf.hh](../../../zdf/src/Zdf.hh) with the exported runtime frame,
+   [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh) with the exported runtime frame,
    its writer and column descriptors. Create `../../../zdf/src/Zdf.cc`
    for their non-template definitions and add it to `SOURCES` in
    [src/CMakeLists.txt](../../../zdf/src/CMakeLists.txt) so the library
    owns this code. Update the forward declaration and friend access in
-   [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh) so the frame can still
+   [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh) so the frame can still
    claim and prepare individual writers.
 
    Use a common descriptor builder for `ZfVSchema::fields` and a
@@ -897,8 +897,8 @@ together.
    heap-tagged `ZtArray` storage for work that crosses callbacks.
 
 7. **Prove persistence and retry behavior.** Adapt
-   [ZdfTestCf.hh](../../../zdf/test/ZdfTestCf.hh) for multiple logical
-   shards. Migrate the isolated cases from [ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc)
+   [ZdfTestCf.hh](../../../zdf_db/test/ZdfTestCf.hh) for multiple logical
+   shards. Migrate the isolated cases from [ZdfStoreTest.cc](../../../zdf_db/test/ZdfDBStoreTest.cc)
    to runtime bindings and remove hardcoded shard-zero dispatch. Test
    native and manually built schemas, indexed timestamps, explicit Unix
    zero, absent and earliest defaults, duplicate-time lower bounds,
@@ -1028,7 +1028,7 @@ together.
     the saved boundaries. Cover batches before, at and across starts,
     an added index and a selection containing only the new column.
 
-    Separately adapt the [retention fixture](../../../zdf/test/ZdfTest.cc#L455-L479).
+    Separately adapt the [retention fixture](../../../zdf_db/test/ZdfTest.cc#L455-L479).
     Generate at least 513 blocks in a series with a nonzero start and
     purge it. Require its physical head to advance while another head
     stays fixed. Check the translated logical head, exclusion of purged
@@ -1056,7 +1056,7 @@ together.
     Test a stored time series with a mismatched epoch and verify the
     fatal diagnostic at open.
 
-    In [ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc), migrate
+    In [ZdfSeriesTest.cc](../../../zdf_db/test/ZdfColumnTest.cc), migrate
     `FaultFrame` to the runtime factory. Retain the controlled block load,
     failure and retry tests. Check the public key, field ID and offset in
     diagnostics instead of relying on the old slash-joined storage name.
@@ -1064,7 +1064,7 @@ together.
     release after cancellation, and one error on a failed last conversion.
 
 14. **Update the importer.** In
-    [zdfimport.cc](../../../zdf/example/zdfimport.cc), make the two
+    [zdfimport.cc](../../../zdf_db/example/zdfimport.cc), make the two
     declared timestamps the entire series list. Mark only `event` as
     indexed. Build and finish the factory, bind the tuple's actual schema,
     fill both slots and call the single-argument writer. Keep CSV order
@@ -1074,7 +1074,7 @@ together.
 
 15. **Second handoff.** Incrementally build `ZdfStoreTest`,
     `ZdfSeriesTest`, `ZdfPersistenceTest` and `zdfimport`. Run the isolated
-    tests, integration scenarios and both [CSV example modes](../../../zdf/example/README.md).
+    tests, integration scenarios and both [CSV example modes](../../../zdf_db/example/README.md).
     Require identical reconstructed timestamps in each mode and unchanged
     storage on incompatible opens. Check the actual tails after a failed
     conversion, then repair any short series. Verify the provider and
@@ -1099,7 +1099,7 @@ together.
     bound column operations. Check and translate offsets before indexing
     spans. Preserve single-column reads, typed direct series access,
     pause, resume, stop and explicit notification of direct writes.
-    In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh#L1441-L1465), replace
+    In [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh#L1441-L1465), replace
     null and NaN completion markers for `seek` and `find` with the same
     explicit `caughtUp()` notification used for frame subscriptions.
     Migrate every caller. Keep direct offsets physical. Test logical
@@ -1124,7 +1124,7 @@ together.
     Keep completion, error, pause and stop on the existing control path.
 
 17. **Exercise alignment and cancellation.** In
-    [ZdfTest.cc](../../../zdf/test/ZdfTest.cc), migrate field-specific
+    [ZdfTest.cc](../../../zdf_db/test/ZdfTest.cc), migrate field-specific
     readers, controllers and callbacks to indexes and row views. Preserve
     busy-prefix release, mismatched buffer capacities, retention on just
     one series, reentrant append, stop during delivery and direct writer
@@ -1134,7 +1134,7 @@ together.
     stop it, then verify an aligned append succeeds. Repeat with a nonzero
     start and verify purging a prefix alone never blocks writes.
 
-    In [ZdfFloatTest.cc](../../../zdf/test/ZdfFloatTest.cc), use both a
+    In [ZdfFloatTest.cc](../../../zdf_db/test/ZdfFloatTest.cc), use both a
     known projection and one built by inspecting the saved schema. Read
     quantity then price in reversed index order. Exercise unequal
     capacities, type rejection before I/O, duplicate search keys,
@@ -1169,7 +1169,7 @@ together.
     only after the final owned runtime row and callback have gone away.
 
 18. **Exercise application shutdown.** In
-    [zdfexample.hh](../../../zdf/example/zdfexample.hh) and the affected
+    [zdfexample.hh](../../../zdf_db/example/zdfexample.hh) and the affected
     test drivers, use the existing Zdb down callback to stop admission,
     settle waiters once and drain active users before finalization.
     Inject backend errors during startup ID lookup, a catalog lookup and
@@ -1180,7 +1180,7 @@ together.
     for active applications. Cover ordinary missing data separately.
 
 19. **Update the projection and guides.** In
-    [zdfprojection.cc](../../../zdf/example/zdfprojection.cc), resolve
+    [zdfprojection.cc](../../../zdf_db/example/zdfprojection.cc), resolve
     sequence, price and quantity once and follow from sequence 20.
     Check the two output rows in price, quantity order. Update
     [zdf/README.md](../../../zdf/README.md) for the six tables, key-only
@@ -1189,7 +1189,7 @@ together.
     Show native and runtime subscribers sharing one frame.
     Include an unchanged native type using an explicit time provider.
     Replace old template examples.
-    Update [example/README.md](../../../zdf/example/README.md) with the
+    Update [example/README.md](../../../zdf_db/example/README.md) with the
     two declared timestamps and projection output. In
     [test/README.md](../../../zdf/test/README.md), document the split
     between isolated tests and the registered SQLite scenarios, including

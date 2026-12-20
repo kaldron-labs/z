@@ -10,7 +10,7 @@ The source inventory at `4a4c83ee` covered 501 tracked C++ translation units in 
 | --- | ---: | --- |
 | `zdash` | 1 | [ZdashTest.cc](../../../zdash/test/ZdashTest.cc#L50) |
 | `zdb` | 3 | [ZdbSagaTest.cc](../../../zdb/test/ZdbSagaTest.cc#L2721) |
-| `zdf` | 3 | [ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc#L102) |
+| `zdf` | 3 | [ZdfStoreTest.cc](../../../zdf_db/test/ZdfDBStoreTest.cc#L102) |
 | `zhttp` | 6 | [ZhttpH1HubTest.cc](../../../zhttp/test/ZhttpH1HubTest.cc#L17) |
 | `zquic` | 1 | [ZquicAPITest.cc](../../../zquic/test/ZquicAPITest.cc#L2770) |
 | `ztc` | 4 | [ZtcAgentTest.cc](../../../ztc/test/ZtcAgentTest.cc#L207) |
@@ -20,7 +20,7 @@ The source inventory at `4a4c83ee` covered 501 tracked C++ translation units in 
 | `zutcp` | 1 | [ZutcpAPITest.cc](../../../zutcp/test/ZutcpAPITest.cc#L400) |
 | `zws` | 1 | [ZwsH1HubTest.cc](../../../zws/test/ZwsH1HubTest.cc#L653) |
 
-- Raw stderr also bypasses the logger. `ZutcpAPITest` and `ZutcpRuntimeTest` print exceptions from expected rejections. `ZdfStatsTest` always dumps its tree to stderr. `ZpktDpdkInstanceTest` prints caught exceptions in some negative cases. [API test](../../../zutcp/test/ZutcpAPITest.cc#L196), [runtime test](../../../zutcp/test/ZutcpRuntimeTest.cc#L869), [statistics test](../../../zdf/test/ZdfStatsTest.cc#L15), [DPDK test](../../../zpkt/test/ZpktDpdkInstanceTest.cc#L109)
+- Raw stderr also bypasses the logger. `ZutcpAPITest` and `ZutcpRuntimeTest` print exceptions from expected rejections. `ZdfStatsTest` always dumps its tree to stderr. `ZpktDpdkInstanceTest` prints caught exceptions in some negative cases. [API test](../../../zutcp/test/ZutcpAPITest.cc#L196), [runtime test](../../../zutcp/test/ZutcpRuntimeTest.cc#L869), [statistics test](../../../zdf_db/test/ZdfStatsTest.cc#L15), [DPDK test](../../../zpkt/test/ZpktDpdkInstanceTest.cc#L109)
 - Six Zum runtime tests use `ZiLog::debugSink()` with no path. `ZiDebugSink` opens a working-directory `<program>.log.<pid>` file whenever the sink can be created. [Runtime identity test](../../../zum/test/ZumRuntimeIdentityTest.cc#L100), [sink initialization](../../../zi/src/ZiLog.cc#L407)
 - Another 27 integration and interop sources explicitly select `&2`. Their status depends on the invoking fixture. The telemetry direct driver writes the peer's diagnostics to `client.log` in its residue directory and then also forwards them to stderr. The gRPC interop runner pipes peer stderr to the runner. [Telemetry direct driver](../../../ztc/itest/ztcdirecttest#L101), [gRPC peer runner](../../../zgrpc/interop/peer-runner#L45)
 - Some wrappers already capture diagnostics and relay them only on failure but put the saved file in the test working directory. Examples include `go-suite.log` in MCP and `fixture.log` in FIX. [MCP Go runner](../../../zmcp/interop/run-go-tap.sh#L3), [FIX peer runner](../../../zfix/interop/run-peer-test.sh#L28)

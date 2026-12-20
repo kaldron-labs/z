@@ -58,7 +58,7 @@ template <typename Fn> static auto fixedType(int type, Fn fn)
 }
 
 template <typename T>
-inline bool valid(const ZfVArray &col, uint64_t rows)
+inline bool valid(const Zdf::VColumn &col, uint64_t rows)
 {
   if (!col.data.is<ZuSpan<T>>()) return false;
   auto span = col.data.p<ZuSpan<T>>();

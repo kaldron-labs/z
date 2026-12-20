@@ -15,8 +15,8 @@ Named type defaults are outside the inventory.
 | [zdb/src/Zdb.hh](../../../zdb/src/Zdb.hh#L2711) | 1 | 2711 |
 | [zdb/src/ZdbMemStore.hh](../../../zdb/src/ZdbMemStore.hh#L115) | 1 | 115 |
 | [zdb_pq/src/ZdbPQ.hh](../../../zdb_pq/src/ZdbPQ.hh#L608) | 3 | 608, 773, 933 |
-| [zdf/src/ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh#L693) | 4 | 693, 768, 795, 893 |
-| [zdf/src/ZdfStats.hh](../../../zdf/src/ZdfStats.hh#L140) | 1 | 140 |
+| [zdf/src/ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh#L693) | 4 | 693, 768, 795, 893 |
+| [zdf/src/ZdfStats.hh](../../../zdf_db/src/ZdfDBStats.hh#L140) | 1 | 140 |
 | [ze/src/ZePlatform.hh](../../../ze/src/ZePlatform.hh#L249) | 2 | 249, 257 |
 | [zf/src/ZfStruct.hh](../../../zf/src/ZfStruct.hh#L660) | 4 | 660, 707, 758, 801 |
 | [zfb/src/Zfb.hh](../../../zfb/src/Zfb.hh#L1869) | 7 | 1869, 1880, 1887, 1894, 1896, 2717, 2758 |

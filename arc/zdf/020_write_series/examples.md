@@ -23,7 +23,7 @@ Times are seconds after the frame epoch.
 | 5 | 20 | F | Append at the current tail | E D A B C F |
 
 The [importer](../../../zdf_pq/src/ZdfPq.cc#L350) looks up a rank only
-for times strictly earlier than the tail. The [series lookup](../../../zdf/src/ZdfSeries.hh#L702)
+for times strictly earlier than the tail. The [series lookup](../../../zdf_db/src/ZdfDBColumn.hh#L702)
 finds the first value greater than or equal to the key. A stable sort
 of the input would give a different answer. Splitting the batch between
 D and E must leave the answer unchanged. Repeat with A through C already
@@ -150,9 +150,9 @@ values, including an unsigned byte carried by a physical INT32. Export
 each normalized null and check the wire validity or definition level.
 
 Bind a native `Int64` source to an integer series declared as `Int32`
-and write 2³¹. A [bulk read](../../../zdf/README.md#reading-and-aligning-columns)
+and write 2³¹. A [bulk read](../../../zdf_db/README.md#reading-and-aligning-columns)
 must retain 2³¹. A subsequent projection into `Int32` must report the
-[read-side range error](../../../zdf/src/Zdf.cc#L253). Also try a text
+[read-side range error](../../../zdf_db/src/ZdfDBTable.cc#L253). Also try a text
 source for that integer series. Reject the incompatible binding before
 reading any values.
 
@@ -292,14 +292,14 @@ Use the time sequence above with an additional `UInt128` column. Give
 D the value 2¹²⁷ and all other rows the value 1. Expect A B C, an error
 on source row 3 at insertion rank 0 and no attempt to write E or F.
 Repeat with D at time 30 to exercise the append path. Check the
-[append guard](../../../zdf/src/Zdf.cc#L522) and the
-[insert preparation](../../../zdf/src/Zdf.cc#L599) against the same data.
+[append guard](../../../zdf_db/src/ZdfDBTable.cc#L522) and the
+[insert preparation](../../../zdf_db/src/ZdfDBTable.cc#L599) against the same data.
 
 Separately, inject a failure **after** a series has advanced. Compare
 individual series ends and writer state with the serial writer. A count
 of completed rows does not guarantee that the next row left no partial
 changes. Compare local save completion after writer stop separately from
-row acceptance. See [writer failure behavior](../../../zdf/README.md#writing-rows).
+row acceptance. See [writer failure behavior](../../../zdf_db/README.md#writing-rows).
 
 ## Batch lifetime and performance
 

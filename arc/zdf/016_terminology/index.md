@@ -8,7 +8,7 @@ An identifier or constant can be a field without being a series.
 
 ## Changes
 
-The [dataframe API](../../../zdf/src/Zdf.hh) still used relational names
+The [dataframe API](../../../zdf_db/src/ZdfDBTable.hh) still used relational names
 after the [projected tuple change](../015_projected_tuples/index.md).
 The names affected public declarations, callback and heap names, failure
 messages, examples, native and runtime fixtures, and the reading guide.
@@ -24,20 +24,20 @@ messages, examples, native and runtime fixtures, and the reading guide.
 | Row number in a standalone series | `offset` | Position of a value |
 
 Update source references and rebuild dependents. The [dataframe
-guide](../../../zdf/README.md#reading-tuples-and-series) shows the new
+guide](../../../zdf_db/README.md#reading-rows-and-columns) shows the new
 names and callback signatures. Earlier links to the reading and writing
-sections still work. The [projection example](../../../zdf/example/zdfprojection.cc)
+sections still work. The [projection example](../../../zdf_db/example/zdfprojection.cc)
 reads selected fields through the tuple schema.
 
 The [Parquet load test](../../../zdf_pq/test/ZdfPqLoadTest.cc) now uses
 `ReadSeries` and checks that the [writer](../../../zdf_pq/src/ZdfPqWrite.cc)
 reports the dataframe offset on export failure. The
-[CSV example](../../../zdf/example/zdfimport.cc) reports input record
+[CSV example](../../../zdf_db/example/zdfimport.cc) reports input record
 numbers for parse errors and prints `no tuples` for empty input.
 
 ## Boundaries
 
-The [storage schema](../../../zdf/src/ZdfSchema.hh) describes Zdb tables.
+The [storage schema](../../../zdf_db/src/ZdfDBSchema.hh) describes Zdb tables.
 Zdb rows include frame records, dictionary entries, block headers and
 payloads. A single payload can hold many series values. The changes
 preserve Zdb names, stored keys and formats. No data migration is needed.

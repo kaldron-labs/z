@@ -1,36 +1,41 @@
 # Zdf Parquet
 
-`ZdfPq` loads Parquet observations into a [Zdf store](../zdf/README.md)
-and exports a dataframe by key. The adapter uses [Zcomp](../zcomp/README.md)
+`ZdfPq` loads Parquet observations into a [ZdfDB table](../zdf_db/README.md)
+and exports an open table. The adapter uses [Zcomp](../zcomp/README.md)
 for Snappy, LZ4_RAW and Zstandard pages. The build selects all three
-plugins with `df_pq`. Pass the plugin directory as `libdir` when
-initializing the `Zdf::Store`. Compressed imports and exports use that
-directory. Uncompressed imports and exports can use an empty `libdir`.
+plugins with `df_pq`. Pass the codec plugin directory to each operation. Raw operations can
+use an empty directory.
 Only the interoperability tests need Apache Parquet C++.
 
 ## Load and save
 
 Include `<zof/ZdfPq.hh>` and pass a native `Zi::Path` to `ZdfPq::load`
 or `ZdfPq::save`. Keep the store open until the completion callback.
-Callbacks, including conversion diagnostics, may run on a frame shard.
+
+Supply a `ResolveFn` to load. With a null schema, look up the key. With
+a schema, use the supplied version, epoch and first-row values to open
+or create the table. Finish each request on the owning shard with the
+open table or a null reference. The importer keeps the borrowed schema
+and values alive through the request.
+Callbacks, including conversion diagnostics, may run on a table shard.
 After a writer is acquired, the loader reads and decodes pages on the
-current frame shard.
+current table shard.
 
 For load, set the namespace, application schema version, ID field and
-event-time field in `LoadOptions`. List any additional per-frame fields
+event-time field in `LoadOptions`. List any additional per-table fields
 in `constants`. The footer supplies the source field types and physical
 encodings. Column names resolve the application roles. The ID field
-selects a frame within the namespace, and the event time selects its
+selects a table within the namespace, and the event time selects its
 position. The loader decodes at most 32 rows into typed columns, stopping
 at the first page or row group boundary. It submits contiguous ranges
-for one key through `WriteSeries` and drains the writer before switching
+for one key through `WriteColumn` and drains the writer before switching
 keys. Every occurrence of a key must agree on its normalized constants.
 Input order matters. An observation matching the tail time appends. A
 late observation goes before the first time greater than or equal to it.
 
-New frames default to 2020-01-01 00:00:00 UTC. Set `LoadOptions::epoch`
-to a `ZuDateTime` to override that default. Existing frames use their stored epochs.
-Event times may equal the frame epoch. Every event time must be present,
+New tables default to 2020-01-01 00:00:00 UTC. Set `LoadOptions::epoch`
+to a `ZuDateTime` to override that default. Existing tables use their stored epochs.
+Event times may equal the table epoch. Every event time must be present,
 and Zdf clamps its offset to the inclusive range from zero through
 `INT64_MAX` nanoseconds. Each adjustment contributes to `clamped`.
 `LoadOptions::modes` takes one `Zdf::ConvMode` per footer column,
@@ -40,7 +45,7 @@ The mapping follows source ordinals even when stored fields are reordered.
 ### Load progress and restart
 
 The completion callback receives a `LoadReport`. Check `report.io.error`
-for failure. The shared `Zdf::DFIOContext` in `report.io` includes the
+for failure. The shared `Zdf::TblIOContext` in `report.io` includes the
 validated input count in `inRows`, fully accepted rows in `outRows` and
 the conversion counts described below. If a later page fails to decode,
 the loader keeps completed batches and reports the first fatal event.
@@ -51,32 +56,32 @@ saves through final drain. A failed drain can leave this count below
 `outRows`. Zdb owns backing-store durability.
 
 `report.issue` identifies the source path, row group, row, field and
-frame key when known. For delayed errors, check the block and field.
+table key when known. For delayed errors, check the block and field.
 Unknown rows and groups use `Zdf::MaxOffset` and `unsigned(-1)`.
 
-Each load starts at the current extent of each frame by default. For
-append-only input, record each frame's starting position on its shard
+Each load starts at the current extent of each table by default. For
+append-only input, record each table's starting position on its shard
 before the first attempt. Supply these same positions on every attempt,
-including the first. For a new frame use zero. Duplicate keys fail.
+including the first. For a new table use zero. Duplicate keys fail.
 
 ```cpp
-ZdfPq::LoadPosition start{frame->key(), frame->count()};
+ZdfPq::LoadPosition start{table->key(), table->count()};
 // Keep start with the application import record.
 options.positions.push(start);
-ZdfPq::load(path, store, ZuMv(options), done);
+ZdfPq::load(path, codecDir, resolve, ZuMv(options), done);
 ```
 
 After recovery, load the same file from the beginning with unchanged
-routing. Zdf skips covered positions independently for each series.
+routing. Zdf skips covered positions independently for each column.
 A complete replay reports full coverage in `outRows` and zero mutations.
 Late inserts change positions and cannot use this replay protocol.
 
 ### Save options and completion
 
-Save opens the specified frame key and uses its persisted Zdf schema,
-ID, constants, epoch and series. The frame can be created directly in Zdf
+Pass an open `ZmRef<ZdfDB::Table>` to save on its owning shard. Save uses its schema,
+ID, constants, epoch and column. The table can be created directly in Zdf
 or reopened in a process separate from the load. The completion callback receives a
-`Zdf::DFIOContext`.
+`Zdf::TblIOContext`.
 Frames without a declared ID field export the remaining native fields.
 Text IDs and constants use `String`. Parquet stores their UTF-8 bytes
 with an explicit length. The adapter does not accept `CString`.
@@ -85,8 +90,8 @@ Pass one conversion mode per emitted column, including IDs and constants.
 An empty array selects `Clamp` throughout. The default codec is Snappy.
 
 ```cpp
-ZdfPq::save(path, store, key, {}, done);
-ZdfPq::save(path, store, key, ZuMv(modes), done, ZdfPq::Compression::Raw);
+ZdfPq::save(path, codecDir, table, {}, done);
+ZdfPq::save(path, codecDir, table, ZuMv(modes), done, ZdfPq::Compression::Raw);
 ```
 
 For present integers outside the usable logical output range, `Clamp`
@@ -98,7 +103,7 @@ would collide with the signed 64-bit null sentinel. Clamping writes
 according to the actual result, including each occurrence of a repeated
 constant. Existing optional nulls remain
 absent and contribute nothing. Missing required values fail the save.
-The source frame stays unchanged.
+The source table stays unchanged.
 
 The codec applies to every chunk. Pass `Compression::Raw`, `Snappy`,
 `Lz4` or `Zstd`. Invalid selections fail before opening an output file.

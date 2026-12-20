@@ -14,14 +14,14 @@ standalone string series.
 
 Zdf will store each distinct label once within its dictionary and
 compress the sequence of integer codes with the existing
-[integer codec](../../../zdf/src/ZdfCompress.hh). A run of trades on the
+[integer codec](../../../zdf_db/src/ZdfDBCompress.hh). A run of trades on the
 same venue can then use the codec's run-length encoding. Readers receive
 the original text without an application-maintained lookup table.
 
 ## The Problem
 
 Zdf can store a string as a frame identifier or a frame constant.
-[DataFrame::describe](../../../zdf/src/Zdf.cc#L122) rejects a string
+[DataFrame::describe](../../../zdf_db/src/ZdfDBTable.cc#L122) rejects a string
 marked as a series. Applications that assign integer codes themselves
 must save the mapping, recover it after restart and keep it synchronized
 with every reader. If a code acquires a different meaning, an old trade
@@ -30,7 +30,7 @@ can appear to have executed on the wrong venue.
 Lifetime matters in both directions. An insertion can split a block
 containing references to older labels. A reader may still be using a
 label when a writer advances. Conversely, keeping every label ever
-seen in memory defeats [prefix retention](../../../zdf/README.md#retention-and-purge)
+seen in memory defeats [prefix retention](../../../zdf_db/README.md#retention-and-purge)
 when the workload continually introduces new labels.
 
 ## Goals
@@ -70,7 +70,7 @@ when the workload continually introduces new labels.
   outside its dictionary.
 - This work does not add atomic dataframe transactions or physical
   deletion of archived history. Existing [Zdf storage and caching
-  guarantees](../../../zdf/README.md#storage-and-caching) still apply.
+  guarantees](../../../zdf_db/README.md#storage-and-caching) still apply.
 
 ## Design decisions
 
@@ -115,7 +115,7 @@ the codes appear in order in the compressed stream.
 
 ### Application configuration
 
-Extend the existing [Zdf configuration](../../../zdf/src/ZdfStore.cc#L48)
+Extend the existing [Zdf configuration](../../../zdf_db/src/ZdfDBStore.cc#L48)
 read by `Store::dbCf`. Both settings sit beside `threads` on the
 configuration node passed to that function.
 
@@ -151,7 +151,7 @@ so the operator can raise it without changing any codes.
 
 Extend [SeriesType](../../../zdf/src/ZdfTypes.hh#L38) with `String = 9`.
 Reuse the integer block tables for codes and add
-one table, `zdf.dict`, through the same [Zdb registration path](../../../zdf/src/ZdfStore.cc#L56).
+one table, `zdf.dict`, through the same [Zdb registration path](../../../zdf_db/src/ZdfDBStore.cc#L56).
 
 | Field | Representation | Purpose |
 | --- | --- | --- |
@@ -159,7 +159,7 @@ one table, `zdf.dict`, through the same [Zdb registration path](../../../zdf/src
 | `code` | UInt32, second primary key field, ascending | Dense zero-based subscript. Allocate from the number of accepted entries. |
 | `text` | Zf String, immutable | Owned, length-delimited UTF-8 label. Compare exact bytes without case folding or normalization. |
 
-Use the [Zdf schema pattern](../../../zdf/src/ZdfSchema.hh#L63) with
+Use the [Zdf schema pattern](../../../zdf_db/src/ZdfDBSchema.hh#L63) with
 `ZfStruct`, the FB facet and `ZdbTableDerive`. One primary key suffices.
 There is no persisted reverse index, mutable next-code counter or
 dictionary ID column. A nonempty string always maps to a nonnegative
@@ -179,12 +179,12 @@ Charge each accepted entry once even if its observation never reaches a block.
 ### Opening a series
 
 Add `Store::openStringSeries<Create>` with the same shard, name and
-completion convention as [openTimeSeries](../../../zdf/src/ZdfStore.hh#L185).
+completion convention as [openTimeSeries](../../../zdf_db/src/ZdfDBStore.hh#L185).
 Reject reserved standalone names and type mismatches. In a frame use the
 existing component ID, position, shard and logical start. A key-only
 reopen reconstructs the string field from the stored schema.
 
-Use the existing [standalone series](../../../zdf/README.md#standalone-series)
+Use the existing [standalone series](../../../zdf_db/README.md#standalone-columns)
 lifecycle. Callers wait for creation to finish and share the returned
 series reference while the series is in use. They release it before
 reopening the same series. A reopen rebuilds the dictionary from Zdb.
@@ -197,7 +197,7 @@ Start at code zero inclusive, then resume strictly after the previous
 page's last key. Own the bytes before leaving each query callback.
 Build private state in scan order, and publish it only on the owning
 shard after checking database activity, store generation and the series
-row, as in [openEnd](../../../zdf/src/ZdfStore.hh#L295). Never modify a
+row, as in [openEnd](../../../zdf_db/src/ZdfDBStore.hh#L295). Never modify a
 published dictionary on the store worker. Stop on a code gap, duplicate
 text, empty entry or exceeded limit. Release partial state and complete
 the open once on failure. Load the normal block index and
@@ -212,9 +212,9 @@ needs no dictionary I/O. For a miss, own the bytes, assign the candidate
 code and use [Zdb's shard-local insert](../../../zdb/src/Zdb.hh#L1327).
 Only publish the entry and use its code after local commit acceptance.
 Do this before calling the integer writer, which can roll over and
-[save a block](../../../zdf/src/ZdfSeries.hh#L1520) within the call.
+[save a block](../../../zdf_db/src/ZdfDBColumn.hh#L1520) within the call.
 
-For dataframe appends, extend the [checked-field path](../../../zdf/src/Zdf.cc#L472).
+For dataframe appends, extend the [checked-field path](../../../zdf_db/src/ZdfDBTable.cc#L472).
 Route native string schemas through it at compile time so the unrolled
 numeric path never instantiates a numeric conversion for a string.
 
@@ -224,7 +224,7 @@ numeric path never instantiates a numeric conversion for a string.
    advancing any series. Recheck stop and activation after user callbacks.
 2. Submit all missing entries, one per affected series. An application
    limit error names the field, row and limit. A rejected local insert
-   uses the existing [save failure path](../../../zdf/src/ZdfStore.hh#L270)
+   uses the existing [save failure path](../../../zdf_db/src/ZdfDBStore.hh#L270)
    with a dictionary-specific event. Never append a rejected code.
    Earlier accepted entries retain their codes. They can be reused.
 3. Pass prepared codes to the existing integer writers. Populate live
@@ -232,12 +232,12 @@ numeric path never instantiates a numeric conversion for a string.
    pointers. Preserve existing handling of partial block-save failures.
    Release guards and staging on every completion path.
 
-For [positional inserts](../../../zdf/src/Zdf.cc#L630), own new text before
+For [positional inserts](../../../zdf_db/src/ZdfDBTable.cc#L630), own new text before
 control can return to the caller. Finish retention, rank, neighboring
 index and budget checks for every field before submitting entries.
 Resolve the codes before the first column mutation. A null inside an
 implicit prefix extends it. A present label materializes the required
-null gap. Reuse [integer block splicing](../../../zdf/src/ZdfBlk.hh#L104)
+null gap. Reuse [integer block splicing](../../../zdf_db/src/ZdfDBBlk.hh#L104)
 for the physical code, so moving or splitting a block never rewrites
 its dictionary. Preserve the existing catalog update and follower
 rewind sequence. Reentrant writes cannot reuse in-flight staging.
@@ -257,10 +257,10 @@ Callers must avoid reopens that instantiate a duplicate live series.
   `Delta` and `Delta2` for strings. Assignment order cannot provide
   lexical lower bounds. Numeric and time columns still select rows.
 - Append `ZuCSpan` and `ZuSpan<ZuCSpan>` at matching positions in
-  [ColumnValue and ColumnBuffer](../../../zdf/src/ZdfRead.hh#L33).
+  [ColumnValue and ColumnBuffer](../../../zdf_db/src/ZdfDBRead.hh#L33).
   Extend `ReadBatch`, `RowView::string`, codec dispatch and binding
   getters and setters together. Keep typed destination length and
-  selection checks. Use the existing [range join](../../../zdf/src/ZdfRead.cc#L168)
+  selection checks. Use the existing [range join](../../../zdf_db/src/ZdfDBRead.cc#L168)
   for common retained bounds, late-start nulls and one completion.
 - Decode bounded groups of codes with the integer reader and reuse
   its cursor. Translate directly into the caller's span slots. Use
@@ -414,7 +414,7 @@ dependent builds for the final handoff.
    invalidation and notification for both standalone and frame owners.
 5. **Open a standalone series.** In `zdf/src/ZdfStore.hh` route
    `openStringSeries<Create>` through the existing
-   [find or create path](../../../zdf/src/ZdfStore.hh#L143).
+   [find or create path](../../../zdf_db/src/ZdfDBStore.hh#L143).
    A find-only miss returns an empty handle and leaves the catalog
    unchanged. In `zdf/src/ZdfString.cc` complete the open once the
    dictionary and block index are ready. On failure discard partial
@@ -521,7 +521,7 @@ the process boundary. Compare used dictionary text bytes, entry counts,
 allocator high-water marks and code payload sizes over equal-length
 repeated, alternating and all-distinct samples. Sum actual stored
 payloads and serialized metadata separately. The existing
-[length estimate](../../../zdf/src/ZdfSeries.hh#L562) rounds earlier
+[length estimate](../../../zdf_db/src/ZdfDBColumn.hh#L562) rounds earlier
 blocks up to 4 KiB and cannot establish the compression ratio. Confirm
 that repeated labels use one entry and a smaller total than repeated
 text on a long run. Report the all-distinct overhead explicitly.

@@ -167,6 +167,9 @@ build for comparisons with the same upstream revisions.
 
 ## ZdfArrow IPC tests
 
+The round trip with a stored table runs in the `zdf_db` unit suite.
+The Arrow suite exercises IPC without a store.
+
 Select `--test-modules zdf_arrow` for batches, conversions, dictionaries and
 IPC framing. Select `--integration-modules zdf_arrow` for codec loading,
 ownership and shared-memory tests. The codec test receives the build-tree

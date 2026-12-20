@@ -32,7 +32,7 @@ and backward compatibility. The rebuild remains required.
 * **Discrepancy** The plan specifies one completion without saying where an invalid choice completes.
 * **Rationale** An inline callback can re-enter the caller during submission.
 * **AI suggestion** PROPOSE FIX
-* **Justification** The current [open path](../../../zdf/src/ZdfStore.cc#L1067-L1084) already routes work to a frame shard. [Store](../../../zdf/src/ZdfStore.hh#L53-L78) exposes the matching dispatch and verification APIs. Preserving that execution context avoids a second callback convention.
+* **Justification** The current [open path](../../../zdf_db/src/ZdfDBStore.cc#L1067-L1084) already routes work to a frame shard. [Store](../../../zdf_db/src/ZdfDBStore.hh#L53-L78) exposes the matching dispatch and verification APIs. Preserving that execution context avoids a second callback convention.
 * **Proposed edit** Append to step 8 and state the same guarantee in the header.
 
 On an invalid choice, use `store.run(store.shard(key), …)` to deliver one `SaveResult` error on the frame shard. Move `done` into that work item and return before opening the frame or creating a file. In step 10, submit from the test thread and record `store.invoked(shard)` inside the existing error callback. Check it after shutdown.

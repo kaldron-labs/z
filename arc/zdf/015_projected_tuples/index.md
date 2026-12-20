@@ -3,18 +3,18 @@
 The dataframe callbacks for `follow`, `followBy` and `followTime` now take
 a `const ZfVTuple &` after the control and offset. Rebuild callers and
 read selected fields through the tuple's own schema. The
-[projection example](../../../zdf/example/zdfprojection.cc) selects price
+[projection example](../../../zdf_db/example/zdfprojection.cc) selects price
 and quantity from a trade and reads them as `Float` and `UInt64`.
 
-[FollowCtrl](../../../zdf/src/ZdfRead.cc) builds the projection once per
+[FollowCtrl](../../../zdf_db/src/ZdfDBRead.cc) builds the projection once per
 subscription. Each selected field needs a distinct name. The schema keeps
-the requested order and field types. The [field mapping](../../../zdf/src/Zdf.cc)
+the requested order and field types. The [field mapping](../../../zdf_db/src/ZdfDBTable.cc)
 populates the destination from either the historical batch or live values.
 The tuple owns its string fields and lives for the callback. Readers
 continue to populate their native object or runtime tuple directly.
 Individual series still deliver scalar values.
 
-The [dataframe guide](../../../zdf/README.md#reading-tuples-and-series)
+The [dataframe guide](../../../zdf_db/README.md#reading-rows-and-columns)
 describes the callback and the separate bulk series buffers. The new
 tuple contract also applies to future direct text and byte fields.
 

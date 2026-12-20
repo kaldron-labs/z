@@ -63,8 +63,8 @@ the order and source coordinates of remaining diagnostics.
 **Storage and projection have different limits.** Bind integer inputs
 against signed `int128_t` storage. An `Int64` value of 2³¹ can be written
 to an integer series declared as `Int32`. A bulk read returns 2³¹, while
-an [`Int32` projection](../../../zdf/src/Zdf.cc#L253) fails. Keep this
-write rule separate from [catalog compatibility](../../../zdf/src/ZdfStore.cc#L714).
+an [`Int32` projection](../../../zdf_db/src/ZdfDBTable.cc#L253) fails. Keep this
+write rule separate from [catalog compatibility](../../../zdf_db/src/ZdfDBStore.cc#L714).
 
 **Proposed division of work**
 
@@ -107,7 +107,7 @@ physical offsets 7, 2 and 6 all identify logical row 7.
 **The last series in the frame's append order triggers full tuples.**
 Even a projection omitting that series waits for it. For `follow()`,
 `followBy()` and `followTime()`, the [last-series trigger](live_readers.md#q2--the-last-series-triggers-tuple-delivery)
-keeps [completed tuple delivery](../../../zdf/README.md#writing-tuples).
+keeps [completed tuple delivery](../../../zdf_db/README.md#writing-rows).
 Record the signal with the frame write. Deliver once after the writer
 accepts the row and clears its writing state so a callback can append
 again. Keep earlier direct values in the writer's row storage through
@@ -133,14 +133,14 @@ and asynchronous waits. See the [reader examples](examples.md#followers-skip-lat
 
 ### Live reader review
 
-**Two cases can misalign rows.** A [historical join](../../../zdf/src/ZdfRead.cc#L191)
+**Two cases can misalign rows.** A [historical join](../../../zdf_db/src/ZdfDBRead.cc#L191)
 can copy one column before an edit and another after it. Counts and pins
 can still pass. Test a delayed column across a block split or a change of
 series start. Compare starts and insertion counts before and after the
 join. Drain and retry an affected range as a unit after the edit settles.
 Propagate failure or cancellation. Keep locks out of asynchronous waits.
 
-A [buffered range](../../../zdf/src/ZdfRead.cc#L607) assumes consecutive
+A [buffered range](../../../zdf_db/src/ZdfDBRead.cc#L607) assumes consecutive
 offsets. If C at 2 is pending when D and E are inserted, finish the old
 range at its recorded offsets before adding F at 5. This can shorten
 batches. The insert itself stays silent. Check pause and stop before a
@@ -149,18 +149,18 @@ number of buffered values.
 
 **Approved responses to the remaining review findings**
 
-* The [index update](../../../zdf/src/ZdfSeries.hh#L1406) precedes a
+* The [index update](../../../zdf_db/src/ZdfDBColumn.hh#L1406) precedes a
   fallible writer reload. Publish the counter increment at successful
   edit completion before another write can start. Rejection preserves
   the old position. A failed reload closes the affected handle. Check
   pause, stop and reopen on both paths.
-* Have [`offset()`](../../../zdf/src/ZdfSeries.hh#L156) report the effective
-  live position without decoding. Preserve a [pending lower bound](../../../zdf/src/ZdfSeries.hh#L2379)
+* Have [`offset()`](../../../zdf_db/src/ZdfDBColumn.hh#L156) report the effective
+  live position without decoding. Preserve a [pending lower bound](../../../zdf_db/src/ZdfDBColumn.hh#L2379)
   when discarding a stale decoder. A saved offset is a position. Pause
   after A, then insert X before A. Historical resume at position 1 can
   deliver A again. Exactly-once delivery covers uninterrupted live
   reading of matching appends.
-* Share scratch per observation across the [reader traversal](../../../zdf/src/ZdfSeries.hh#L1621).
+* Share scratch per observation across the [reader traversal](../../../zdf_db/src/ZdfDBColumn.hh#L1621).
   Advance each recipient before its callback. Test nested appends and
   removal of another reader. Migrate scalar and bulk callers, tests and
   documentation together. Replace `own()` with a copy during the callback.
@@ -179,14 +179,14 @@ source field slot. For example, a frame with series `time` and `size`
 can bind to a source with fields `size`, `id`, `time` in that order.
 Bind series 0 to slot 2 and series 1 to slot 0. The adapter uses slot 1
 to select the frame. The writer takes its codec, epoch and index rules
-from the frame. Keep the [existing compatibility check](../../../zdf/src/Zdf.cc#L204)
+from the frame. Keep the [existing compatibility check](../../../zdf_db/src/ZdfDBTable.cc#L204)
 for opening a frame and bind source conversions separately.
 
 | Operation on one frame shard | Proposed behavior |
 | --- | --- |
-| Acquire | Supply the source schema and one binding per destination series. Keep the resolved accessors with the [frame writer](../../../zdf/src/Zdf.hh#L411). |
+| Acquire | Supply the source schema and one binding per destination series. Keep the resolved accessors with the [frame writer](../../../zdf_db/src/ZdfDBTable.hh#L411). |
 | Append a range | Supply the batch object, first source row and count. Check that every bound column covers the range before the first write. Consume each row directly from the views in source order. |
-| Insert one row | Supply the same batch, source row and destination rank. Reuse the [existing insertion checks](../../../zdf/src/Zdf.cc#L805) and wait for completion before consuming the next row. |
+| Insert one row | Supply the same batch, source row and destination rank. Reuse the [existing insertion checks](../../../zdf_db/src/ZdfDBTable.cc#L805) and wait for completion before consuming the next row. |
 | Complete | Report the number of fully accepted rows in this submission. On failure include the first failing source position, field and frame rank when known, and the original event. Release all input borrows before invoking the callback. |
 | Stop | Drain the writer on a frame change, end of input or fatal failure. Preserve the importer's [local save accounting](../../../zdf_pq/src/ZdfPq.cc#L425). |
 
@@ -203,7 +203,7 @@ This design removes tuple filling while retaining one writer's
 validation, insertion, follower notifications and stop handling. A later
 decode error must leave earlier rows and diagnostics observable in serial
 order. Preserve the first structured error, input position and frame offset
-when known. A [partial append](../../../zdf/README.md#writing-rows) can advance
+when known. A [partial append](../../../zdf_db/README.md#writing-rows) can advance
 individual series. Avoid automatic replay. Keep submission, buffer release
 and [local save completion](../../../zdf_pq/README.md#load-and-save) distinct.
 
@@ -212,8 +212,8 @@ and [local save completion](../../../zdf_pq/README.md#load-and-save) distinct.
 * **Agreed goals** include format-independent native-width input, one
   compatibility decision per binding and serial results for the same
   normalized input. Reject non-null `UInt128` above 2¹²⁷−1 before any series
-  advances for that row, on [append](../../../zdf/src/Zdf.cc#L521)
-  and [insert](../../../zdf/src/Zdf.cc#L604).
+  advances for that row, on [append](../../../zdf_db/src/ZdfDBTable.cc#L521)
+  and [insert](../../../zdf_db/src/ZdfDBTable.cc#L604).
 * **Proposed exclusions** include catalog or codec changes, transactional
   rollback and implementing an [Arrow adapter](../../../zdf_arrow/src/ZdfArrow.hh#L119)
   in the first stage.

@@ -46,6 +46,6 @@ scripts/zverify --json zdf zdf_pq zcomp zdb zdb_sl \
 git diff --check
 ```
 
-The [example guide](../../../zdf/example/README.md) gives the output
+The [example guide](../../../zdf_db/example/README.md) gives the output
 fixtures. The [Zdf test guide](../../../zdf/test/README.md) describes the
 plugin directory, storage measurements and installed consumer commands.

@@ -20,7 +20,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [1051–1062](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [1073–1077](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple)
 - **Discrepancy** — A successful insert into an implicit prefix can leave a stale series start when a later field fails.
-- **Rationale** — In the [prefix case](examples.md#one-row-three-different-series-offsets), the start must move from 4 to 1 while the physical count grows from 2 to 6. [Apply](../../../zdf/src/Zdf.cc#L857) stages starts, [catalog save](../../../zdf/src/Zdf.cc#L792) follows all fields, and [finish](../../../zdf/src/Zdf.cc#L895) publishes them only on success. The old start yields 10. The retry rule permits 6 or 7.
+- **Rationale** — In the [prefix case](examples.md#one-row-three-different-series-offsets), the start must move from 4 to 1 while the physical count grows from 2 to 6. [Apply](../../../zdf_db/src/ZdfDBTable.cc#L857) stages starts, [catalog save](../../../zdf_db/src/ZdfDBTable.cc#L792) follows all fields, and [finish](../../../zdf_db/src/ZdfDBTable.cc#L895) publishes them only on success. The old start yields 10. The retry rule permits 6 or 7.
 - **Resolved in** — [Step 3](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple)
 - **Author clarification** — Staging start changes until the whole tuple succeeds causes the stale start. Removing that staging simplifies insertion and leaves the logical-end retry rule unchanged.
 - **Review recommendation** — In step 3, remove the tuple-wide staging of starts in `DFWriter::Insert`. Update each affected series' start as part of completing its prefix edit. For an implicit null, advancing the start by one completes the edit. For a materialized gap, set the start to the insertion rank when the physical insert succeeds. Use the existing catalog update to persist the frame's current starts before reporting a retryable outcome. A later field failure leaves completed edits intact. Preserve the original error and use the storage failure path if the catalog update fails.
@@ -30,7 +30,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [1031–1039](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [1053–1061](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [1102–1107](plan.md#4-decode-parquet-columns-and-feed-one-frame-at-a-time), [1119–1125](plan.md#4-decode-parquet-columns-and-feed-one-frame-at-a-time)
 - **Discrepancy** — Parquet releases the failed writer. The only specified retry entry point needs the original handle.
-- **Rationale** — [Same-handle retry, line 716](plan.md#bulk-write-context) cannot restore the [saved snapshot, line 773](plan.md#load-parquet-columns) on a new writer. [DataFrame::write](../../../zdf/src/Zdf.cc#L343) checks equal ends before allocation.
+- **Rationale** — [Same-handle retry, line 716](plan.md#bulk-write-context) cannot restore the [saved snapshot, line 773](plan.md#load-parquet-columns) on a new writer. [DataFrame::write](../../../zdf_db/src/ZdfDBTable.cc#L343) checks equal ends before allocation.
 - **Resolved in** — [Recovery](plan.md#stop-on-failure-and-resume-at-the-original-position), [Step 3](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [Step 4](plan.md#4-decode-parquet-columns-and-feed-one-frame-at-a-time)
 - **Justification** — The loader has to identify the interrupted operation before an ordinary writer can be created.
 - **Review recommendation** — Add a recovery overload for bulk writer acquisition taking the schema, bindings and retained `DFWriteContext` before the usual end check. Match the original frame key, schema version and layout, validate the failed group and row, rank and ends, and allow only the interrupted tuple first. On a new load rebase the input to the requested suffix. Carry the original rank and pre-row count through repeated failure. Exclude prior accepted rows from new totals. Test fresh load after releasing the original writer on partial append and insert, including a mismatched frame.
@@ -39,7 +39,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [978–985](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [1017–1022](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [1146–1149](plan.md#5-apply-the-common-export-rules-to-parquet-saves), [1163–1172](plan.md#5-apply-the-common-export-rules-to-parquet-saves)
 - **Discrepancy** — The listed files include the tests, but their specific standalone direct read and obsolete save calls survive the instructions.
-- **Rationale** — [ZdfStoreTest](../../../zdf/test/ZdfStoreTest.cc#L1211) still supplies `CArray[1]` and calls `own()`. [ZdfPqLoadTest](../../../zdf_pq/test/ZdfPqLoadTest.cc#L252) uses a four-argument save and `SaveResult`. Each breaks a required unit target.
+- **Rationale** — [ZdfStoreTest](../../../zdf_db/test/ZdfDBStoreTest.cc#L1211) still supplies `CArray[1]` and calls `own()`. [ZdfPqLoadTest](../../../zdf_pq/test/ZdfPqLoadTest.cc#L252) uses a four-argument save and `SaveResult`. Each breaks a required unit target.
 - **Resolved in** — [Step 2](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [Step 4](plan.md#4-decode-parquet-columns-and-feed-one-frame-at-a-time), [Step 5](plan.md#5-apply-the-common-export-rules-to-parquet-saves)
 - **Justification** — Both old interfaces disappear in the planned build. An explicit change at each call site protects the existing test coverage.
 - **Review recommendation** — Add `zdf/test/ZdfStoreTest.cc` to step 2. Supply `ZuCSpan` slots, copy bytes during the callback and compare the owned bytes afterwards. In step 4 change the [frame read](../../../zdf_pq/test/ZdfPqLoadTest.cc#L120) to `DFReaderContext` and the [explicit epoch](../../../zdf_pq/test/ZdfPqLoadTest.cc#L274) to `ZuDateTime`. In step 5 pass an explicit mode to `save` and inspect `DFIOContext::error` for each unsupported field.
@@ -48,7 +48,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [1051–1062](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [1072–1077](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple)
 - **Discrepancy** — A completed gap edit can be mistaken for an invalid logical end because starts are published only after the whole row.
-- **Rationale** — [Insert::finish](../../../zdf/src/Zdf.cc#L900) installs staged starts only on success. The completed example column has six physical rows and needs start 1 before the next end check.
+- **Rationale** — [Insert::finish](../../../zdf_db/src/ZdfDBTable.cc#L900) installs staged starts only on success. The completed example column has six physical rows and needs start 1 before the next end check.
 - **Resolved in** — [Step 3](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple)
 - **Justification** — An in-memory change alone would leave the next writer reading stale catalog coordinates.
 - **Review recommendation** — Apply readiness-1-1 once. Check the catalog and in-memory starts before drain completion, after reopening and after a second interrupted attempt. Require an unchanged physical count for the implicit-null case.
@@ -57,7 +57,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [978–993](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [1017–1022](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits)
 - **Discrepancy** — With direct `ReadValue` changed to the span `Value`, standalone reads select the path that dereferences a null pin argument. A direct store test also retains the old slot type.
-- **Rationale** — [Series::read](../../../zdf/src/ZdfSeries.hh#L649) passes null. [read_](../../../zdf/src/ZdfSeries.hh#L695) chooses `*pins` by type. The [caller](../../../zdf/test/ZdfStoreTest.cc#L1211) still uses `own()`.
+- **Rationale** — [Series::read](../../../zdf_db/src/ZdfDBColumn.hh#L649) passes null. [read_](../../../zdf_db/src/ZdfDBColumn.hh#L695) chooses `*pins` by type. The [caller](../../../zdf_db/test/ZdfDBStoreTest.cc#L1211) still uses `own()`.
 - **Resolved in** — [Step 2](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits)
 - **Justification** — The old type distinction protected a pointer dereference. Standalone and joined reads need valid, explicit owners once their slot types converge.
 - **Review recommendation** — Alongside readiness-1-3, change step 2 to select the delivery owner explicitly. For standalone reads the operation owns a bounded batch of bytes, offsets and validation pins through callback return or cancelled-fill drain. Joined reads supply the join’s owner. Remove dispatch by equality of slot types and test both paths with raw and compressed payloads.
@@ -84,7 +84,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [994–1002](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [1051–1062](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple)
 - **Discrepancy** — A new or restarted historical join may observe stable but misaligned columns between a failed insertion and its repair.
-- **Rationale** — [ReadJoin](../../../zdf/src/ZdfRead.cc#L238) clips to the shortest end. After a partial insert, D A B C and A B C can yield the tuple D/A. The starts and insertion counters can remain unchanged throughout this read.
+- **Rationale** — [ReadJoin](../../../zdf_db/src/ZdfDBRead.cc#L238) clips to the shortest end. After a partial insert, D A B C and A B C can yield the tuple D/A. The starts and insertion counters can remain unchanged throughout this read.
 - **Resolved in** — [Read guard](plan.md#deliver-aligned-values-to-readers), [Step 2](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits)
 - **Justification** — A second snapshot detects changes during a read. A partial insertion can stay unchanged for the entire read.
 - **Review recommendation** — Block publication by dataframe joins, indexed reads, scans and historical replay during an unresolved partial insertion. On a failed edit fail pending undelivered joins and reject new joined reads with a repair-required error. Retain the guard after final stop and check alignment on reopen. Clear it only when all ends and starts are consistent. Preserve standalone series delivery. Test a pending join, new join during drain, abandoned writer, reopened frame and successful repair.
@@ -128,7 +128,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [1031–1045](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [1053–1062](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [1102–1106](plan.md#4-decode-parquet-columns-and-feed-one-frame-at-a-time), [1119–1125](plan.md#4-decode-parquet-columns-and-feed-one-frame-at-a-time)
 - **Discrepancy** — A copied context lacks an acquisition path for a second load after the original writer drains.
-- **Rationale** — [Ordinary admission](../../../zdf/src/Zdf.cc#L341) occurs before writer construction. [Importer drain](../../../zdf_pq/src/ZdfPq.cc#L425) releases its handle.
+- **Rationale** — [Ordinary admission](../../../zdf_db/src/ZdfDBTable.cc#L341) occurs before writer construction. [Importer drain](../../../zdf_pq/src/ZdfPq.cc#L425) releases its handle.
 - **Resolved in** — [Recovery](plan.md#stop-on-failure-and-resume-at-the-original-position), [Step 3](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple), [Step 4](plan.md#4-decode-parquet-columns-and-feed-one-frame-at-a-time)
 - **Justification** — Validating frame and source identity before mutation keeps the special admission path specific to recovery.
 - **Review recommendation** — Apply readiness-1-2. Specify `DataFrame::recover(schema, bindings, savedContext, ready, error)` on the selected frame shard. Match the saved source identity and frame before calling it. A fresh load reports suffix progress only.
@@ -137,7 +137,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [925–931](plan.md#1-align-native-fields-projections-and-the-serial-reference), [956–960](plan.md#1-align-native-fields-projections-and-the-serial-reference), [1034–1045](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple)
 - **Discrepancy** — Catalog compatibility, write conversion and read projection require different checks. The new path also needs safe text termination.
-- **Rationale** — [Mapping](../../../zdf/src/Zdf.cc#L272) uses [exact field compatibility](../../../zdf/src/Zdf.cc#L204). That rejects the [wider source example, line 142](examples.md#apply-native-nulls-before-widening). The [CString setter](../../../zf/src/ZfStruct.hh#L2071) requires a terminated value.
+- **Rationale** — [Mapping](../../../zdf_db/src/ZdfDBTable.cc#L272) uses [exact field compatibility](../../../zdf_db/src/ZdfDBTable.cc#L204). That rejects the [wider source example, line 142](examples.md#apply-native-nulls-before-widening). The [CString setter](../../../zf/src/ZfStruct.hh#L2071) requires a terminated value.
 - **Resolved in** — [Step 1](plan.md#1-align-native-fields-projections-and-the-serial-reference)
 - **Justification** — The implementation needs explicit conversion pairs while preserving frame-open validation.
 - **Resolution** — The step 1 mapping table keeps catalog matching exact. Bind integer sources after sentinel and storage checks, apply the `UInt8Vec` to `Bool` rule and use `String` for text under Q17. Reject unsupported pairs before reading values.
@@ -146,7 +146,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [994–1008](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [1051–1062](plan.md#3-submit-bound-columns-and-resume-a-failed-tuple)
 - **Discrepancy** — An inactive edit flag does not guarantee that the dataframe is aligned.
-- **Rationale** — [Failure cleanup](../../../zdf/src/Zdf.cc#L895) lowers the flag. A [shortest-end read](../../../zdf/src/ZdfRead.cc#L237) can then combine values from different tuples if the writer remains recoverable.
+- **Rationale** — [Failure cleanup](../../../zdf_db/src/ZdfDBTable.cc#L895) lowers the flag. A [shortest-end read](../../../zdf_db/src/ZdfDBRead.cc#L237) can then combine values from different tuples if the writer remains recoverable.
 - **Resolved in** — [Read guard](plan.md#deliver-aligned-values-to-readers), [Step 2](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits)
 - **Justification** — A guard shared by all projections prevents a failed insert from exposing a mixed tuple even after an edit flag clears.
 - **Review recommendation** — Apply readiness-1-4. Verify a pending and a new read during the interval between partial failure and retry. Include a projection that omits the incomplete series.
@@ -173,7 +173,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [1219–1222](plan.md#verification-plan)
 - **Discrepancy** — The verification procedure omits the plugin-enabled installed run.
-- **Rationale** — The [consumer](../../../packaging/tests/storage/df.cc#L142) skips compressed cases with an empty path. The [test README, line 163](../../../zdf/test/README.md#direct-text-and-bytes) specifies two environments per discovery method.
+- **Rationale** — The [consumer](../../../packaging/tests/storage/df_db.cc#L142) skips compressed cases with an empty path. The [test README, line 163](../../../zdf_db/test/README.md#direct-text-and-bytes) specifies two environments per discovery method.
 - **Resolved in** — [Verification](plan.md#verification-plan)
 - **Justification** — Both plugin discovery and raw operation require a separate process in each configuration.
 - **Review recommendation** — Apply style-1-2 and readiness-1-9 as one replacement. Require all four runs to pass.
@@ -182,7 +182,7 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [986–993](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [1199–1207](plan.md#verification-plan), [1227–1236](plan.md#verification-plan)
 - **Discrepancy** — The two public limits lack configuration keys, ranges and a reproducible rule for choosing defaults. The build guidance leaves the timing environment ambiguous.
-- **Rationale** — [StoreCf](../../../zdf/src/ZdfStore.cc#L60) and [Store::init](../../../zdf/src/ZdfStore.cc#L109) carry dictionary limits. The [reader rules](live_readers.md#resolution-3--bulk-string-and-bytes-reads) call for measured defaults. The selected build is Debug.
+- **Rationale** — [StoreCf](../../../zdf_db/src/ZdfDBStore.cc#L60) and [Store::init](../../../zdf_db/src/ZdfDBStore.cc#L109) carry dictionary limits. The [reader rules](live_readers.md#resolution-3--bulk-string-and-bytes-reads) call for measured defaults. The selected build is Debug.
 - **Resolved in** — [Step 2](plan.md#2-make-live-delivery-and-historical-reads-safe-across-edits), [Verification](plan.md#verification-plan)
 - **Justification** — A named, reproducible workload makes a measured default testable without reconfiguring the build.
 - **Review recommendation** — In step 2 propose `readBytes` in 1…UINT64_MAX and `readFills` in 1…UINT32_MAX per shard. Reuse the wide checked configuration parser and pass both through `Store::dbCf` and `Store::init`. With explicit test limits, measure peak charged bytes including descriptors and simultaneous fills for two concurrent 1,024-row reads of 32 distinct direct columns with 4,093-byte values, plus the narrow and cancellation cases. Use the maximum observed requirements as candidate defaults, record exact values and require success at the limit and a drained error one unit below. Apply style-1-6 for timing. The sizing inputs are proposals. No defaults have been measured.
@@ -200,10 +200,10 @@ Q16 and step 4 cover input. Step 5 adds the requested dictionary output.
 
 - **Affected scope** — [1218–1222](plan.md#verification-plan)
 - **Discrepancy** — The proposed installed SDK runs leave `ZDF_LIBDIR` unset and then claim to verify plugin resolution.
-- **Rationale** — The [consumer](../../../packaging/tests/storage/df.cc#L98) uses only Raw when [the variable is unset](../../../packaging/tests/storage/df.cc#L142). An installation missing every compression plugin could pass.
+- **Rationale** — The [consumer](../../../packaging/tests/storage/df_db.cc#L98) uses only Raw when [the variable is unset](../../../packaging/tests/storage/df_db.cc#L142). An installation missing every compression plugin could pass.
 - **Resolved in** — [Verification](plan.md#verification-plan)
 - **Justification** — CALIBRATE. The verification claim requires executing compressed paths.
-- **Review recommendation** — Replace the SDK run instructions with “For both CMake discovery and pkg-config, build `df` and run `ctest -R '^installed-df$'` twice in separate processes. First unset `ZDF_LIBDIR` for Raw. Then set it to the installed plugin directory and verify compressed round trips. For pkg-config put the prefix’s pkg-config directory on `PKG_CONFIG_PATH`.” Follow the [SDK test instructions, line 163](../../../zdf/test/README.md#direct-text-and-bytes).
+- **Review recommendation** — Replace the SDK run instructions with “For both CMake discovery and pkg-config, build `df` and run `ctest -R '^installed-df$'` twice in separate processes. First unset `ZDF_LIBDIR` for Raw. Then set it to the installed plugin directory and verify compressed round trips. For pkg-config put the prefix’s pkg-config directory on `PKG_CONFIG_PATH`.” Follow the [SDK test instructions, line 163](../../../zdf_db/test/README.md#direct-text-and-bytes).
 
 ### readiness-1-9 · Use the SDK build target and CTest name [egm-implementation-readiness] — Nit
 

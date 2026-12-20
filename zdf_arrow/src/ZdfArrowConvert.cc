@@ -60,7 +60,7 @@ Result<Buffer> readValidity(BodyReader &body, uint64_t nulls)
 }
 
 template <typename T>
-static T *install(ZfVArray &column, uint64_t rows, Allocation dst)
+static T *install(Zdf::VColumn &column, uint64_t rows, Allocation dst)
 {
   auto data = reinterpret_cast<T *>(dst.bytes.data());
   column.owner = ZuMv(dst.owner);
@@ -72,7 +72,7 @@ static T *install(ZfVArray &column, uint64_t rows, Allocation dst)
 template <typename Offset, typename Span>
 static Result<> text(
   const Wire::Layout &layout, Validity &valid, BodyReader &body,
-  ZfVArray *native, ArrayView *view, unsigned heap)
+  Zdf::VColumn *native, ArrayView *view, unsigned heap)
 {
   auto rows = body.rows();
   if (rows > INT64_MAX/sizeof(Span))
@@ -136,7 +136,7 @@ static double half(uint16_t bits)
 
 template <unsigned Bytes>
 static ZuDecimal decimal(
-  const uint8_t *p, int scale, Zdf::SeriesIOContext &counts)
+  const uint8_t *p, int scale, Zdf::ColIOContext &counts)
 {
   uint64_t limbs[4] = {};
   bool neg = p[Bytes - 1] & 0x80;
@@ -233,7 +233,7 @@ static Result<> temporal(
 template <typename T, unsigned Width>
 static Result<> values(
   ZuSpan<T> dst, Validity &valid, ZuBSpan src,
-  const Wire::Layout &layout, Zdf::SeriesIOContext &counts)
+  const Wire::Layout &layout, Zdf::ColIOContext &counts)
 {
   if constexpr (ZuIsSame<T, ZuTime>{} || ZuIsSame<T, ZuDateTime>{}) {
     if constexpr (Width == 4) return temporal<T, int32_t>(dst, valid, src, layout);
@@ -277,7 +277,7 @@ template <typename T>
 static Result<> indices(
   Allocation &dst, unsigned heap,
   ZuBSpan src, uint64_t rows, Validity &valid,
-  const ZfVArray &labels, Zdf::SeriesIOContext &counts)
+  const Zdf::VColumn &labels, Zdf::ColIOContext &counts)
 {
   auto names = labels.data.p<ZuSpan<ZuCSpan>>();
   auto out = reinterpret_cast<T *>(dst.bytes.data());
@@ -303,9 +303,9 @@ static Result<> indices(
 }
 
 struct Destination {
-  ZfVArray		*native;
+  Zdf::VColumn		*native;
   ArrayView		*view;
-  ZmRef<const ZfVArray>	labels;
+  ZmRef<const Zdf::VColumn>	labels;
   unsigned		heap;
 
   template <typename T, unsigned Width>
@@ -370,7 +370,7 @@ struct Destination {
 
 Result<> decode(
   BodyReader &body, const Wire::Layout &layout, uint64_t nulls,
-  ZfVArray *native, ArrayView *view, ZmRef<const ZfVArray> labels)
+  Zdf::VColumn *native, ArrayView *view, ZmRef<const Zdf::VColumn> labels)
 {
   auto validity = readValidity(body, nulls);
   if (validity.is<ZeException>()) return validity.p<ZeException>();
@@ -383,7 +383,7 @@ Result<> decode(
 
 template <typename T, bool Bool = false>
 static Result<> writeColumn(
-  Wire::Body &body, Codecs &codecs, const ZfVArray &column,
+  Wire::Body &body, Codecs &codecs, const Zdf::VColumn &column,
   uint64_t first, uint64_t rows)
 {
   constexpr bool Text = ZuIsSame<T, ZuCSpan>{};
@@ -472,7 +472,7 @@ static Result<> writeColumn(
 
 Result<> encode(
   Wire::Body &body, Codecs &codecs,
-  const Wire::Layout &layout, const ZfVArray &column,
+  const Wire::Layout &layout, const Zdf::VColumn &column,
   uint64_t first, uint64_t rows)
 {
   return layout.encode(body, codecs, column, first, rows);

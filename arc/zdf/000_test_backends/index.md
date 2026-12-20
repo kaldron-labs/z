@@ -1,8 +1,8 @@
 # Zdf test backends
 
 The floating-point dataframe test moved into the Zdf unit suite as
-[ZdfFloatTest](../../../zdf/test/ZdfFloatTest.cc). The tests that open a Zdb
-store share [backend configuration](../../../zdf/test/ZdfTestCf.hh) and pass
+[ZdfFloatTest](../../../zdf_db/test/ZdfFloatTest.cc). The tests that open a Zdb
+store share [backend configuration](../../../zdf_db/test/ZdfTestCf.hh) and pass
 a built-in memory store by default. Set both `ZDB_MODULE` and `ZDB_CONNECT`
 to run the same tests against a configured backend. Use a disposable database
 for persistent runs because the tests write fixture data.

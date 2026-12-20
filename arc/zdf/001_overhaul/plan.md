@@ -8,7 +8,7 @@ Work in the order below. Each step includes its callers and tests. The [technica
 
 ## 1. Writer acquisition and errors
 
-**Modify** [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh), [Zdf.hh](../../../zdf/src/Zdf.hh), [ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc), [ZdfTest.cc](../../../zdf/test/ZdfTest.cc), and [ZdfFloatTest.cc](../../../zdf/test/ZdfFloatTest.cc).
+**Modify** [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh), [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh), [ZdfSeriesTest.cc](../../../zdf_db/test/ZdfColumnTest.cc), [ZdfTest.cc](../../../zdf_db/test/ZdfTest.cc), and [ZdfFloatTest.cc](../../../zdf_db/test/ZdfFloatTest.cc).
 
 - Change `ErrorFn` to take a `ZeException` by value. Update all reader and writer call sites, including error lambdas in the three test programs. Create errors where the series identity, operation and failing offset are known. Where storage returns an empty block reference, report the failed block lookup. Forward the event through the dataframe once.
 - Factor writer acquisition into claiming a series writer slot and making the claimed writer ready. Both public writer-acquisition functions return `bool`. On the owning shard, a failed claim returns `false` synchronously and calls neither callback. Accepted requests may call the ready continuation inline or after a load. Document this on the public acquisition functions. Keep the ordinary scalar append and its existing block rollover path.
@@ -17,7 +17,7 @@ Work in the order below. Each step includes its callers and tests. The [technica
 
 ## 2. Bounded series reads and live subscriptions
 
-**Modify** [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh) for the common read result, [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh) for cursor, delivery, and lifetime changes, and [ZdfSeriesTest.cc](../../../zdf/test/ZdfSeriesTest.cc) for the reader contract.
+**Modify** [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh) for the common read result, [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh) for cursor, delivery, and lifetime changes, and [ZdfSeriesTest.cc](../../../zdf_db/test/ZdfColumnTest.cc) for the reader contract.
 
 - Give the result separate fields for number of values filled and next unread offset. Use the framework result union for success or `ZeException`. Accept a typed writable destination borrowed through completion. Share block lookup, pinning, decoding, and monotonic index search between the existing controls and the new operations.
 - Capture the logical end at read entry. For an active block include its encoder offset exactly once, including across rollover. For a stopped writer use the synchronized block metadata. Handle an empty series or zero-capacity destination before dereferencing a block. Decode directly into the destination. At a cold block retain the cursor through the load, then resume on the owning shard. Every exit releases its pin and completes once.
@@ -27,7 +27,7 @@ Work in the order below. Each step includes its callers and tests. The [technica
 
 ## 3. Dataframe projections and direct row delivery
 
-**Modify** [Zdf.hh](../../../zdf/src/Zdf.hh), [ZdfTest.cc](../../../zdf/test/ZdfTest.cc), and [ZdfFloatTest.cc](../../../zdf/test/ZdfFloatTest.cc).
+**Modify** [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh), [ZdfTest.cc](../../../zdf_db/test/ZdfTest.cc), and [ZdfFloatTest.cc](../../../zdf_db/test/ZdfFloatTest.cc).
 
 - Add typed single-field and multi-field `read` and `follow` entry points. Use the primary time series for dataframe time lookup. A secondary field’s time type alone conveys no ordering guarantee. Resolve a monotonic index lookup once and pass the matched row offset to the projection. Use the next unread offset only for continuation. Capture the common available range and smallest destination capacity before starting column reads. A failed read must join or cancel the other column reads before returning borrowed buffers to the caller.
 - A dataframe subscription holds its field selection, one row cursor, receiver, and one registration in the dataframe’s live reader list. Use the existing typed series accessors for replay. A projected live reader receives one notification with the selected values for a row. An application can follow independent series when independent per-value delivery suits its work.
@@ -36,7 +36,7 @@ Work in the order below. Each step includes its callers and tests. The [technica
 
 ## 4. Historical epochs and event-time writes
 
-**Modify** [ZdfStore.hh](../../../zdf/src/ZdfStore.hh) for creation, [Zdf.hh](../../../zdf/src/Zdf.hh) for event-time writes, [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh) for time conversion, [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh) to describe the epoch as a time origin, and [ZdfStoreTest.cc](../../../zdf/test/ZdfStoreTest.cc) for round-trip tests.
+**Modify** [ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh) for creation, [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh) for event-time writes, [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh) for time conversion, [ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh) to describe the epoch as a time origin, and [ZdfStoreTest.cc](../../../zdf_db/test/ZdfDBStoreTest.cc) for round-trip tests.
 
 - Exercise a frame containing only numeric fields through the ordinary open, append, read, and follow APIs without a timestamp or epoch argument. Use its sequence-number index in the projection example.
 - Add the explicit-epoch creation form of `openDF`. Resolve the shared epoch before creating any time-series metadata. Inspect existing time columns on create-if-missing so a newly added field uses the same floor even when visited first. If all time fields are new, use the explicit epoch or resolve one frame-wide default by taking the earliest effective time-field default (using the existing fallback for an unspecified field default). Preserve explicit Unix time zero. If persisted epochs differ, fail the append-open before creating any missing fields or modifying existing metadata.
@@ -62,6 +62,6 @@ Work in the order below. Each step includes its callers and tests. The [technica
 
 At each step, build the affected programs and run the named checks. Before handoff:
 
-1. Run `make -C zdf test` with the default memory backend. Run the storage-backed cases on a disposable persistent backend, first with a fresh store and then after reopening it. Record the backend and any unverified cases. [Existing backend configuration](../../../zdf/test/ZdfTestCf.hh)
+1. Run `make -C zdf test` with the default memory backend. Run the storage-backed cases on a disposable persistent backend, first with a fresh store and then after reopening it. Record the backend and any unverified cases. [Existing backend configuration](../../../zdf_db/test/ZdfTestCf.hh)
 2. Build `zdf-examples` with the example role enabled. Run each program with its documented input and compare output. For the CSV example also exercise empty input, an invalid timestamp with its row and field, and a later secondary timestamp that is the minimum across the file. Verify identical reconstructed timestamps with explicit and inferred floors while the ingestion clock is years later.
 3. Rebuild dependents and review the final diff for callback ownership, shard affinity, block pins, public-header installation, and hot-path allocation. Run the repository verifier over the changed files. Confirm that row notification count depends on the number of live dataframe readers and is independent of projection width. [Build and test guidance](../../../docs/build.md) · [Testing guide](../../../docs/testing.md)

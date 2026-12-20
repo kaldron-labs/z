@@ -38,7 +38,7 @@ every template instantiation or callback.
 | [zdbus](../../../zdbus/src/ZdbusAuth.cc) | `Auth::reply_` | Local reply processing in the authentication state machine. |
 | [zdb](../../../zdb/src/Zdb.hh) | `AnyTable::cmpUN_` | Static comparison shared by row operations. |
 | [zdb_sl](../../../zdb_sl/src/ZdbSL.cc) | `StoreTbl::statements_` | Statement preparation called directly during open. Check related startup steps together. |
-| [zdf](../../../zdf/src/Zdf.hh) | `WrRef::stop_` | Assignment and destruction stop the referenced writer. The bare method belongs to the writer. |
+| [zdf](../../../zdf_db/src/ZdfDBTable.hh) | `WrRef::stop_` | Assignment and destruction stop the referenced writer. The bare method belongs to the writer. |
 | [ztc](../../../ztc/src/ZtcApp.hh) | `App::active_` | Reads engine state directly. |
 | [zum](../../../zum/src/zumd_daemon_admin.cc) | `AdminQuery::encodeCursor_` | Serializes the next cursor when more rows remain. |
 | [ztcp](../../../ztcp/src/Ztcp.hh) | `Hub::hasPendingCxn_` | Boolean query of the pending count during shutdown. |

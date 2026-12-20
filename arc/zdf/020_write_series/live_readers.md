@@ -4,7 +4,7 @@
 
 These decisions refine [what followers see](concepts_brief.md#what-followers-see)
 for individual and bulk writes in phase 020. Implementation is pending.
-The [current insertion contract](../../../zdf/README.md#standalone-series)
+The [current insertion contract](../../../zdf_db/README.md#standalone-columns)
 still requires exclusive access for inserts before the end.
 
 ## Delivery guarantee
@@ -16,7 +16,7 @@ insert moved that observation to a later offset. Two separate appends with
 equal values are still two observations.
 
 An insertion before the current end changes stored history without waking
-live readers. An [insertion at the end](../../../zdf/src/ZdfSeries.hh#L1104)
+live readers. An [insertion at the end](../../../zdf_db/src/ZdfDBColumn.hh#L1104)
 is an ordinary append. A fresh historical read sees the inserted values
 in their stored positions.
 
@@ -35,10 +35,10 @@ has finished the other fields. A later field can still fail.
 ## Q2 · The last series triggers tuple delivery
 
 A reader that needs a complete dataframe tuple uses the last series in
-the frame's append order as its trigger. Both the [field loop](../../../zdf/src/Zdf.cc#L547)
-and the [prepared tuple loop](../../../zdf/src/Zdf.cc#L693) append in
+the frame's append order as its trigger. Both the [field loop](../../../zdf_db/src/ZdfDBTable.cc#L547)
+and the [prepared tuple loop](../../../zdf_db/src/ZdfDBTable.cc#L693) append in
 increasing series order. Preserve that order for every row of a bulk write
-and for [insertion at the tail](../../../zdf/src/Zdf.cc#L788). Even a
+and for [insertion at the tail](../../../zdf_db/src/ZdfDBTable.cc#L788). Even a
 projection that omits the final series waits for it. A one-series frame
 uses its only series.
 
@@ -63,9 +63,9 @@ Keep `follow()`, `followBy()` and `followTime()`.
    state. A stop before the final append prevents publication. If a
    series callback requests writer stop during a successful final append,
    finish the accepted row once and then drain the writer. A failed final
-   append never qualifies. This requires unifying the [post-loop stop check](../../../zdf/src/Zdf.cc#L706)
+   append never qualifies. This requires unifying the [post-loop stop check](../../../zdf_db/src/ZdfDBTable.cc#L706)
    with the other write paths. Preserve the
-   [completed-row guarantee](../../../zdf/README.md#writing-tuples)
+   [completed-row guarantee](../../../zdf_db/README.md#writing-rows)
    without a second traversal of the same subscribers.
 4. Keep the writer's prepared fields valid until tuple delivery. A
    direct value borrowed from an earlier scalar callback expires on
@@ -103,9 +103,9 @@ the counter concurrently.
 On notification, each live reader advances its next offset by
 `series.inserted - reader.inserted`, then copies the series counter.
 Resume decoding at the adjusted position before delivering the append.
-The [reader state](../../../zdf/src/ZdfSeries.hh#L2173) determines whether to
+The [reader state](../../../zdf_db/src/ZdfDBColumn.hh#L2173) determines whether to
 skip. A previous `caughtUp()` callback alone does not establish that the
-reader is still live. [Pausing](../../../zdf/src/ZdfSeries.hh#L220) takes it
+reader is still live. [Pausing](../../../zdf_db/src/ZdfDBColumn.hh#L220) takes it
 out of that state.
 
 For example, a reader with counter 10 that wakes with a series counter of
@@ -137,15 +137,15 @@ from the adjusted offset only when another value is needed. A second call
 with the same counter does nothing. There is no scan of readers on insert.
 
 While live, `offset()` can report the adjusted position without consuming
-the difference. Preserve an unmatched [indexed lower bound](../../../zdf/src/ZdfSeries.hh#L2379)
+the difference. Preserve an unmatched [indexed lower bound](../../../zdf_db/src/ZdfDBColumn.hh#L2379)
 when replacing the decoder. A pending search only delivers qualifying
 appends. An explicit reposition or pause ends the uninterrupted live
 interval. For example, after reading A and pausing at 1, inserting X
 before A leaves A at 1. Historical resume may see A again. A stopped
 reader's saved offset has the same limitation after subsequent edits.
 
-- On [pause](../../../zdf/src/ZdfSeries.hh#L220), settle the difference
-  before changing state. Do the same when [stop](../../../zdf/src/ZdfSeries.hh#L2134)
+- On [pause](../../../zdf_db/src/ZdfDBColumn.hh#L220), settle the difference
+  before changing state. Do the same when [stop](../../../zdf_db/src/ZdfDBColumn.hh#L2134)
   returns a resume offset. Neither operation delivers a value.
 - An explicit seek replaces the position. Resolve its target against the
   current block index without using stale block bounds or adding an old
@@ -168,8 +168,8 @@ path. Resuming a pending historical operation does not wake live readers.
 Measure `m_inserted` in the same units as `m_next` using
 [`Offset`](../../../zdf/src/ZdfTypes.hh#L62). Each series counts how far
 the old physical tail moved due to successful inserts during this open.
-Ordinary appends contribute zero. Use the [existing prefix calculation](../../../zdf/src/Zdf.cc#L857)
-and [block displacement](../../../zdf/src/ZdfSeries.hh#L1253).
+Ordinary appends contribute zero. Use the [existing prefix calculation](../../../zdf_db/src/ZdfDBTable.cc#L857)
+and [block displacement](../../../zdf_db/src/ZdfDBColumn.hh#L1253).
 
 | Effect of one dataframe insertion | Change to series counter |
 | --- | ---: |
@@ -177,9 +177,9 @@ and [block displacement](../../../zdf/src/ZdfSeries.hh#L1253).
 | Insert a null before the series starts, leaving it implicit | 0 |
 | Store a value before the old start and materialize the intervening nulls | `1 + oldStart - rank` |
 
-Stage `1 + edit.gap` while [updating the block index](../../../zdf/src/ZdfSeries.hh#L1406).
+Stage `1 + edit.gap` while [updating the block index](../../../zdf_db/src/ZdfDBColumn.hh#L1406).
 Writer preparation can still fail at this point. Publish the increment
-once on successful [edit completion](../../../zdf/src/ZdfSeries.hh#L1443),
+once on successful [edit completion](../../../zdf_db/src/ZdfDBColumn.hh#L1443),
 before clearing the edit flag or invoking the continuation. A failed
 reload closes the affected handle without exposing a usable half-edit.
 An implicit null only moves the catalog
@@ -194,10 +194,10 @@ the frame failure path. A new open starts with fresh counters.
 ## Direct String and Bytes callbacks
 
 Change the per-value `seek` and `follow` interfaces for non-dictionary
-series. [Today](../../../zdf/src/ZdfSeries.hh#L2440), a raw value shadows
+series. [Today](../../../zdf_db/src/ZdfDBColumn.hh#L2440), a raw value shadows
 block bytes and a compressed value transfers an owned array. Pinning a
 block alone does not guarantee that its contents stay unchanged during
-an [insertion update](../../../zdf/src/ZdfSeries.hh#L1365).
+an [insertion update](../../../zdf_db/src/ZdfDBColumn.hh#L1365).
 
 1. Allocate a [`ZtScratch` buffer](../../../zt/src/ZtScratch.hh#L36) for the value.
 2. Hold the series lock while reading the entry and copying raw bytes or
@@ -208,7 +208,7 @@ an [insertion update](../../../zdf/src/ZdfSeries.hh#L1365).
 
 Advance each recipient before its callback. Finish delivering the current
 observation to eligible readers before reusing the buffer for another
-append. Respect readers removed during the [notification traversal](../../../zdf/src/ZdfSeries.hh#L1621).
+append. Respect readers removed during the [notification traversal](../../../zdf_db/src/ZdfDBColumn.hh#L1621).
 The span is valid for the duration of the callback. A reader that retains
 the value must copy it before returning. Keep the scratch variable in scope
 through delivery. Cleanup is automatic. Dictionary-backed strings are unchanged.
@@ -235,7 +235,7 @@ For a single synchronous delivery use `ZtScratch` as above. A bulk read
 may collect values across asynchronous block loads. Give each outstanding
 batch its own storage until the last callback using it returns. The caller
 supplies slots of type `ZuSpan<ZuCSpan>` or `ZuSpan<ZuBSpan>`, matching the
-[dataframe buffers](../../../zdf/src/ZdfRead.hh#L35). Migrate standalone
+[dataframe buffers](../../../zdf_db/src/ZdfDBRead.hh#L35). Migrate standalone
 bulk callers from arrays of `CArray` or `BArray` to these span slots.
 
 1. For each distinct direct series, keep a growable byte buffer and a
@@ -245,12 +245,12 @@ bulk callers from arrays of `CArray` or `BArray` to these span slots.
    nulls and need no payload. Repeated selections share one set of bytes.
 2. Reserve space before taking the series lock. Read and copy or decode
    each entry directly into the batch under the same short lock as scalar
-   delivery. Keep the [codec length checks](../../../zdf/src/ZdfSeries.cc#L57).
+   delivery. Keep the [codec length checks](../../../zdf_db/src/ZdfDBColumn.cc#L57).
    For a live value already decoded into shared scratch, copy its span
    into any deferred batch before the synchronous call returns.
 3. Record offsets while the buffer can grow. Form spans only when the
    batch is complete and the buffer is stable. Let the series completion
-   or [dataframe join](../../../zdf/src/ZdfRead.cc#L191) own the storage.
+   or [dataframe join](../../../zdf_db/src/ZdfDBRead.cc#L191) own the storage.
    A posted delivery takes that ownership with it. Release or reuse the
    bytes only after callback return. A consumer retaining a span must copy.
 4. On error, cancellation or discard, suppress delivery of partial data
@@ -279,8 +279,8 @@ Use the same ownership rules for finite reads and deferred subscriptions.
 
 Withdrawn as a separate consistency question. Check that a reader can
 safely resume after an edit replaces or splits a block.
-[Insertion can move blocks](../../../zdf/src/ZdfSeries.hh#L1243) while
-[the reader caches a block number and decoder](../../../zdf/src/ZdfSeries.hh#L2355).
+[Insertion can move blocks](../../../zdf_db/src/ZdfDBColumn.hh#L1243) while
+[the reader caches a block number and decoder](../../../zdf_db/src/ZdfDBColumn.hh#L2355).
 A stable callback value alone cannot establish the next decode position.
 Keep this check separate from the live skip rule.
 

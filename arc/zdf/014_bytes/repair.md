@@ -38,14 +38,14 @@ Defer dependent builds to the last milestone.
 
 ## R1. Protect unread history
 
-Add a regression to [ZdfOpenFailureTest.cc](../../../zdf/test/ZdfOpenFailureTest.cc)
+Add a regression to [ZdfOpenFailureTest.cc](../../../zdf_db/test/ZdfOpenFailureTest.cc)
 beside `directWideIndex`. Create 513 distinct 4,093-byte raw values starting
 at zero, stop the writer, reopen and call `seek<true>(0, fn)`. Call
 `reader->purge()` on the shard before resuming. The review reproduced
 `offset() == 0` with both `head()` and `firstOffset()` advancing to 512.
 The first retained offset was still 512 after reopen.
 
-In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh), `m_blkOffset` starts at
+In [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh), `m_blkOffset` starts at
 `MaxOffset`. Passing that sentinel to the series purge routine selects
 the last block after clamping. Make the reader's purge a no-op while its
 block position is unresolved. Route `Reader::Ctrl::purge()` through the
@@ -61,13 +61,13 @@ and a rejected metadata update. Run the Zdf unit and integration suites.
 
 ## R2. Make pin collection linear
 
-[DeliveryPins](../../../zdf/src/ZdfBlk.hh) scans all accumulated rows on
+[DeliveryPins](../../../zdf_db/src/ZdfDBBlk.hh) scans all accumulated rows on
 each miss in `add` and `merge`. For 65,536 distinct live rows this permits
 2,147,450,880 pointer comparisons. This is a calculated cost. Measure
 actual work separately.
 
-- In [ZdfRead.hh](../../../zdf/src/ZdfRead.hh) and
-  [ZdfRead.cc](../../../zdf/src/ZdfRead.cc), bind each selected direct
+- In [ZdfRead.hh](../../../zdf_db/src/ZdfDBRead.hh) and
+  [ZdfRead.cc](../../../zdf_db/src/ZdfDBRead.cc), bind each selected direct
   series to its pin owner once per selection. Repeated selections may
   have distinct buffers. Fill every destination while collecting pins
   once per contributing series.
@@ -87,8 +87,8 @@ actual work separately.
   rows at the point of use after a wait or reentrant call. Never unpin an
   aborted row. Remove duplicate scans within a single uninterrupted handoff.
 
-**Handoff.** Extend [ZdfFloatTest.cc](../../../zdf/test/ZdfFloatTest.cc)
-and [ZdfTest.cc](../../../zdf/test/ZdfTest.cc) with interleaved direct
+**Handoff.** Extend [ZdfFloatTest.cc](../../../zdf_db/test/ZdfFloatTest.cc)
+and [ZdfTest.cc](../../../zdf_db/test/ZdfTest.cc) with interleaved direct
 columns, repeated selections, unequal capacities and one value per block.
 Exercise replay, live flush, nested append, pause, seek, stop and failed
 reads. Count one pin per distinct backing row per delivery owner and zero
@@ -97,16 +97,16 @@ column count must give linear growth in row comparisons.
 
 ## R3. Write raw payloads directly into the block
 
-In [Zdf.cc](../../../zdf/src/Zdf.cc), preserve one getter evaluation per
+In [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc), preserve one getter evaluation per
 field. Validate and stage the bytes before another getter can reuse its
 scratch and before committing any symbol. For synchronous writes reuse
 writer-owned staging capacity across tuples. Finish binding the appended
 spans before releasing the writer for nested appends. Each asynchronous
 insert must retain its own inputs through the last use.
 
-In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh),
-[ZdfSeries.cc](../../../zdf/src/ZdfSeries.cc) and
-[ZdfBytes.hh](../../../zdf/src/ZdfBytes.hh), separate choosing the tag and
+In [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh),
+[ZdfSeries.cc](../../../zdf_db/src/ZdfDBColumn.cc) and
+[ZdfBytes.hh](../../../zdf_db/src/ZdfDBBytes.hh), separate choosing the tag and
 payload from writing the prefix. For raw input, nulls and raw fallback,
 pass the selected span directly to the encoder. Check available space
 before changing the position or count. Write the prefix and copy the
@@ -133,7 +133,7 @@ offsets and dictionary budgets after rejection.
 
 Keep the complete count, used-length, tag, prefix, payload and trailing-byte
 checks for stored blocks, including resumed tails. Change the shared framing
-walk in [ZdfBytes.hh](../../../zdf/src/ZdfBytes.hh) to retain the first
+walk in [ZdfBytes.hh](../../../zdf_db/src/ZdfDBBytes.hh) to retain the first
 failing entry index and the requested cursor position. In `Reader::loaded`,
 report the block's first logical offset plus the failing index. For trailing
 bytes report the end of the declared range. The requested offset may be
@@ -148,7 +148,7 @@ kind checks and failure before mutation. Remove repeated checks of tag and
 length already guaranteed by the internal producer or checked decoder.
 Keep public input validation and skip historical codecs by stored length.
 
-**Handoff.** In [ZdfCompressTest.cc](../../../zdf/test/ZdfCompressTest.cc)
+**Handoff.** In [ZdfCompressTest.cc](../../../zdf_db/test/ZdfCompressTest.cc)
 and the failure tests, corrupt a later entry while requesting an earlier
 one and verify the reported series and offending offset. Exercise unknown
 tags, truncated entries, zero-length encoded payloads, trailing bytes,
@@ -160,12 +160,12 @@ produced rows and no second walk over the skipped prefix.
 ## R5. Index pending saves by block number
 
 Replace the scans in `pendingBlk` and `dropPending` in
-[ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh) with a shard-local index
+[ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh) with a shard-local index
 keyed by absolute `BlkOffset`. Keep a single pending row inline. On the
 first overlap, move the entry into a lazily allocated index and reuse
 that index for the remaining writer session. Use the existing
 [local hash table](../../../zm/src/ZmLHash.hh) pattern in
-[ZdfStore.hh](../../../zdf/src/ZdfStore.hh) with a named heap. Keep
+[ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh) with a named heap. Keep
 one entry per outstanding block and confine storage to direct writers.
 Use the existing save callback's strong row reference to cover the indexed
 row's lifetime. Remove the entry before releasing that reference on every
@@ -193,7 +193,7 @@ Rename the dictionary handle to `SymSeries`. Keep `openSymSeries`,
 and `ByteSeries`. Preserve the reflected `String` and `Bytes` types,
 stored tags, catalog checks and callback signatures. Add no legacy alias.
 
-Update [ZdfString.hh](../../../zdf/src/ZdfString.hh), its implementation,
+Update [ZdfString.hh](../../../zdf_db/src/ZdfDBString.hh), its implementation,
 friends, heap names, store dispatch, mappings, read and write alternatives,
 tests, installed consumer, examples and active guides. Retain the existing
 header path to avoid a second include migration. Define direct storage

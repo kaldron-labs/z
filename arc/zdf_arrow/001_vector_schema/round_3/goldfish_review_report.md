@@ -35,14 +35,14 @@ builds or runtime tests were run.
 and [slice 4, lines 1006–1010 and 1065–1068](../plan.md#4-load-and-save-runtime-parquet-layouts-by-range)
 
 **Finding** · The fixtures assume complete blocks. In this checkout
-[saveHeader](../../../../zdf/src/ZdfSeries.hh#L1430) commits a header row,
-then [saveBlk](../../../../zdf/src/ZdfSeries.hh#L1879) submits the payload
-to a [different table](../../../../zdf/README.md#storage-and-caching). The payload
-[has its own commit](../../../../zdf/src/ZdfSeries.hh#L1863). A guarantee
+[saveHeader](../../../../zdf_db/src/ZdfDBColumn.hh#L1430) commits a header row,
+then [saveBlk](../../../../zdf_db/src/ZdfDBColumn.hh#L1879) submits the payload
+to a [different table](../../../../zdf_db/README.md#storage-and-caching). The payload
+[has its own commit](../../../../zdf_db/src/ZdfDBColumn.hh#L1863). A guarantee
 for one Zdb operation cannot by itself establish that both rows persisted
-together. [Reopen](../../../../zdf/src/ZdfSeries.hh#L955) gets counts from
-headers. [Missing data](../../../../zdf/src/ZdfSeries.hh#L1030) or a
-[bad tail](../../../../zdf/src/ZdfSeries.hh#L1525) can fail writer preparation.
+together. [Reopen](../../../../zdf_db/src/ZdfDBColumn.hh#L955) gets counts from
+headers. [Missing data](../../../../zdf_db/src/ZdfDBColumn.hh#L1030) or a
+[bad tail](../../../../zdf_db/src/ZdfDBColumn.hh#L1525) can fail writer preparation.
 
 **PROPOSE FIX** · Revised, approved and closed. The author chose a
 [one-shot block saga](../plan.md#block-save-recovery) over requiring
@@ -66,7 +66,7 @@ remains outside the positional append guarantee.
 and [slice 3, lines 927–944](../plan.md#3-append-ranges-by-position)
 
 **Finding** · The first slice removes the old write path while “remaining
-fixed-width encoders” are deferred. The [existing fixture](../../../../zdf/test/ZdfWriteSeriesTest.cc#L100)
+fixed-width encoders” are deferred. The [existing fixture](../../../../zdf_db/test/ZdfWriteColumnTest.cc#L100)
 already combines time, integer and Boolean fields. [Parquet routing](../../../../zdf_pq/src/ZdfPq.cc#L126)
 requires an indexed time field. The checkpoint from [Round 2 item 4](../round_2/goldfish_review_report.md#4-make-the-first-migration-checkpoint-executable)
 still lacks an explicit path for those types.
@@ -78,7 +78,7 @@ Before its checkpoint, implement bound range writes for Boolean, signed
 and unsigned integers through 128 bits within Zdf's limits, float,
 decimal, duration and timestamp series. Migrate existing symbol, string
 and byte inputs through the native batch binding while retaining their
-current storage operations. Replace the [untyped rank overload](../../../../zdf/src/Zdf.hh#L446)
+current storage operations. Replace the [untyped rank overload](../../../../zdf_db/src/ZdfDBTable.hh#L446)
 with `bool insertAt(Offset rank, const ZfVBatch *batch, Offset row, DoneFn done)`.
 Keep the existing scalar overload. Move the writer file changes from
 slice 3 into slice 1. Slice 3 adds the block sagas from finding 1 and
@@ -95,7 +95,7 @@ and [slice 4, lines 1000–1010 and 1055–1063](../plan.md#4-load-and-save-runt
 assigns ordering to Zdf and counts accepted rows. It does not say where
 to stop the column loops. For timestamps `[10, 5, 20]` with time last in
 frame order, another column could already have appended all three values
-before the [late-row lookup](../../../../zdf/src/Zdf.cc#L1437) starts.
+before the [late-row lookup](../../../../zdf_db/src/ZdfDBTable.cc#L1437) starts.
 
 **PROPOSE FIX** · Approved as a clarification, applied and closed.
 [Zdf range writes](../plan.md#zdf-range-writes) now explicitly preserve
@@ -120,7 +120,7 @@ an adjustment at row 7 could be counted before another field fails at
 row 2. A single column total cannot remove that adjustment selectively.
 
 **PROPOSE FIX** · Revised, applied and closed. The example assumes a
-failure inside valid series data. [Zdf validates stored values](../../../../zdf/src/ZdfSeries.hh#L1713).
+failure inside valid series data. [Zdf validates stored values](../../../../zdf_db/src/ZdfDBColumn.hh#L1713).
 Check constants and required timestamp coverage once at setup. Export
 range adjustments succeed under `Clamp` or `Null`. Withdraw the mask
 and the hypothetical row 2 failure test.
@@ -138,9 +138,9 @@ incomplete file. This revises [Round 1 item 14](../goldfish_review_report.md#14-
 [Slice 1, lines 827–828 and 853–869](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet)
 and [slice 3, lines 933–944](../plan.md#3-append-ranges-by-position)
 
-**Finding** · [Count](../../../../zdf/src/Zdf.hh#L110) uses series zero.
-Existing [typed reads](../../../../zdf/src/ZdfRead.cc#L408) use selected
-ends and [followers](../../../../zdf/src/ZdfRead.cc#L709) include the last
+**Finding** · [Count](../../../../zdf_db/src/ZdfDBTable.hh#L110) uses series zero.
+Existing [typed reads](../../../../zdf_db/src/ZdfDBRead.cc#L408) use selected
+ends and [followers](../../../../zdf_db/src/ZdfDBRead.cc#L709) include the last
 series. Reviewers again asked how early projections avoid partial rows.
 
 **CONTEST · Settled** · [Round 2 item 5](../round_2/goldfish_review_report.md#5-limit-frame-publication-requirements-to-dataframe-writes)
@@ -157,8 +157,8 @@ or proposed edit. Excluded from the open count.
 
 **style-3-1** · [Slice 1, lines 850–855](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet)
 
-**Finding** · “Migrate callers” can include [retry after insertAt](../../../../zdf/test/ZdfWriteSeriesTest.cc#L211)
-and its [reacquisition fixture](../../../../zdf/test/ZdfWriteSeriesTest.cc#L614).
+**Finding** · “Migrate callers” can include [retry after insertAt](../../../../zdf_db/test/ZdfWriteColumnTest.cc#L211)
+and its [reacquisition fixture](../../../../zdf_db/test/ZdfWriteColumnTest.cc#L614).
 The [restart rule](../plan.md#zdf-range-writes) already excludes those operations.
 
 **PROPOSE FIX** · Approved, applied and closed. Slice 1 limits positional
@@ -179,7 +179,7 @@ and [slice 4, lines 1000–1004 and 1043–1050](../plan.md#4-load-and-save-runt
 the sixth value because it exceeded the storage range.
 [Import::accepted](../../../../zdf_pq/src/ZdfPq.cc#L557) currently advances
 by `outRows` and associates the issue with that cursor. The
-[cumulative counters](../../../../zdf/README.md#completion-and-retry)
+[cumulative counters](../../../../zdf_db/README.md#completion-and-retry)
 also need a rule for covered positions.
 
 **Decision applied** · Withdraw the sixth-value failure example.
@@ -214,7 +214,7 @@ and failure after release.
 **readiness-3-5** · [Slice 1, lines 648–663, 701–724 and 770–790](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet)
 
 **Finding** · The plan already assigns validation to the producer.
-[Native indexes](../../../../zf/src/ZfArray.hh#L32) reserve a type-specific
+[Native indexes](../../../../zdf/src/ZdfTable.hh#L32) reserve a type-specific
 null value, while [Arrow imports](../../../../zdf_arrow/src/ZdfArrowConvert.cc#L287)
 use validity bits and normalize to signed Int32. The plan leaves the
 output width and sentinel translation implicit when a producer supplies
@@ -258,7 +258,7 @@ adjustment counts as an encoded value under finding 4.
 **readiness-3-8** · [Slice 3, lines 931–937](../plan.md#3-append-ranges-by-position)
 
 **Finding** · The plan assigns decoder changes to `ZdfScale.hh` but
-[ScaledEncoder::write](../../../../zdf/src/ZdfScale.hh#L189) and
+[ScaledEncoder::write](../../../../zdf_db/src/ZdfDBScale.hh#L189) and
 `writeTime` still select the working mode per value. This conflicts
 with the [block-entry rule](../plan.md#select-once-operate-on-a-span).
 
@@ -268,7 +268,7 @@ On a new Auto block use the first value
 and the existing null or price-quotient rule to choose Price or Raw.
 Consume that value once. Enter the raw, price or nanosecond loop for
 the remainder. Preserve per-value representability checks and the direct
-timestamp offset path. Use the [decoded scale](../../../../zdf/src/ZdfScale.hh#L161)
+timestamp offset path. Use the [decoded scale](../../../../zdf_db/src/ZdfDBScale.hh#L161)
 on resume. Choose again on rollover. In slice 3 count mode choices
 per block independently of calls and values.
 
@@ -328,8 +328,8 @@ after reader close and writer completion after the opening inputs are released.
 **style-3-3** · [Slice 2, lines 916–921](../plan.md#2-decode-dataframe-ranges-into-their-final-types)
 
 **Finding** · “Aligned results or zero publication” lets either result
-pass a test for any fault. [Edit restart](../../../../zdf/src/ZdfRead.cc#L309)
-and [short-fill failure](../../../../zdf/src/ZdfRead.cc#L347) have
+pass a test for any fault. [Edit restart](../../../../zdf_db/src/ZdfDBRead.cc#L309)
+and [short-fill failure](../../../../zdf_db/src/ZdfDBRead.cc#L347) have
 different outcomes.
 
 **PROPOSE FIX** · Approved, applied and closed. After a successful intervening insert require a

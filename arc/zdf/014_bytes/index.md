@@ -20,18 +20,18 @@ shadow and leaves an owned array in place.
 
 Borrowed tuples and spans are valid through callback return. Copy any
 values needed later, including those delivered in bulk completions.
-The [dataframe operations](../../../zdf/src/Zdf.hh) no longer provide a
+The [dataframe operations](../../../zdf_db/src/ZdfDBTable.hh) no longer provide a
 separate owning read. Its dedicated cases were removed from
-[ZdfSeriesTest](../../../zdf/test/ZdfSeriesTest.cc) and
-[ZdfStoreTest](../../../zdf/test/ZdfStoreTest.cc). No build or tests
+[ZdfSeriesTest](../../../zdf_db/test/ZdfColumnTest.cc) and
+[ZdfStoreTest](../../../zdf_db/test/ZdfDBStoreTest.cc). No build or tests
 were run for this removal at the author's request.
 
 ## Implementation and verification
 
-[ZdfBytes.hh](../../../zdf/src/ZdfBytes.hh) defines the entry format.
-[ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh) handles standalone access,
-persistence and edits. [Zdf.cc](../../../zdf/src/Zdf.cc) stages dataframe
-appends, and [ZdfRead.cc](../../../zdf/src/ZdfRead.cc) retains the backing
+[ZdfBytes.hh](../../../zdf_db/src/ZdfDBBytes.hh) defines the entry format.
+[ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh) handles standalone access,
+persistence and edits. [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc) stages dataframe
+appends, and [ZdfRead.cc](../../../zdf_db/src/ZdfDBRead.cc) retains the backing
 blocks through delivery. The [Zdf guide](../../../zdf/README.md) documents
 the public openers and ownership rules.
 

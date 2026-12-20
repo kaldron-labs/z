@@ -57,7 +57,7 @@ each reviewer's severity. A group takes the highest reported severity.
 
 A successful insert into an implicit prefix can leave a stale series start when a later field fails.
 
-In the [prefix case](examples.md#one-row-three-different-series-offsets), the start must move from 4 to 1 while the physical count grows from 2 to 6. [Apply](../../../zdf/src/Zdf.cc#L857) stages starts, [catalog save](../../../zdf/src/Zdf.cc#L792) follows all fields, and [finish](../../../zdf/src/Zdf.cc#L895) publishes them only on success. The old start yields 10. The retry rule permits 6 or 7.
+In the [prefix case](examples.md#one-row-three-different-series-offsets), the start must move from 4 to 1 while the physical count grows from 2 to 6. [Apply](../../../zdf_db/src/ZdfDBTable.cc#L857) stages starts, [catalog save](../../../zdf_db/src/ZdfDBTable.cc#L792) follows all fields, and [finish](../../../zdf_db/src/ZdfDBTable.cc#L895) publishes them only on success. The old start yields 10. The retry rule permits 6 or 7.
 
 ### readiness-1-2 · Restore a failed writer before ordinary admission
 
@@ -65,7 +65,7 @@ In the [prefix case](examples.md#one-row-three-different-series-offsets), the st
 
 Parquet releases the failed writer. The only specified retry entry point needs the original handle.
 
-[Same-handle retry, line 716](plan.md#bulk-write-context) cannot restore the [saved snapshot, line 773](plan.md#load-parquet-columns) on a new writer. [DataFrame::write](../../../zdf/src/Zdf.cc#L343) checks equal ends before allocation.
+[Same-handle retry, line 716](plan.md#bulk-write-context) cannot restore the [saved snapshot, line 773](plan.md#load-parquet-columns) on a new writer. [DataFrame::write](../../../zdf_db/src/ZdfDBTable.cc#L343) checks equal ends before allocation.
 
 ### readiness-1-3 · Migrate two remaining callers
 
@@ -73,7 +73,7 @@ Parquet releases the failed writer. The only specified retry entry point needs t
 
 The listed files include the tests, but their specific standalone direct read and obsolete save calls survive the instructions.
 
-[ZdfStoreTest](../../../zdf/test/ZdfStoreTest.cc#L1211) still supplies `CArray[1]` and calls `own()`. [ZdfPqLoadTest](../../../zdf_pq/test/ZdfPqLoadTest.cc#L252) uses a four-argument save and `SaveResult`. Each breaks a required unit target.
+[ZdfStoreTest](../../../zdf_db/test/ZdfDBStoreTest.cc#L1211) still supplies `CArray[1]` and calls `own()`. [ZdfPqLoadTest](../../../zdf_pq/test/ZdfPqLoadTest.cc#L252) uses a four-argument save and `SaveResult`. Each breaks a required unit target.
 
 ### codebase-1-1 · Make partial prefix edits observable to recovery
 
@@ -81,7 +81,7 @@ The listed files include the tests, but their specific standalone direct read an
 
 A completed gap edit can be mistaken for an invalid logical end because starts are published only after the whole row.
 
-[Insert::finish](../../../zdf/src/Zdf.cc#L900) installs staged starts only on success. The completed example column has six physical rows and needs start 1 before the next end check.
+[Insert::finish](../../../zdf_db/src/ZdfDBTable.cc#L900) installs staged starts only on success. The completed example column has six physical rows and needs start 1 before the next end check.
 
 ### codebase-1-2 · Fix standalone span dispatch and lifetime
 
@@ -89,7 +89,7 @@ A completed gap edit can be mistaken for an invalid logical end because starts a
 
 With direct `ReadValue` changed to the span `Value`, standalone reads select the path that dereferences a null pin argument. A direct store test also retains the old slot type.
 
-[Series::read](../../../zdf/src/ZdfSeries.hh#L649) passes null. [read_](../../../zdf/src/ZdfSeries.hh#L695) chooses `*pins` by type. The [caller](../../../zdf/test/ZdfStoreTest.cc#L1211) still uses `own()`.
+[Series::read](../../../zdf_db/src/ZdfDBColumn.hh#L649) passes null. [read_](../../../zdf_db/src/ZdfDBColumn.hh#L695) chooses `*pins` by type. The [caller](../../../zdf_db/test/ZdfDBStoreTest.cc#L1211) still uses `own()`.
 
 ### codebase-1-3 · Specify dictionary carriers and limits
 
@@ -113,7 +113,7 @@ The load test’s unsupported-field scenario still requires the old save signatu
 
 A new or restarted historical join may observe stable but misaligned columns between a failed insertion and its repair.
 
-[ReadJoin](../../../zdf/src/ZdfRead.cc#L238) clips to the shortest end. After a partial insert, D A B C and A B C can yield the tuple D/A. The starts and insertion counters can remain unchanged throughout this read.
+[ReadJoin](../../../zdf_db/src/ZdfDBRead.cc#L238) clips to the shortest end. After a partial insert, D A B C and A B C can yield the tuple D/A. The starts and insertion counters can remain unchanged throughout this read.
 
 ### readiness-1-5 · Specify bulk calls and local completion progress
 
@@ -156,7 +156,7 @@ The persistence and peer checks still assume the pre-conversion width or sentine
 
 A copied context lacks an acquisition path for a second load after the original writer drains.
 
-[Ordinary admission](../../../zdf/src/Zdf.cc#L341) occurs before writer construction. [Importer drain](../../../zdf_pq/src/ZdfPq.cc#L425) releases its handle.
+[Ordinary admission](../../../zdf_db/src/ZdfDBTable.cc#L341) occurs before writer construction. [Importer drain](../../../zdf_pq/src/ZdfPq.cc#L425) releases its handle.
 
 ### codebase-1-6 · Define the binding matrix and text projection
 
@@ -164,7 +164,7 @@ A copied context lacks an acquisition path for a second load after the original 
 
 Catalog compatibility, write conversion and read projection require different checks. The new path also needs safe text termination.
 
-[Mapping](../../../zdf/src/Zdf.cc#L272) uses [exact field compatibility](../../../zdf/src/Zdf.cc#L204). That rejects the [wider source example, line 142](examples.md#apply-native-nulls-before-widening). The [CString setter](../../../zf/src/ZfStruct.hh#L2071) requires a terminated value.
+[Mapping](../../../zdf_db/src/ZdfDBTable.cc#L272) uses [exact field compatibility](../../../zdf_db/src/ZdfDBTable.cc#L204). That rejects the [wider source example, line 142](examples.md#apply-native-nulls-before-widening). The [CString setter](../../../zf/src/ZfStruct.hh#L2071) requires a terminated value.
 
 ### codebase-1-7 · Prevent mixed rows after a partial insert
 
@@ -172,7 +172,7 @@ Catalog compatibility, write conversion and read projection require different ch
 
 An inactive edit flag does not guarantee that the dataframe is aligned.
 
-[Failure cleanup](../../../zdf/src/Zdf.cc#L895) lowers the flag. A [shortest-end read](../../../zdf/src/ZdfRead.cc#L237) can then combine values from different tuples if the writer remains recoverable.
+[Failure cleanup](../../../zdf_db/src/ZdfDBTable.cc#L895) lowers the flag. A [shortest-end read](../../../zdf_db/src/ZdfDBRead.cc#L237) can then combine values from different tuples if the writer remains recoverable.
 
 ### codebase-1-8 · Report local insert progress across a mixed batch
 
@@ -196,7 +196,7 @@ Existing peer checks sort the rows, assume a present minimum and omit the new pu
 
 The verification procedure omits the plugin-enabled installed run.
 
-The [consumer](../../../packaging/tests/storage/df.cc#L142) skips compressed cases with an empty path. The [test README, line 163](../../../zdf/test/README.md#direct-text-and-bytes) specifies two environments per discovery method.
+The [consumer](../../../packaging/tests/storage/df_db.cc#L142) skips compressed cases with an empty path. The [test README, line 163](../../../zdf_db/test/README.md#direct-text-and-bytes) specifies two environments per discovery method.
 
 ### codebase-1-11 · Make shard limit configuration reproducible
 
@@ -204,7 +204,7 @@ The [consumer](../../../packaging/tests/storage/df.cc#L142) skips compressed cas
 
 The two public limits lack configuration keys, ranges and a reproducible rule for choosing defaults. The build guidance leaves the timing environment ambiguous.
 
-[StoreCf](../../../zdf/src/ZdfStore.cc#L60) and [Store::init](../../../zdf/src/ZdfStore.cc#L109) carry dictionary limits. The [reader rules](live_readers.md#resolution-3--bulk-string-and-bytes-reads) call for measured defaults. The selected build is Debug.
+[StoreCf](../../../zdf_db/src/ZdfDBStore.cc#L60) and [Store::init](../../../zdf_db/src/ZdfDBStore.cc#L109) carry dictionary limits. The [reader rules](live_readers.md#resolution-3--bulk-string-and-bytes-reads) call for measured defaults. The selected build is Debug.
 
 ### style-1-1 · Define historical consistency at the requested position
 
@@ -220,7 +220,7 @@ An insertion at position zero can replace the row there. The [historical join ru
 
 The proposed installed SDK runs leave `ZDF_LIBDIR` unset and then claim to verify plugin resolution.
 
-The [consumer](../../../packaging/tests/storage/df.cc#L98) uses only Raw when [the variable is unset](../../../packaging/tests/storage/df.cc#L142). An installation missing every compression plugin could pass.
+The [consumer](../../../packaging/tests/storage/df_db.cc#L98) uses only Raw when [the variable is unset](../../../packaging/tests/storage/df_db.cc#L142). An installation missing every compression plugin could pass.
 
 ### readiness-1-9 · Use the SDK build target and CTest name
 

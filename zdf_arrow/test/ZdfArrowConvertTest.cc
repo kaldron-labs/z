@@ -38,7 +38,7 @@ static bool agreement = true;
 
 static Result<> fixture(
   BatchView &saved, int tag, int bits, int unit, int64_t rows, ZuBSpan values,
-  Zdf::DFIOContext *counts = nullptr, ZuBSpan bitmap = {}, uint64_t nulls = 0)
+  Zdf::TblIOContext *counts = nullptr, ZuBSpan bitmap = {}, uint64_t nulls = 0)
 {
   Bytes out;
   {

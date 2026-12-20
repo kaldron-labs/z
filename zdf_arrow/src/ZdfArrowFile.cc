@@ -110,7 +110,7 @@ public:
     return m_binding.schema ? m_binding.schema->view() : Metadata{};
   }
   uint64_t batches() const { return m_records.length(); }
-  const Zdf::DFIOContext &context() const { return m_context; }
+  const Zdf::TblIOContext &context() const { return m_context; }
   Result<> read(uint64_t index, BatchFn batch, ViewFn view);
   void close();
 
@@ -119,7 +119,7 @@ private:
   Buffer		m_file;
   Wire::Binding		m_binding;
   Wire::Blocks		m_records;
-  Zdf::DFIOContext	m_context;
+  Zdf::TblIOContext	m_context;
 };
 
 Result<> FileReader::Impl::open(Buffer owner)
@@ -222,7 +222,7 @@ Result<> FileReader::open(const Zi::Path &path, uint64_t length)
 
 Metadata FileReader::metadata() const { return m_impl->metadata(); }
 uint64_t FileReader::batches() const { return m_impl->batches(); }
-const Zdf::DFIOContext &FileReader::context() const { return m_impl->context(); }
+const Zdf::TblIOContext &FileReader::context() const { return m_impl->context(); }
 
 Result<> FileReader::read(uint64_t index, BatchFn batch)
 {
@@ -243,17 +243,17 @@ FileWriter::FileWriter(OutputFn output, Options options) :
 
 FileWriter::~FileWriter() { m_impl->cancel(); }
 
-const Zdf::DFIOContext &FileWriter::context() const { return m_impl->context(); }
+const Zdf::TblIOContext &FileWriter::context() const { return m_impl->context(); }
 
 Result<> FileWriter::open(
-  const ZfVBatch &layout, Metadata metadata, int compression, DoneFn done)
+  const Zdf::Table &layout, Metadata metadata, int compression, DoneFn done)
 {
   auto impl = m_impl;
   return impl->open(layout, metadata, compression, ZuMv(done));
 }
 
 Result<> FileWriter::write(
-  ZmRef<const ZfVBatch> batch, DoneFn done, ZuSpan<const unsigned> resets)
+  ZmRef<const Zdf::Table> batch, DoneFn done, ZuSpan<const unsigned> resets)
 {
   auto impl = m_impl;
   return impl->write(ZuMv(batch), ZuMv(done), resets);

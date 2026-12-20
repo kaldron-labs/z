@@ -56,7 +56,7 @@ application. Individual series have no copy of the dataframe's context.
 
 ## The Problem
 
-[Zdf today](../../../zdf/README.md#field-and-codec-mapping) excludes
+[Zdf today](../../../zdf_db/README.md#field-and-codec-mapping) excludes
 `Bool` and `DateTime` from series fields. It uses `Time` for
 timestamps. Under the new rules, `DateTime` identifies an instant and
 `Time` measures a duration. A duration of −2 seconds is valid even
@@ -89,15 +89,15 @@ Sorting a batch by timestamp changes where equal keys land.
 An observation equal to the current tail appends. The same timestamp
 arriving after a later one goes before the first equal key.
 
-Today a [partial append](../../../zdf/README.md#writing-tuples) can
-leave series of different lengths. A [failed insert](../../../zdf/src/Zdf.cc#L896)
+Today a [partial append](../../../zdf_db/README.md#writing-rows) can
+leave series of different lengths. A [failed insert](../../../zdf_db/src/ZdfDBTable.cc#L896)
 can invalidate the frame after some columns have shifted. Repeating
 the insert everywhere would shift those columns twice. Overwriting
 every column at that rank would destroy a neighboring row in the
 columns that never shifted. Equal timestamps cannot identify which
 row to replace.
 
-Today's [insertion contract](../../../zdf/README.md#writing-tuples)
+Today's [insertion contract](../../../zdf_db/README.md#writing-rows)
 requires readers to stop for an insert before the end. Keeping them
 active introduces a further risk. An insert can move an observation
 past a reader's saved position and cause a second delivery. A historical
@@ -180,7 +180,7 @@ either append or insert.
 * For each present integer, compare the full stored value with the
   [usable Z range](../../../zu/src/ZuCmp.hh#L87) of the output's logical
   width and sign before narrowing. This range excludes its null sentinel.
-  A narrow [tuple projection](../../../zdf/src/Zdf.cc#L253) can fail
+  A narrow [tuple projection](../../../zdf_db/src/ZdfDBTable.cc#L253) can fail
   before the exporter sees the value. Supply the exporter with the
   full-width series value so it can apply the mode itself. Keep the
   range checks for ordinary projected reads unchanged.
@@ -330,11 +330,11 @@ from the [live reader decisions](live_readers.md).
 Assume the frame was aligned before this row and no other write to the
 frame or its component series intervenes before retry. Use the original
 rank even if the timestamp series has already changed. After the writers
-drain, inspect each usable series separately. [Frame count](../../../zdf/src/Zdf.hh#L107)
+drain, inspect each usable series separately. [Frame count](../../../zdf_db/src/ZdfDBTable.hh#L107)
 reports only the first series' end and can already have advanced.
 
 For a complete series edit with a consistent start and payload, compare
-the [logical end](../../../zdf/src/Zdf.cc#L87) (start plus physical count)
+the [logical end](../../../zdf_db/src/ZdfDBTable.cc#L87) (start plus physical count)
 with the original `N`.
 
 | Logical end | Meaning for this attempt |
@@ -350,7 +350,7 @@ without emitting new notifications.
 The [prefix example](examples.md#one-row-three-different-series-offsets)
 starts with six rows. After insertion the physical counts are 7, 2 and 6.
 The starts are 0, 5 and 1, so all three logical ends are 7. Use the
-current series starts in the comparison. Reject an [invalid handle](../../../zdf/src/ZdfSeries.hh#L615)
+current series starts in the comparison. Reject an [invalid handle](../../../zdf_db/src/ZdfDBColumn.hh#L615)
 before interpreting its `MaxOffset` result as a count.
 
 ## Critical User Journeys
@@ -550,14 +550,14 @@ getters and borrowed vector views private to the writer.
 
 #### Writer acquisition and completion
 
-Reuse these existing [namespace aliases](../../../zdf/src/ZdfSeries.hh#L78).
+Reuse these existing [namespace aliases](../../../zdf_db/src/ZdfDBColumn.hh#L78).
 
 ```cpp
 using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
 using StopFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.StopFn">>;
 ```
 
-In the public section of [`DataFrame`](../../../zdf/src/Zdf.hh#L144)
+In the public section of [`DataFrame`](../../../zdf_db/src/ZdfDBTable.hh#L144)
 reuse `ReadyFn` and add the two overloads below. Require the error
 callback on both bulk entry points.
 
@@ -572,7 +572,7 @@ bool recover(
   const DFWriteContext &savedContext, ReadyFn ready, ErrorFn error);
 ```
 
-In the public section of [`DFWriter`](../../../zdf/src/Zdf.hh#L411)
+In the public section of [`DFWriter`](../../../zdf_db/src/ZdfDBTable.hh#L411)
 add `DoneFn`, the three bulk operations and accessors. Reuse the
 existing `stop` declaration.
 
@@ -612,7 +612,7 @@ callbacks, including a stop requested by the error handler.
 
 #### Reader declarations
 
-Declare the dataframe callback in [ZdfRead.hh](../../../zdf/src/ZdfRead.hh#L39).
+Declare the dataframe callback in [ZdfRead.hh](../../../zdf_db/src/ZdfDBRead.hh#L39).
 Keep `ReadDoneFn` for individual series and private fills returning
 `ReadResult`. Reuse `BatchFn` for follower delivery.
 
@@ -759,7 +759,7 @@ Never retain a pointer into scratch or stage a copy solely to add NUL.
 
 ### Bind fields once and refresh each batch
 
-Extend [`DataFrame` and `DFWriter`](../../../zdf/src/Zdf.hh#L144) with
+Extend [`DataFrame` and `DFWriter`](../../../zdf_db/src/ZdfDBTable.hh#L144) with
 column binding and submission. Keep one set of component writers for
 the frame. A `WriteSeries` binding pairs the destination series index
 with a source field slot. The writer resolves the vector getter, element
@@ -793,10 +793,10 @@ referenced bytes through completion. A schema can outlive many batches.
 
 ### Share conversions between scalar and bulk paths
 
-Update [frame description and field mapping](../../../zdf/src/Zdf.cc#L130)
-and [store metadata](../../../zdf/src/ZdfStore.cc#L382) together.
+Update [frame description and field mapping](../../../zdf_db/src/ZdfDBTable.cc#L130)
+and [store metadata](../../../zdf_db/src/ZdfDBStore.cc#L382) together.
 Keep the declared code for projection, constants and reopening. Bind
-the storage conversion independently of the [frame compatibility check](../../../zdf/src/Zdf.cc#L204).
+the storage conversion independently of the [frame compatibility check](../../../zdf_db/src/ZdfDBTable.cc#L204).
 Use the same source-sentinel checks, range checks and row preparation
 for native objects, runtime tuples and column elements. Value-dependent
 checks run only when the writer reaches that row.
@@ -809,8 +809,8 @@ checks run only when the writer reaches that row.
 * Resolve `String` labels before committing dictionary changes.
   Use lengths throughout. Never scan for a terminator or add one.
 * Move epoch and instant APIs in [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh),
-  [ZdfStore.hh](../../../zdf/src/ZdfStore.hh), [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh),
-  frame callbacks and [time lookups](../../../zdf/src/ZdfRead.cc#L113)
+  [ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh), [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh),
+  frame callbacks and [time lookups](../../../zdf_db/src/ZdfDBRead.cc#L113)
   to `ZuDateTime`. Only indexed `DateTime` selects the primary timestamp.
   Subtract the epoch before checking the offset in nanoseconds. Add the
   epoch back on projection. Keep bulk timestamp values in decimal seconds.
@@ -834,10 +834,10 @@ previous submissions and any accepted nested write.
 1. Capture the pre-row count. Append an equal or later timestamp in
    frame order. Advance the tail only on a successful append.
 2. For an earlier timestamp, pause consumption and call
-   [`locateTime`](../../../zdf/src/ZdfRead.cc#L113). Retain the input
+   [`locateTime`](../../../zdf_db/src/ZdfDBRead.cc#L113). Retain the input
    row until the lookup completes. Use the first rank with a timestamp
    greater than or equal to the incoming key.
-3. Reuse [insertion validation and application](../../../zdf/src/Zdf.cc#L805)
+3. Reuse [insertion validation and application](../../../zdf_db/src/ZdfDBTable.cc#L805)
    with the prepared column values. Check retention, implicit prefixes
    and both neighbors in every ordered series. Resume after the insert
    completes. Each late row gets its own lookup.
@@ -857,7 +857,7 @@ one completion per attempt even when stop or an error
 callback runs inline. The importer must wait for the drain before
 releasing the writer or reporting final local save counts.
 
-Keep the [normal acquisition check](../../../zdf/src/Zdf.cc#L341)
+Keep the [normal acquisition check](../../../zdf_db/src/ZdfDBTable.cc#L341)
 for equal logical ends. On retry the dataframe writer reads its retained
 coordinates and applies the [Q11 check](#q11--retry-by-logical-end)
 before admitting any writes. Skip completed fields during insertion
@@ -896,7 +896,7 @@ Keep standalone series failure handling separate. Zdb owns durability.
 ### Deliver aligned values to readers
 
 Apply the [approved reader rules](live_readers.md) to scalar and bulk
-writes. In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh#L1406), publish
+writes. In [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh#L1406), publish
 the physical insertion count once at successful edit completion after
 writer preparation. An implicit null adds zero. Materializing a gap adds
 the gap length plus one. A block split adds nothing extra. Rejection
@@ -914,7 +914,7 @@ leaves the count unchanged.
   omitting the final field. Finish delivery before draining a stop
   requested by a successful final callback. Suppress tuples on failure,
   independent repair and historical insertion.
-* In [ZdfRead.cc](../../../zdf/src/ZdfRead.cc#L167), capture starts and
+* In [ZdfRead.cc](../../../zdf_db/src/ZdfDBRead.cc#L167), capture starts and
   insertion counts for the entire historical join, including its lookup
   index. Defer lookup during an edit. If coordinates changed before
   delivery, drain and retry the undelivered range together. Propagate
@@ -937,7 +937,7 @@ leaves the count unchanged.
   return its first undelivered offset on stop.
 
 For direct text and bytes, share one synchronous `ZtScratch` copy or
-decode per observation. In [ZdfRead.hh](../../../zdf/src/ZdfRead.hh)
+decode per observation. In [ZdfRead.hh](../../../zdf_db/src/ZdfDBRead.hh)
 and the series reader, keep asynchronous bytes in batch-owned storage
 per distinct selection. Track offsets until growth ends, then form
 borrowed spans. Charge bytes and outstanding fills to a tunable shard
@@ -995,7 +995,7 @@ position at which reading would resume. Keep physical series offsets,
 block numbers, decoder state and pending fills private.
 
 Expose `const DFReaderContext &context() const` on the reader and on
-[`FollowCtrl`](../../../zdf/src/ZdfRead.hh) for bulk subscriptions.
+[`FollowCtrl`](../../../zdf_db/src/ZdfDBRead.hh) for bulk subscriptions.
 For the finite `read`, `readBy`, `readTime` and `scan` entry points,
 pass that same const reference as the sole completion argument.
 Keep the owner alive through callback return. Concurrent reads of
@@ -1034,7 +1034,7 @@ one frame have independent contexts.
 ### Bulk write context
 
 `Zdf::DFWriteContext` publicly derives from `Zdf::DFIOContext`.
-[`DFWriter`](../../../zdf/src/Zdf.hh#L411) owns one instance and exposes
+[`DFWriter`](../../../zdf_db/src/ZdfDBTable.hh#L411) owns one instance and exposes
 `const DFWriteContext &context() const`. Inspect it on the frame shard.
 The reference stays valid while the writer lives. Its values change
 when work resumes. Read them before starting another operation from a
@@ -1078,7 +1078,7 @@ on another failure of the same tuple.
    overlapping request without disturbing the active context. Before
    notifying the application of failure, store the first exception
    and retry details. Keep them through component shutdown.
-2. Separate [component shutdown](../../../zdf/src/Zdf.cc#L427) from
+2. Separate [component shutdown](../../../zdf_db/src/ZdfDBTable.cc#L427) from
    final release of the dataframe writer. Stop every component and
    call the error callback once per failed attempt. Release borrowed
    views before completion. Keep the frame, bindings and context on
@@ -1170,7 +1170,7 @@ to return `Zdf::DFIOContext` directly. Preserve processed counts and
 the original event on failure. Only an empty `error` confirms publication.
 
 In [ZdfPqWrite.cc](../../../zdf_pq/src/ZdfPqWrite.cc#L332), obtain bounded
-aligned buffers through [`DataFrame::read`](../../../zdf/src/Zdf.hh#L121)
+aligned buffers through [`DataFrame::read`](../../../zdf_db/src/ZdfDBTable.hh#L121)
 so a narrow projection cannot reject a value before conversion. Use
 frame metadata for output widths and signedness. Test for source null
 before range conversion. Resolve the effective mode once per field.
@@ -1501,7 +1501,7 @@ After repair require successful joined reads.
   after acquisition and refresh it after a nested append. Consume the
   same turn allowance across inline completions. Drop views and clear
   admission state before calling completion, including on failure.
-* In [`DFWriter::Insert`](../../../zdf/src/Zdf.cc#L857) remove the
+* In [`DFWriter::Insert`](../../../zdf_db/src/ZdfDBTable.cc#L857) remove the
   tuple-wide `m_starts` staging and success-only copy in `finish`.
   For `P < start`, increment the start immediately for an implicit
   null. For a present value insert at physical zero with gap
@@ -1789,7 +1789,7 @@ Pass the selected directory to the build and to `ctest --test-dir`.
 Use `-L` with the indicated expression, `--output-on-failure` and
 `--no-tests=error`. Use CTest's registered plugin, failure fixture,
 SQLite and peer paths. Exercise Raw, Snappy, LZ4_RAW and Zstd. Run the
-[example commands](../../../zdf/example/README.md). When the pinned
+[example commands](../../../zdf_db/example/README.md). When the pinned
 AAPL input is available verify its [hash](../006_parquet/mapping.md)
 before the additional persistence run.
 

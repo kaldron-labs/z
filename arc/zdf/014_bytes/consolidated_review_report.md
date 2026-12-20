@@ -39,13 +39,13 @@ a local setup blocker. No production failure was observed.
 block. [Tail resume and offline edits](plan.md#tail-resume-and-offline-edits)
 says “Use a separate working buffer”. Both rules can hold only if a
 retained result keeps the bytes it observed, and the live decoder uses
-the current backing. [Saving the tail](../../../zdf/src/ZdfSeries.hh#L1529)
+the current backing. [Saving the tail](../../../zdf_db/src/ZdfDBColumn.hh#L1529)
 can update a mutable Zdb record. A reference alone cannot freeze its contents.
 
 - Give the mutable tail stable raw storage independent of the persistence
   record. Immutable raw blocks can still be borrowed directly.
-- Check backing identity when [a load completes](../../../zdf/src/ZdfSeries.hh#L1944)
-  and when [the decoder extends](../../../zdf/src/ZdfSeries.hh#L2044).
+- Check backing identity when [a load completes](../../../zdf_db/src/ZdfDBColumn.hh#L1944)
+  and when [the decoder extends](../../../zdf_db/src/ZdfDBColumn.hh#L2044).
   Rebind and seek to the next logical offset if the backing changed.
 - Retain a raw result while a compressing writer resumes, appends, rolls
   over and stops. Repeat with a paused reader and a delayed load. Old
@@ -63,8 +63,8 @@ for each public read path.
 | --- | --- |
 | Direct callback | Retain its source until callback return. Inside the callback, stop or seek before inspecting the span. |
 | Direct bulk read | Keep `ReadRange` alive. Copying a span alone adds no ownership. Specify where the final owner may be released and how it relates to store shutdown. |
-| Mixed bulk read | Retain the range for direct bytes and the frame or series for [dictionary bytes](../../../zdf/README.md#reading-tuples-and-series). Test both lifetimes. |
-| Generic adapters | Exclude [readVec](../../../zdf/src/ZdfSeries.hh#L726) for direct spans unless it returns an owner. Verify this and unavailable numeric searches at compile time. |
+| Mixed bulk read | Retain the range for direct bytes and the frame or series for [dictionary bytes](../../../zdf_db/README.md#reading-rows-and-columns). Test both lifetimes. |
+| Generic adapters | Exclude [readVec](../../../zdf_db/src/ZdfDBColumn.hh#L726) for direct spans unless it returns an owner. Verify this and unavailable numeric searches at compile time. |
 
 ### 04 · Protect absolute block addresses and account for the index
 
@@ -74,17 +74,17 @@ At 4,094 bytes per value, one million values need one million index entries,
 about 24 MB before page and container overhead. Compression preserves that
 count. Opening the series scans all retained entries.
 
-[The page mask](../../../zdf/src/ZdfSeries.hh#L413) is unsigned. On a
+[The page mask](../../../zdf_db/src/ZdfDBColumn.hh#L413) is unsigned. On a
 32-bit `unsigned`, the complemented mask clears the high bits of a
 64-bit block number. Use full-width page arithmetic in append, load and
-purge. Widen or explicitly bound [the retained count](../../../zdf/src/ZdfSeries.hh#L535)
+purge. Widen or explicitly bound [the retained count](../../../zdf_db/src/ZdfDBColumn.hh#L535)
 separately. Test a tiny retained window straddling block 2³².
 
 ### 05 · Make prefix insertion and failure ordering explicit
 
 [Offline insertion](plan.md#offline-insertion) and the
 [step 2 packing formula](plan.md#2-deliver-standalone-direct-series-with-optional-compression)
-leave `G` implicit. Reuse [the current calculation](../../../zdf/src/Zdf.cc#L809).
+leave `G` implicit. Reuse [the current calculation](../../../zdf_db/src/ZdfDBTable.cc#L809).
 For an insertion at rank 6 before old start 10, the first old value moves
 to 11. A present value at 6 makes 6 the new start, with four stored nulls
 at 7–10. A null insertion keeps that whole prefix implicit and moves the
@@ -102,26 +102,26 @@ says “Check each stored name during the scan.” [SQLite select](../../../zdb_
 delivers on its worker through [Zdb](../../../zdb/src/Zdb.hh#L2423).
 Keep one owned canonical name in scan state across all pages, ignoring
 raw entries and rejecting a second distinct name. On the shard in
-[openEnd](../../../zdf/src/ZdfStore.hh#L308), acquire or reuse the codec
+[openEnd](../../../zdf_db/src/ZdfDBStore.hh#L308), acquire or reuse the codec
 and compare before publishing the handle. Test a cold read-only reopen
 with separate workers and a compressed header beyond the first scan page.
 
 ### 07 · Separate symbol operations from span types
 
 [Step 3](plan.md#3-bind-direct-fields-to-dataframe-tuples) says “Reserve
-label slots only for symbol codecs.” [Writer startup](../../../zdf/src/Zdf.cc#L358)
-and [insert dispatch](../../../zdf/src/Zdf.cc#L824) currently select code
+label slots only for symbol codecs.” [Writer startup](../../../zdf_db/src/ZdfDBTable.cc#L358)
+and [insert dispatch](../../../zdf_db/src/ZdfDBTable.cc#L824) currently select code
 operations by `ZuCSpan`. Direct text has that same type. Dispatch
 `writeCode` and `insertCode` by concrete symbol writer. Direct writers use
 `write` and `insertAt`. Exclude both span types from numeric neighbor
-instantiation, including [the insertion check](../../../zdf/src/Zdf.cc#L777).
+instantiation, including [the insertion check](../../../zdf_db/src/ZdfDBTable.cc#L777).
 Exercise text, symbols and bytes together on both write paths.
 
 ### 08 · Decide projection compatibility separately from catalog identity
 
 [Frame reads and writes](plan.md#frame-reads-and-writes) says “Check the
-logical value type”. [DataFrame::Mapping](../../../zdf/src/Zdf.cc#L262) currently
-uses the same [codec comparison](../../../zdf/src/Zdf.cc#L196) as a catalog
+logical value type”. [DataFrame::Mapping](../../../zdf_db/src/ZdfDBTable.cc#L262) currently
+uses the same [codec comparison](../../../zdf_db/src/ZdfDBTable.cc#L196) as a catalog
 open. Specify whether a projection lacking key metadata may read a symbol
 as a string. The stated logical binding rule supports allowing this while
 keeping strict representation checks for catalog opens. Test both cases
@@ -130,7 +130,7 @@ and rejection of a binary destination for text.
 ### 09 · Define a reproducible storage comparison
 
 [Verification plan](plan.md#verification-plan) asks to “Report index and
-backend overhead separately.” The [phase 011 fixture](../../../zdf/test/ZdfOpenFailureTest.cc#L53)
+backend overhead separately.” The [phase 011 fixture](../../../zdf_db/test/ZdfOpenFailureTest.cc#L53)
 decodes integer payloads and measures nested FlatBuffers only. Add direct
 header accounting and sum used payload bytes by series and block. Report
 serialized header size separately. Define a fresh-store backend measurement
@@ -167,7 +167,7 @@ block still requires a matching plugin even with writes set to raw.
 Distinguish series type, dictionary encoding and block compression. Call
 4,094 bytes the new direct value limit derived from the existing block
 capacity. Move the checksum caveat to plugin selection. Link the
-[example outputs](../../../zdf/example/README.md) and record how to capture
+[example outputs](../../../zdf_db/example/README.md) and record how to capture
 baseline diagnostics before editing. Remove the duplicate build instruction
 and describe the staged-write risk as a consequence of the proposed label
 change. The baseline header is `zdf_pq/src/csnappy/csnappy.h`.

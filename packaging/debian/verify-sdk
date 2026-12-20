@@ -81,9 +81,9 @@ done < "$scratch/packages"
 cmp "$source/zm/src/LICENSE.MersenneTwister" /usr/share/doc/libzof-m/LICENSE.MersenneTwister
 cmp "$source/ztls/src/engine/LICENSE.Apache-2.0" /usr/share/doc/libzof-tls/LICENSE.Apache-2.0
 cmp "$source/ztls/src/engine/NOTICE.txt" /usr/share/doc/libzof-tls/NOTICE.txt
-if grep -Fxq libzof-df "$scratch/packages"; then
+if grep -Fxq libzof-df-db "$scratch/packages"; then
   for notice in LICENSE.GPL-3.0 LICENSE.GCC-exception-3.1 NOTICE.txt; do
-    cmp "$source/zdf/src/$notice" "/usr/share/doc/libzof-df/$notice"
+    cmp "$source/zdf_db/src/$notice" "/usr/share/doc/libzof-df-db/$notice"
   done
 fi
 plugin=$(dpkg-query -L zof-pkt-afp | grep '/libZpkt_afp\.so$')

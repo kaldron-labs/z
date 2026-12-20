@@ -1,24 +1,24 @@
 # Zdf Parquet persistence tests
 
-The integration suite creates native frames through Zdf, saves them
+The integration suite creates native tables through Zdf, saves them
 after reopening SQLite in another process, imports the saved files in a
-third process, and reopens the imported frames in a fourth. It needs the
+third process, and reopens the imported tables in a fourth. It needs the
 SQLite store and ZdfPq. AAPL has a USD constant, and MSFT has only its ID
-and series.
+and column.
 
-The `CODEC` frame has 2,049 rows. The driver saves it five times, once
+The `CODEC` table has 2,049 rows. The driver saves it five times, once
 with the codec omitted and once each with Raw, Zstd, Snappy and LZ4_RAW. Each file
 loads into its own namespace. After reopening SQLite the test checks the
 schema, ID, USD constant, timestamps, high-entropy trade counts, alternating
-price nulls, negative zero and an entirely null decimal series. The log
+price nulls, negative zero and an entirely null decimal column. The log
 reports submission-to-completion time in nanoseconds and output bytes for
 the four explicit choices. These measurements have no pass threshold.
 
-The `PADDED` frame adds an optional decimal series after writing 65 rows.
+The `PADDED` table adds an optional decimal column after writing 65 rows.
 Its export reads two full fills and a one-row tail. Reopening the file
-through Zdf checks the original values and the new series's implicit nulls.
+through Zdf checks the original values and the new column's implicit nulls.
 With `Z_DF_TEST`, the test counts one destination binding per stored
-series. It also rejects a budget below the bound descriptor charge and
+column. It also rejects a budget below the bound descriptor charge and
 one that covers the descriptors alone. The test checks that every charge
 has cleared when each save completes.
 
@@ -27,7 +27,7 @@ both `Clamp` and `Null` mode. Three rows exercise the excluded 64-bit
 sentinels, a larger signed value, null and usable endpoints. Another 1,026
 rows repeat this sequence across a group boundary. The suite checks the
 conversion counts and reopens both outputs after importing them into
-separate namespaces. A second frame combines an out-of-range constant,
+separate namespaces. A second table combines an out-of-range constant,
 a wide value in an Int32 field, and a required timestamp one nanosecond
 above the signed 64-bit Unix limit. Across 1,025 rows, `Clamp` reports 1,027 clamped
 values. `Null` reports one clamped timestamp and 1,026 nulled values.

@@ -3,7 +3,7 @@
 [ZfCSV](../../../zf/src/ZfCSV.hh) resolves a field's time format at compile
 time for reading and writing. The default keeps the existing CSV scanner
 and printer. [The CSV guide](../../../zf/README.md#csv) describes ISO, FIX,
-Unix units and custom policies. [The importer](../../../zdf/example/zdfimport.cc)
+Unix units and custom policies. [The importer](../../../zdf_db/example/zdfimport.cc)
 uses ISO for both timestamps.
 
 Unix conversion uses integer nanoseconds so that 19-digit timestamps and

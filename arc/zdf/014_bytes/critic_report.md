@@ -19,7 +19,7 @@ staging. The feature section needs the observable guarantee.
 ### D2 · Major · Active readers need a valid backing after tail resume
 
 [Tail resume and offline edits](plan.md#tail-resume-and-offline-edits)
-allows a separate working buffer. [Reader::drain](../../../zdf/src/ZdfSeries.hh#L2044)
+allows a separate working buffer. [Reader::drain](../../../zdf_db/src/ZdfDBColumn.hh#L2044)
 can extend the previous decoder using a pointer into that new allocation.
 Specify how a paused reader resumes at its next offset through append and
 rollover while its earlier results retain the old backing.
@@ -28,7 +28,7 @@ rollover while its earlier results retain the old backing.
 
 [Compatibility and resource limits](plan.md#compatibility-and-resource-limits)
 addresses result batches. Maximum-size values require one block each even
-when compressed. The [index](../../../zdf/src/ZdfSeries.hh#L410) keeps
+when compressed. The [index](../../../zdf_db/src/ZdfDBColumn.hh#L410) keeps
 512-entry pages. Its current unsigned count and page mask warrant checking
 against 64-bit block numbers. Bound or widen the operations. Document
 resident memory and index scan work. Seed a high retained head to test

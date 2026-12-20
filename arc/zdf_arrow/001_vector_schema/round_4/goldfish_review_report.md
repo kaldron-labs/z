@@ -42,10 +42,10 @@ error reporting.
 [Slice 1, lines 1006–1009 and 1022–1068](../plan.md#zdf-positional-writes-and-load-migration)
 
 **Finding** · The UInt128 and timestamp tests require two modes. Neither
-[writer acquisition](../../../../zdf/src/Zdf.hh#L155) nor
+[writer acquisition](../../../../zdf_db/src/ZdfDBTable.hh#L155) nor
 [WriteSeries](../../../../zdf/src/ZdfTypes.hh#L81) selects one. The loader
 has [no such option](../../../../zdf_pq/src/ZdfPq.hh#L48). The frame
-[identifies a primary timestamp](../../../../zdf/src/Zdf.cc#L179) but
+[identifies a primary timestamp](../../../../zdf_db/src/ZdfDBTable.cc#L179) but
 the plan leaves requiredness of other timestamps implicit.
 
 **Decision** · Revised, applied to the [plan](../plan.md#zdf-range-writes)
@@ -86,9 +86,9 @@ new mutations. Cover both explicit and omitted keys in one load.
 **readiness-4-3** · **codebase-4-3** · **style-4-2** (Major) ·
 [Slice 3, lines 1170–1177 and 1196–1210](../plan.md#3-append-ranges-by-position)
 
-**Finding** · [Store::close](../../../../zdf/src/ZdfStore.cc#L244)
-invalidates a generation. The [save callback](../../../../zdf/src/ZdfSeries.hh#L1861)
-releases a pin and decrements the count that [stop waits for](../../../../zdf/src/ZdfSeries.hh#L1909).
+**Finding** · [Store::close](../../../../zdf_db/src/ZdfDBStore.cc#L244)
+invalidates a generation. The [save callback](../../../../zdf_db/src/ZdfDBColumn.hh#L1861)
+releases a pin and decrements the count that [stop waits for](../../../../zdf_db/src/ZdfDBColumn.hh#L1909).
 Zdb can [drop the continuation after admission](../../../../zdb/src/ZdbSaga.cc#L625).
 [Abandoned compensation](../../../../zdb/src/ZdbSaga.cc#L441) also skips
 the terminal callback while the DB can stay active. Waiting only for a
@@ -112,7 +112,7 @@ and journal recovery unchanged.
 [Slice 3, lines 1162–1175](../plan.md#3-append-ranges-by-position)
 
 **Finding** · [Registration](../../../../zdb/src/ZdbSaga.cc#L470)
-can run once. The [store](../../../../zdf/src/ZdfStore.cc#L113) currently
+can run once. The [store](../../../../zdf_db/src/ZdfDBStore.cc#L113) currently
 owns the typed tables. A [decoded saga](../../../../zdb/src/ZdbSaga.hh#L568)
 has no live store capture, and the phase lookup is private.
 
@@ -124,7 +124,7 @@ application list and calls `db->sagas(ZuMv(defs))` once before start.
 Use the saga DB's `final()` on teardown. Test one application definition
 alongside all Zdf definitions.
 
-Use the four [header table IDs](../../../../zdf/src/ZdfStore.cc#L127)
+Use the four [header table IDs](../../../../zdf_db/src/ZdfDBStore.cc#L127)
 `zdf.blk_int`, `zdf.blk_decimal`, `zdf.blk_float` and `zdf.blk_bytes`
 with suffix `.insert` or `.update` as the eight type IDs. Each executes
 the named operation on its header then on `zdf.blk_data`.
@@ -163,7 +163,7 @@ and [slice 4, lines 1379–1383](../plan.md#4-load-and-save-runtime-parquet-layo
 
 **Finding** · [Local commit](../../../../zdb/README.md#submission-and-terminal-outcome)
 does not acknowledge a backing-store write. Existing
-[hooks](../../../../zdf/src/ZdfSeries.hh#L1889) run before the mutations.
+[hooks](../../../../zdf_db/src/ZdfDBColumn.hh#L1889) run before the mutations.
 The terminal callback follows cleanup. Killing a process at either
 callback cannot select all three journal states reliably.
 
@@ -209,12 +209,12 @@ rerun remains in place.
 [Slices 1–3, lines 1006–1011, 1047–1051, 1116–1118 and 1182–1184](../plan.md#zdf-positional-writes-and-load-migration)
 
 **Finding** · The final series determines when a range is ready.
-[The existing notification](../../../../zdf/src/Zdf.cc#L829) also carries
-a staged tuple and direct payload pins. [FollowCtrl::append](../../../../zdf/src/ZdfRead.cc#L830)
+[The existing notification](../../../../zdf_db/src/ZdfDBTable.cc#L829) also carries
+a staged tuple and direct payload pins. [FollowCtrl::append](../../../../zdf_db/src/ZdfDBRead.cc#L830)
 consumes those values. A column loop has no such tuple to pass.
 
 **Decision** · Revised, applied to the [plan](../plan.md#zdf-range-writes)
-and closed. Use [`FollowCtrl::notify()`](../../../../zdf/src/ZdfRead.cc#L657)
+and closed. Use [`FollowCtrl::notify()`](../../../../zdf_db/src/ZdfDBRead.cc#L657)
 after the last series advances the complete prefix and the writer clears
 `m_writing`. Reuse the dispatch traversal and follower pump. Deliver
 buffered rows first. Keep the scalar tuple path. Skip covered ranges and
@@ -229,14 +229,14 @@ nested callbacks and partial completion.
 
 **Finding** · The reviewed draft proposed copying a schema view by value. It also copies
 function pointers. [ZfSchema<O>](../../../../zf/src/ZfStruct.hh#L4868)
-allocates and destroys `O`. The [compiled fixture](../../../../zf/test/ZfArrayTest.cc#L33)
+allocates and destroys `O`. The [compiled fixture](../../../../zdf/test/ZdfTableTest.cc#L33)
 reads a `Columns` instance. Applying its getters to a `ZfVBatch` would use
 the wrong object layout. Reverting to a borrowed pointer would leave the
 same issue.
 
 **Decision** · Revised, applied and closed. The author confirmed the
 [distinction between computed access and native spans](../batch_hypothesis.md#performance-constraint).
-[`ZfVBatch`](../../../../zf/src/ZfArray.hh#L99) keeps only `rows` and
+[`ZfVBatch`](../../../../zdf/src/ZdfTable.hh#L99) keeps only `rows` and
 `columns`. Remove the proposed batch factory, schema member, tuple
 operations and their tests. Bind physical spans directly by their
 `ZfVArrayData` tags. Keep logical fields with the frame, Arrow binding
@@ -251,7 +251,7 @@ use of fresh storage and distinct logical types for byte spans.
 [Slice 1, lines 771–796 and 952–958](../plan.md#native-zf-columns)
 
 **Finding** · [Array::indices](../../../../zdf_arrow/src/ZdfArrow.cc#L296)
-currently checks input before publication. [ZfVArray](../../../../zf/src/ZfArray.hh#L57)
+currently checks input before publication. [ZfVArray](../../../../zdf/src/ZdfTable.hh#L57)
 is directly populated. The plan assigns validation to producers but
 does not identify the operation used by the direct-input test.
 
@@ -272,7 +272,7 @@ that Zdf needed to support stack-allocated batches.
 
 **Decision** · Closed as contested. The author confirmed that the
 allocation contract for `ZmObject` and `ZmPolymorph` excludes stack
-allocation. [`ZfVBatch`](../../../../zf/src/ZfArray.hh#L99) derives
+allocation. [`ZfVBatch`](../../../../zdf/src/ZdfTable.hh#L99) derives
 from `ZmObject`. [`ZmRef`](../../../../zm/src/ZmRef.hh#L71) deletes
 the object on final release. A raw parameter does not change that
 contract. Drop the proposed borrowing restriction and stack allocation
@@ -354,8 +354,8 @@ covers writer failures separately.
 [Slice 1, lines 1006–1012 and 1081–1097](../plan.md#zdf-positional-writes-and-load-migration)
 and [slice 2, lines 1116–1118](../plan.md#2-decode-dataframe-ranges-into-their-final-types)
 
-**Finding** · Existing [count](../../../../zdf/src/Zdf.hh#L113),
-[lookup](../../../../zdf/src/ZdfRead.cc#L141) and [projected reads](../../../../zdf/src/ZdfRead.cc#L407)
+**Finding** · Existing [count](../../../../zdf_db/src/ZdfDBTable.hh#L113),
+[lookup](../../../../zdf_db/src/ZdfDBRead.cc#L141) and [projected reads](../../../../zdf_db/src/ZdfDBRead.cc#L407)
 can observe a leading series before the final one advances.
 
 **CONTEST · Settled** · This is the same scope and issue as
@@ -398,8 +398,8 @@ metadata overwrite, schema-only output, fresh storage and footer readback.
 **Finding** · The reacquisition link selects an unrelated test. The
 UInt128 branch returns a conversion error. Row counters advance on success.
 
-**Decision** · Applied and closed. The plan links to [writer reacquisition](../../../../zdf/test/ZdfWriteSeriesTest.cc#L688),
-describes the [UInt128 conversion error](../../../../zdf/src/Zdf.cc#L288)
+**Decision** · Applied and closed. The plan links to [writer reacquisition](../../../../zdf_db/test/ZdfWriteColumnTest.cc#L688),
+describes the [UInt128 conversion error](../../../../zdf_db/src/ZdfDBTable.cc#L288)
 and limits the zero-count assertion to the other adjustment counters.
 
 ### 19. State only the direct Parquet lookup rule in slice 4
@@ -425,4 +425,4 @@ still applies wherever a typed index span is materialized.
 [page bound](../../../../zdf_pq/src/ZdfPqWrite.cc#L750),
 [prepare bound](../../../../zdf_pq/src/ZdfPqWrite.cc#L602)
 and [open](../../../../zdf_pq/src/ZdfPqWrite.cc#L506). The capacity link now points to
-[ReadBatch::Size](../../../../zdf/src/ZdfRead.hh#L96).
+[ReadBatch::Size](../../../../zdf_db/src/ZdfDBRead.hh#L96).

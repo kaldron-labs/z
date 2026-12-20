@@ -60,7 +60,7 @@ result occupies one block or two.
 For doubles, Chimp XORs consecutive IEEE-754 bit patterns. An exact repeat
 uses a two-bit code per value, so the three run shapes exercise the same
 logical splice even though Chimp has no run-length counter to increment.
-[Schema selection](../../../zdf/src/Zdf.cc) · [Block codecs](../../../zdf/src/ZdfCompress.hh)
+[Schema selection](../../../zdf_db/src/ZdfDBTable.cc) · [Block codecs](../../../zdf_db/src/ZdfDBCompress.hh)
 
 ### Locate and acquire
 
@@ -81,8 +81,8 @@ logical splice even though Chimp has no run-length counter to increment.
    values, including pending bits, and synchronize its count and buffer
    length before decoding. The existing stop-and-reopen path can supply
    that snapshot. Both paths now have the same immutable input for the edit.
-   [Series writer and block acquisition](../../../zdf/src/ZdfSeries.hh) ·
-   [Block synchronization](../../../zdf/src/ZdfBlk.hh)
+   [Series writer and block acquisition](../../../zdf_db/src/ZdfDBColumn.hh) ·
+   [Block synchronization](../../../zdf_db/src/ZdfDBBlk.hh)
 
 Repeated inserts into the same historical block or a small set of blocks
 should be significantly faster when their payloads stay in the Zdb row
@@ -90,7 +90,7 @@ cache. Use the in-memory block index to locate the row and the existing
 payload lookup keyed by series ID and block number. Publish replacements
 through the same table so the next edit can acquire the latest committed
 payload from cache. A hit avoids a backing-store read. Each insert still
-decodes, repacks and commits its edit. [Zdf storage and caching](../../../zdf/README.md#storage-and-caching)
+decodes, repacks and commits its edit. [Zdf storage and caching](../../../zdf_db/README.md#storage-and-caching)
 
 A column added after the insertion rank may have an implicit null prefix.
 An inserted null there simply advances the column start by one. A present
@@ -184,7 +184,7 @@ blocks already start with independent predictor state, so their compressed
 payloads can be reused byte for byte. Rebuild affected in-memory index
 entries and writer offsets from the committed records. Reacquire the tail
 through the normal writer path so later appends resume the correct state.
-[Block keys and row offsets](../../../zdf/src/ZdfSchema.hh) · [Series index and writer resume](../../../zdf/src/ZdfSeries.hh)
+[Block keys and row offsets](../../../zdf_db/src/ZdfDBSchema.hh) · [Series index and writer resume](../../../zdf_db/src/ZdfDBColumn.hh)
 
 For backfill into a populated frame, use the existing Zdb table operations
 to write the column replacements, shifted records and column starts. Each

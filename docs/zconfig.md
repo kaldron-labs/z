@@ -23,7 +23,8 @@ Both `zconfig` frontends accept `comp` for the common Zcomp library and
 selects the common library and builds its codec from the checkout.
 [Zcomp build and installation](../zcomp/README.md#build-and-install)
 
-The `df_pq` component selects the in-tree Zcomp Snappy, LZ4 and Zstandard plugins.
+Select `df` for native tables, `df_db` for stored tables, and `df_arrow`
+for Arrow IPC. The `df_pq` component selects the in-tree Zcomp Snappy, LZ4 and Zstandard plugins.
 
 ### Test the Parquet adapter
 

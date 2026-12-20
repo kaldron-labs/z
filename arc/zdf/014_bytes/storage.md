@@ -2,7 +2,7 @@
 
 ## Serialized Zdb records
 
-[ZdfOpenFailureTest](../../../zdf/test/ZdfOpenFailureTest.cc) counted the latest
+[ZdfOpenFailureTest](../../../zdf_db/test/ZdfOpenFailureTest.cc) counted the latest
 committed record for each byte-index header and its matching payload after
 the writer stopped. For each of the three four-byte workloads, all four write
 policies produced the same 58,752 serialized bytes. The series record used
@@ -22,7 +22,7 @@ replication envelope and backend storage overhead.
 
 ## SQLite file growth
 
-[ZdfPersistenceTest](../../../zdf/itest/zdfpersistencetest.cc) ran each workload
+[ZdfPersistenceTest](../../../zdf_db/itest/zdfpersistencetest.cc) ran each workload
 and policy in its own initialized SQLite database. It matched each block
 header with its payload by series ID and block number, checked the stored
 entry tags and lengths, drained all saves, and closed the database before

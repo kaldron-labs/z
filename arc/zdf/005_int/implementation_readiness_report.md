@@ -13,14 +13,14 @@ work. Implementation and verification of native integer series remain.
 ### 1. Withdrawn — standalone writer ownership
 
 The application owns writer exclusivity across standalone handles.
-[Store](../../../zdf/src/ZdfStore.hh) can create separate objects for
-the same stored ID. [Series](../../../zdf/src/ZdfSeries.hh) controls
+[Store](../../../zdf_db/src/ZdfDBStore.hh) can create separate objects for
+the same stored ID. [Series](../../../zdf_db/src/ZdfDBColumn.hh) controls
 writer acquisition within each instance. The author confirmed that an
 application opening the same series twice for writing is defective.
 No cross-handle writer registry or duplicate-writer test is required.
 
 The [caller contract](plan.md#decisions) also covers open ordering.
-[Store::openDF_](../../../zdf/src/ZdfStore.cc) starts each request directly
+[Store::openDF_](../../../zdf_db/src/ZdfDBStore.cc) starts each request directly
 on its owner shard. Callers wait for completion before reopening the same
 key. They may open other keys concurrently. The active-frame map remains
 responsible for reuse after a successful open. Standalone creation stays
@@ -42,7 +42,7 @@ real retention boundary, checks cleanup and verifies recovery on reopen.
 check raw unsigned values before conversion to the signed column type.
 This preserves the distinction between 2¹²⁷ and null. The reverse path
 avoids converting the unsigned maximum to −2 in the existing
-[projection check](../../../zdf/src/Zdf.cc). Tests cover both bindings,
+[projection check](../../../zdf_db/src/ZdfDBTable.cc). Tests cover both bindings,
 an external timestamp slot, getter counts and a getter that stops the writer.
 
 | Unsigned input | Expected result |
@@ -54,7 +54,7 @@ an external timestamp slot, getter counts and a getter that stops the writer.
 ### 4. Addressed in the plan — mixed SQLite restart
 
 [Phase 3, steps 8 and 9](plan.md#3-route-every-scalar-integer-dataframe-field-through-integer-series)
-keep the existing [extension fixture](../../../zdf/itest/zdfpersistencetest.cc)
+keep the existing [extension fixture](../../../zdf_db/itest/zdfpersistencetest.cc)
 for its added 32-bit quantity. A separate fixture pairs a wide indexed
 integer with decimal, time and float fields. It checks the first duplicate
 at offset 4,095 across a block boundary, replay through 4,096, one live

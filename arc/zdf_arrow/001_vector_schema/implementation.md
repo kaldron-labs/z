@@ -22,15 +22,15 @@ The configured selectors were preserved.
 
 ## Native columns
 
-[ZfArray.hh](../../../zf/src/ZfArray.hh) separates capacity from
+[ZfArray.hh](../../../zdf/src/ZdfTable.hh) separates capacity from
 published length. The owner backs the physical span. For descriptors
 the caller can copy the referenced bytes into tagged storage using
 `retain`. The Boolean vector code follows the existing codes and
 retains the nullable byte representation.
 
-The [Arrow frame fixture](../../../zdf_arrow/test/ZdfArrowFrameTest.cc)
+The [Arrow frame fixture](../../../zdf_db/test/ZdfArrowTableTest.cc)
 is registered in the generated `zdf_arrow-unit-tests` manifest.
-The [writer fixture](../../../zdf/test/ZdfWriteSeriesTest.cc) supplies
+The [writer fixture](../../../zdf_db/test/ZdfWriteColumnTest.cc) supplies
 owned spans at fresh addresses, exercises replay, and uses the same
 physical bytes for Boolean and unsigned values.
 
@@ -193,7 +193,7 @@ behind the design corrections.
 | 1 | Import fixture covers missing file, duplicate positions, invalid mapping and invalid modes with zero submitted rows and unknown coordinates. Separate page failures distinguish group 0, row 0 and group 1, row 2. |
 | 2 | [Shared offset and validity handling](../../../zdf_arrow/src/ZdfArrowIPC.hh) validates only the incoming suffix before mutation. The dictionary copies new present bytes directly into stable blocks and constructs their final spans in place. |
 | 3 | The [growth fixture](../../../zdf_arrow/test/ZdfArrowDictionaryTest.cc) retained 256 versions through a reset. Label values and addresses survived byte-block and descriptor growth. It counted 256 final descriptors and 255 copies at capacity changes. |
-| 4 | Out of scope. [Mapping refresh](../../../zdf/src/Zdf.cc#L460) takes the current column and [range conversion](../../../zdf/src/Zdf.cc#L488) reads its labels. The report established no interchange defect. |
+| 4 | Out of scope. [Mapping refresh](../../../zdf_db/src/ZdfDBTable.cc#L460) takes the current column and [range conversion](../../../zdf_db/src/ZdfDBTable.cc#L488) reads its labels. The report established no interchange defect. |
 | 5 | Source trace verified. See the writer result trace below. |
 | 6 | The [active design](plan.md#block-save-recovery) documents the shared SaveDrain owners. The Zdf reversed completion fixture exercises the documented ordering. |
 | 7 | The [import probe](../../../zdf_pq/test/ZdfPqLoadTest.cc) observed source slot, destination and mode at acquisition. Reversing the two decimal fields, swapping their modes and using defaults all passed with reopened data. Invalid mode counts and values were rejected. |
@@ -211,7 +211,7 @@ behind the design corrections.
 
 ### Parquet writer result trace
 
-[DFWriter](../../../zdf/src/Zdf.cc) latches the first failure. A block
+[DFWriter](../../../zdf_db/src/ZdfDBTable.cc) latches the first failure. A block
 failure uses the affected physical writer's block and clears source
 attribution. Writer completion releases native mapping storage before
 calling the consumer. [Import](../../../zdf_pq/src/ZdfPq.cc) passes the
@@ -226,7 +226,7 @@ The legacy null-timestamp fixture now expects one submitted row and zero
 completed rows. The writer intercepts the required timestamp failure
 before dispatching that source row. Only the preceding range contributes
 to the submitted count. See [the fixture](../../../zdf_pq/test/ZdfPqLoadTest.cc#L226)
-and [writer accounting](../../../zdf/src/Zdf.cc#L1509).
+and [writer accounting](../../../zdf_db/src/ZdfDBTable.cc#L1509).
 In the [persistence fixture](../../../zdf_pq/itest/zdfpqpersistencetest.cc),
 the same failure is the first row and therefore contributes zero
 submissions and zero completions.
@@ -236,7 +236,7 @@ submissions and zero completions.
 Memcheck found that the wide replay fixture held raw factory type
 pointers across schema array growth. The fixture now registers each
 field immediately after obtaining its type, while the pointer is valid.
-The change is confined to [wide replay setup](../../../zdf/itest/zdfpersistencetest.cc).
+The change is confined to [wide replay setup](../../../zdf_db/itest/zdfpersistencetest.cc).
 
 The independent Arrow peer built in `build/zdf_arrow-peer` reports
 Apache Arrow 23.0.1 with LZ4 Frame and Zstandard support. The pinned

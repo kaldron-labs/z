@@ -5,7 +5,7 @@
 
 ## Overview
 
-Today [opening a dataframe](../../../zdf/README.md#opening-a-dataframe)
+Today [opening a dataframe](../../../zdf_db/README.md#opening-a-table)
 requires a compiled row type. An importer that discovers columns in a file
 cannot supply that type. The [goal](goal.md) is to let it build a
 `ZfFactory`, write `ZfAnyTuple` rows and exit. A second process should need
@@ -21,7 +21,7 @@ the existing series codecs without searching for field names.
 
 ### Keeping versions and standalone series separate
 
-[Store](../../../zdf/src/ZdfStore.hh#L87-L121) currently joins the frame
+[Store](../../../zdf_db/src/ZdfDBStore.hh#L87-L121) currently joins the frame
 name and field ID with a slash, limits the result to 48 bytes and uses the
 same lookup as standalone series. For example, a standalone series named
 `foo.bar.1/price` could occupy the name intended for column `price` of
@@ -37,7 +37,7 @@ oversized factory record before creating anything.
 
 ### Competing opens and interrupted creation
 
-Only creates with time columns currently enter the [open queue](../../../zdf/src/ZdfStore.hh#L173-L192).
+Only creates with time columns currently enter the [open queue](../../../zdf_db/src/ZdfDBStore.hh#L173-L192).
 [Zdb inserts](../../../zdb/README.md#ordinary-operations) can accept a duplicate key.
 A [null lookup](../../../zdb/src/Zdb.cc#L2154-L2211) can also mean a failed
 query or a shard mismatch.
@@ -50,7 +50,7 @@ writer. Release waiters on success and failure. Same-key opens must wait
 for each other while unrelated frames can proceed.
 
 **Decision after review.** Save the schema first, then retain the
-[existing per-series retry behavior](../../../zdf/src/ZdfStore.hh#L221-L295).
+[existing per-series retry behavior](../../../zdf_db/src/ZdfDBStore.hh#L221-L295).
 If an insert fails, return failure and leave completed inserts in place.
 Zdb accepts [local commits](../../../zdb/README.md#ordinary-operations)
 before durable storage completes. Creation does not guarantee that all
@@ -63,7 +63,7 @@ records survive a crash together.
 | Matching schema, some declared series absent | Fail without changes | Reuse existing series and create only the missing ones using the stored epoch |
 | Supplied schema differs | Fail without changes | Fail without changes |
 
-Keep the [epoch check](../../../zdf/src/ZdfStore.hh#L194-L219) on
+Keep the [epoch check](../../../zdf_db/src/ZdfDBStore.hh#L194-L219) on
 create-if-missing opens. Conflicting time origins in existing series
 must fail the open before any missing series is created.
 
@@ -81,14 +81,14 @@ Zdf does not backfill values or require equal counts at open.
 from the tuple. The factory already [saves](../../../zf/src/ZfFactoryData.cc#L304-L312)
 and [restores](../../../zf/src/ZfFactoryData.cc#L355-L375) these properties.
 
-Remove the [synthetic `_time` column](../../../zdf/src/Zdf.hh#L61-L92)
-and the [separate event-time argument](../../../zdf/src/Zdf.hh#L238-L246).
+Remove the [synthetic `_time` column](../../../zdf_db/src/ZdfDBTable.hh#L61-L92)
+and the [separate event-time argument](../../../zdf_db/src/ZdfDBTable.hh#L238-L246).
 The application supplies all timestamps in the tuple. For ingestion time
 it can set a declared field to `Zm::now()` before calling `write(row)`.
 Zdf derives the complete series list from the factory in declaration order.
 
-The [CSV importer](../../../zdf/example/zdfimport.cc#L21-L28) currently
-[passes `event` separately](../../../zdf/example/zdfimport.cc#L109-L113).
+The [CSV importer](../../../zdf_db/example/zdfimport.cc#L21-L28) currently
+[passes `event` separately](../../../zdf_db/example/zdfimport.cc#L109-L113).
 Update it to write both timestamps in one tuple. Declare `event` as
 `Time` with `Series, Index` and `source` as `Time` with `Series`.
 The stored columns are then `[event, source]` in that order.
@@ -122,7 +122,7 @@ The `Index` property separately identifies a column for ordered search.
 ### Missing values
 
 **Decision after review.** Preserve the current handling of nulls on
-open, write and read. The [seek and find callbacks](../../../zdf/README.md#reading-and-aligning-columns)
+open, write and read. The [seek and find callbacks](../../../zdf_db/README.md#reading-and-aligning-columns)
 continue to signal the end of history with a null fixed-point value or a
 floating-point NaN. Keep the existing rules for which values writers accept.
 Do not infer a new storage constraint from `Required` or `optional`.
@@ -130,15 +130,15 @@ Do not infer a new storage constraint from `Required` or `optional`.
 ### Keeping mixed columns aligned
 
 **Proposal.** Validate the selected indexes, output types and buffers
-before starting any read. Reuse the [range join](../../../zdf/src/Zdf.hh#L485-L562)
-and [follower](../../../zdf/src/Zdf.hh#L615-L704). For selection `[2, 1]`,
+before starting any read. Reuse the [range join](../../../zdf_db/src/ZdfDBTable.hh#L485-L562)
+and [follower](../../../zdf_db/src/ZdfDBTable.hh#L615-L704). For selection `[2, 1]`,
 return quantity then price over the same retained offsets, with one
 `filled` count and one `next` offset. Replay and live delivery should
 produce one callback per complete row in that order. Bound temporary
 storage by the batch size and selected columns for each subscriber.
 
 Check conversions, including timestamps, before appending the first
-column. [Writes remain sequential](../../../zdf/src/Zdf.hh#L248-L314).
+column. [Writes remain sequential](../../../zdf_db/src/ZdfDBTable.hh#L248-L314).
 If a component fails midway, stop the writer, report the offset and
 failing column, and suppress the incomplete live row. Decide whether to
 refuse further appends when component tails differ.
@@ -208,8 +208,8 @@ and [guidelines](../../../docs/guidelines.md). Repair findings before moving on.
    expected and supplied property in mismatch errors.
 2. **Write compatible layouts.** Exercise the example above, compiled
    factories, time conversion and every comparison rule. Replace
-   [same-version extension](../../../zdf/test/ZdfStoreTest.cc#L219-L245)
-   and [competing creation](../../../zdf/test/ZdfStoreTest.cc#L433-L465)
+   [same-version extension](../../../zdf_db/test/ZdfDBStoreTest.cc#L219-L245)
+   and [competing creation](../../../zdf_db/test/ZdfDBStoreTest.cc#L433-L465)
    expectations. Adding a series must fail under the original identifier
    and succeed under a new version.
    Verify unchanged catalog bytes, component records and counts after

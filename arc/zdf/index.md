@@ -24,3 +24,4 @@
 - [022 · Native appends, block indexes and schema maps](022_native_appends/index.md) · 2026-12-20
 - [023 · Insertion into implicit null suffixes](023_suffix_insert/index.md) · 2026-12-20
 - [024 · Logical dataframe extent](024_logical_extent/index.md) · 2026-12-20
+- [025 · Separate native tables from time-series storage](025_refactor/index.md) · 2026-12-20

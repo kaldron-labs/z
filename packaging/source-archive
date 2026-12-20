@@ -46,7 +46,7 @@ function requiredPaths(revision) {
     'scripts/user-dependencies.sh', 'zconfig.sh', 'zconfig.ps1', 'zinstall.sh', 'zinstall.ps1',
     'packaging/dependencies/zprove/package.json', 'packaging/dependencies/zprove/package-lock.json',
     'zm/src/LICENSE.MersenneTwister', 'ztls/src/engine/LICENSE.Apache-2.0', 'ztls/src/engine/NOTICE.txt',
-    'zdf/src/LICENSE.GPL-3.0', 'zdf/src/LICENSE.GCC-exception-3.1', 'zdf/src/NOTICE.txt',
+    'zdf_db/src/LICENSE.GPL-3.0', 'zdf_db/src/LICENSE.GCC-exception-3.1', 'zdf_db/src/NOTICE.txt',
     ...['CMakeLists.txt', 'main.cc', 'sample.cf'].map(name => `packaging/tests/foundation/${name}`),
     ...['Makefile', 'LICENSE', 'generate.py'].map(name => `${pguint}/${name}`),
     ...['afp', 'xdp', 'dpdk', 'sf', 'mlx'].map(backend => `zpkt/${backend}/CMakeLists.txt`)

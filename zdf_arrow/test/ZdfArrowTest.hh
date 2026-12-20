@@ -58,8 +58,8 @@ inline constexpr bool instrumented = true;
 inline constexpr bool instrumented = false;
 #endif
 
-using Batch = ZmRef<ZfVBatch>;
-using Column = ZmRef<ZfVArray>;
+using Batch = ZmRef<Zdf::Table>;
+using Column = ZmRef<Zdf::VColumn>;
 
 template <typename T> struct Storage : public ZmHeap<Storage<T>>, public ZmPolymorph {
 friend inline ZuStringT<"ZdfArrow.Test.Storage"> ZmHeapID(Storage *);
@@ -74,7 +74,7 @@ Column column(ZuSpan<const T> values, uint64_t spare = 0)
   owner->values.append(values.data(), values.length());
   owner->values.length(values.length() + spare);
   auto p = owner->values.data();
-  return new ZfArray<T>{{p, values.length()}, ZuMv(owner), values.length() + spare};
+  return new Zdf::Column<T>{{p, values.length()}, ZuMv(owner), values.length() + spare};
 }
 
 template <typename T, unsigned N>
@@ -94,7 +94,7 @@ Column indexed(const T (&codes)[N], ZuSpan<const ZuCSpan> labels)
 template <typename ...Cols>
 Batch batch(uint64_t rows, Cols ...cols)
 {
-  Batch result = new ZfVBatch;
+  Batch result = new Zdf::Table;
   result->rows = rows;
   (result->columns.push(ZuMv(cols)), ...);
   return result;

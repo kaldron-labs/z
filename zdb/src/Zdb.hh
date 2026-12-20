@@ -491,8 +491,8 @@ ZmHashKVDerive(CacheUN, UN, ZmRef<AnyRow>,
 
 // --- typed row
 
-// Zdf data-frames are comprised of series fields that do not form part of
-// a primary or secondary key for the row - Zdb skips Zdf fields
+// ZdfDB tables contain column fields that do not form part of
+// a primary or secondary key for the row - Zdb skips these column fields
 // and does not persist them
 template <typename Field>
 using FieldFilter =

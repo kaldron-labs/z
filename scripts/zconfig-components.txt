@@ -4,7 +4,9 @@ networking - TCP/TLS/QUIC, HTTP/1-3, WebSockets, gRPC/JRPC, REST, MCP, FIX
 packet - Linux AF_PACKET/AF_XDP packet I/O and user-mode TCP/UDP
 sqlite - Z database with the SQLite backing store and inspection tool
 postgres - Z database with the PostgreSQL backing store and native types
-df_pq - Parquet import and export for Z dataframes
+df - Native tables and column types
+df_db - Embedded time-series database
+df_pq - Parquet import and export for Z tables
 telemetry - Telemetry libraries and the ztcagent and ztchub programs
 identity - OAuth 2.0 and OpenID Connect server and management tools
 custom - Enter a comma-separated list of bundles or individual modules

@@ -1,9 +1,9 @@
 # Block recovery checks
 
-On 2026-12-20 I exercised the staged [block save](../../../zdf/src/ZdfSeries.cc)
+On 2026-12-20 I exercised the staged [block save](../../../zdf_db/src/ZdfDBColumn.cc)
 with the clang-debug settings, an isolated copy of the changed objects,
 and the SQLite plugin from that build. The
-[persistence fixture](../../../zdf/itest/zdfpersistencetest.cc) uses
+[persistence fixture](../../../zdf_db/itest/zdfpersistencetest.cc) uses
 fresh processes. The separate experiments below used temporary SQLite
 databases. Neither experiment killed a live process.
 
@@ -130,7 +130,7 @@ span rollover now share a stop owner across the outstanding saves.
 Destroying the last owner on the series shard completes stop. A writer
 saving only its final tail needs no extra allocation.
 
-The [regression case](../../../zdf/test/ZdfOpenFailureTest.cc) releases
+The [regression case](../../../zdf_db/test/ZdfOpenFailureTest.cc) releases
 16 terminal callbacks in reverse order. The tail succeeds and the
 first rollover fails last. The check requires no early stop, one
 writer error, one stop completion and one release per payload pin.
@@ -141,7 +141,7 @@ header, missing header at rollover and backend rejection passed all
 ## Index ownership and verification
 
 `scripts/zverify` flagged the base order of
-[`BlockIndex`](../../../zdf/src/ZdfSeries.hh#L547). Its related location
+[`BlockIndex`](../../../zdf_db/src/ZdfDBColumn.hh#L547). Its related location
 points to [`ZfSchemaData::Index`](../../../zf/src/ZfStruct.hh#L4596),
 a nested hash wrapper which inherits `ZmHeap`. The declaration here
 uses `Zdf::Index`. The [queue macro](../../../zm/src/ZmPQueue.hh#L1817)

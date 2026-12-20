@@ -29,7 +29,7 @@ in-process exchange, streams and files without opening a database.
 ## The Problem
 
 Z applications can already produce typed columns. For example,
-[Zdf reads selected series into caller-supplied spans](../../../zdf/src/ZdfRead.hh#L35).
+[Zdf reads selected series into caller-supplied spans](../../../zdf_db/src/ZdfDBRead.hh#L35).
 A span tells the caller where the values are. It cannot tell another
 library which slots are null, how to interpret a decimal, or how long
 the storage will remain available.
@@ -37,7 +37,7 @@ the storage will remain available.
 Each [Zdf string series](../../zdf/011_strings/plan.md#design-decisions)
 has its own persistent dictionary. Code `0` might mean `XNAS` in the
 venue series and `AAPL` in the symbol series. Exchanging the codes alone
-would lose both meanings. [`StringSeries`](../../../zdf/src/ZdfString.hh)
+would lose both meanings. [`StringSeries`](../../../zdf_db/src/ZdfDBString.hh)
 keeps the codes private and returns borrowed text views. An Arrow
 batch needs its own buffers or a reference that keeps compatible storage
 alive for as long as the consumer holds the batch.
@@ -215,7 +215,7 @@ Zdf subscriptions, file loading, arrival order and retention gaps.
 ## Live follow
 
 **Adopted decision.** Each live export through `zdf_arrow` uses one
-[bulk Zdf subscription](../../../zdf/README.md#following-batches) for historical replay
+[bulk Zdf subscription](../../../zdf_db/README.md#following-batches) for historical replay
 and live updates. This avoids a gap between finishing a scan and
 subscribing to new rows. Zdf fills the adapter's selected series
 buffers directly during replay and live delivery. The adapter passes
@@ -228,7 +228,7 @@ the current end. Both output paths follow the same rules.
 
 1. **Build batches on the dataframe shard.** This is the execution
    context that runs the dataframe's [follower callbacks and control
-   operations](../../../zdf/src/ZdfRead.hh#L153). Fix the projection and
+   operations](../../../zdf_db/src/ZdfDBRead.hh#L153). Fix the projection and
    schema at subscription time. Supply `ReadSeries` buffers and consume
    the first `ReadRange::filled` slots of each buffer as an array.
    Skip tuple materialization. Copy borrowed payloads before the batch
@@ -241,7 +241,7 @@ the current end. Both output paths follow the same rules.
    dictionaries.
 2. **Keep the stream open at the replay boundary.** Flush batches at
    the application's row or byte limit. The adapter supplies a
-   [`CaughtUpFn`](../../../zdf/src/Zdf.hh#L133) when subscribing. Zdf
+   [`CaughtUpFn`](../../../zdf_db/src/ZdfDBTable.hh#L133) when subscribing. Zdf
    calls it once at the end of replay. The adapter flushes pending
    rows and notifies the local application. IPC carries no replay marker.
    Bound the delay before flushing a partial live batch so a lone trade reaches
@@ -250,7 +250,7 @@ the current end. Both output paths follow the same rules.
 3. **Leave flow control to the owner.** The application can process,
    retain or queue a batch and decide when to pause or resume its
    subscription. Zi handles [slow network receivers](../../../docs/io.md#slow-receivers).
-   On cancellation, stop the [follower](../../../zdf/src/ZdfRead.hh#L154)
+   On cancellation, stop the [follower](../../../zdf_db/src/ZdfDBRead.hh#L154)
    on its shard and retain callback state through stop completion.
    Previously delivered batches remain valid.
 4. **Detect retention gaps.** After the first row, compare each offset
@@ -264,7 +264,7 @@ the primary key and increases monotonically. A trade with an earlier
 exchange timestamp still goes at the end. Existing rows keep their
 positions throughout replay and live delivery.
 
-Loading a disordered file may require [positional insertion](../../../zdf/src/ZdfRead.cc#L612).
+Loading a disordered file may require [positional insertion](../../../zdf_db/src/ZdfDBRead.cc#L612).
 Complete those inserts before subscribing to the affected dataframe.
 Concurrent positional edits fall outside the live export contract.
 Consecutive offsets alone cannot identify a repeated trade after an

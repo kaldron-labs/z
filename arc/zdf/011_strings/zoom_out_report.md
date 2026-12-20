@@ -34,23 +34,23 @@ change. A locally rejected dictionary insert never publishes a code.
 
 ## Z3 · Closed · Duplicate series instances
 
-Each series owns its dictionary. A [component reference](../../../zdf/src/Zdf.hh#L105)
+Each series owns its dictionary. A [component reference](../../../zdf_db/src/ZdfDBTable.hh#L105)
 can outlive the dataframe. The reported conflict requires reopening the
 frame in a way that creates a second live instance of the same series.
-The author confirmed that this violates the [Zdf caller contract](../../../zdf/README.md#opening-a-dataframe).
+The author confirmed that this violates the [Zdf caller contract](../../../zdf_db/README.md#opening-a-table).
 Sharing the active frame remains valid. No additional guard is required.
 
 ## Z4 · Closed as out of scope · Decimal validation
 
 The author excluded changes to decimal validation. Mixed frames keep
-the [existing write contract](../../../zdf/README.md#writing-rows).
+the [existing write contract](../../../zdf_db/README.md#writing-rows).
 A decimal write can fail after an earlier column advances. String support
 adds no decimal staging or preflight check.
 
 ## Z5 · Closed · Remove the pending-open queue
 
 The author confirmed that racing creation of the same name violates
-the [standalone series contract](../../../zdf/README.md#standalone-series).
+the [standalone series contract](../../../zdf_db/README.md#standalone-columns).
 [Handoff 1](plan.md#1-write-and-reopen-a-bounded-standalone-series)
 uses the existing standalone find or create path. Callers share the
 returned series reference and release it before reopening the series.

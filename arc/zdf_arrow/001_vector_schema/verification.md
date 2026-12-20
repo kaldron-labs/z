@@ -56,7 +56,7 @@ also scans prior fields for shared IDs. The revised payload ownership
 alone leaves both scans possible.
 
 **Resolution.** The [reader](plan.md#arrow-dictionary-updates) follows
-[Zdf’s dictionary hash](../../../zdf/src/ZdfString.cc#L21). A named
+[Zdf’s dictionary hash](../../../zdf_db/src/ZdfDBString.cc#L21). A named
 `ZmHashKV<int64_t, unsigned, …>` maps sparse wire IDs to shared slots at
 binding and routes each dictionary message with one lookup. Columns read
 their slots directly. The acceptance check requires zero ID lookups in

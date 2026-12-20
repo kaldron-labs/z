@@ -23,7 +23,7 @@ and never pass through Zcomp.
 Zdf currently assigns a code to each distinct nonempty string and keeps
 the dictionary in memory while the series is open. This works well for
 recurring labels. For a series of unique identifiers, each value adds an
-entry. Once the [dictionary limits](../../../zdf/README.md#string-dictionary-limits)
+entry. Once the [dictionary limits](../../../zdf_db/README.md#string-dictionary-limits)
 are reached, a new identifier can prevent the caller from appending a tuple.
 
 [Phase 011](../011_strings/index.md) measured the difference. For 8,192
@@ -175,7 +175,7 @@ It does not define a sort order or a dataframe search index.
 | `openStrSeries` | String | The text bytes directly |
 | `openByteSeries` | Bytes | The binary payload directly |
 
-Keep the type check in [ZdfStore.hh](../../../zdf/src/ZdfStore.hh).
+Keep the type check in [ZdfStore.hh](../../../zdf_db/src/ZdfDBStore.hh).
 Opening a name with the wrong opener must fail before reading any values.
 The two direct formats both carry bytes. The opener checks the stored
 type because the payload alone cannot distinguish them.
@@ -190,7 +190,7 @@ with another selection leaves the existing type, history and offsets
 intact. An omitted selection always requests raw writes. A read-only
 caller can use the default regardless of how the series was written.
 
-Follow the [symbol handle convention](../../../zdf/README.md#string-series).
+Follow the [symbol handle convention](../../../zdf_db/README.md#symbol-column).
 Share the returned handle among readers and the writer of a direct series.
 Drain readers, callbacks and saves and release the handle before reopening
 the same name. Independent opens build separate indexes, so one could
@@ -199,7 +199,7 @@ miss a tail rewrite by the other. No handle registry is required.
 ### Store configuration and codec lifetime
 
 Declare the [public enum](../../../docs/cpp.md#enums) in namespace
-`Zdf` in [Zdf.hh](../../../zdf/src/Zdf.hh).
+`Zdf` in [Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh).
 
 ```cpp
 ZtEnumNS(ZdfAPI, Compression, uint8_t, Raw, Lz4, Snappy, Zstd);
@@ -250,7 +250,7 @@ releasing shard references. Checksum coverage depends on the plugin.
 
 ### Block index and persistence
 
-Add `DB::BlkBytes` in [ZdfSchema.hh](../../../zdf/src/ZdfSchema.hh).
+Add `DB::BlkBytes` in [ZdfSchema.hh](../../../zdf_db/src/ZdfDBSchema.hh).
 Use the same key order and grouping as `DB::BlkInt`. Store the series ID
 and block number as the key. The mutable fields are the first logical
 offset and value count. Omit the numeric endpoint. Register
@@ -269,8 +269,8 @@ text and 11 for direct binary, independent of write policy. Preserve
 the representation through catalog JSON save and reload. Dataframe
 direct fields always write raw entries.
 
-Share framing between both direct types. In [ZdfSeries.hh](../../../zdf/src/ZdfSeries.hh)
-and [ZdfBlk.hh](../../../zdf/src/ZdfBlk.hh) use only offset and count for
+Share framing between both direct types. In [ZdfSeries.hh](../../../zdf_db/src/ZdfDBColumn.hh)
+and [ZdfBlk.hh](../../../zdf_db/src/ZdfDBBlk.hh) use only offset and count for
 direct block lookup. Leave numeric endpoints, searches and statistics
 unavailable for these types.
 
@@ -286,8 +286,8 @@ The entry count within one block stays bounded by the block format.
 
 ### Dataframe series
 
-Change `DataFrame::Codec` selection in [Zdf.cc](../../../zdf/src/Zdf.cc) and series
-opening in [ZdfStore.cc](../../../zdf/src/ZdfStore.cc) together. Apply the
+Change `DataFrame::Codec` selection in [Zdf.cc](../../../zdf_db/src/ZdfDBTable.cc) and series
+opening in [ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc) together. Apply the
 selection only to series fields. A string used to name a frame keeps its
 existing meaning.
 
@@ -316,7 +316,7 @@ Test both cases between nonempty values to catch offset errors.
 
 ### Block capacity and append order
 
-Use the 4,096-byte capacity of [DB::BlkData](../../../zdf/src/ZdfSchema.hh)
+Use the 4,096-byte capacity of [DB::BlkData](../../../zdf_db/src/ZdfDBSchema.hh)
 for both direct types. Measure text in bytes. Check the full input length
 before narrowing it or copying any data. An entry that fits an empty block
 but exceeds the remaining space starts a new block. Never split a value.
@@ -328,7 +328,7 @@ Each direct entry uses this layout, including dataframe fields.
 ```
 
 The length excludes the three-byte prefix. Use byte copies for the
-unaligned length following the [little-endian convention](../../../zdf/src/ZdfCompress.hh).
+unaligned length following the [little-endian convention](../../../zdf_db/src/ZdfDBCompress.hh).
 A raw null is `00 00 00`. One raw zero byte is `00 01 00 00`.
 There is no terminator or padding. Reject inputs above 4,093 bytes
 before compression, even if they would shrink. An all-null block holds
@@ -552,7 +552,7 @@ Remove `Series` and its value becomes a constant in the catalog JSON.
 | Secondary keys only | The frame JSON `constants` object |
 | No key | The frame JSON `constants` object |
 
-[ZdfStore.cc](../../../zdf/src/ZdfStore.cc) already separates these cases
+[ZdfStore.cc](../../../zdf_db/src/ZdfDBStore.cc) already separates these cases
 in `idField` and `encodeValues`. It currently accepts at most one ID field
 and requires it to be a string. The reader restores that field from the
 name and rejects a duplicate copy in `constants`.
@@ -560,7 +560,7 @@ name and rejects a duplicate copy in `constants`.
 ### Frame reads and writes
 
 Extend the series, writer and reader alternatives in
-[Zdf.hh](../../../zdf/src/Zdf.hh) and [ZdfRead.hh](../../../zdf/src/ZdfRead.hh).
+[Zdf.hh](../../../zdf_db/src/ZdfDBTable.hh) and [ZdfRead.hh](../../../zdf_db/src/ZdfDBRead.hh).
 Use the same text buffer for symbols and direct strings. Add a binary
 buffer of `ZuBSpan` values and populate `Bytes` fields in `ZfVTuple`.
 Dispatch readers and writers by the stored `SeriesInfo::codec`.
@@ -576,9 +576,9 @@ the ordered schema and matching representation. Catalog opens must
 match the stored schema and component tags. Keep `Index`, `Delta` and
 `Delta2` unavailable on all three representations.
 
-In [ZdfRead.cc](../../../zdf/src/ZdfRead.cc), cover finite reads, replay
+In [ZdfRead.cc](../../../zdf_db/src/ZdfDBRead.cc), cover finite reads, replay
 and live delivery. Supply nulls before the start of a later series.
-Keep the [bulk subscription](../../../zdf/README.md#following-batches)
+Keep the [bulk subscription](../../../zdf_db/README.md#following-batches)
 path for `follow`, `followBy` and `followTime`. Replay fills the caller's
 aligned buffers directly. Live delivery places spans into those buffers
 using the pinned bytes of the appended blocks. A full batch can run
@@ -678,7 +678,7 @@ The Q numbers refer to the [design decisions](#design-decisions).
   No in-place conversion or automatic fallback is planned.
 - **Index.** Opening scans every retained header. A million maximum-size
   values need a million headers, about 24 MB at the current
-  [24 bytes per block](../../../zdf/src/ZdfBlk.hh#L165) before page and
+  [24 bytes per block](../../../zdf_db/src/ZdfDBBlk.hh#L165) before page and
   allocator overhead. Purge releases whole 512-block pages. Retention
   controls this cost independently of the payload cache.
 - **Pending saves.** Each outstanding save retains its framed block
@@ -1068,7 +1068,7 @@ and the final Memcheck run to step 4.
    `zdf-unit-tests` and `zdf-integration-tests` and run the corresponding
    CTest labels with failure output. At step 4 also build `zdf-examples`,
    `zdf_pq-unit-tests` and `zdf_pq-integration-tests`. Run all four suites
-   and compare the four examples with their [documented output](../../../zdf/example/README.md).
+   and compare the four examples with their [documented output](../../../zdf_db/example/README.md).
 2. Use the same binary for direct text and bytes with all four write
    policies. In a fresh process compare values and offsets, then inspect
    `zdf.blk_bytes` and `zdf.blk_data` independently of the public reader.

@@ -4,7 +4,7 @@ During work on [shared dataframe batches](../../zdf_arrow/001_vector_schema/impl
 Tree-sitter treated `ZdfAPI` in `class ZdfAPI BoundRead` as the class name.
 Recovery lost the body. A deliberately misnamed private member went
 unreported. Blanking that single token exposed the bad name and six
-misaligned members in the working copy of [ZdfRead.hh](../../../zdf/src/ZdfRead.hh).
+misaligned members in the working copy of [ZdfRead.hh](../../../zdf_db/src/ZdfDBRead.hh).
 The alignment correction belongs to the separate dataframe repair.
 
 The [parser](../../../tools/zverify/tree-sitter) uses the comment and

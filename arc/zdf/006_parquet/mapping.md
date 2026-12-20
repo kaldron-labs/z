@@ -31,7 +31,7 @@ stored offset is the event time minus the frame epoch in nanoseconds.
 Check the offset before appending any part of the row. An offset below
 zero fails the file import. Report the source row, field, event time and
 frame epoch. Zdf's upper offset limit is `INT64_MAX` nanoseconds.
-[Time-series contract](../../../zdf/README.md#time-series)
+[Time-series contract](../../../zdf_db/README.md#timestamp-columns)
 
 Test the exact epoch (offset zero) and one nanosecond before it (import
 error), with both the default and an explicit epoch. Import a 2019 bar
@@ -57,7 +57,7 @@ all complete rows at equal event time, in either relative order.
    fields marked `Series`. Each column supplies values for the same batch
    of row offsets, even when Parquet page boundaries differ. Reuse the tuple
    layout across batches. [Tuple factory](../../../zf/src/ZfTuple.hh) ·
-   [Dataframe binding](../../../zdf/src/Zdf.cc)
+   [Dataframe binding](../../../zdf_db/src/ZdfDBTable.cc)
 3. Store the frame ID in the existing key and the other non-series values
    as JSON on the frame record. Use the native field types when encoding
    constants, including exact decimals and integer extrema. A null constant
@@ -72,7 +72,7 @@ A key-only open restores the Zdf tuple schema, epoch, constants and series.
 The saver builds a new Parquet footer from those native fields. For example,
 the input footer tells the loader to interpret `close` at scale 12. The
 saver emits the reopened Decimal at scale 18. An ordinary Zdf frame can
-take the same save path. [Frame catalog reader](../../../zdf/src/ZdfStore.cc)
+take the same save path. [Frame catalog reader](../../../zdf_db/src/ZdfDBStore.cc)
 
 In a fresh process, use a canonical reader to compare the eight AAPL
 fields by name and logical value, including all 846 bar times, the repeated
@@ -96,7 +96,7 @@ before appending the conflicting row. An MSFT frame can independently carry
 `EUR`. A decimal overflow in an ordinary price series still produces a null
 price and a flagged conversion error at that row. These checks happen before
 handing the row to Zdf. A later storage failure follows Zdf's existing
-partial-write semantics. [Dataframe writes](../../../zdf/README.md#writing-rows)
+partial-write semantics. [Dataframe writes](../../../zdf_db/README.md#writing-rows)
 
 ## First interoperable reader and writer
 

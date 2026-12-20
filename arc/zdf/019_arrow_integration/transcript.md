@@ -487,10 +487,10 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     ## What the checkout provides
     
     - **HTTP and execution.** Zhttp provides server endpoints and streamed message bodies. Dispatch a decoded batch to the shard owning its series, serialize appends there, and cancel pending result reads when the HTTP request closes. Bound queued bytes and active series handles. The transport cannot supply a database's query language, authentication policy, or response format. [Zhttp server](../../../zhttp/src/ZhttpServer.hh#L172) · [HTTP interfaces](../../../zhttp/README.md) · [I/O ownership](../../../docs/io.md)
-    - **Storage and range reads.** Zdf offers compressed fixed/integer, double and time columns. A typed dataframe can project fields by row offset or seek a nondecreasing time index and then read a bounded span. Standalone series can be opened by name at runtime. A reflected frame's field list is compiled in. External names, labels, types and nullability therefore need either a predeclared schema or a persistent catalog mapping them to short internal IDs. Frame-plus-field names have a 48-byte budget. Time offsets are signed, nonnegative nanoseconds from a persisted epoch. Choose an epoch covering the advertised range, or partition time. [Series creation](../../../zdf/src/ZdfStore.hh#L298) · [Time projection](../../../zdf/src/Zdf.hh#L814) · [Field types and limits](../../../zdf/README.md#field-and-codec-mapping) · [ID budget](../../../zdb/src/ZdbTypes.hh#L53)
-    - **Visibility and recovery.** One writer owns a series at a time. A dataframe appends its columns sequentially. Failure can leave unequal lengths. Block headers and payloads are saved separately, and Zdb local commit acceptance precedes asynchronous persistence. For a durable response, one candidate is a recoverable batch record holding the data, replay position and visible end offset. Readers must obey that boundary. If recovered column lengths disagree, one repair is to replay the affected partition into fresh series, publish the new series IDs together, then retire the old generation once its readers finish. Prove the chosen backend's durable acknowledgment point before returning success. Stopping a writer alone cannot prove it. [Row append](../../../zdf/src/Zdf.hh#L247) · [Block save](../../../zdf/src/ZdfSeries.hh#L998) · [Zdb commit and barriers](../../../zdb/README.md#queries-and-barriers)
-    - **Write time and event time.** In the proposed servers, the owning writer locally assigns the primary write time. A late observation takes the next row offset. Its client-supplied event time is a separate field that may go backward or repeat. Zdf supports this directly with synthetic `_time` and `write(row)`. Keep primary timestamps nondecreasing across writer sessions for ordered write-time lookup. A query for an old event-time window can match a row appended today, so scan the visible rows and filter on event time, sorting matches when the API requires it. An event-time index can accelerate that query. Duplicate identity follows each upstream API. [Dataframe writer](../../../zdf/src/Zdf.hh#L238) · [Zdf time fields](../../../zdf/README.md#time-series)
-    - **Retention.** Expiration by event time can select rows throughout the append history. Zdf purge advances a logical head at block-group boundaries. Enforcing a time cutoff on reads and reclaiming the old payloads, catalog entries and indexes require additional work for long-running deployments. [Ordered lookup](../../../zdf/src/ZdfSeries.hh#L520) · [Purge implementation](../../../zdf/src/ZdfSeries.hh#L1144) · [Retention behavior](../../../zdf/README.md#retention-and-purge)
+    - **Storage and range reads.** Zdf offers compressed fixed/integer, double and time columns. A typed dataframe can project fields by row offset or seek a nondecreasing time index and then read a bounded span. Standalone series can be opened by name at runtime. A reflected frame's field list is compiled in. External names, labels, types and nullability therefore need either a predeclared schema or a persistent catalog mapping them to short internal IDs. Frame-plus-field names have a 48-byte budget. Time offsets are signed, nonnegative nanoseconds from a persisted epoch. Choose an epoch covering the advertised range, or partition time. [Series creation](../../../zdf_db/src/ZdfDBStore.hh#L298) · [Time projection](../../../zdf_db/src/ZdfDBTable.hh#L814) · [Field types and limits](../../../zdf_db/README.md#field-and-codec-mapping) · [ID budget](../../../zdb/src/ZdbTypes.hh#L53)
+    - **Visibility and recovery.** One writer owns a series at a time. A dataframe appends its columns sequentially. Failure can leave unequal lengths. Block headers and payloads are saved separately, and Zdb local commit acceptance precedes asynchronous persistence. For a durable response, one candidate is a recoverable batch record holding the data, replay position and visible end offset. Readers must obey that boundary. If recovered column lengths disagree, one repair is to replay the affected partition into fresh series, publish the new series IDs together, then retire the old generation once its readers finish. Prove the chosen backend's durable acknowledgment point before returning success. Stopping a writer alone cannot prove it. [Row append](../../../zdf_db/src/ZdfDBTable.hh#L247) · [Block save](../../../zdf_db/src/ZdfDBColumn.hh#L998) · [Zdb commit and barriers](../../../zdb/README.md#queries-and-barriers)
+    - **Write time and event time.** In the proposed servers, the owning writer locally assigns the primary write time. A late observation takes the next row offset. Its client-supplied event time is a separate field that may go backward or repeat. Zdf supports this directly with synthetic `_time` and `write(row)`. Keep primary timestamps nondecreasing across writer sessions for ordered write-time lookup. A query for an old event-time window can match a row appended today, so scan the visible rows and filter on event time, sorting matches when the API requires it. An event-time index can accelerate that query. Duplicate identity follows each upstream API. [Dataframe writer](../../../zdf_db/src/ZdfDBTable.hh#L238) · [Zdf time fields](../../../zdf_db/README.md#timestamp-columns)
+    - **Retention.** Expiration by event time can select rows throughout the append history. Zdf purge advances a logical head at block-group boundaries. Enforcing a time cutoff on reads and reclaiming the old payloads, catalog entries and indexes require additional work for long-running deployments. [Ordered lookup](../../../zdf_db/src/ZdfDBColumn.hh#L520) · [Purge implementation](../../../zdf_db/src/ZdfDBColumn.hh#L1144) · [Retention behavior](../../../zdf_db/README.md#retention-and-purge)
     
     ## How to interpret a successful prototype
     
@@ -558,8 +558,8 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     
     ## Zdf implementation priorities
     
-    1. **For unchanged live producers, start with HTTP + text ILP.** One decoder gets three real endpoints and can preserve existing Kafka-to-ILP connectors. Use the owning writer's local time for the primary index and retain the producer timestamp as a separate field. Replay the same late observation, duplicate and mixed batch against each peer to establish the expected visible rows and acknowledgment. [Zhttp server](../../../zhttp/src/ZhttpServer.hh) · [Zdf write-time assignment](../../../zdf/src/Zdf.hh#L238)
-    2. **For migration, prioritize typed CSV and Parquet.** Reuse ZfCSV and the Zdf CSV example for parsing and batched input. Add a Parquet row-group reader with explicit mappings for nullability, unsigned ranges, decimals, timestamp units and symbols. Keep local-file and S3 acquisition separate so the same reader can handle both. Verify that a resumed import preserves source values and each customer's duplicate rules. ZfJSON can also support the typed JSON and JSON-lines adapters; each needs its own record mapping. [ZfCSV](../../../zf/src/ZfCSV.hh) · [Zdf CSV example](../../../zdf/example/zdfimport.cc) · [ZfJSON](../../../zf/src/ZfJSON.hh) · [Zdf column types](../../../zdf/README.md#field-and-codec-mapping)
+    1. **For unchanged live producers, start with HTTP + text ILP.** One decoder gets three real endpoints and can preserve existing Kafka-to-ILP connectors. Use the owning writer's local time for the primary index and retain the producer timestamp as a separate field. Replay the same late observation, duplicate and mixed batch against each peer to establish the expected visible rows and acknowledgment. [Zhttp server](../../../zhttp/src/ZhttpServer.hh) · [Zdf write-time assignment](../../../zdf_db/src/ZdfDBTable.hh#L238)
+    2. **For migration, prioritize typed CSV and Parquet.** Reuse ZfCSV and the Zdf CSV example for parsing and batched input. Add a Parquet row-group reader with explicit mappings for nullability, unsigned ranges, decimals, timestamp units and symbols. Keep local-file and S3 acquisition separate so the same reader can handle both. Verify that a resumed import preserves source values and each customer's duplicate rules. ZfJSON can also support the typed JSON and JSON-lines adapters; each needs its own record mapping. [ZfCSV](../../../zf/src/ZfCSV.hh) · [Zdf CSV example](../../../zdf_db/example/zdfimport.cc) · [ZfJSON](../../../zf/src/ZfJSON.hh) · [Zdf column types](../../../zdf_db/README.md#field-and-codec-mapping)
     3. **Add a Kafka consumer when Zdf is to own the feed.** Reuse the payload decoders for the formats actually present on customer topics. Check topic, partition, key, serializer, schema registry and offset ownership before choosing JSON, Avro, Protobuf or another decoder. Checkpoint each partition against the recoverable Zdf batch and test restart between data publication and offset commit. If the customer's connector stays, implement and test its destination protocol first. [QuestDB connector configuration](https://questdb.com/docs/connect/message-brokers/kafka/) · [ClickHouse connector semantics](https://clickhouse.com/blog/kafka-connect-connector-clickhouse-with-exactly-once)
     4. **Let actual producer traffic select the next endpoint.** Remote Write serves metrics pipelines, PGWire serves SQL writers, and typed q IPC serves tickerplant and q clients. ClickHouse Native and QuestDB QWP likewise matter when a selected driver uses them. A reusable Parquet or JSON decoder saves implementation work but cannot satisfy any of those wire contracts alone. [Database and driver compatibility reports](research.md#customer-facing-drop-in-compatibility)
     
@@ -1255,7 +1255,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     
     Individual series deliver values. Dataframes read and write tuples
     with the declared field types. Bulk reads and
-    [subscriptions](../zdf/README.md#following-batches) use aligned
+    [subscriptions](../zdf_db/README.md#following-batches) use aligned
     `int128_t`, `ZuDecimal`, `double`, `ZuCSpan` and `ZuBSpan` buffers.
     Integer fields retain their width and sign
     in the schema and use `int128_t` for searches. Time series store decimal
@@ -1286,14 +1286,14 @@ I’m using the repository’s discovery workflow to check the archive’s assum
       persisted field with `Series`. Call `df->read<Tick>()` and `df->write<Tick>()`
       for native objects. Omit the type for the dataframe's `ZfVTuple` layout.
       Pass a `ZfVSchema *` for an explicit object schema.
-    - Use [`read()`](../zdf/README.md#reading-tuples-and-series) to fill typed
+    - Use [`read()`](../zdf_db/README.md#reading-rows-and-columns) to fill typed
       spans for selected series. Use `follow()` to replay history and receive
       live tuples on the same subscription. `caughtUp()` marks the end of replay.
     - Start at a tuple offset, an indexed value in a nondecreasing series or
       the primary timestamp. Series added later return nulls before their
       starting offsets. Prefix purging limits the retained history.
     
-    See the [field and codec mapping](../zdf/README.md#field-and-codec-mapping)
+    See the [field and codec mapping](../zdf_db/README.md#field-and-codec-mapping)
     for the distinction between a tuple field's type and its stored series type.
     # Build, test, and development
     
@@ -1956,7 +1956,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
             objects managed by `ZmSingleton` or `ZmSpecific`
     arc/zdf/002_compat/questdb.md:**High feasibility for fixed-table ingestion, including late trades, followed by a small HTTP query.** An official QuestDB sender can emit text InfluxDB Line Protocol (ILP) over HTTP. A reader can retrieve rows with their column names and types over REST. This profile exercises Zdf's append and projection paths and gives an existing application a useful round trip. Frequent narrow queries over large backfills may justify a secondary index. PostgreSQL drivers need a separate protocol implementation. [ILP interface](https://questdb.com/docs/connect/compatibility/ilp/overview/) · [REST query interface](https://questdb.com/docs/connect/compatibility/rest-api/) · [PGWire](https://questdb.com/docs/connect/compatibility/pgwire/overview/)
     arc/zdf/002_compat/influxdb.md:OSS 1.x adds `/write` database/retention-policy conventions and a larger InfluxQL surface. OSS 2.x native queries use Flux and annotated CSV with group keys, datatypes and table boundaries. InfluxDB 3 Core has distinct SQL/InfluxQL HTTP APIs and Arrow Flight clients. Each requires a separate query execution and result-encoding commitment. Bucket administration, retention and token provisioning are further client-visible APIs. [v1 writes](https://docs.influxdata.com/influxdb/v1/api/write/) · [Annotated CSV](https://docs.influxdata.com/influxdb/v2/reference/syntax/annotated-csv/) · [InfluxDB 3 query interfaces](https://docs.influxdata.com/influxdb3/core/query-data/execute-queries/influxdb-v3-api/)
-    arc/zdf/002_compat/kdb.md:- **Storage and time.** Use a fixed Zdf frame with a locally generated primary write time. Keep the q timestamp as a separate signed nanosecond value relative to 2000-01-01, price as a double, size as a signed integer, and the symbol as a persistent dictionary ID. Reconstruct the q types on reply, including typed nulls where supported. Record validity separately wherever a q value collides with a Zdf sentinel. The late trade takes the next offset. Scan visible offsets and apply predicates to the supplied trade timestamp. A secondary index on symbol and trade time can accelerate narrow historical queries. [q types and nulls](https://code.kx.com/q/basics/datatypes/) · [Zdf codec limits](../../../zdf/README.md#field-and-codec-mapping) · [Write-time assignment](../../../zdf/src/Zdf.hh#L238)
+    arc/zdf/002_compat/kdb.md:- **Storage and time.** Use a fixed Zdf frame with a locally generated primary write time. Keep the q timestamp as a separate signed nanosecond value relative to 2000-01-01, price as a double, size as a signed integer, and the symbol as a persistent dictionary ID. Reconstruct the q types on reply, including typed nulls where supported. Record validity separately wherever a q value collides with a Zdf sentinel. The late trade takes the next offset. Scan visible offsets and apply predicates to the supplied trade timestamp. A secondary index on symbol and trade time can accelerate narrow historical queries. [q types and nulls](https://code.kx.com/q/basics/datatypes/) · [Zdf codec limits](../../../zdf_db/README.md#field-and-codec-mapping) · [Write-time assignment](../../../zdf_db/src/ZdfDBTable.hh#L238)
     arc/zdf/002_compat/timescaledb.md:| Standalone Z server | Ztcp/Ztls can carry the bytes. Implement startup/authentication, session parameters, simple and extended query state, type OIDs and codecs, row descriptions, completion/error framing, and SQL execution. Add COPY if the writer uses it. | A particular driver's insert and prepared query after its actual startup and metadata requests pass. Even this narrow workflow is substantial. |
     425f6133e
     ✓ • 929ms
@@ -2973,9 +2973,9 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     arc/zdf/017_api_review/index.md:52:## Public API cleanup
     arc/zdf/017_api_review/index.md:70:## Standalone insertion
     arc/zdf/017_api_review/index.md:81:## Bulk reads and subscriptions
-    arc/zdf/017_api_review/index.md:83:Keep the public [bulk reads](../../../zdf/src/Zdf.hh#L117) alongside
+    arc/zdf/017_api_review/index.md:83:Keep the public [bulk reads](../../../zdf_db/src/ZdfDBTable.hh#L117) alongside
     arc/zdf/017_api_review/index.md:84:tuple reads. Arrow interchange and [cuDF transfers](../009_cudf/analysis.md)
-    arc/zdf/017_api_review/index.md:88:The [bulk subscription overloads](../../../zdf/src/Zdf.hh#L132) of
+    arc/zdf/017_api_review/index.md:88:The [bulk subscription overloads](../../../zdf_db/src/ZdfDBTable.hh#L132) of
     arc/zdf/017_api_review/index.md:99:  use the same bulk path.
     arc/zdf/017_api_review/index.md:112:## Contracts worth revisiting
     arc/zdf/017_api_review/index.md:124:## Deliberate additions
@@ -3277,32 +3277,32 @@ I’m using the repository’s discovery workflow to check the archive’s assum
        612    callback receives a `LocateResult` containing the first matching offset,
     ## Bulk reads and subscriptions
     
-    Keep the public [bulk reads](../../../zdf/src/Zdf.hh#L117) alongside
+    Keep the public [bulk reads](../../../zdf_db/src/ZdfDBTable.hh#L117) alongside
     tuple reads. Arrow interchange and [cuDF transfers](../009_cudf/analysis.md)
-    can supply destination buffers for selected series. [Zdf](../../../zdf/src/ZdfRead.cc#L164)
+    can supply destination buffers for selected series. [Zdf](../../../zdf_db/src/ZdfDBRead.cc#L164)
     aligns their logical ranges and fills implicit null prefixes.
     
-    The [bulk subscription overloads](../../../zdf/src/Zdf.hh#L132) of
+    The [bulk subscription overloads](../../../zdf_db/src/ZdfDBTable.hh#L132) of
     `follow`, `followBy` and `followTime` use the same `ReadSeries` spans as
     finite reads. One subscription covers replay and live delivery. The
     shortest destination span determines capacity.
     
-    - [Replay](../../../zdf/src/ZdfRead.cc#L450) loads directly into the
-      subscriber's buffers. [Delivery](../../../zdf/src/ZdfRead.cc#L482)
+    - [Replay](../../../zdf_db/src/ZdfDBRead.cc#L450) loads directly into the
+      subscriber's buffers. [Delivery](../../../zdf_db/src/ZdfDBRead.cc#L482)
       advances by the whole batch and reports a `ReadRange`. It skips tuple
       construction, field setters and per-tuple callbacks.
     - At the captured replay end, the follower delivers the final batch and
       signals caught-up. Appends during replay and any backlog after a pause
       use the same bulk path.
-    - [Consecutive live writes](../../../zdf/src/ZdfRead.cc#L506) fill the
+    - [Consecutive live writes](../../../zdf_db/src/ZdfDBRead.cc#L506) fill the
       destination spans directly. A full batch dispatches inline. A partial
       batch schedules a flush on the shard. The subscriber copies borrowed
       payloads during delivery and can pause to protect its own buffers
       through an asynchronous transfer.
     
-    [ZdfFloatTest](../../../zdf/test/ZdfFloatTest.cc#L190) covers indexed
+    [ZdfFloatTest](../../../zdf_db/test/ZdfFloatTest.cc#L190) covers indexed
     replay, pause, append, resume, the live handoff, nested writes and stopping
-    before a pending flush. [ZdfTest](../../../zdf/test/ZdfTest.cc#L747) covers
+    before a pending flush. [ZdfTest](../../../zdf_db/test/ZdfTest.cc#L747) covers
     timestamp replay with a later-added symbol series. Both passed in isolated
     Clang test executables using the in-memory backend.
     
@@ -3311,10 +3311,10 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     **Borrowed dictionary text.** The December 16 implementation stores stable
     dictionary text for the life of the series. Some callers rely on that
     implementation detail beyond callback return. Examples include
-    [the installed consumer](../../../packaging/tests/storage/df.cc#L46),
-    [the retention test](../../../zdf/test/ZdfSeriesTest.cc#L1224),
-    [the subscription test](../../../zdf/test/ZdfTest.cc#L709) and
-    [the persistence test](../../../zdf/itest/zdfpersistencetest.cc#L1149).
+    [the installed consumer](../../../packaging/tests/storage/df_db.cc#L46),
+    [the retention test](../../../zdf_db/test/ZdfColumnTest.cc#L1224),
+    [the subscription test](../../../zdf_db/test/ZdfTest.cc#L709) and
+    [the persistence test](../../../zdf_db/itest/zdfpersistencetest.cc#L1149).
     Compare inside the callback or copy the text before returning. Test
     storage identity within one callback when pointer identity matters.
     
@@ -3322,8 +3322,8 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     
     # 009 · cuDF and Zdf
     
-    The [cuDF analysis](analysis.md) maps bounded [series reads](../../../zdf/src/ZdfSeries.hh#L577)
-    to GPU columns and [dataframe projections](../../../zdf/src/ZdfRead.cc#L168)
+    The [cuDF analysis](analysis.md) maps bounded [series reads](../../../zdf_db/src/ZdfDBColumn.hh#L577)
+    to GPU columns and [dataframe projections](../../../zdf_db/src/ZdfDBRead.cc#L168)
     to tables. Direct transfers would decode Zdf storage without a Parquet
     file. [Phase 010](../010_snappy/index.md) covers the separate problem of
     reading and writing Snappy-compressed Parquet files.
@@ -3727,7 +3727,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     arc/zarrow/000_init/plan.md:119:  leaves Zdf storage, readers and writers unchanged.
     arc/zarrow/000_init/plan.md:150:                   (Zarrow only)                 stream/file    (+ Zdf)
     arc/zarrow/000_init/plan.md:155:has never used Zdf. The transport supplies bytes and ownership guarantees.
-    arc/zarrow/000_init/plan.md:176:[`Zdf::CArrayFn` and `Zdf::BArrayFn`](../../../zdf/src/ZdfSeries.hh#L111-L112).
+    arc/zarrow/000_init/plan.md:176:[`Zdf::CArrayFn` and `Zdf::BArrayFn`](../../../zdf_db/src/ZdfDBColumn.hh#L111-L112).
     arc/zarrow/000_init/plan.md:471:| Build only a Zdf exporter | Ship the first trade export with less code. | Rejected by author: a live subscriber must be able to receive a feed directly from a shared-memory publisher without installing Zdf. |
     arc/zarrow/000_init/plan.md:490:migrations. Leave Zdf, Zfb, Zcomp, Zi and their public APIs unchanged.
     arc/zarrow/000_init/plan.md:503:### 1. Share a native batch without Zdf
@@ -3736,9 +3736,9 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     arc/zarrow/000_init/plan.md:732:including loaded plugins. Verify the subscriber can run without Zdf
     arc/zarrow/000_init/design_draft.md:22:Zdf. A batch of trades might include a timestamp, a price and a venue.
     arc/zarrow/000_init/design_draft.md:24:into a dictionary of UTF-8 labels. The separate `zdf_arrow` adapter will
-    arc/zarrow/000_init/design_draft.md:32:[Zdf reads selected series into caller-supplied spans](../../../zdf/src/ZdfRead.hh#L35).
+    arc/zarrow/000_init/design_draft.md:32:[Zdf reads selected series into caller-supplied spans](../../../zdf_db/src/ZdfDBRead.hh#L35).
     arc/zarrow/000_init/design_draft.md:37:Each [Zdf string series](../../zdf/011_strings/plan.md#design-decisions)
-    arc/zarrow/000_init/design_draft.md:40:would lose both meanings. [`StringSeries`](../../../zdf/src/ZdfString.hh)
+    arc/zarrow/000_init/design_draft.md:40:would lose both meanings. [`StringSeries`](../../../zdf_db/src/ZdfDBString.hh)
     arc/zarrow/000_init/design_draft.md:46:a valid floating-point NaN and a null. Converting both to a Zdf null
     arc/zarrow/000_init/design_draft.md:48:string from a null, while Zdf uses empty text as its null sentinel.
     arc/zarrow/000_init/design_draft.md:89:   library without Zdf, Apache Arrow, an external FlatBuffers toolchain
@@ -3748,16 +3748,16 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     arc/zarrow/000_init/design_draft.md:195:Run these checks in `zarrow` without Zdf.
     arc/zarrow/000_init/design_draft.md:212:The [adapter checks](#adapter-checks) belong to `zdf_arrow` and cover
     arc/zarrow/000_init/design_draft.md:213:Zdf subscriptions, file loading, arrival order and retention gaps.
-    arc/zarrow/000_init/design_draft.md:218:[bulk Zdf subscription](../../../zdf/README.md#following-batches) for historical replay
+    arc/zarrow/000_init/design_draft.md:218:[bulk Zdf subscription](../../../zdf_db/README.md#following-batches) for historical replay
     arc/zarrow/000_init/design_draft.md:220:subscribing to new rows. Zdf fills the adapter's selected series
     arc/zarrow/000_init/design_draft.md:221:buffers directly during replay and live delivery. The adapter passes
-    arc/zarrow/000_init/design_draft.md:231:   operations](../../../zdf/src/ZdfRead.hh#L153). Fix the projection and
+    arc/zarrow/000_init/design_draft.md:231:   operations](../../../zdf_db/src/ZdfDBRead.hh#L153). Fix the projection and
     arc/zarrow/000_init/design_draft.md:238:   Zdf text to a null index. When a new venue appears, give the next
     arc/zarrow/000_init/design_draft.md:243:   the application's row or byte limit. The adapter supplies a
-    arc/zarrow/000_init/design_draft.md:244:   [`CaughtUpFn`](../../../zdf/src/Zdf.hh#L133) when subscribing. Zdf
+    arc/zarrow/000_init/design_draft.md:244:   [`CaughtUpFn`](../../../zdf_db/src/ZdfDBTable.hh#L133) when subscribing. Zdf
     arc/zarrow/000_init/design_draft.md:245:   calls it once at the end of replay. The adapter flushes pending
-    arc/zarrow/000_init/design_draft.md:253:   On cancellation, stop the [follower](../../../zdf/src/ZdfRead.hh#L154)
-    arc/zarrow/000_init/design_draft.md:267:Loading a disordered file may require [positional insertion](../../../zdf/src/ZdfRead.cc#L612).
+    arc/zarrow/000_init/design_draft.md:253:   On cancellation, stop the [follower](../../../zdf_db/src/ZdfDBRead.hh#L154)
+    arc/zarrow/000_init/design_draft.md:267:Loading a disordered file may require [positional insertion](../../../zdf_db/src/ZdfDBRead.cc#L612).
     arc/zarrow/000_init/design_draft.md:271:edit. The adapter needs no edit generation under this contract.
     arc/zarrow/000_init/design_draft.md:275:For either output path, the adapter reports completion to the local
     arc/zarrow/000_init/design_draft.md:284:or application protocol. The adapter adds no private IPC messages.
@@ -3800,7 +3800,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     ## The Problem
     
     Z applications can already produce typed columns. For example,
-    [Zdf reads selected series into caller-supplied spans](../../../zdf/src/ZdfRead.hh#L35).
+    [Zdf reads selected series into caller-supplied spans](../../../zdf_db/src/ZdfDBRead.hh#L35).
     A span tells the caller where the values are. It cannot tell another
     library which slots are null, how to interpret a decimal, or how long
     the storage will remain available.
@@ -3808,7 +3808,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     Each [Zdf string series](../../zdf/011_strings/plan.md#design-decisions)
     has its own persistent dictionary. Code `0` might mean `XNAS` in the
     venue series and `AAPL` in the symbol series. Exchanging the codes alone
-    would lose both meanings. [`StringSeries`](../../../zdf/src/ZdfString.hh)
+    would lose both meanings. [`StringSeries`](../../../zdf_db/src/ZdfDBString.hh)
     keeps the codes private and returns borrowed text views. An Arrow
     batch needs its own buffers or a reference that keeps compatible storage
     alive for as long as the consumer holds the batch.
@@ -3841,7 +3841,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     ## Live follow
     
     **Adopted decision.** Each live export through `zdf_arrow` uses one
-    [bulk Zdf subscription](../../../zdf/README.md#following-batches) for historical replay
+    [bulk Zdf subscription](../../../zdf_db/README.md#following-batches) for historical replay
     and live updates. This avoids a gap between finishing a scan and
     subscribing to new rows. Zdf fills the adapter's selected series
     buffers directly during replay and live delivery. The adapter passes
@@ -3854,7 +3854,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     
     1. **Build batches on the dataframe shard.** This is the execution
        context that runs the dataframe's [follower callbacks and control
-       operations](../../../zdf/src/ZdfRead.hh#L153). Fix the projection and
+       operations](../../../zdf_db/src/ZdfDBRead.hh#L153). Fix the projection and
        schema at subscription time. Supply `ReadSeries` buffers and consume
        the first `ReadRange::filled` slots of each buffer as an array.
        Skip tuple materialization. Copy borrowed payloads before the batch
@@ -3867,7 +3867,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
        dictionaries.
     2. **Keep the stream open at the replay boundary.** Flush batches at
        the application's row or byte limit. The adapter supplies a
-       [`CaughtUpFn`](../../../zdf/src/Zdf.hh#L133) when subscribing. Zdf
+       [`CaughtUpFn`](../../../zdf_db/src/ZdfDBTable.hh#L133) when subscribing. Zdf
        calls it once at the end of replay. The adapter flushes pending
        rows and notifies the local application. IPC carries no replay marker.
        Bound the delay before flushing a partial live batch so a lone trade reaches
@@ -3876,7 +3876,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     3. **Leave flow control to the owner.** The application can process,
        retain or queue a batch and decide when to pause or resume its
        subscription. Zi handles [slow network receivers](../../../docs/io.md#slow-receivers).
-       On cancellation, stop the [follower](../../../zdf/src/ZdfRead.hh#L154)
+       On cancellation, stop the [follower](../../../zdf_db/src/ZdfDBRead.hh#L154)
        on its shard and retain callback state through stop completion.
        Previously delivered batches remain valid.
     4. **Detect retention gaps.** After the first row, compare each offset
@@ -3890,7 +3890,7 @@ I’m using the repository’s discovery workflow to check the archive’s assum
     exchange timestamp still goes at the end. Existing rows keep their
     positions throughout replay and live delivery.
     
-    Loading a disordered file may require [positional insertion](../../../zdf/src/ZdfRead.cc#L612).
+    Loading a disordered file may require [positional insertion](../../../zdf_db/src/ZdfDBRead.cc#L612).
     Complete those inserts before subscribing to the affected dataframe.
     Concurrent positional edits fall outside the live export contract.
     Consecutive offsets alone cannot identify a repeated trade after an
@@ -6085,23 +6085,23 @@ The current APIs are asymmetric. `zdf` reads and follows batches into caller-pro
     repository callers. The review covers the dataframe, series and store
     interfaces. External applications may have additional callers.
     
-    The [read contract](../../../zdf/README.md#reading-tuples-and-series)
+    The [read contract](../../../zdf_db/README.md#reading-rows-and-columns)
     limits borrowing to callback execution. The separate owning tuple read
     and its two wrapper classes were removed along with their dedicated
     test cases.
     
     ## Naming follow-up
     
-    Both [series overloads](../../../zdf/src/ZdfSeries.hh#L609) now use
+    Both [series overloads](../../../zdf_db/src/ZdfDBColumn.hh#L609) now use
     `locate()` for a single offset search, consistent with
-    [`DataFrame::locate()`](../../../zdf/src/Zdf.hh#L121). The callback
+    [`DataFrame::locate()`](../../../zdf_db/src/ZdfDBTable.hh#L121). The callback
     aliases are `LocateFn` and the result is `LocateResult`. The series
     callback receives the result alone. The dataframe callback also receives
     the captured end. `seek()` and `find()` still start readers.
     
-    [`DataFrame::key()`](../../../zdf/src/Zdf.hh#L94) now returns the
+    [`DataFrame::key()`](../../../zdf_db/src/ZdfDBTable.hh#L94) now returns the
     namespace and name as a `const FrameKey &`. Applications can pass it
-    directly to `openDF()`. The [length-prefixed encoding](../../../zdf/src/ZdfStore.cc#L211)
+    directly to `openDF()`. The [length-prefixed encoding](../../../zdf_db/src/ZdfDBStore.cc#L211)
     stays private to Zdf for shard routing, caching, component series names
     and diagnostics.
     
@@ -6110,7 +6110,7 @@ The current APIs are asymmetric. `zdf` reads and follows batches into caller-pro
     Applications call `read<T>()`, `follow<T>()` and `write<T>()` directly on
     the dataframe. The default object is the dataframe's `ZfVTuple`.
     The overloads taking `ZfVSchema *` support either native objects or runtime
-    tuples. The [reader and writer](../../../zdf/src/Zdf.hh) keep the mapping
+    tuples. The [reader and writer](../../../zdf_db/src/ZdfDBTable.hh) keep the mapping
     private. Followers retain it through the delivery callback. Read schemas
     select fields by ID. Writers still require a complete ordered match.
     This replaces the public binding classes and their factory methods.
@@ -6123,22 +6123,22 @@ The current APIs are asymmetric. `zdf` reads and follows batches into caller-pro
     frame edit flags in the read path or rewinds followers. The public
     notification switch and frame edit queries were removed.
     
-    A [tail insertion](../../../zdf/src/ZdfSeries.hh#L990) uses the series
+    A [tail insertion](../../../zdf_db/src/ZdfDBColumn.hh#L990) uses the series
     writer's append path. The dataframe writer validates ordered keys before
-    writing and [notifies followers](../../../zdf/src/Zdf.cc#L848) after the
+    writing and [notifies followers](../../../zdf_db/src/ZdfDBTable.cc#L848) after the
     tuple is complete. The callback can run inline. As with other appends,
     stop the writer to drain local saves.
     
     ## Public API cleanup
     
-    [DataFrame::compatible()](../../../zdf/src/Zdf.hh#L324) is private.
-    [Catalog opens](../../../zdf/src/ZdfStore.cc#L653) and
-    [tuple mappings](../../../zdf/src/Zdf.cc#L280) share the comparison of field
+    [DataFrame::compatible()](../../../zdf_db/src/ZdfDBTable.hh#L324) is private.
+    [Catalog opens](../../../zdf_db/src/ZdfDBStore.cc#L653) and
+    [tuple mappings](../../../zdf_db/src/ZdfDBTable.cc#L280) share the comparison of field
     IDs, types, codecs, time roles, index properties and enum or flags maps.
     
-    [DataFrame::locate()](../../../zdf/src/ZdfRead.cc#L98) remains public.
+    [DataFrame::locate()](../../../zdf_db/src/ZdfDBRead.cc#L98) remains public.
     A file or recovery loader can find a logical insertion rank by an indexed
-    [sequence number](../../../zdf/test/ZdfFloatTest.cc#L198), even without
+    [sequence number](../../../zdf_db/test/ZdfFloatTest.cc#L198), even without
     a timestamp. Zdf accounts for the series start. For a primary timestamp,
     `locateTime()` accepts a `ZuTime`, as in
     [Parquet import](../../../zdf_pq/src/ZdfPq.cc#L382). Either search returns
@@ -6149,10 +6149,10 @@ The current APIs are asymmetric. `zdf` reads and follows batches into caller-pro
     
     ## Standalone insertion
     
-    The [standalone writer](../../../zdf/src/ZdfSeries.hh#L346) exposes only
-    `insertAt(rank, value, done)`. The [`nullGap` argument](../../../zdf/src/ZdfSeries.hh#L360)
+    The [standalone writer](../../../zdf_db/src/ZdfDBColumn.hh#L346) exposes only
+    `insertAt(rank, value, done)`. The [`nullGap` argument](../../../zdf_db/src/ZdfDBColumn.hh#L360)
     is private.
-    [Dataframe insertion](../../../zdf/src/Zdf.cc#L814) uses this argument
+    [Dataframe insertion](../../../zdf_db/src/ZdfDBTable.cc#L814) uses this argument
     3:## User
     7:## Assistant
     1247:## Assistant
@@ -6284,7 +6284,7 @@ The current APIs are asymmetric. `zdf` reads and follows batches into caller-pro
     if (result.error) console.error(result.error.message);
     if (result.signal) process.kill(process.pid, result.signal);
     process.exitCode = result.status ?? 1;
-    21:Preserve the Prometheus stale-marker NaN bit pattern at ingress. Verify it through compression, reload and the selected upstream read behavior. Use a counted read or an explicit marker representation so a data NaN cannot be mistaken for the legacy Zdf callback's historical-end sentinel. Choose an explicit policy matching the reference settings for duplicate samples, deduplication interval and reads during retries. With deduplication disabled, an indiscriminate timestamp upsert would change raw storage behavior. Independent senders and backfills can arrive out of order even when one sender orders a series. Append those samples at the next offsets. For raw export, filter on the wire sample timestamp. A secondary index can accelerate sample-time range requests over long histories. [Remote Write stale markers and ordering](https://prometheus.io/docs/specs/prw/remote_write_spec/) · [Zdf read interfaces](../../../zdf/README.md#reading-and-aligning-columns) · [VictoriaMetrics deduplication](https://docs.victoriametrics.com/victoriametrics/#deduplication)
+    21:Preserve the Prometheus stale-marker NaN bit pattern at ingress. Verify it through compression, reload and the selected upstream read behavior. Use a counted read or an explicit marker representation so a data NaN cannot be mistaken for the legacy Zdf callback's historical-end sentinel. Choose an explicit policy matching the reference settings for duplicate samples, deduplication interval and reads during retries. With deduplication disabled, an indiscriminate timestamp upsert would change raw storage behavior. Independent senders and backfills can arrive out of order even when one sender orders a series. Append those samples at the next offsets. For raw export, filter on the wire sample timestamp. A secondary index can accelerate sample-time range requests over long histories. [Remote Write stale markers and ordering](https://prometheus.io/docs/specs/prw/remote_write_spec/) · [Zdf read interfaces](../../../zdf_db/README.md#reading-and-aligning-columns) · [VictoriaMetrics deduplication](https://docs.victoriametrics.com/victoriametrics/#deduplication)
     25:Prometheus-compatible `/api/v1/query` and `/api/v1/query_range` evaluate expressions at instants or regular steps. Raw stored samples alone cannot answer them. Even a selector needs lookback and staleness behavior. Rates require range windows and counter-reset handling. Joins, rollups and MetricsQL extensions expand the evaluator further. Grafana also uses label and series discovery. Remote Write 2.0, native histograms and the VictoriaMetrics cluster's tenant-specific insert/select paths are separate compatibility commitments. [Prometheus query API](https://prometheus.io/docs/prometheus/latest/querying/api/) · [MetricsQL](https://docs.victoriametrics.com/victoriametrics/metricsql/) · [Cluster API](https://docs.victoriametrics.com/victoriametrics/cluster-victoriametrics/)
     ✓ • 0ms
 
@@ -7124,7 +7124,7 @@ CMake resolves `df` with Arrow disabled and `arrow` with both `df` and `db` disa
     The [Apache Arrow SDK](../../../docs/dependencies.md#L145) is a test peer.
     
     The deciding cost is converting columns that callers can already consume
-    directly. [Zdf bulk reads](../../../zdf/src/ZdfRead.cc#L232) fill selected,
+    directly. [Zdf bulk reads](../../../zdf_db/src/ZdfDBRead.cc#L232) fill selected,
     caller-owned spans at a common logical offset, including null prefixes for
     later series. A price-only subscriber can provide a `double` array. A
     subscriber comparing labels can read borrowed spans without packing UTF-8
@@ -7133,18 +7133,18 @@ CMake resolves `df` with Arrow disabled and `arrow` with both `df` and `db` disa
     
     ## What the adapter would convert
     
-    Bind the projection once from [series descriptors](../../../zdf/src/Zdf.hh#L69)
-    and the [declared schema](../../../zdf/src/Zdf.cc#L130). Keep frame identity,
+    Bind the projection once from [series descriptors](../../../zdf_db/src/ZdfDBTable.hh#L69)
+    and the [declared schema](../../../zdf_db/src/ZdfDBTable.cc#L130). Keep frame identity,
     constants, indexes, epoch and string storage policy under application and
     catalog control. An IPC dictionary alone says nothing about a Zdf key.
     
     | Zdf bulk value | Zarrow native batch | Conversion |
     | --- | --- | --- |
     | `double`, `ZuDecimal` | Same native types | Decode into aligned, adapter-owned arrays and wrap the filled prefix with [`Array::fixed`](../../../zarrow/src/Zarrow.cc#L211). IPC emits Float64 and Decimal128(38,18). |
-    | `int128_t` | Signed or unsigned integer through 64 bits | Restore the declared width, sign and null sentinel with [range checks](../../../zdf/src/Zdf.cc#L253). Reject declared Int128 and UInt128 at binding by default. Decimal128(38,18) cannot carry their full range. |
-    | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf/src/ZdfSeries.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
+    | `int128_t` | Signed or unsigned integer through 64 bits | Restore the declared width, sign and null sentinel with [range checks](../../../zdf_db/src/ZdfDBTable.cc#L253). Reject declared Int128 and UInt128 at binding by default. Decimal128(38,18) cannot carry their full range. |
+    | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf_db/src/ZdfDBColumn.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
     | Direct text and bytes | Int32 offsets and packed payload | [Copy spans](../../../zarrow/src/Zarrow.cc#L262) during delivery. Respect UTF-8 and Zdf's [4,093-byte direct value limit](../../../zdf/README.md#L152) on import. |
-    | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf/src/ZdfString.hh#L79). |
+    | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf_db/src/ZdfDBString.hh#L79). |
     
     [Zarrow normalizes input](../../../zarrow/README.md#values) before the
     adapter sees it. Empty text and binary, NaNs and sentinel collisions can
@@ -7157,17 +7157,17 @@ CMake resolves `df` with Arrow disabled and `arrow` with both `df` and `db` disa
     
     1. **Export a bounded projection.** Follow the [Parquet adapter](../../../zdf_pq/README.md)
        precedent for an optional component. Fix the end offset for a finite
-       scan, use [`read`, `readBy` or `readTime`](../../../zdf/src/Zdf.hh#L121)
+       scan, use [`read`, `readBy` or `readTime`](../../../zdf_db/src/ZdfDBTable.hh#L121)
        to start, then continue by offset. Build batches directly from the
        filled spans. Reuse this conversion for callbacks, files and streams.
-    2. **Follow history into live appends.** Use [one bulk subscription](../../../zdf/README.md#following-batches)
+    2. **Follow history into live appends.** Use [one bulk subscription](../../../zdf_db/README.md#following-batches)
        to avoid a gap. Keep caught-up local and the stream open. Compare
        `next - filled` with the expected offset to detect retention gaps.
        Finish offline positional inserts before subscribing. Keep late event
        time separate from ordered local write time for the live feed.
     3. **Record incoming batches.** Bind input ordinals to the complete writer
        schema once, rejecting ambiguous names. Resolve dictionary indices to
-       labels. Acquire one [frame writer](../../../zdf/src/Zdf.hh#L576) on its
+       labels. Acquire one [frame writer](../../../zdf_db/src/ZdfDBTable.hh#L576) on its
        shard and reuse a tuple across rows. Report the completed prefix and any
        failing row. [Series can advance independently](../../../zdf/README.md#L383).
        A batch conveys neither atomicity nor durable acknowledgement. If
@@ -7267,7 +7267,7 @@ cmake and zconfig concens should not influence this analysis
     The [Apache Arrow SDK](../../../docs/dependencies.md#L145) is a test peer.
     
     The deciding cost is converting columns that callers can already consume
-    directly. [Zdf bulk reads](../../../zdf/src/ZdfRead.cc#L232) fill selected,
+    directly. [Zdf bulk reads](../../../zdf_db/src/ZdfDBRead.cc#L232) fill selected,
     caller-owned spans at a common logical offset, including null prefixes for
     later series. A price-only subscriber can provide a `double` array. A
     subscriber comparing labels can read borrowed spans without packing UTF-8
@@ -7276,18 +7276,18 @@ cmake and zconfig concens should not influence this analysis
     
     ## What the adapter would convert
     
-    Bind the projection once from [series descriptors](../../../zdf/src/Zdf.hh#L69)
-    and the [declared schema](../../../zdf/src/Zdf.cc#L130). Keep frame identity,
+    Bind the projection once from [series descriptors](../../../zdf_db/src/ZdfDBTable.hh#L69)
+    and the [declared schema](../../../zdf_db/src/ZdfDBTable.cc#L130). Keep frame identity,
     constants, indexes, epoch and string storage policy under application and
     catalog control. An IPC dictionary alone says nothing about a Zdf key.
     
     | Zdf bulk value | Zarrow native batch | Conversion |
     | --- | --- | --- |
     | `double`, `ZuDecimal` | Same native types | Decode into aligned, adapter-owned arrays and wrap the filled prefix with [`Array::fixed`](../../../zarrow/src/Zarrow.cc#L211). IPC emits Float64 and Decimal128(38,18). |
-    | `int128_t` | Signed or unsigned integer through 64 bits | Restore the declared width, sign and null sentinel with [range checks](../../../zdf/src/Zdf.cc#L253). Reject declared Int128 and UInt128 at binding by default. Decimal128(38,18) cannot carry their full range. |
-    | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf/src/ZdfSeries.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
+    | `int128_t` | Signed or unsigned integer through 64 bits | Restore the declared width, sign and null sentinel with [range checks](../../../zdf_db/src/ZdfDBTable.cc#L253). Reject declared Int128 and UInt128 at binding by default. Decimal128(38,18) cannot carry their full range. |
+    | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf_db/src/ZdfDBColumn.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
     | Direct text and bytes | Int32 offsets and packed payload | [Copy spans](../../../zarrow/src/Zarrow.cc#L262) during delivery. Respect UTF-8 and Zdf's [4,093-byte direct value limit](../../../zdf/README.md#L152) on import. |
-    | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf/src/ZdfString.hh#L79). |
+    | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf_db/src/ZdfDBString.hh#L79). |
     
     [Zarrow normalizes input](../../../zarrow/README.md#values) before the
     adapter sees it. Empty text and binary, NaNs and sentinel collisions can
@@ -7300,17 +7300,17 @@ cmake and zconfig concens should not influence this analysis
     
     1. **Export a bounded projection.** Follow the [Parquet adapter](../../../zdf_pq/README.md)
        precedent for an optional component. Fix the end offset for a finite
-       scan, use [`read`, `readBy` or `readTime`](../../../zdf/src/Zdf.hh#L121)
+       scan, use [`read`, `readBy` or `readTime`](../../../zdf_db/src/ZdfDBTable.hh#L121)
        to start, then continue by offset. Build batches directly from the
        filled spans. Reuse this conversion for callbacks, files and streams.
-    2. **Follow history into live appends.** Use [one bulk subscription](../../../zdf/README.md#following-batches)
+    2. **Follow history into live appends.** Use [one bulk subscription](../../../zdf_db/README.md#following-batches)
        to avoid a gap. Keep caught-up local and the stream open. Compare
        `next - filled` with the expected offset to detect retention gaps.
        Finish offline positional inserts before subscribing. Keep late event
        time separate from ordered local write time for the live feed.
     3. **Record incoming batches.** Bind input ordinals to the complete writer
        schema once, rejecting ambiguous names. Resolve dictionary indices to
-       labels. Acquire one [frame writer](../../../zdf/src/Zdf.hh#L576) on its
+       labels. Acquire one [frame writer](../../../zdf_db/src/ZdfDBTable.hh#L576) on its
        shard and reuse a tuple across rows. Report the completed prefix and any
        failing row. [Series can advance independently](../../../zdf/README.md#L383).
        A batch conveys neither atomicity nor durable acknowledgement. If
@@ -7374,14 +7374,14 @@ I’ll remove build configuration from the evaluation and base the recommendatio
     +
      ## What the adapter would convert
     @@ -47,3 +55,3 @@
-     | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf/src/ZdfSeries.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
+     | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf_db/src/ZdfDBColumn.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
     -| Direct text and bytes | Int32 offsets and packed payload | [Copy spans](../../../zarrow/src/Zarrow.cc#L262) during delivery. Respect UTF-8 and Zdf's [4,093-byte direct value limit](../../../zdf/README.md#L152) on import. |
-    +| Direct text and bytes | Int32 offsets and packed payload | [Copy spans](../../../zarrow/src/Zarrow.cc#L262) during delivery. Respect UTF-8 and Zdf's [4,093-byte direct value limit](../../../zdf/README.md#field-and-codec-mapping) on import. |
-     | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf/src/ZdfString.hh#L79). |
+    +| Direct text and bytes | Int32 offsets and packed payload | [Copy spans](../../../zarrow/src/Zarrow.cc#L262) during delivery. Respect UTF-8 and Zdf's [4,093-byte direct value limit](../../../zdf_db/README.md#field-and-codec-mapping) on import. |
+     | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf_db/src/ZdfDBString.hh#L79). |
     @@ -73,3 +81,3 @@
         shard and reuse a tuple across rows. Report the completed prefix and any
     -   failing row. [Series can advance independently](../../../zdf/README.md#L383).
-    +   failing row. [Series can advance independently](../../../zdf/README.md#writing-tuples).
+    +   failing row. [Series can advance independently](../../../zdf_db/README.md#writing-rows).
         A batch conveys neither atomicity nor durable acknowledgement. If
 
 ## Activity
@@ -7419,7 +7419,7 @@ I’ll remove build configuration from the evaluation and base the recommendatio
     Arrow validity bitmaps.
     
     The deciding cost is converting columns that callers can already consume
-    directly. [Zdf bulk reads](../../../zdf/src/ZdfRead.cc#L232) fill selected,
+    directly. [Zdf bulk reads](../../../zdf_db/src/ZdfDBRead.cc#L232) fill selected,
     caller-owned spans at a common logical offset, including null prefixes for
     later series. A price-only subscriber can provide a `double` array. A
     subscriber comparing labels can read borrowed spans without packing UTF-8
@@ -7434,18 +7434,18 @@ I’ll remove build configuration from the evaluation and base the recommendatio
     
     ## What the adapter would convert
     
-    Bind the projection once from [series descriptors](../../../zdf/src/Zdf.hh#L69)
-    and the [declared schema](../../../zdf/src/Zdf.cc#L130). Keep frame identity,
+    Bind the projection once from [series descriptors](../../../zdf_db/src/ZdfDBTable.hh#L69)
+    and the [declared schema](../../../zdf_db/src/ZdfDBTable.cc#L130). Keep frame identity,
     constants, indexes, epoch and string storage policy under application and
     catalog control. An IPC dictionary alone says nothing about a Zdf key.
     
     | Zdf bulk value | Zarrow native batch | Conversion |
     | --- | --- | --- |
     | `double`, `ZuDecimal` | Same native types | Decode into aligned, adapter-owned arrays and wrap the filled prefix with [`Array::fixed`](../../../zarrow/src/Zarrow.cc#L211). IPC emits Float64 and Decimal128(38,18). |
-    | `int128_t` | Signed or unsigned integer through 64 bits | Restore the declared width, sign and null sentinel with [range checks](../../../zdf/src/Zdf.cc#L253). Reject declared Int128 and UInt128 at binding by default. Decimal128(38,18) cannot carry their full range. |
-    | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf/src/ZdfSeries.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
-    | Direct text and bytes | Int32 offsets and packed payload | [Copy spans](../../../zarrow/src/Zarrow.cc#L262) during delivery. Respect UTF-8 and Zdf's [4,093-byte direct value limit](../../../zdf/README.md#field-and-codec-mapping) on import. |
-    | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf/src/ZdfString.hh#L79). |
+    | `int128_t` | Signed or unsigned integer through 64 bits | Restore the declared width, sign and null sentinel with [range checks](../../../zdf_db/src/ZdfDBTable.cc#L253). Reject declared Int128 and UInt128 at binding by default. Decimal128(38,18) cannot carry their full range. |
+    | Epoch-relative decimal seconds | `ZuTime` | Use [`TimeSeries::time`](../../../zdf_db/src/ZdfDBColumn.hh#L2024) for present values. Check signed Unix nanoseconds on IPC export. Zdf writes require a present time within the frame's offset range. |
+    | Direct text and bytes | Int32 offsets and packed payload | [Copy spans](../../../zarrow/src/Zarrow.cc#L262) during delivery. Respect UTF-8 and Zdf's [4,093-byte direct value limit](../../../zdf_db/README.md#field-and-codec-mapping) on import. |
+    | Symbol labels | Dictionary of UTF-8 with Int32 indices, or plain UTF-8 | Map by label. Keep a separate immutable dictionary version per projected symbol column and extend it as labels arrive. Zdf's [codes are private](../../../zdf_db/src/ZdfDBString.hh#L79). |
     
     [Zarrow normalizes input](../../../zarrow/README.md#values) before the
     adapter sees it. Empty text and binary, NaNs and sentinel collisions can
@@ -7458,19 +7458,19 @@ I’ll remove build configuration from the evaluation and base the recommendatio
     
     1. **Export a bounded projection.** Follow the [Parquet adapter](../../../zdf_pq/README.md)
        precedent for an optional component. Fix the end offset for a finite
-       scan, use [`read`, `readBy` or `readTime`](../../../zdf/src/Zdf.hh#L121)
+       scan, use [`read`, `readBy` or `readTime`](../../../zdf_db/src/ZdfDBTable.hh#L121)
        to start, then continue by offset. Build batches directly from the
        filled spans. Reuse this conversion for callbacks, files and streams.
-    2. **Follow history into live appends.** Use [one bulk subscription](../../../zdf/README.md#following-batches)
+    2. **Follow history into live appends.** Use [one bulk subscription](../../../zdf_db/README.md#following-batches)
        to avoid a gap. Keep caught-up local and the stream open. Compare
        `next - filled` with the expected offset to detect retention gaps.
        Finish offline positional inserts before subscribing. Keep late event
        time separate from ordered local write time for the live feed.
     3. **Record incoming batches.** Bind input ordinals to the complete writer
        schema once, rejecting ambiguous names. Resolve dictionary indices to
-       labels. Acquire one [frame writer](../../../zdf/src/Zdf.hh#L576) on its
+       labels. Acquire one [frame writer](../../../zdf_db/src/ZdfDBTable.hh#L576) on its
        shard and reuse a tuple across rows. Report the completed prefix and any
-       failing row. [Series can advance independently](../../../zdf/README.md#writing-tuples).
+       failing row. [Series can advance independently](../../../zdf_db/README.md#writing-rows).
        A batch conveys neither atomicity nor durable acknowledgement. If
        measurements justify bulk append, add a format-independent input to
        Zdf that preserves validation and completed-tuple notifications.

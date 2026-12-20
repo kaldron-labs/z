@@ -50,9 +50,9 @@ try {
         'libzof-tls/LICENSE.Apache-2.0' = 'ztls/src/engine/LICENSE.Apache-2.0'
         'libzof-tls/NOTICE.txt' = 'ztls/src/engine/NOTICE.txt'
     }
-    if ($manifest.build.components -ccontains 'df') {
+    if ($manifest.build.components -ccontains 'df_db') {
         foreach ($filename in 'LICENSE.GPL-3.0', 'LICENSE.GCC-exception-3.1', 'NOTICE.txt') {
-            $notices["libzof-df/$filename"] = "zdf/src/$filename"
+            $notices["libzof-df-db/$filename"] = "zdf_db/src/$filename"
         }
     }
     foreach ($notice in $notices.GetEnumerator()) {

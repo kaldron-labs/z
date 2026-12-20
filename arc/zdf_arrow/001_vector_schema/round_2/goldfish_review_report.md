@@ -18,7 +18,7 @@ skipped as an overlap.
 
 **Decision** · Preserve the [mixed submission rule](../../../zdf/020_write_series/plan.md#process-a-mixed-submission-in-source-order).
 Parquet submits rows in source order. Zdf places late rows and resumes
-the bulk operation. [DFWriter::accept](../../../../zdf/src/Zdf.cc#L1344)
+the bulk operation. [DFWriter::accept](../../../../zdf_db/src/ZdfDBTable.cc#L1344)
 counts both appends and inserts in `outRows`. Parquet needs no timestamp
 lookup or separate insertion path.
 
@@ -98,15 +98,15 @@ when an append is complete. Coordinating dataframe readers with
 independent series writers falls outside the dataframe contract.
 
 **AI suggestion** · CONTEST the need for additional synchronization.
-[DFWriter::appendTuple](../../../../zdf/src/Zdf.cc#L972) writes in a fixed
-order. [FollowCtrl::end](../../../../zdf/src/ZdfRead.cc#L709) already uses
+[DFWriter::appendTuple](../../../../zdf_db/src/ZdfDBTable.cc#L972) writes in a fixed
+order. [FollowCtrl::end](../../../../zdf_db/src/ZdfDBRead.cc#L709) already uses
 the last component for projections that omit it.
 
 **Decision** · Preserve the last series write as the trigger
 for newly accepted frame rows. During positional replay the existing
 repair guard protects unequal tails until the last required write aligns
 them. A fully covered range sends no notification. [Independent series
-repair](../../../../zdf/README.md#following-tuples) emits no frame tuple.
+repair](../../../../zdf_db/README.md#following-rows) emits no frame tuple.
 
 ## 6. Preserve read-only Arrow inspection
 
@@ -141,7 +141,7 @@ series order. The smallest column capacity bounds the batch. Use
 `DFReadFn` for read completion. Remove `DFWriter::submit` and migrate
 callers to `write(at, batch, first, count, done)`. Retain scalar writes.
 
-Preserve the [existing admission pattern](../../../../zdf/src/Zdf.cc#L1287).
+Preserve the [existing admission pattern](../../../../zdf_db/src/ZdfDBTable.cc#L1287).
 Rejection returns false without a callback or progress change. An
 admitted write returns true and completes once, possibly inline.
 Invalid layouts, short sources, overflow and gaps fail before mutation
@@ -160,9 +160,9 @@ when an independent series reader purged data during a dataframe read.
 **AI suggestion** · CONTEST · Accepted and closed.
 
 **Decision and applied edit** · Dataframe reads need no synchronization
-with an independent reader's [purge](../../../../zdf/README.md#retention-and-purge).
-Keep the existing [range calculation](../../../../zdf/src/ZdfRead.cc#L408)
-and [fill completion checks](../../../../zdf/src/ZdfRead.cc#L347).
+with an independent reader's [purge](../../../../zdf_db/README.md#retention-and-purge).
+Keep the existing [range calculation](../../../../zdf_db/src/ZdfDBRead.cc#L408)
+and [fill completion checks](../../../../zdf_db/src/ZdfDBRead.cc#L347).
 Remove the concurrent purge case. Test a read started after a purge and
 verify the effective start and `next`. No additional retention check or
 purge-triggered restart is required.
@@ -188,7 +188,7 @@ applies independently of these limits.
 
 **Scope** · [Slice 1, Zf columns and reflection](../plan.md#1-move-a-native-batch-through-arrow-zdf-and-parquet).
 
-**Discrepancy and rationale** · The [current test](../../../../zf/test/ZfArrayTest.cc#L36)
+**Discrepancy and rationale** · The [current test](../../../../zdf/test/ZdfTableTest.cc#L36)
 expects an empty column when supplied backing has no owner.
 
 **AI suggestion** · PROPOSE FIX · Approved and applied.

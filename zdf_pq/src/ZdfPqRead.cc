@@ -594,7 +594,7 @@ struct ChunkState {
 };
 
 struct Column : public ChunkState {
-  using Publish = void (*)(ZfVArray &, unsigned);
+  using Publish = void (*)(Zdf::VColumn &, unsigned);
 
   Publish	publish;
   Decode	plain;
@@ -1032,13 +1032,13 @@ private:
   template <typename T, unsigned PhysicalType = 0, bool Divide = false>
   void decoder(Values &out, unsigned i) {
     auto &column = m_columns[i];
-    column.publish = [](ZfVArray &array, unsigned length) {
+    column.publish = [](Zdf::VColumn &array, unsigned length) {
       auto &span = array.data.p<ZuSpan<T>>();
       span = ZuSpan<T>{span.data(), length};
     };
     out.values = Block<T>{};
     auto ptr = out.values.p<Block<T>>().values;
-    m_batch->columns.push(new ZfArray<T>{ZuSpan<T>{ptr, 0}, m_values, BatchRows});
+    m_batch->columns.push(new Zdf::Column<T>{ZuSpan<T>{ptr, 0}, m_values, BatchRows});
     if (m_fields[i].optional) {
       column.plain = decode<T, PhysicalType, Divide, true, false>;
       column.indexed = decode<T, PhysicalType, Divide, true, true>;
@@ -1098,7 +1098,7 @@ private:
   ReadArray<Group>	m_groups;
   ReadArray<Column>	m_columns;
   ZmRef<Storage>	m_values{new Storage};
-  ZmRef<ZfVBatch>	m_batch{new ZfVBatch};
+  ZmRef<Zdf::Table>	m_batch{new Zdf::Table};
   Bytes			m_header;
   Bytes			m_compressed;
   ZeException		m_failure;

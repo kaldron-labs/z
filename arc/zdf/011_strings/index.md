@@ -15,18 +15,18 @@ The author confirmed that Zdb replicates and stores serially,
 closing Z1. Z2 is closed because ordinary write failure handling covers
 oversized, invalid or corrupt fields.
 
-For Z3, [component access](../../../zdf/src/Zdf.hh#L105) again returns
+For Z3, [component access](../../../zdf_db/src/ZdfDBTable.hh#L105) again returns
 the series reference directly, as in the December 9 snapshot
 `4af6577dc`. A retained series owns its dictionary independently of
-the frame. [Callers avoid duplicate series instances](../../../zdf/README.md#opening-a-dataframe)
+the frame. [Callers avoid duplicate series instances](../../../zdf_db/README.md#opening-a-table)
 when reopening a dataframe.
 
 Z4 is closed as out of scope. Mixed frames keep the existing
-[decimal write failure behavior](../../../zdf/README.md#writing-rows).
+[decimal write failure behavior](../../../zdf_db/README.md#writing-rows).
 
 Z5 is closed. The plan drops the pending-open queue and the standalone
 string registry. Callers share the returned reference under the existing
-[standalone series contract](../../../zdf/README.md#standalone-series).
+[standalone series contract](../../../zdf_db/README.md#standalone-columns).
 
 Z6 is closed. An intrusive `ZmHash` owns the labels and codes.
 A `ZtArray<ZuCSpan>` indexed by code borrows views of the labels.
@@ -37,23 +37,23 @@ late insertion, UTF-8 input and the lifetime of borrowed text.
 
 ## Implementation
 
-[Store](../../../zdf/src/ZdfStore.hh) now registers seven tables and
+[Store](../../../zdf_db/src/ZdfDBStore.hh) now registers seven tables and
 passes application limits from `dbCf` to `init`. Limits are parsed wider
 than their storage types so a value just past either unsigned maximum
 cannot wrap to a small positive budget. Each
-[StringSeries](../../../zdf/src/ZdfString.hh) owns the integer stream
+[StringSeries](../../../zdf_db/src/ZdfDBString.hh) owns the integer stream
 and a dictionary of immutable labels. Empty text uses integer null.
 Applications supply UTF-8 without a BOM. Zdf preserves the exact bytes,
 including embedded zeros, without encoding checks or normalization.
 
-The [frame writer](../../../zdf/src/Zdf.cc) stages string values before
+The [frame writer](../../../zdf_db/src/ZdfDBTable.cc) stages string values before
 advancing columns. It validates entry and byte limits, unsigned integer
 conversions and timestamps before submitting dictionary rows. Ordered
 insertion checks neighboring values first. A local dictionary failure
 uses the existing save failure path. Zdb owns durability. Numeric-only
 native schemas retain their unrolled append path.
 
-[Readers](../../../zdf/src/ZdfString.cc) translate up to 32 codes at a
+[Readers](../../../zdf_db/src/ZdfDBString.cc) translate up to 32 codes at a
 time. They reject unknown codes with a series and offset. Stable node
 storage backs caller spans through hash and array growth. Purge changes
 the retained block head and leaves every code assigned. The configured
@@ -86,7 +86,7 @@ purged at physical offset 2,097,152 and reused a label from purged history.
 
 ### Storage and memory
 
-The [fault fixture](../../../zdf/test/ZdfOpenFailureTest.cc) counted the
+The [fault fixture](../../../zdf_db/test/ZdfOpenFailureTest.cc) counted the
 serialized Zdb record data in three fresh stores, each with 8,192 rows
 and 32,768 bytes of input. The runs used `XNAS`, alternating `XNAS` and
 `ARCX`, and distinct decimal strings from `1000` to `9191`. The log lines
@@ -135,7 +135,7 @@ ctest --test-dir "$b" -L '^(zdf(_pq)?-(unit|integration)|zdb-unit)$' \
   --no-tests=error --output-on-failure
 ```
 
-Ran [all four examples](../../../zdf/example/README.md) with their
+Ran [all four examples](../../../zdf_db/example/README.md) with their
 documented inputs, including both automatic and explicit epochs for
 `zdfimport`. All matched the expected output.
 
@@ -181,6 +181,6 @@ The change-scoped audit selected 28 files and reported no findings or
 errors. It emitted parser recovery diagnostics and could not resolve some
 test includes that Clang resolved during the build. The verifier excludes
 the [CMake manifest](../../../zdf/src/CMakeLists.txt) and
-[installed consumer](../../../packaging/tests/storage/df.cc). Reviewed
+[installed consumer](../../../packaging/tests/storage/df_db.cc). Reviewed
 both manually and exercised them through the staged installations.
 The diff whitespace check passed. No planned checks remain outstanding.

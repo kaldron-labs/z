@@ -152,19 +152,19 @@ Releasing one owner leaves the row pinned for any others. An aborted update
 [clears the count](../../../zdb/src/Zdb.cc), so holders drop their references
 without calling `unpin()` on that row.
 
-- A [direct reader](../../../zdf/src/ZdfSeries.hh) fills the destination
+- A [direct reader](../../../zdf_db/src/ZdfDBColumn.hh) fills the destination
   while the cursor holds the block. If any value borrows bytes, the batch
   takes one pin before the cursor can move. Nulls and owned decodes need none.
-- A [writer notification](../../../zdf/src/Zdf.cc) holds each direct field's
+- A [writer notification](../../../zdf_db/src/ZdfDBTable.cc) holds each direct field's
   pin in its scratch slot through dispatch, including nested writes.
   Installing an encoder resets the first-payload flag for that block.
-- A [live subscriber](../../../zdf/src/ZdfRead.cc) takes a pin on its first
+- A [live subscriber](../../../zdf_db/src/ZdfDBRead.cc) takes a pin on its first
   nonempty value per series and again on the first payload published from
   each subsequent block. A partial batch keeps its pins until delivery or
   discard. Duplicate selections share the same pins. Abort checks still
   visit the retained rows before delivery.
 
-[ZdfOpenFailureTest](../../../zdf/test/ZdfOpenFailureTest.cc) counts
+[ZdfOpenFailureTest](../../../zdf_db/test/ZdfOpenFailureTest.cc) counts
 notification and subscriber pins together on the live path. Replay counts
 only batch pins. All acquired delivery pins in these workloads were released.
 

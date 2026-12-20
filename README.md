@@ -162,10 +162,9 @@ for protocol support rather than assuming every extension is implemented.
 caches, sharding, replication, leader election/failover and recoverable sagas.
 Its replication is asynchronous and its election is RAFT-like; it is not a claim
 of synchronous Raft consensus. SQLite and PostgreSQL backing stores are supplied.
-[Zdf](zdf/README.md) is a low-latency, real-time embedded time-series database
-built on Zdb. Its dataframe/series model is familiar to NumPy users. Each
-series holds a one-dimensional sequence of `int128_t`, `ZuDecimal` or
-`double` values. A dataframe aligns named series by row. Applications can
+[ZdfDB](zdf_db/README.md) is a low-latency, real-time embedded time-series database
+built on Zdb. Each column holds a one-dimensional sequence of values. A
+table aligns named columns by row. Applications can
 read selected columns for analysis or replay history and follow live updates on the same subscription.
 
 [`Zum`](https://github.com/kaldron-labs/z/blob/main/zum/src/zumd_saga.hh) adds an embeddable authentication library and an OAuth 2.0/OIDC identity
@@ -345,8 +344,9 @@ and test dependencies already installed. [Contributor images](packaging/images/R
 | [zdb](zdb/README.md) | Typed, sharded, replicated database: recoverable sagas |
 | [zdb_pq](zdb_pq/README.md) | PostgreSQL backing store and native types |
 | [zdb_sl](zdb_sl/README.md) | SQLite backing store |
-| [zdf](zdf/README.md) | Embedded real-time time-series database with compressed dataframes, live subscriptions and rolling statistics |
-| [zdf_pq](zdf_pq/README.md) | Parquet import and export for Z dataframes |
+| [zdf](zdf/README.md) | Native tables and typed columns |
+| [zdf_db](zdf_db/README.md) | Embedded time-series database with compressed columns and live subscriptions |
+| [zdf_pq](zdf_pq/README.md) | Parquet import and export for Z tables |
 | [zum](zum/README.md) | Authentication, authorization, OAuth 2.0/OIDC server and management tools |
 | [ztc](ztc/README.md) | Telemetry publishers, collector agent and hub |
 | [zrl](zrl/README.md), [zgtk](zgtk/README.md) | Terminal line editing/CLI and GTK application/model integration |

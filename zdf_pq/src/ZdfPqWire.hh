@@ -27,7 +27,7 @@
 #include <zof/ZiPlatform.hh>
 
 #include <zof/Zcomp.hh>
-#include <zof/ZfArray.hh>
+#include <zof/ZdfTable.hh>
 
 namespace ZdfPq {
 
@@ -114,7 +114,7 @@ struct Batch {
   unsigned		length = 0;
   ZuSpan<const Values>	columns;
   ZuCSpan		field;
-  ZfVBatch		*native = nullptr;
+  Zdf::Table		*native = nullptr;
 };
 
 #ifdef Zdf_TEST

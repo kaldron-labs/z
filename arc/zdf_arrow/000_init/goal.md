@@ -966,8 +966,8 @@ I’ll use the repository’s Z development skill index to check how `zdf` store
     [Codex integration](https://github.com/google/elephant-goldfish-model/blob/main/docs/codex.md).
     # 009 · cuDF and Zdf
     
-    The [cuDF analysis](analysis.md) maps bounded [series reads](../../../zdf/src/ZdfSeries.hh#L577)
-    to GPU columns and [dataframe projections](../../../zdf/src/ZdfRead.cc#L168)
+    The [cuDF analysis](analysis.md) maps bounded [series reads](../../../zdf_db/src/ZdfDBColumn.hh#L577)
+    to GPU columns and [dataframe projections](../../../zdf_db/src/ZdfDBRead.cc#L168)
     to tables. Direct transfers would decode Zdf storage without a Parquet
     file. [Phase 010](../010_snappy/index.md) covers the separate problem of
     reading and writing Snappy-compressed Parquet files.
@@ -1316,7 +1316,7 @@ I’m using the Z discovery workflow to trace the existing Parquet and cuDF work
     
     ### Series → column
     
-    [`ZdfSeries.hh:577`](../../../zdf/src/ZdfSeries.hh#L577)
+    [`ZdfSeries.hh:577`](../../../zdf_db/src/ZdfDBColumn.hh#L577)
     
     ```cpp
     void read(
@@ -1330,7 +1330,7 @@ I’m using the Z discovery workflow to trace the existing Parquet and cuDF work
     
     ### Dataframe → table
     
-    [`Zdf.hh:135`](../../../zdf/src/Zdf.hh#L135)
+    [`Zdf.hh:135`](../../../zdf_db/src/ZdfDBTable.hh#L135)
     
     ```cpp
     void read(
@@ -1339,7 +1339,7 @@ I’m using the Z discovery workflow to trace the existing Parquet and cuDF work
       ReadDoneFn) const;
     ```
     
-    The underlying representation in [`ZdfRead.hh:33`](../../../zdf/src/ZdfRead.hh#L33) is especially useful.
+    The underlying representation in [`ZdfRead.hh:33`](../../../zdf_db/src/ZdfDBRead.hh#L33) is especially useful.
     
     ```cpp
     using ColumnValue = ZuUnion<ZuDecimal, double, int128_t>;
@@ -1350,7 +1350,7 @@ I’m using the Z discovery workflow to trace the existing Parquet and cuDF work
     
     This is already a column-oriented bulk extraction interface.
     
-    Furthermore, [`ZdfRead.cc:168–222`](../../../zdf/src/ZdfRead.cc#L168-L222) handles:
+    Furthermore, [`ZdfRead.cc:168–222`](../../../zdf_db/src/ZdfDBRead.cc#L168-L222) handles:
     
     - Common retained row ranges.
     - Different logical starting offsets between series.
@@ -1407,7 +1407,7 @@ I’m using the Z discovery workflow to trace the existing Parquet and cuDF work
     
     ### Time
     
-    Zdf's `TimeSeries` exposes epoch-relative decimal seconds. Its existing conversion helpers in [`ZdfSeries.hh:1733–1757`](../../../zdf/src/ZdfSeries.hh#L1733-L1757) provide the necessary semantics.
+    Zdf's `TimeSeries` exposes epoch-relative decimal seconds. Its existing conversion helpers in [`ZdfSeries.hh:1733–1757`](../../../zdf_db/src/ZdfDBColumn.hh#L1733-L1757) provide the necessary semantics.
     
     The adapter should produce absolute Unix nanoseconds with range checking.
     
@@ -2284,14 +2284,14 @@ I’m using the Z discovery workflow to trace the existing Parquet and cuDF work
     - Open a standalone series for one measurement. For a dataframe, mark each
       persisted field with `Series`. Bind `ZfSchema<Tick>::instance()` for native
       rows or the frame's `factory()` for runtime `ZfVTuple` rows.
-    - Use [`read()`](../zdf/README.md#reading-and-aligning-columns) to fill typed
+    - Use [`read()`](../zdf_db/README.md#reading-and-aligning-columns) to fill typed
       spans for selected columns. Use `follow()` to replay history and receive
       live rows on the same subscription. `caughtUp()` marks the end of replay.
     - Start at a row offset, an indexed value in a nondecreasing series or the
       primary timestamp. Columns added later return nulls before their first
       logical row. Prefix purging limits the retained history.
     
-    See the [field and codec mapping](../zdf/README.md#field-and-codec-mapping)
+    See the [field and codec mapping](../zdf_db/README.md#field-and-codec-mapping)
     for the distinction between a row's field type and its stored series type.
     ### Cross-Shard Handoffs
     Small fixed-size information may be snapshotted and captured by value when
@@ -3635,7 +3635,7 @@ The C Data Interface is explicitly designed to permit Arrow interoperability wit
 
 ## 2. Zdf already has the right extraction API
 
-The most important existing interface is [`DataFrame::read()`](../../../zdf/src/Zdf.hh#L135).
+The most important existing interface is [`DataFrame::read()`](../../../zdf_db/src/ZdfDBTable.hh#L135).
 
 ```cpp
 void read(
@@ -3644,7 +3644,7 @@ void read(
   ReadDoneFn) const;
 ```
 
-Its [column buffer representation](../../../zdf/src/ZdfRead.hh#L33) is already suitable for bulk extraction.
+Its [column buffer representation](../../../zdf_db/src/ZdfDBRead.hh#L33) is already suitable for bulk extraction.
 
 ```cpp
 using ColumnBuffer = ZuUnion<
@@ -3655,7 +3655,7 @@ using ColumnBuffer = ZuUnion<
 using ReadColumn = ZuTuple<SeriesIndex, ColumnBuffer>;
 ```
 
-And [`readRange()`](../../../zdf/src/ZdfRead.cc#L168) already handles:
+And [`readRange()`](../../../zdf_db/src/ZdfDBRead.cc#L168) already handles:
 
 - Alignment of independently compressed series.
 - Common retained row ranges.
@@ -3664,7 +3664,7 @@ And [`readRange()`](../../../zdf/src/ZdfRead.cc#L168) already handles:
 
 Consequently, an Arrow exporter can materialize columns directly, avoiding intermediate `ZfVTuple` objects and row-by-row transposition.
 
-The same applies to standalone [`Series::read()`](../../../zdf/src/ZdfSeries.hh#L577).
+The same applies to standalone [`Series::read()`](../../../zdf_db/src/ZdfDBColumn.hh#L577).
 
 **The zero-copy boundary begins after decompression.** Zdf's compressed representation necessarily requires decoding, but the resulting buffers can be handed directly to Arrow consumers.
 
@@ -3831,9 +3831,9 @@ Two details deserve particular care.
 
 **Backpressure.** Arrow's C Stream interface uses blocking pull iteration. Its bridge should wait on the consuming thread, with bounded outstanding batches. The Zdf shard must remain asynchronous.
 
-**Concurrent insertion.** Zdf currently [pins individual finite reads](../../../zdf/src/ZdfRead.cc#L297), while [positional insertion](../../../zdf/src/Zdf.cc#L618) can shift subsequent offsets. A multi-batch scan needs explicit consistency semantics. I would add an edit generation counter and detect intervening positional edits, avoiding an indefinite read pin while an external consumer is idle.
+**Concurrent insertion.** Zdf currently [pins individual finite reads](../../../zdf_db/src/ZdfDBRead.cc#L297), while [positional insertion](../../../zdf_db/src/ZdfDBTable.cc#L618) can shift subsequent offsets. A multi-batch scan needs explicit consistency semantics. I would add an edit generation counter and detect intervening positional edits, avoiding an indefinite read pin while an external consumer is idle.
 
-Live following also needs documented replay semantics because [Zdf rewinds followers after late insertion](../../../zdf/src/ZdfRead.cc#L608).
+Live following also needs documented replay semantics because [Zdf rewinds followers after late insertion](../../../zdf_db/src/ZdfDBRead.cc#L608).
 
 ## 7. Module organization
 

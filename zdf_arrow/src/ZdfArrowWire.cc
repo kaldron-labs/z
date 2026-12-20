@@ -143,7 +143,7 @@ static int indexCode(int bytes, bool sign)
   }
 }
 
-static bool matches(const Layout &spec, const ZfVArray &col, uint64_t rows)
+static bool matches(const Layout &spec, const Zdf::VColumn &col, uint64_t rows)
 {
   if (bool(spec.index) != !!col.dictionary) return false;
   if (spec.index && (col.dictionary->dictionary || !valid<ZuCSpan>(*col.dictionary, 0)))
@@ -151,7 +151,7 @@ static bool matches(const Layout &spec, const ZfVArray &col, uint64_t rows)
   return spec.valid && spec.valid(col, rows);
 }
 
-bool matches(const Binding &binding, const ZfVBatch &batch)
+bool matches(const Binding &binding, const Zdf::Table &batch)
 {
   if (batch.rows > INT64_MAX || batch.columns.length() != binding.fields.length())
     return false;
@@ -161,7 +161,7 @@ bool matches(const Binding &binding, const ZfVBatch &batch)
   return true;
 }
 
-Result<Binding> bind(const ZfVBatch &layout, Metadata meta)
+Result<Binding> bind(const Zdf::Table &layout, Metadata meta)
 {
   if (layout.columns.length() != meta.fields.length() || meta.fields.length() > UINT_MAX)
     return error(Error::Invalid, "IPC writer", "field count");
@@ -177,7 +177,7 @@ Result<Binding> bind(const ZfVBatch &layout, Metadata meta)
     spec.ordered = field.ordered;
     if (col && col->dictionary) {
       spec.id = i;
-      if (col->data.type() >= ZfVArrayData::N)
+      if (col->data.type() >= Zdf::VColumnData::N)
 	return error(Error::Invalid, "IPC writer", "dictionary index", i);
       col->data.cdispatch([&spec]<typename T>(auto, ZuSpan<T>) {
 	if constexpr (ZuTraits<T>::IsIntegral && sizeof(T) <= 8) {

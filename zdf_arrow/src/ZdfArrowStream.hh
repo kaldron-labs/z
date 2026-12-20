@@ -17,16 +17,16 @@ public:
   Writer(OutputFn output, Options options, bool file) :
     m_output{ZuMv(output)}, m_codecs{ZuMv(options)}, m_file{file} { }
 
-  const Zdf::DFIOContext &context() const { return m_context; }
-  Result<> open(const ZfVBatch &layout, Metadata metadata, int codec, DoneFn done);
-  Result<> write(ZmRef<const ZfVBatch> batch, DoneFn done, ZuSpan<const unsigned> resets);
+  const Zdf::TblIOContext &context() const { return m_context; }
+  Result<> open(const Zdf::Table &layout, Metadata metadata, int codec, DoneFn done);
+  Result<> write(ZmRef<const Zdf::Table> batch, DoneFn done, ZuSpan<const unsigned> resets);
   Result<> finish(DoneFn done);
   void cancel();
 
 private:
   using Frames = Wire::List<Buffer>;
   Result<> block(Frames &frames, Wire::Blocks &blocks, uint64_t &offset, Buffer frame);
-  Result<> submit(Frames frames, ZmRef<const ZfVBatch> batch, DoneFn done);
+  Result<> submit(Frames frames, ZmRef<const Zdf::Table> batch, DoneFn done);
   void pump();
   void completed(Result<> result);
 
@@ -41,9 +41,9 @@ private:
   int			m_codec = Compression::Plain;
 
   Frames		m_frames;
-  ZmRef<const ZfVBatch>	m_batch;
+  ZmRef<const Zdf::Table>	m_batch;
   DoneFn		m_done;
-  Zdf::DFIOContext	m_context;
+  Zdf::TblIOContext	m_context;
   uint64_t		m_next = 0;
   bool			m_active = false;
   bool			m_pumping = false;

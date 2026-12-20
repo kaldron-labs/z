@@ -94,32 +94,7 @@ Use the whole-field setter to replace a record or to replace or clear a
 vector. Const objects, read-only fields and constants never supply
 mutation targets.
 
-### Native columns and batches
-
-Use [ZfArray.hh](src/ZfArray.hh) for contiguous bulk data. A
-`ZfVBatch` groups a row count and a list of column references. The
-producer and consumer agree on the logical schema and column order.
-Bind each `ZfVArray::data` tag once and access its typed span directly.
-For dictionary encoding, the span holds native integer indices. Skip the
-null sentinel before indexing the separate dictionary's published labels.
-
-A column's `size` counts available slots. Its span length counts published
-elements, so `rows <= length <= size`. Supply the backing owner even for a
-zero-length output span with reserved slots. For example, given a
-reference-counted buffer owner and a pointer to 32 doubles, construct
-`ZfArray<double>{ZuSpan<double>{ptr, 0}, owner, 32}`. The two-argument
-constructor takes the capacity from the span length. To reuse the buffer
-after completion, reset the span to `ZuSpan<double>{ptr, 0}` and clear
-the batch row count. Truncating to zero loses the data pointer.
-
-Holding the owner keeps the slots alive. String and byte slots contain
-descriptors whose payloads can borrow callback scratch. Before retaining
-these past callback return, call `column.retain(storage)` with a separate
-heap-tagged `ZtCArray` or `ZtBArray`. This copies the published payloads
-and updates the descriptors in place, which requires exclusive access.
-Keep the destination alive and stable. For dictionary labels, retain
-the label payloads at the producer before sharing the dictionary.
-Fixed-width columns and dictionary indices leave the destination unchanged.
+For contiguous native columns and tables, see [Zdf](../zdf/README.md).
 
 ### Tuple schemas and vector ownership
 

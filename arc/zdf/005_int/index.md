@@ -9,12 +9,12 @@ verification. The codec and direct open changes below are already in place.
 
 ## Direct dataframe opens
 
-[Store::openDF_](../../../zdf/src/ZdfStore.cc) starts each open directly
+[Store::openDF_](../../../zdf_db/src/ZdfDBStore.cc) starts each open directly
 on its shard. This restores the scheduling used before `119510e15`.
 The per-key waiters and their storage have been removed. The runtime
 catalog, database-wide schema major check and active frame reuse remain.
-[Callers](../../../zdf/README.md#opening-a-dataframe) wait for the open
-callback before reusing a key. [ZdfStoreTest](../../../zdf/test/ZdfStoreTest.cc)
+[Callers](../../../zdf_db/README.md#opening-a-table) wait for the open
+callback before reusing a key. [ZdfStoreTest](../../../zdf_db/test/ZdfDBStoreTest.cc)
 opens distinct keys on two shards and then checks that a sequential
 reopen returns the same frame with its original epoch.
 
@@ -29,19 +29,19 @@ must be fixed and rechecked for [phase 1 acceptance](plan.md#detailed-implementa
 
 ## Integer and decimal codecs
 
-[ZdfCompress.hh](../../../zdf/src/ZdfCompress.hh) pairs `IntEncoder` with
+[ZdfCompress.hh](../../../zdf_db/src/ZdfDBCompress.hh) pairs `IntEncoder` with
 `IntDecoder` for raw integers and `DecimalEncoder` with `DecimalDecoder`
 for scale-18 mantissas. Both select the payload with a leading-zero count
 and a compile-time table. Each decoder names its matching encoder, including
 when wrapped in one or two delta predictors.
 
-The [codec table](../../../zdf/README.md#field-and-codec-mapping) lists the
+The [codec table](../../../zdf_db/README.md#field-and-codec-mapping) lists the
 widths and byte counts. With the codec changes alone, whole numbers and
 time offsets still use decimal series. The plan moves integer fields to
 the integer histogram and keeps time offsets in decimal seconds. The two formats
 share prefix codes, so readers must use the same histogram as writers.
 
-[ZdfCompressTest](../../../zdf/test/ZdfCompressTest.cc) checks both signs
+[ZdfCompressTest](../../../zdf_db/test/ZdfCompressTest.cc) checks both signs
 at the width boundaries, short buffers, predictor wrap, seeks and resumed
 writes. An independent byte comparison covered 33,028 values per codec,
 including signed limits and scaled values from 0.01 through 10⁶.

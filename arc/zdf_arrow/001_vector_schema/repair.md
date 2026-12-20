@@ -38,8 +38,8 @@ outset. Update active design text with each slice, preserving dated
 reports and historical decisions. Record passing evidence or outstanding
 work by item in [implementation.md](implementation.md).
 
-**4. Exclude dictionary interchange.** [Mapping refresh](../../../zdf/src/Zdf.cc#L460)
-takes the current column and [range conversion](../../../zdf/src/Zdf.cc#L488)
+**4. Exclude dictionary interchange.** [Mapping refresh](../../../zdf_db/src/ZdfDBTable.cc#L460)
+takes the current column and [range conversion](../../../zdf_db/src/ZdfDBTable.cc#L488)
 uses its labels. No defect was established at this boundary. The repair
 requires no dictionary reset, index reassignment or Zdf persistence scenario.
 
@@ -89,8 +89,8 @@ only final spans and copies prior descriptors only when capacity grows.
 
 **9. Reuse bound Zdf destinations.** [Parquet export](../../../zdf_pq/src/ZdfPqWrite.cc#L465)
 owns the same arrays across sequential 32-row fills. Factor the native
-selection in [ReadJoin::bind](../../../zdf/src/ZdfRead.cc#L468) into
-shard-local [ReadColumns](../../../zdf/src/ZdfRead.hh#L91) state scoped
+selection in [ReadJoin::bind](../../../zdf_db/src/ZdfDBRead.cc#L468) into
+shard-local [ReadColumns](../../../zdf_db/src/ZdfDBRead.hh#L91) state scoped
 to that export and frame. Select series, destination types, fill and
 publish functions once. Pass the state through a narrow Zdf range-read
 entry point. Preserve ordinary one-shot reads. Exclude global caching,
@@ -99,7 +99,7 @@ arbitrary array replacement, concurrent use and cross-frame reuse.
 Capture the end once. Use bound typed operations to refresh writable
 extents and reset published lengths, including the short final fill.
 Charge reusable descriptors once and release them on every terminal
-path. Keep [positions and delivery pins](../../../zdf/src/ZdfRead.cc#L554)
+path. Keep [positions and delivery pins](../../../zdf_db/src/ZdfDBRead.cc#L554)
 charged per join. Preserve revision, retention, error and pin checks,
 [shift rejection](../../../zdf_pq/src/ZdfPqWrite.cc#L454) and shard yields.
 No pointers may outlive their owners.
@@ -111,7 +111,7 @@ exporter. Exercise multiple full fills and a short final fill.
 Verify reopened output, implicit nulls, a one-row tail, failure on a
 shift between fills, budget rejection and full release. Only destination
 selection becomes independent of fill count. Each fill still performs
-per-series work including [insertion checks](../../../zdf/src/ZdfRead.cc#L24).
+per-series work including [insertion checks](../../../zdf_db/src/ZdfDBRead.cc#L24).
 
 ## A · Parquet imports
 
@@ -124,7 +124,7 @@ For missing files, duplicate positions and invalid mappings verify event,
 path, zero submissions, `row == Zdf::MaxOffset` and `group == unsigned(-1)`.
 Distinguish real failures at group zero, row zero and in a later group.
 
-**5. Check the Parquet error report.** Start at the [Zdf writer result](../../../zdf/src/Zdf.cc#L752).
+**5. Check the Parquet error report.** Start at the [Zdf writer result](../../../zdf_db/src/ZdfDBTable.cc#L752).
 Trace [writerIssue](../../../zdf_pq/src/ZdfPq.cc#L522) and
 [drained](../../../zdf_pq/src/ZdfPq.cc#L571) against the [load contract](../../../zdf_pq/README.md#load-progress-and-restart).
 Confirm a single completion preserves the first error, path, frame key,
@@ -135,7 +135,7 @@ storage test is required.
 
 **6. Document writer completion.** Correct the historical stop instruction
 in the [active design](plan.md#block-save-recovery) and phase index.
-[Zdf's SaveDrain](../../../zdf/src/ZdfSeries.hh#L1926) defers writer stop
+[Zdf's SaveDrain](../../../zdf_db/src/ZdfDBColumn.hh#L1926) defers writer stop
 completion until outstanding save owners release. Cite the [existing
 evidence](removals.md). Leave callback scheduling and persistence to Zdb.
 
@@ -150,7 +150,7 @@ modes without extending supported input types.
 
 **12. Reference the storage contract.** Zdb owns backend failure handling,
 durability and recovery. Replace the blanket atomicity claim with a link
-to the [storage contract](../../../zdf/README.md#storage-and-caching).
+to the [storage contract](../../../zdf_db/README.md#storage-and-caching).
 Check that the active design limits positional replay to known appends
 under the ordered persistence assumption. Historical inserts are excluded.
 No Zdb recovery work or backend failure experiments belong in this repair.
@@ -160,7 +160,7 @@ No Zdb recovery work or backend failure experiments belong in this repair.
 **11. Respect batch ownership.** Apply the [allocation contract](round_4/goldfish_review_report.md#11-state-the-lifetime-of-caller-supplied-batch-headers)
 to all new or revised asynchronous cases. Replace surviving local and
 stack-derived batch headers with heap objects owned by `ZmRef<ZfVBatch>`.
-Check the three [persistence headers](../../../zdf/itest/zdfpersistencetest.cc#L1970)
+Check the three [persistence headers](../../../zdf_db/itest/zdfpersistencetest.cc#L1970)
 across seed, resume and readback. Verify header, backing owner and borrowed byte lifetimes
 through completion and error exits. Leave production retention unchanged.
 
@@ -183,14 +183,14 @@ Include both outputs whenever either writer changes.
 
 **14. Describe native scalar selection.** Update the [scalar exclusions](plan.md#zdf-positional-writes-and-load-migration)
 for [Zdf phase 022](../../zdf/022_native_appends/index.md). Describe
-[FrameWriter](../../../zdf/src/Zdf.hh#L625) eligibility, acquisition-time
+[FrameWriter](../../../zdf_db/src/ZdfDBTable.hh#L625) eligibility, acquisition-time
 selection and runtime fallback. Successful staging calls each getter
 once before dispatch. A conversion failure stops staging before dispatch.
 Verify both paths, write order, failure and live delivery.
 
 **15. Describe codec-specific block entries.** Update estimates using
-[BlkCache and BlkT](../../../zdf/src/ZdfBlk.hh#L149). Confirm the
-[size assertions](../../../zdf/src/ZdfBlk.hh#L313) for 32-byte general,
+[BlkCache and BlkT](../../../zdf_db/src/ZdfDBBlk.hh#L149). Confirm the
+[size assertions](../../../zdf_db/src/ZdfDBBlk.hh#L313) for 32-byte general,
 24-byte timestamp and float, and 16-byte direct entries. Verify endpoint
 lookup, cache ownership and persisted compatibility through compression
 and restart. Keep the current layouts and wire format.
