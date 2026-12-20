@@ -1,11 +1,56 @@
 # TODO
 
+evaluate decimal256 - mainstream?
+
+- [ ] `arc/zdf/002_compat/`: `codex resume 01a26576-7f4d-7400-86c0-d251b8be757e`
+- [ ] `arc/zmqp/000_amqp_protocol/`: `codex resume 01a265b2-e25f-7f31-b5f1-be32afc1bbae`
+- [ ] `arc/zmqp/001_kafka/`: `codex resume 01a265b2-e25f-7f31-b5f1-be32afc1bbae`
+
 ## Zdf
 
 - need single call to load cudf column from zdf reader
 - need single call to load cudf table from zdf dataframe
 - cudf, dlpack integration (in that priority order)
 - TA_Lib (https://ta-lib.org/) integration
+
+## Zdb
+
+It's a Zdb durability issue, not a SQLite defect. More specifically, it concerns the interaction
+between Zdb's asynchronous failure handling, its SQLite backend and saga recovery.
+
+SQLite behaved as instructed in the fault-injection test.
+
+A block save involves several writes. The problematic sequence is:
+
+ Operation                       Result
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━
+ Persist saga recovery intent    Success
+──────────────────────────────  ─────────
+ Update block header             Success
+──────────────────────────────  ─────────
+ Write block payload             Failure
+──────────────────────────────  ─────────
+ Delete saga recovery intent     Success
+
+The database now contains an updated header pointing to missing or outdated payload data, with
+no remaining recovery intent.
+
+Why Zdb allows this
+
+• ZdbSL.cc (zdb_sl/src/ZdbSL.cc#L2211) processes individual writes in separate SQLite
+  transactions.
+
+• Zdb.cc (zdb/src/Zdb.cc#L2285) handles backend write failures asynchronously by scheduling
+  database failure and failover.
+
+• Already queued writes can complete before that failure takes effect.
+
+Zdb's recovery mechanism therefore assumes something its backend does not necessarily guarantee
+— that successfully persisted writes form an uninterrupted prefix of submitted writes.
+
+My recommendation is to investigate this as a separate Zdb correctness issue. The backend should
+prevent subsequent writes from becoming durable after a write failure, or Zdb must provide an
+equivalent ordering guarantee.
 
 ## Integrations
 
