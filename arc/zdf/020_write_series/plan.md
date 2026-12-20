@@ -151,7 +151,7 @@ either append or insert.
   for unannotated integers. Bind the column by its native element type.
   Only Zdf converts that element to the signed 128-bit series value,
   translating a source null to the series null before widening.
-* Retain separate `overflows`, `underflows` and `roundings` totals across
+* Retain separate `rounded`, `clamped`, `nulled` and `zeroed` totals across
   batches, row groups and frame switches. Increment
   `LoadReport::conversionErrors` and invoke the configured
   diagnostic callback once per decimal overflow to null. Preserve source
@@ -175,7 +175,7 @@ either append or insert.
   conversion. Keep PLAIN for columns where a dictionary adds overhead.
 * Preserve event times as UTC nanosecond timestamps. Keep the primary
   timestamp required in both modes. Emit logical nulls for existing
-  optional Z nulls. These contribute zero to all three counters.
+  optional Z nulls. These contribute zero to all four counters.
   A missing required value still fails validation.
 * For each present integer, compare the full stored value with the
   [usable Z range](../../../zu/src/ZuCmp.hh#L87) of the output's logical
@@ -191,15 +191,15 @@ either append or insert.
 | Optional, `Clamp` | Write the minimum as present. | Write the maximum as present. |
 | Optional, `Null` | Write a logical null. | Write a logical null. |
 
-Count each clamp or null substitution in `overflows` once in either
-mode, including values below the minimum. Two affected
+Increment `clamped` or `nulled` once per adjustment according to the
+result, including values below the minimum. Two affected
 columns in one row contribute two. Count across all columns and row
 groups, including each occurrence of a repeated constant. Preserve
 in-range values unchanged. Neither mode aborts the save or raises an
 error callback for a range adjustment.
 
-Return `Zdf::DFIOContext` at save completion. Nonzero `overflows`,
-`underflows` or `roundings` alone leave the save successful. On success
+Return `Zdf::DFIOContext` at save completion. Nonzero conversion
+counts alone leave the save successful. On success
 `outRows` gives the row count in the [published file](../../../zdf_pq/src/ZdfPqWrite.cc#L598).
 The application can report an error at that point without undoing publication.
 Unrelated failures such as a write or compression error still fail
@@ -287,10 +287,10 @@ from the [live reader decisions](live_readers.md).
 * **Q9. Resolved.** Only decimal overflow to null counts as a conversion
   error and triggers a diagnostic. In the [Parquet fixture](../../../zdf_pq/test/ZdfPqTestData.hh#L45),
   row 1 produces one error per group for `price`. The truncated
-  `fraction` has coefficient 1 at scale 18 and adds one to `roundings`
+  `fraction` has coefficient 1 at scale 18 and adds one to `rounded`
   without producing an error.
 * **Q10. Resolved.** The application selects [`Clamp` or `Null`](conversions.md#range-handling-for-all-zdf-exports)
-  for every Zdf export and receives the three counters at completion.
+  for every Zdf export and receives the four counters at completion.
   This replaces the range error proposed in the [brief](concepts_brief.md#key-decisions--staging-for-next-steps).
   The [import rule](#load-a-signed-64-bit-parquet-column) still uses the
   source field's own null sentinel.
@@ -378,11 +378,10 @@ before interpreting its `MaxOffset` result as a count.
   and 2⁶⁴−2.
 * **When** the application saves the same frame twice with signed and
   unsigned 64-bit output, it selects a different mode for each save.
-* **Then** both saves publish three rows with `overflows = 3`,
-  `underflows = 0` and `roundings = 0`. The two outputs differ only
-  in the affected cells.
+* **Then** both saves publish three rows. `Clamp` reports `clamped = 3`.
+  `Null` reports `nulled = 3`. All other counters remain zero.
 
-| Row | `Clamp` signed | `Clamp` unsigned | `Null` signed | `Null` unsigned | Added to `overflows` |
+| Row | `Clamp` signed | `Clamp` unsigned | `Null` signed | `Null` unsigned | Adjusted values |
 | --- | --- | --- | --- | --- | ---: |
 | 1 | −(2⁶³−1) | 2⁶⁴−2 | absent | absent | 2 |
 | 2 | 2⁶³−1 | absent | absent | absent | 1 |
@@ -492,13 +491,30 @@ struct WriteSeries {
   unsigned	sourceSlot;
 };
 
-struct DFIOContext {
-  uint64_t	overflows = 0;
-  uint64_t	underflows = 0;
-  uint64_t	roundings = 0;
-  uint64_t	inRows = 0;
-  uint64_t	outRows = 0;
-  ZuUnion<void, ZeException> error;
+struct SeriesIOContext {
+  uint64_t			rounded = 0;
+  uint64_t			clamped = 0;
+  uint64_t			nulled = 0;
+  uint64_t			zeroed = 0;
+
+  SeriesIOContext &operator +=(const SeriesIOContext &v) {
+    rounded += v.rounded;
+    clamped += v.clamped;
+    nulled += v.nulled;
+    zeroed += v.zeroed;
+    return *this;
+  }
+};
+
+struct DFIOContext : public SeriesIOContext {
+  uint64_t			inRows = 0;
+  uint64_t			outRows = 0;
+  ZuUnion<void, ZeException>	error;
+
+  DFIOContext &operator +=(const SeriesIOContext &v) {
+    SeriesIOContext::operator +=(v);
+    return *this;
+  }
 };
 
 struct DFReaderContext : public DFIOContext {
@@ -935,8 +951,10 @@ waiting for I/O or calling application code.
 
 Declare the [public context schema](conversions.md#shared-operation-context)
 once in [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh). `Zdf::DFIOContext`
-has five zero-initialized `uint64_t` members, in order `overflows`,
-`underflows`, `roundings`, `inRows` and `outRows`. Its final member is
+inherits the four [per-value counters](conversions.md#conversion-counters)
+from `Zdf::SeriesIOContext`. Use `+=` to merge these counters alone.
+The derived context adds two
+zero-initialized `uint64_t` members, `inRows` and `outRows`. Its final member is
 `ZuUnion<void, ZeException> error`. Start with `void`. On failure keep
 the first exception and all progress in the same context. The dataframe
 operation owns it. Individual series keep their existing `ReadResult`,
@@ -991,7 +1009,7 @@ one frame have independent contexts.
   For scans, advance after each successful row callback. On failure
   leave `next` at the first undelivered row, including when a later
   projection fails within the same batch.
-* Count overflows, underflows and roundings at the conversion that
+* Count rounded, clamped, nulled and zeroed values at the conversion that
   observes them. Exact full-width reads leave all three at zero.
   Keep a projection range error fatal. Capture the original exception
   in `error` before invoking completion or the error callback.
@@ -1089,9 +1107,10 @@ on another failure of the same tuple.
 
 | Counter | Count once per affected cell |
 | --- | --- |
-| `overflows` | A present value outside either endpoint is clamped or converted to null. |
-| `underflows` | A nonzero value too small to represent becomes zero. |
-| `roundings` | Precision is lost and the result remains nonzero, including truncation toward zero. |
+| `clamped` | A present value is replaced by a range endpoint. |
+| `nulled` | A present value is replaced by null. |
+| `zeroed` | A nonzero value too small to represent becomes zero. |
+| `rounded` | Precision is lost and the result remains nonzero, including truncation toward zero. |
 
 Apply the [classification rules](conversions.md#conversion-counters)
 in table order. Capture the outcome where the source value is still
@@ -1180,7 +1199,7 @@ a chunk needs at most 1,024 entries and 10 bits per index. A frame ID
 or a present constant needs one entry. Exclude nulls. Group by exact
 output bytes so that −0.0 and +0.0 remain distinct and different
 values clamped to one endpoint share an entry. Each clamped occurrence
-still contributes to `overflows`.
+still contributes to `clamped`.
 
 Keep PLAIN if no present value repeats. Otherwise compare the stored
 page bytes for both encodings, including page headers and definition
@@ -1273,8 +1292,8 @@ needs [batch-owned bytes](live_readers.md#resolution-3--bulk-string-and-bytes-re
 
 Sending an error callback for each lost digit would give applications
 individual field locations. **Rejected by author:** Truncation and
-underflow produce usable results. Count these cells in `roundings` and
-`underflows`. Only decimal overflow to null increments the decimal error
+underflow produce usable results. Count these cells in `rounded` and
+`zeroed`. Only decimal overflow to null increments the decimal error
 count and triggers its diagnostic.
 
 Rejecting an export on the first range violation would preserve the
@@ -1316,8 +1335,9 @@ accessing any value.
 
 * `zdf/src/ZdfTypes.hh` and `zdf/src/ZdfStore.hh` change `OpenEpoch`,
   the default epoch and time-series opens to `ZuDateTime`. Declare
+  `Zdf::SeriesIOContext` and its public derivative
   [`Zdf::DFIOContext`](conversions.md#shared-operation-context) in
-  `zdf/src/ZdfTypes.hh` for dataframe operations. Define its public
+  `zdf/src/ZdfTypes.hh` for dataframe operations, `zdf_arrow` and `zdf_pq`. Define its public
   derivative `DFReaderContext` there with `Offset next`. Keep the existing
   series `ReadResult` and `LocateResult` types. In
   `zdf/src/ZdfStore.cc` retain the UTC default, use the catalog's
@@ -1729,9 +1749,9 @@ delivery and reopened data independently.
   and both export modes. Check that conversion counts match the
   PLAIN control and a failed second page preserves the destination.
 
-Verify published rows and all three counts after separate saves of the
+Verify published rows and all four counts after separate saves of the
 same frame. Exact Parquet scale-18 and nanosecond output adds no
-underflows or roundings. Check the input frame after each save and
+zeroed or rounded values. Check the input frame after each save and
 reopen the output in another process. Inspect the wire separately
 where importing it could hide an incorrect sentinel.
 

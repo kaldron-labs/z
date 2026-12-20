@@ -18,6 +18,13 @@ values, nulls and signed zero. The mixed fixture includes the entire signed
 peer compares duplicate timestamps in wire order, including counts 8, 8
 and 3, without sorting them.
 
+The `initial`, `part` and `append` files exercise a positional retry.
+AAPL starts at one row and MSFT at two. After loading the first two
+interleaved rows and reopening SQLite, the full four-row file changes
+only two positions. A second complete replay changes none. The `crossed`
+fixture places AAPL times 10 and 5 in one group, followed by MSFT and
+another AAPL at 20. Reopening verifies the three AAPL times in order.
+
 The peer reads the same 2,049-row frame saved with the default (Snappy)
 and explicit Raw, Zstd, Snappy and LZ4_RAW selections. It checks the schema and
 every row in order, including alternating nulls, negative zero and an

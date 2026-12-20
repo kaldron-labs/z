@@ -6,6 +6,13 @@ codec, reflection, and pooled I/O tests live in `../../zi/test`.
 
 ## Reflection, tuple ownership and record round trips
 
+`ZfArrayTest` checks typed span capacity, short fills, shared owners,
+dictionary indices and labels, and retaining borrowed string and byte
+payloads before overwriting scratch. Subprocesses verify assertions on
+missing backing, invalid extents and payload length overflow.
+
+`ZfVectorTest` and `ZfTupleTest` check nullable Boolean vectors alongside
+numeric bytes, including typed access, runtime copies and schema defaults.
 `ZfTupleTest` checks typed and runtime tuples, metadata reuse, inline nested
 tuples and owned runtime vector elements. Counting heaps track allocations for
 root and nested tuples separately through copy, clearing and teardown.

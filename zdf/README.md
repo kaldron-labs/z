@@ -18,7 +18,7 @@ scan history and continue receiving live values after a caught-up signal.
 ## Features
 
 - Dataframe reads and writes for native C++ objects and runtime tuples.
-- Bound column writes with source-ordered inserts and explicit retry.
+- Bound column writes with source-ordered inserts and positional replay.
 - Standalone `int128_t`, `ZuDecimal` and `double` series, plus `TimeSeries` for timestamps.
 - Dictionary-compressed symbols and direct text and binary series.
 - Optional per-value LZ4, Snappy or Zstandard compression for standalone
@@ -168,8 +168,7 @@ consume no dictionary entry. Direct text and binary values accept up to
 Symbol, direct text and binary series reject `Index`, `Delta` and
 `Delta2`. Codes follow first use. Select tuples by a numeric or time
 index. Zdf excludes `CString` and `CStringVec`. Convert UDTs to
-supported scalar fields before storage. Vector fields describe batch
-inputs. The
+supported scalar fields before storage. Native spans carry batch inputs. The
 [Parquet adapter](../zdf_pq/README.md) excludes all three varying
 text and binary representations.
 
@@ -197,17 +196,29 @@ new tagged block requires a Zdf runtime that supports the compact encoding.
 New series IDs range from 1 through 2³²−2. At exhaustion, existing series
 can reopen and creation requests fail.
 
-Series open loads block headers into a sparse skip-list index but does not load
-all compressed payloads. A reader first checks the `Zdb` row cache, falls
-through to the backing store on a miss, and pins the payload until it advances
-or stops. Writers save a block when it fills or the writer stops. The stop
-callback runs after Zdf receives the local save results for all of that
-writer's blocks. A rejected block save fails the writer, calls its error
-handler and signals the application's Zdb `downFn(db, true)`. The affected
-standalone series, or the entire owning dataframe and all its series, becomes
-unusable. Existing subscriptions on that object receive an error. Further
-reads, lookups and writer acquisitions fail, `opened()` returns false, and
-`count()` returns `MaxOffset`.
+Opening a series loads its headers into a sparse skip-list index.
+An indexed block holds a reference to its cached payload. On eviction
+Zdb clears the matching reference. A cache miss loads the payload on
+demand. Readers hold independent pins for delivery.
+
+On rollover and stop, a one-shot Zdb saga saves a block's typed header
+and payload. An update journals the previous header. The encoded bytes
+stay with the live save. During activation Zdb reconciles each outstanding
+intent before the store reopens. If only the header committed, recovery
+deletes a new header or restores its previous fields. If both rows
+committed, recovery keeps them. Header-only edits use a single operation.
+A saga covers one block. Dataframe recovery still requires knowing
+whether the interrupted operation appended or inserted rows.
+
+Recovery assumes the backend persists an ordered prefix of writes.
+After a backend failure, confirm that guarantee before replay. If later
+journal changes committed while an earlier payload write was rejected,
+keep the store offline for repair. The [SQLite recovery checks](../arc/zdf_arrow/001_vector_schema/recovery_checks.md)
+demonstrate both outcomes.
+
+A failed local block save fails the writer and invalidates the series
+or its owning frame. Subscriptions receive an error. Stop the writer
+and inspect its final context even when all inputs have completed.
 
 Zdb manages caching, replication and backing-store durability. A backing-store
 write can fail after writer stop completes. Zdb reports that failure through
@@ -225,14 +236,14 @@ not exceed the shard count, and a DB supports at most 64 shards.
 
 ## Store lifecycle
 
-The `Zdb`, `ZiMultiplex`, and `Zdf::Store` objects must outlive every dataframe,
+The `ZdbSagaDB`, `ZiMultiplex`, and `Zdf::Store` objects must outlive every dataframe,
 series, reader, writer, and pending callback. In this example, `dbNode` and
 `cf` point to the Zdb and Zdf configuration nodes. Capture the limits before
 moving the database configuration into Zdb. The
 [example session](example/zdfexample.hh) shows a complete startup and shutdown.
 
 ```c++
-ZmRef<Zdb> db = new Zdb;
+ZmRef<ZdbSagaDB> db = new ZdbSagaDB;
 ZuPtr<ZiMultiplex> mx = new ZiMultiplex{mxParams};
 ZuPtr<Zdf::Store> store = new Zdf::Store;
 
@@ -240,6 +251,11 @@ ZdbCf dbCf{dbNode};
 auto limits = Zdf::Store::dbCf(cf, dbCf);
 db->init(ZuMv(dbCf), mx, handler, backingStore);
 store->init(db, limits);
+
+Zdb_::SagaDefs defs;
+// Add any application-defined sagas to the same list.
+Zdf::Store::addSagas(defs);
+db->sagas(ZuMv(defs));
 
 mx->start();
 db->start();
@@ -256,7 +272,7 @@ Wait for its callback to report success before opening dataframes or series.
 
 For shutdown, stop dataframe writers and readers, wait for their stop
 callbacks, and release their references before stopping `Zdb`. Then stop the
-database, call `store->final()` to release table references, finalize `Zdb`,
+database, call `store->final()` to release table references, call `db->final()`,
 and stop the multiplexer. Use `Store::close()` to stop admission on database
 deactivation.
 
@@ -404,12 +420,21 @@ df->write<Tick>(
 ```
 
 A busy series makes acquisition return false. An accepted request completes
-through its ready or error callback. The writer appends to each series in
-order. An error can leave an earlier series advanced. Followers
+through its ready or error callback.
+
+Scalar writes, bulk writes and inserts process the indexed `DateTime`
+first. Without one, the first series marked `Index` leads. The remaining
+series follow in declaration order. A frame without an index uses
+declaration order throughout. Schema slots and bindings stay unchanged.
+For example, if the declared series are `price, size, event` and `event`
+is the primary timestamp, the writer processes `event, price, size`.
+The final write to `size` completes the append for frame followers.
+
+An error can leave an earlier series advanced. Followers
 receive only completed tuples. Repair a short series with its direct writer,
 stop that writer, and acquire a new dataframe writer once all logical ends agree.
 
-Zdf stages symbol labels and direct text and binary values before
+Scalar writes stage symbol labels and direct text and binary values before
 advancing any series. It checks dictionary budgets, direct value
 lengths, integer conversions and timestamp offsets. A validation error
 identifies the field and logical offset. Once the writer has stopped, a
@@ -435,101 +460,109 @@ checks key order and sends the usual live notifications.
 The `LocateResult` callback can run inline, including on a successful
 append. Its `Offset` alternative gives the next rank after the inserted
 tuple. The event alternative reports validation or save failure. A rejected
-block save closes the open frame and its series and signals Zdb's
-application failure handler. Wait for the writer's stop callback to drain
+block save closes the open frame and its series. Wait for the writer's stop callback to drain
 local saves.
 
 ## Writing batches with WriteSeries
 
-Bind a finished vector schema on the frame shard. Supply exactly one
-`WriteSeries{destination, sourceSlot}` per series. The destination is
-the zero-based index in `seriesList()`. The source slot is the field
-position in the batch schema. For example, a frame with series
-`event, size` can use this batch of columns in a different order.
+On the frame shard, supply one mapping for every series. For example,
+a frame with price and quantity series can consume an input with
+quantity in slot zero, an unused routing key in slot one and price in
+slot two.
 
-```cpp
-template <typename T>
-using Values = ZtArray<T, ZtArrayHeapID<"App.Batch">>;
-struct Batch {
-  Values<int64_t>          size;
-  Values<Zdf::FrameString> id;
-  Values<ZuDateTime>       event;
-};
-ZfStruct(, Batch,
-  (size,,  Int64Vec),
-  (id,,    StringVec),
-  (event,, DateTimeVec));
-
-const Zdf::WriteSeries bindings[]{{0, 2}, {1, 0}};
-df->write(ZfSchema<Batch>::instance(), bindings, ZuMv(ready), ZuMv(error));
+```c++
+const Zdf::WriteSeries bindings[]{{0, 2}, {1, 0, Zdf::ConvMode::Null}};
+df->write(layout, bindings, ready, error);
 ```
 
-The caller can route rows by `id` before submission. Zdf ignores the
-unbound slot. A batch can also be a runtime `ZfVTuple`. Use the matching
-vector for each scalar field, such as `BytesVec` for `Bytes`. For
-`Bool`, use `UInt8Vec`. Every nonzero byte, including 255, means true.
-The same byte in a `UInt8` field means null.
+The `ZfVBatch` layout supplies physical span types, including dictionary
+indices and labels. The frame supplies the logical types. Acquisition
+borrows the layout only during the call. A typed empty batch suffices.
+The ready callback receives a `ZmRef<Zdf::DFWriter>`. Keep the frame and
+writer on their owning shard.
 
-Keep the schema alive and unchanged until final stop. Zdf consumes the
-binding list during acquisition. Both `ready` and `error` are required.
-The ready callback receives a retained `ZmRef<Zdf::DFWriter>`.
+```c++
+writer->write(at, &batch, first, count, done);
+```
 
-* Call `writer->submit(&batch, first, count, done)` to supply a range.
-  Zdf fetches each bound view once and checks that it covers the range.
-  A zero count allows a null batch. Keep the object, columns and payloads
-  alive through completion. The next submission can use new addresses
-  and a different row count.
-* Zdf consumes rows in source order. With a primary timestamp, an event
-  at or after the current tail appends. An earlier event goes before
-  the first equal or later timestamp. Without a primary timestamp,
-  `submit` appends every row. Use `writer->insertAt(rank, &batch, row, done)`
-  when supplying a known rank for one row.
-* A busy acquisition or overlapping submission returns false without
-  callbacks or changes to progress. An admitted submission completes
-  once, possibly inline. The caller can release its inputs in `done`
-  and immediately submit again. Call `stop(done)` for final release.
+This appends source rows `[first, first + count)` at absolute positions
+`[at, at + count)`. A new append normally starts at `df->count()`.
+Supply matching spans with owners, published lengths covering
+`batch.rows` and capacities covering those lengths. Keep values stable
+until completion. For text and binary descriptors, copy borrowed
+payloads with `retain` before an asynchronous handoff. Retain dictionary
+label bytes separately. Each submission can use fresh storage.
+
+For Boolean series, byte 255 means null, zero means false and other
+bytes mean true. A numeric byte keeps its value except for the null
+sentinel. `ConvMode::Clamp` is the default for each binding. It limits
+an overflowing unsigned integer to the largest signed series value.
+`ConvMode::Null` substitutes a null. Required timestamps always clamp
+to the frame epoch or its maximum offset and reject missing values.
+Optional secondary timestamps follow their binding's mode.
+
+Rows earlier than the indexed timestamp tail are inserted in source
+order. Use `writer->insertAt(rank, &batch, row, done)` for an explicit
+rank. Historical insertions shift positions and require separate repair
+after an interruption.
 
 ### Completion and retry
 
-A `DFIOContext` reports input rows, accepted or delivered output rows,
-and `overflows`, `underflows` and `roundings` across all fields. An
-empty `error` means success. A conversion count alone does not make an
-operation fail. Adapters report adjustments where the original value
-is available. Exact native transfers add no adjustments. Exporters use
-`ExportMode::Clamp` or `ExportMode::Null` for optional out-of-range
-values. Required values clamp in either mode.
+A false return rejects the request without a callback. An admitted
+request calls `done(const Zdf::DFWriteContext &)` once, possibly inline,
+after releasing its input. The context records `at`, `inRows`, the common
+covered prefix in `outRows`, each series' exclusive end in `ends`, and
+the first error with its series, position and block when known.
+An error leaves the writer failed. Stop it and inspect the final context
+for local save errors, which can arrive after input completion.
 
-The writer passes its `context()` as a `const DFWriteContext &` to
-`done`. Read it before starting another operation. Copy it to retain
-a snapshot. A new submission sets `inRows` to the requested count
-and resets `outRows`. Each accepted row advances `outRows` once.
-These counts differ from the handle's cumulative `rowsSubmitted()`
-and `rowsCompleted()`, which track mutation dispatch and local save
-completion. A successful submission releases input before pending
-appends necessarily reach local storage. Check the context again in
-the stop callback. Zdb owns durability.
+For a known append, record the original start and retain the source.
+After intervention and Zdb recovery, reopen by key, acquire a new writer
+and repeat the entire request with the original positions and values.
+Each series skips its covered prefix. A gap fails before mutation.
+For example, replaying ten rows at zero against ends five and nine
+appends five values to the first series and one to the second.
+Repeating this request returns ten covered rows and issues no writes.
+`rowsSubmitted()` and `rowsCompleted()` count positions requiring changes
+at dispatch and local settlement respectively. Zdb owns durability.
 
-On failure the writer records the first exception and calls `error`
-once. Wait for `done` after component shutdown before inspecting
-`retryable`. The original source position is `retryOffset`. The
-destination `rank`, aligned count before the row (`preRows`) and
-failing `series` may be unknown. The corresponding sentinels are
-`MaxOffset` and `NoSeries`. The `partial` flag indicates that a field
-may already have advanced.
+Do not replay an interrupted insert or an operation of unknown kind.
+Keep the frame out of ordinary use until repaired. Joined reads remain
+blocked while series are misaligned.
 
-If retryable, supply the same failed row and the remaining suffix to
-`writer->retry(&batch, first, count, done)`. Use the first position
-in the new buffer and a count of `inRows - outRows`. Progress continues
-from the accepted prefix. Keep other writers away from the frame and
-its series during recovery. A completed field has logical end
-`preRows + 1`. Zdf skips it without comparing values. A field still
-at `preRows` receives the missing write at the original rank. An
-inconsistent end or a storage failure prevents repair.
+### Native range reads
 
-To resume on a fresh handle after final stop, pass the saved context
-to `df->recover(schema, bindings, saved, ready, error)`. The frame key,
-version and binding layout must match. Start with `retry` using the
-unaccepted suffix. The fresh writer counts only this new input.
+Pass a writable `ZfVBatch *` to `read`, `readBy` or `readTime` with one
+owned column per series in frame order. Start with zero rows and spans
+`ZuSpan<T>{ptr, 0}` over separate regions with capacity in `size`.
+Keep the batch alive and the regions exclusive through completion.
+The smallest capacity, earliest series end and latest retained head
+bound the result. Later series starts produce a null prefix.
+The callback receives `DFReaderContext` with `next` at the first
+undelivered position. Success publishes the same length on every span.
+Failure publishes zero rows even if a fill already changed some bytes.
+Capacities and pointers survive either result. Copy borrowed text and
+binary payloads during the callback before retaining them.
+
+## Conversion results
+
+[`Zdf::DFIOContext`](src/ZdfTypes.hh#L101) tracks `inRows`, `outRows` and
+`error` for dataframe operations, [Arrow](../zdf_arrow/README.md) and
+[Parquet](../zdf_pq/README.md). It inherits four per-value counters from
+[`Zdf::SeriesIOContext`](src/ZdfTypes.hh#L86). Each is a zero-initialized
+`uint64_t`.
+
+| Member | Increment once when |
+| --- | --- |
+| `rounded` | Precision is lost and the result remains nonzero, including truncation toward zero. |
+| `clamped` | A value is replaced by a range endpoint, including a clamp to zero. |
+| `nulled` | A present value is replaced by null during conversion. |
+| `zeroed` | A nonzero value loses all significant digits and becomes zero. |
+
+Exact conversions and source nulls contribute nothing. Each adjustment
+increments one counter. Count every occurrence of a repeated constant
+or dictionary value. Use `+=` to combine these counts
+without changing row progress or the error.
 
 <a id="reading-and-aligning-columns"></a>
 
@@ -937,7 +970,7 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
   or dataframe deletion API.
 - One writer is allowed per series; readers may be historical or live.
 - Value search requires monotonic non-decreasing data and is not validated.
-- Register all eight tables on every host. Rebuild consumers for the new
+- Register all eight tables and all eight block sagas on every host. Rebuild consumers for the new
   initialization API and series unions.
 - Purge is logical and coarse-grained, not physical database reclamation.
 - Compatible schema changes take effect on open between runs.

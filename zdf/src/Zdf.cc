@@ -111,7 +111,13 @@ void DataFrame::indexSeries()
 {
   m_slots.length(m_factory.fields.length());
   for (auto &index : m_slots) index = NoSeries;
-  for (unsigned i = 0; i < m_series.length(); ++i) m_slots[m_series[i].slot] = i;
+  SeriesIndex first = NoSeries;
+  for (unsigned i = 0; i < m_series.length(); ++i) {
+    const auto &info = m_series[i];
+    m_slots[info.slot] = i;
+    if (info.primary || (first == NoSeries && info.indexed())) first = i;
+  }
+  m_firstWrite = first == NoSeries ? 0 : first;
 }
 
 SeriesIndex DataFrame::seriesIndex(ZuCSpan id) const
@@ -246,24 +252,17 @@ static Event instant(
   return {};
 }
 
-template <unsigned Code, bool Bool>
+template <unsigned Code>
 Event DataFrame::Mapping::get(
   const Field &f, const SeriesInfo &info, const void *tuple,
-  Offset row, Offset offset, SeriesValue &value)
+  Offset offset, SeriesValue &value)
 {
-  auto raw = [](const Field &f, const void *tuple, Offset row) {
-    if constexpr (TC::IsVec<Code>{}) {
-      using T = TC::Type<TC::Elem<Code>{}>;
-      return f.view.p<Column<T>>()[row].get();
-    } else {
 #ifdef Zdf_TEST
-      if (auto test = testState()) ++test->counts.getters;
+  if (auto test = testState()) ++test->counts.getters;
 #endif
-      return f.field->get.get<Code>(tuple, f.slot);
-    }
-  }(f, tuple, row);
+  auto raw = f.field->get.get<Code>(tuple, f.slot);
   using T = decltype(raw);
-  if constexpr (Bool || Code == TC::Bool)
+  if constexpr (Code == TC::Bool)
     value = int128_t(bool(raw));
   else if constexpr (ZuIsSame<T, ZuDateTime>{})
     return instant(info, raw, offset, value);
@@ -310,16 +309,8 @@ template <unsigned Code> void DataFrame::Mapping::bindField(Field &entry)
       } else {
 	const auto value = v.p<int128_t>();
 	using T = decltype(f.field->get.get<Code>(o, f.slot));
-	T integer = ZuCmp<T>::null();
-	if (!ZuNull(value)) {
-	  if constexpr (Code == TC::UInt128) {
-	    if (value < 0) return false;
-	  } else if (value < int128_t(ZuCmp<T>::minimum()) ||
-	             value > int128_t(ZuCmp<T>::maximum())) {
-	    return false;
-	  }
-	  integer = T(value);
-	}
+	T integer;
+	if (!readInteger(value, integer)) return false;
 	f.field->set.set<Code>(o, f.slot, integer);
       }
       return true;
@@ -387,22 +378,55 @@ DataFrame::Mapping::Mapping(DataFrame *df, ZfVSchema *schema, bool writing, Seri
   }
 }
 
+template <typename W, typename T>
+void DFWriter::bind(DataFrame::Mapping::Field &f, ConvMode::T mode)
+{
+  using V = typename W::Value;
+  if constexpr (ZuTraits<T>::IsIntegral && ZuIsSame<V, int128_t>{}) {
+    if (f.field->type->code == TC::Bool) {
+      if constexpr (ZuIsSame<T, uint8_t>{}) f.range = range<W, T, true>;
+    } else if constexpr (ZuIsSame<T, uint128_t>{}) {
+      f.range = mode == ConvMode::Null ? range<W, T, false, true> : range<W, T>;
+    } else f.range = range<W, T>;
+  } else if constexpr (ZuIsSame<V, ZuDecimal>{}) {
+    if constexpr (ZuIsSame<T, ZuDateTime>{}) {
+      if (f.field->type->code == TC::DateTime)
+	f.range = mode == ConvMode::Null ? range<W, T, false, true> : range<W, T>;
+    } else if constexpr (ZuIsSame<T, ZuTime>{}) {
+      if (f.field->type->code == TC::Time) f.range = range<W, T>;
+    } else if constexpr (ZuIsSame<T, ZuDecimal>{}) {
+      if (f.field->type->code == TC::Decimal) f.range = range<W, T>;
+    }
+  } else if constexpr (ZuIsSame<T, V>{} ||
+      (ZuIsSame<V, double>{} && ZuIsSame<T, float>{}))
+    f.range = range<W, T>;
+}
+
+template <typename T>
+static bool covers(const ZfVArray &column, Offset rows)
+{
+  using Span = ZuSpan<T>;
+  if (!column.owner || column.data.type() != ZfVArrayData::Index<Span>{}) return false;
+  const auto &span = column.data.p<Span>();
+  return span.length() >= rows && span.length() <= column.size &&
+    (!column.size || span.data());
+}
+
 DataFrame::Mapping::Mapping(
-  DataFrame *df, const ZfVSchema *schema,
-  ZuSpan<const WriteSeries> bindings, WriteLayout &layout)
+  DataFrame *df, const ZfVBatch &layout, ZuSpan<const WriteSeries> bindings)
 :
-  m_df{df}, m_schema{nullptr}
+  m_df{df}, m_schema{nullptr}, m_columns{layout.columns.length()}
 {
   const auto &list = df->seriesList();
-  if (!schema || !schema->allocFn || bindings.length() != list.length()) {
-    m_error = ZeEXCEPT(Error, "Zdf", "unfinished schema or incomplete series bindings");
+  if (bindings.length() != list.length()) {
+    m_error = ZeEXCEPT(Error, "Zdf", "incomplete series bindings");
     return;
   }
   m_fields.length(list.length());
-  layout.length(list.length());
-  for (auto [i, slot] : bindings) {
-    if (i >= list.length() || slot >= schema->fields.length()) {
-      m_error = ZeEXCEPT(Error, "Zdf", "invalid series binding index");
+  for (auto [i, slot, mode] : bindings) {
+    if (i >= list.length() || slot >= layout.columns.length() || !layout.columns[slot] ||
+	(mode != ConvMode::Clamp && mode != ConvMode::Null)) {
+      m_error = ZeEXCEPT(Error, "Zdf", "invalid series binding");
       return;
     }
     auto &f = m_fields[i];
@@ -411,37 +435,38 @@ DataFrame::Mapping::Mapping(
       return;
     }
     f.slot = slot;
-    f.field = schema->fields[slot];
-    auto source = f.field->type->code;
-    auto destination = list[i].field->type->code;
-    int element = -1;
-    if (source >= TC::StringVec && source <= TC::DateTimeVec && f.field->get.get_.null)
-      ZuSwitch::dispatch<TC::N>(source, [&f, &element, destination](auto code) {
-	if constexpr (code >= TC::StringVec && code <= TC::DateTimeVec) {
-	  constexpr unsigned scalar = TC::Elem<code>{};
-	  element = scalar;
-	  if (matches(scalar, destination)) f.get = get<code>;
-	  if constexpr (code == TC::UInt8Vec)
-	    if (destination == TC::Bool) f.get = get<code, true>;
-	  f.refresh = [](Field &field, const void *batch) {
-	    auto view = field.field->get.get<decltype(code){}>(batch, field.slot);
-	    field.view = Column<TC::Type<scalar>>{view};
-	    return view.length();
+    f.field = list[i].field;
+    f.optional = !list[i].primary && ((f.field->props | f.field->type->props) & Prop::Optional());
+    auto column = layout.columns[slot].ptr();
+    if (column->data.type() < ZfVArrayData::N && column->dictionary) {
+      column->data.cdispatch([&f]<typename I>(auto, ZuSpan<I>) {
+	f.covers = covers<I>;
+	if constexpr (ZuTraits<I>::IsIntegral)
+	  f.indices = [](const ZfVArray &c, Offset first, unsigned n, Offset *slots) {
+	    auto p = c.data.p<ZuSpan<I>>().data() + first;
+	    for (unsigned j = 0; j < n; ++j)
+	      slots[j] = ZuNull(p[j]) ? MaxOffset : Offset(p[j]);
 	  };
-	}
       });
-    if (!f.get) {
-      m_error = ZeEXCEPT(Error, "Zdf", ([
-	name = FrameString{list[i].field->id}, source, destination
-      ](auto &s) {
-	s << name << ": cannot bind " << TC::name(source) << " to " << TC::name(destination);
-      }));
+      if (!f.indices || column->dictionary->dictionary) {
+	m_error = fieldError(f.field->id, "invalid dictionary representation");
+	return;
+      }
+    }
+    const auto &data = column->dictionary ? column->dictionary->data : column->data;
+    if (data.type() < ZfVArrayData::N)
+      list[i].series.cdispatch([&f, &data, mode](auto, const auto &series) {
+	using W = typename ZuDecay<decltype(series)>::T::Writer;
+	data.cdispatch([&f, mode]<typename T>(auto, ZuSpan<T>) {
+	  if (f.indices) f.labels = covers<T>;
+	  else f.covers = covers<T>;
+	  DFWriter::bind<W, T>(f, mode);
+	});
+      });
+    if (!f.range) {
+      m_error = fieldError(f.field->id, "incompatible native column");
       return;
     }
-    auto &descriptor = layout[i];
-    descriptor.sourceSlot = slot;
-    descriptor.element = element;
-    descriptor.name.copy(f.field->id);
 #ifdef Zdf_TEST
     if (auto test = testState()) ++test->counts.bindings;
 #endif
@@ -449,19 +474,24 @@ DataFrame::Mapping::Mapping(
 }
 
 Event DataFrame::Mapping::refresh(
-  const void *batch, Offset first, Offset count, SeriesIndex &failed)
+  const ZfVBatch *batch, Offset first, Offset count, SeriesIndex &failed)
 {
-  if (!count) return {};
-  if (!batch) return ZeEXCEPT(Error, "Zdf", "missing batch");
+  if (!count && !batch) return {};
+  if (!batch || batch->columns.length() != m_columns ||
+      first > batch->rows || count > batch->rows - first)
+    return ZeEXCEPT(Error, "Zdf", "invalid batch slice");
   for (unsigned i = 0; i < m_fields.length(); ++i) {
     auto &f = m_fields[i];
 #ifdef Zdf_TEST
-    if (auto test = testState()) ++test->counts.getters;
+    if (auto test = testState()) ++test->counts.refreshes;
 #endif
-    auto length = f.refresh(f, batch);
-    if (first > length || count > length - first) {
+    f.column = batch->columns[f.slot];
+    if (!f.column || !f.covers(*f.column, batch->rows) ||
+	bool(f.indices) != bool(f.column->dictionary) ||
+	(f.indices && (!f.labels(*f.column->dictionary, 0) ||
+	  f.column->dictionary->dictionary))) {
       failed = i;
-      return fieldError(f.field->id, "column does not cover submitted range");
+      return fieldError(f.field->id, "invalid native column or extent");
     }
   }
   return {};
@@ -469,7 +499,104 @@ Event DataFrame::Mapping::refresh(
 
 void DataFrame::Mapping::release()
 {
-  for (auto &f : m_fields) f.view.null();
+  for (auto &f : m_fields) f.column = nullptr;
+}
+
+template <typename W, typename T, bool Bool, bool Null>
+Event DFWriter::range(
+  DFWriter &self, SeriesIndex i, Offset at, Offset &stop, SeriesValue *out)
+{
+  const auto &f = self.m_map.field(i);
+  const auto &info = self.m_map.frame().seriesList()[i];
+  const auto &column = *f.column;
+  auto &ctx = self.m_context;
+  auto writer = self.m_writers[i].ref.p<ZmRef<W>>().ptr();
+  auto first = self.m_row + (at - ctx.at - ctx.outRows);
+  Offset slots[32];
+  if (f.indices) f.indices(column, first, unsigned(stop - at), slots);
+  auto data = (f.indices ? column.dictionary->data : column.data).p<ZuSpan<T>>().data();
+  unsigned j = 0;
+  auto loop = [
+    &self, &info, &f, &ctx, &at, &stop, &j, &slots, i, out, data, first, writer
+  ]<unsigned Mode>() -> Event {
+    const TimeSeries *clock = nullptr;
+    if constexpr (ZuIsSame<T, ZuDateTime>{}) clock = info.series.p<ZmRef<TimeSeries>>();
+    while (at < stop) {
+      auto index = f.indices ? slots[j] : first + j;
+      T raw;
+      if (index != MaxOffset) raw = data[index];
+      else if constexpr (ZuTraits<T>::IsIntegral || ZuTraits<T>::IsFloatingPoint)
+	raw = ZuCmp<T>::null();
+      else raw = T{};
+      typename W::Value value;
+      int64_t ns = 0;
+      if constexpr (ZuTraits<T>::IsIntegral) {
+	if (ZuNull(raw)) value = ZuCmp<int128_t>::null();
+	else if constexpr (Bool) value = int128_t(bool(raw));
+	else if constexpr (ZuIsSame<T, uint128_t>{}) {
+	  if (raw <= uint128_t(ZuCmp<int128_t>::maximum())) value = int128_t(raw);
+	  else if constexpr (Null) { ++ctx.nulled; value = ZuCmp<int128_t>::null(); }
+	  else { ++ctx.clamped; value = ZuCmp<int128_t>::maximum(); }
+	} else value = int128_t(raw);
+      } else if constexpr (ZuIsSame<T, ZuDateTime>{}) {
+	if (!*raw) {
+	  if (!f.optional) return conversionError(info, at, "missing required timestamp");
+	  value = {};
+	} else if (clock->timeOffset(raw, ns)) value = TimeSeries::decimalOffset(ns);
+	else if (Null && f.optional) { ++ctx.nulled; value = {}; }
+	else {
+	  ++ctx.clamped;
+	  ns = raw < clock->epoch() ? 0 : INT64_MAX;
+	  value = TimeSeries::decimalOffset(ns);
+	}
+	if (!out && i == self.m_time && *self.m_tail && value < self.m_tail) {
+	  self.m_late = value;
+	  stop = at;
+	  return {};
+	}
+      } else if constexpr (ZuIsSame<T, ZuTime>{}) value = raw.as_decimal();
+      else value = raw;
+      if constexpr (ZuIsSame<T, ZuCSpan>{} || ZuIsSame<T, ZuBSpan>{}) {
+	if (value.length() && !value.data())
+	  return conversionError(info, at, "invalid payload");
+	if constexpr (!ZuIsSame<W, SymSeries::Writer>{})
+	  if (value.length() > DirectMaxLength)
+	    return conversionError(info, at, "direct value exceeds block limit");
+      }
+      if (out) { *out = value; return {}; }
+      bool ok;
+      bool rebind = Mode == Scale::Auto;
+      if constexpr (ZuIsSame<typename W::Value, ZuDecimal>{}) {
+	if (*value && !ZuDecimal::valid(value.value))
+	  return conversionError(info, at, "decimal out of range");
+	ok = writer->series()->template appendScaled<Mode>(writer, value, ns, rebind);
+	if (ok && i == self.m_time) self.m_tail = value;
+      } else ok = writer->write(value);
+      if (!ok || self.m_failed) return conversionError(info, at, "series append failed");
+      ++ctx.ends[i];
+      ++j;
+      ++at;
+#ifdef Zdf_TEST
+      if (auto test = testState()) ++test->counts.appendValues;
+#endif
+      if (rebind) break;
+    }
+    return {};
+  };
+  if constexpr (!ZuIsSame<typename W::Value, ZuDecimal>{})
+    return loop.template operator ()<Scale::Raw>();
+  else if (out) return loop.template operator ()<Scale::Raw>();
+  else while (at < stop) {
+    Event error;
+    switch (writer->encoder().scale()) {
+      case Scale::Auto: error = loop.template operator ()<Scale::Auto>(); break;
+      case Scale::Nano: error = loop.template operator ()<Scale::Nano>(); break;
+      case Scale::Price: error = loop.template operator ()<Scale::Price>(); break;
+      default: error = loop.template operator ()<Scale::Raw>(); break;
+    }
+    if (error) return error;
+  }
+  return {};
 }
 
 bool DataFrame::write(ZfVSchema *schema, ReadyFn ready, ErrorFn error)
@@ -507,89 +634,15 @@ bool DataFrame::write(
 }
 
 bool DataFrame::write(
-  const ZfVSchema *schema, ZuSpan<const WriteSeries> bindings, ReadyFn ready, ErrorFn error)
-{
-  return acquire(schema, bindings, nullptr, ZuMv(ready), ZuMv(error));
-}
-
-bool DataFrame::recover(
-  const ZfVSchema *schema, ZuSpan<const WriteSeries> bindings,
-  const DFWriteContext &saved, ReadyFn ready, ErrorFn error)
-{
-  return acquire(schema, bindings, &saved, ZuMv(ready), ZuMv(error));
-}
-
-bool DataFrame::acquire(
-  const ZfVSchema *schema, ZuSpan<const WriteSeries> bindings,
-  const DFWriteContext *saved, ReadyFn ready, ErrorFn error)
+  const ZfVBatch &layout, ZuSpan<const WriteSeries> bindings, ReadyFn ready, ErrorFn error)
 {
   ZmAssert(invoked());
   if (m_writing || !error || !ready) return false;
   if (!opened()) { error(reopenError()); return true; }
-  WriteLayout layout;
-  Mapping map{this, schema, bindings, layout};
+  Mapping map{this, layout, bindings};
   if (map.m_error) { error(ZuMv(map.m_error)); return true; }
-  if (saved) {
-    auto matches = [this, saved, &layout] {
-      if (!saved->retryable || !saved->error.type() ||
-	  saved->outRows >= saved->inRows || saved->retryOffset == MaxOffset ||
-	  saved->key.ns != m_key.ns || saved->key.name != m_key.name ||
-	  saved->version != m_version || saved->layout.length() != layout.length())
-	return false;
-      for (unsigned i = 0; i < layout.length(); ++i) {
-	const auto &a = layout[i], &b = saved->layout[i];
-	if (a.sourceSlot != b.sourceSlot || a.element != b.element || a.name != b.name)
-	  return false;
-      }
-      return true;
-    };
-    if (!matches()) {
-      error(ZeEXCEPT(Error, "Zdf", "invalid dataframe recovery context"));
-      return true;
-    }
-  }
   ZmRef<DFWriter> writer = new DFWriter{ZuMv(map), {}, ZuMv(ready), ZuMv(error)};
-  auto &ctx = writer->m_context;
-  ctx.layout = ZuMv(layout);
-  ctx.key = key();
-  ctx.version = version();
-  if (saved) {
-    writer->m_recover = true;
-    ctx.preRows = saved->preRows;
-    ctx.rank = saved->rank;
-    ctx.partial = saved->partial;
-    ctx.retryable = true;
-  }
-  if (!writer->valid()) {
-    writer->fail(ZeEXCEPT(Error, "Zdf", "unaligned dataframe or invalid recovery rank"));
-    return true;
-  }
   return writer->start();
-}
-
-bool DFWriter::valid() const
-{
-  const auto &df = m_map.frame();
-  if (!df.opened()) return false;
-  const bool positioned = m_context.rank != MaxOffset;
-  if (!positioned && (m_context.partial || df.m_repair)) return false;
-  auto n = positioned ? m_context.preRows : MaxOffset;
-  if (positioned && (n >= MaxOffset - 1 || m_context.rank > n)) return false;
-  for (const auto &info : df.seriesList()) {
-    if (info.series.type() >= DataFrame::SeriesRef::N ||
-	!info.series.cdispatch([](auto, const auto &s) { return s && s->opened(); }))
-      return false;
-    auto end = info.end();
-    if (end == MaxOffset) return false;
-    if (n == MaxOffset) n = end;
-    if (end != n && !(positioned && end == n + 1)) return false;
-  }
-  return true;
-}
-
-bool DFWriter::skip(SeriesIndex i) const
-{
-  return m_resume && m_writers[i].completed;
 }
 
 DFWriter::DFWriter(
@@ -597,69 +650,11 @@ DFWriter::DFWriter(
   DataFrame::ReadyFn ready, ErrorFn error) :
   m_map{ZuMv(map)}, m_timeFn{ZuMv(timeFn)}, m_ready{ZuMv(ready)}, m_error{ZuMv(error)} { }
 
-bool DFWriter::start()
-{
-  const auto &list = m_map.m_df->seriesList();
-  m_direct.length(0);
-  m_labels.length(0);
-  for (unsigned j = 0; j < list.length(); ++j) {
-    const auto &info = list[j];
-    if (m_context.layout && info.primary) m_time = j;
-    auto claimed = info.series.cdispatch([this, j](auto, const auto &s) {
-      ErrorFn error = [self = ZmRef{this}, j](Event e) { self->fail(j, ZuMv(e)); };
-      auto w = s->claimWriter(ZuMv(error));
-      if (!w) return false;
-      using Ref = decltype(w);
-      using Value = typename Ref::T::Value;
-      if constexpr (ZuIsSame<typename Ref::T, SymSeries::Writer>{})
-	m_labels.push(Label{{}, j});
-      else if constexpr (Ref::T::Direct) {
-	m_direct.push(DirectField{j, [](
-	  const WriterRef &writer, DirectSlot &slot) -> SeriesValue
-	{
-	  return writer.p<Ref>()->written(slot);
-	}});
-      }
-      m_writers.push(BoundWriter{WriterRef{ZuMv(w)},
-	[](const WriterRef &writer, const SeriesValue &value) {
-	  if constexpr (ZuIsSame<typename Ref::T, SymSeries::Writer>{})
-	    return writer.p<Ref>()->writeCode(value.p<int128_t>());
-	  else
-	    return writer.p<Ref>()->write(value.p<Value>());
-	}});
-      return true;
-    });
-    if (!claimed) {
-      if (!m_attempt) stop();
-      return false;
-    }
-  }
-  if (m_direct) m_staging.length(m_direct.length());
-  if (m_context.layout) m_values.size(list.length());
-  m_pending = m_writers.length();
-  for (unsigned j = 0; j < list.length() && !m_stopped && !m_failed; ++j) {
-    const auto &info = list[j];
-    info.series.cdispatch([this, j](auto, const auto &s) {
-      using Series = typename ZuDecay<decltype(s)>::T;
-      using Writer = typename Series::Writer;
-      auto next = [self = ZmRef{this}, j](const auto &w) {
-	if (w) self->ready();
-	else if (!self->m_stopped)
-	  self->fail(j, ZeEXCEPT(Error, "Zdf", "writer preparation canceled"));
-      };
-      auto error = [self = ZmRef{this}, j](Event e) { self->fail(j, ZuMv(e)); };
-      auto w = m_writers[j].ref.p<ZmRef<Writer>>();
-      s->prepareWriter(ZuMv(w), ZuMv(next), ZuMv(error));
-    });
-  }
-  return true;
-}
-
 void DFWriter::ready()
 {
   if (m_failed || m_stopped || --m_pending) return;
   auto &df = *m_map.m_df;
-  if (m_time == NoSeries || ((m_recover || m_resume) && m_context.rank != MaxOffset)) {
+  if (m_time == NoSeries) {
     acquired();
     return;
   }
@@ -709,16 +704,15 @@ void DFWriter::drain()
   m_draining = true;
   m_pending = 0;
   m_ready = {};
-  auto writers = ZuMv(m_writers);
-  m_writers.null(); // moving a ZtArray leaves a shadow in the source
-  m_pendingStop = writers.length();
-  if (!m_pendingStop) { drained(); return; }
-  for (auto &writer : writers)
+  // Keep the references available for failure diagnostics through stop.
+  m_pendingStop = m_writers.length() + 1;
+  for (auto &writer : m_writers)
     writer.ref.cdispatch([self](auto, const auto &w) {
       w->stop([self] {
 	if (!--self->m_pendingStop) self->drained();
       });
     });
+  if (!--m_pendingStop) drained();
 }
 
 void DFWriter::drained()
@@ -730,24 +724,18 @@ void DFWriter::drained()
   }
 #endif
   if (!m_drainFailed) m_completed = m_accepted;
+  m_draining = false;
   if (m_attempt) {
-    // A retry can fail coverage before pump() takes control. Break a chain
-    // of inline failures while m_attempt still retains the writer.
-    m_map.frame().run({this, [](DFWriter *writer) {
-      writer->m_draining = false;
-      auto &ctx = writer->m_context;
-      ctx.retryable = !writer->m_drainFailed && ctx.outRows < ctx.inRows && writer->valid();
-      writer->complete();
-    }});
-  } else {
-    m_draining = false;
-    close();
+    m_stopped = true;
+    complete();
   }
+  close();
 }
 
 void DFWriter::close()
 {
   m_stopped = true;
+  m_writers.null();
   m_error = {};
   auto fn = ZuMv(m_stopFn);
   fn();
@@ -768,16 +756,14 @@ void DFWriter::fail(Event event)
 {
   if (m_stopped) return;
   if (m_failed) {
-    if (m_attempt && !m_pumping && !m_waiting && !m_inserting) drain();
+    if (m_attempt && !m_pumping && !m_waiting && !m_inserting && !m_notifying) drain();
     return;
   }
   ZmRef<DFWriter> self{this};
   m_failed = true;
   m_context.error = event;
   m_context.series = m_seriesIndex;
-  if (m_attempt && m_context.outRows < m_context.inRows)
-    m_context.retryOffset = m_source;
-  else m_stopRequested = true;
+  m_stopRequested = true;
   auto fn = m_error;
   m_notifying = true;
   fn(ZuMv(event));
@@ -788,6 +774,13 @@ void DFWriter::fail(Event event)
 
 void DFWriter::fail(SeriesIndex index, Event event)
 {
+  if (!m_failed && index < m_writers.length())
+    m_context.block = m_writers[index].ref.cdispatch([](auto, const auto &w) {
+      if constexpr (ZuIsSame<typename ZuDecay<decltype(w)>::T, SymSeries::Writer>{})
+	return w->physical()->m_failedBlk;
+      else return w->m_failedBlk;
+    });
+  if (m_context.block != MaxOffset) m_context.position = MaxOffset;
   m_drainFailed = true;
   m_seriesIndex = index;
   fail(ZuMv(event));
@@ -795,7 +788,7 @@ void DFWriter::fail(SeriesIndex index, Event event)
 
 bool DFWriter::write(const ZfVSchema *schema, const void *tuple)
 {
-  if (m_context.layout || m_stopped || m_inserting || m_stopRequested || m_failed)
+  if (!m_map.m_schema || m_stopped || m_inserting || m_stopRequested || m_failed)
     return false;
   ZmRef<DFWriter> self{this};
   if (schema != m_map.m_schema || !tuple) {
@@ -824,15 +817,8 @@ bool DFWriter::append(Offset offset, Values &values)
 {
   auto &df = *m_map.m_df;
   df.m_writing = true;
-  const bool signal = !skip(values.length() - 1);
   auto error = appendTuple(offset, values);
-  if (m_resume && !error && !m_failed)
-    for (const auto &entry : df.seriesList())
-      if (entry.end() != offset + 1) {
-	error = fieldError(entry.field->id, "incomplete append repair");
-	break;
-      }
-  const bool notify = !error && !m_failed && signal && df.following();
+  const bool notify = !error && !m_failed && df.following();
   auto data = ZtScratch(DirectSlots, notify && m_direct ? m_writers.length() : 0);
   if (notify && m_direct) bindDirect(values, data, offset);
   clearLabels(notify ? &values : nullptr);
@@ -842,9 +828,6 @@ bool DFWriter::append(Offset offset, Values &values)
     else if (!m_attempt) drain();
     return false;
   }
-  const bool refresh = m_time != NoSeries && skip(m_time);
-  if (m_time != NoSeries && !refresh) m_tail = values[m_time].p<ZuDecimal>();
-  if (m_resume) df.m_repair = false;
   accept(false);
   if (notify) {
     // A nested append may need the same staging buffers.
@@ -856,16 +839,65 @@ bool DFWriter::append(Offset offset, Values &values)
     m_notifying = outer;
     m_staging = ZuMv(staging);
   }
-  if (refresh) {
-    m_pending = 1;
-    ready();
-  }
   if (m_stopRequested && !m_attempt && !m_notifying) drain();
   return true;
 }
 
+template <typename W>
+Event DFWriter::stage(
+  DFWriter &self, SeriesIndex i, unsigned slot, Offset offset,
+  SeriesValue &value, DirectInputs &direct)
+{
+  const auto &info = self.m_map.frame().seriesList()[i];
+  if constexpr (ZuIsSame<W, SymSeries::Writer>{}) {
+    auto &label = self.m_labels[slot].pending;
+    auto text = value.p<ZuCSpan>();
+    const auto &writer = self.m_writers[i].ref.p<ZmRef<SymSeries::Writer>>();
+    if (auto error = writer->prepare(text, label, offset))
+      return ZeEXCEPT(Error, "Zdf", ([
+	field = FrameString{info.field->id}, error = ZuMv(error)
+      ](auto &s) {
+	s << field << ": " << error;
+      }));
+    value = label.code;
+  } else {
+    constexpr bool text = ZuIsSame<W, StrSeries::Writer>{};
+    ZuBSpan bytes;
+    if constexpr (text) {
+      auto span = value.p<ZuCSpan>();
+      bytes = {reinterpret_cast<const uint8_t *>(span.data()), span.length()};
+    } else {
+      bytes = value.p<ZuBSpan>();
+    }
+    if (bytes.length() > DirectMaxLength)
+      return ZeEXCEPT(Error, "Zdf", ([
+	field = FrameString{info.field->id}, offset
+      ](auto &s) {
+	s << field << ": direct value exceeds " << unsigned(DirectMaxLength)
+	  << " bytes at offset " << ZuBoxed(offset);
+      }));
+    auto &copy = direct[slot];
+    if (bytes) {
+#ifdef Zdf_TEST
+      if (auto test = testState()) {
+	++test->counts.stageCopies;
+	test->counts.stageBytes += bytes.length();
+	if (bytes.length() > copy.size()) ++test->counts.stageGrowth;
+      }
+#endif
+      memcpy(copy.ensure(bytes.length()), bytes.data(), bytes.length());
+    }
+    copy.length(bytes.length(), false);
+    if constexpr (text)
+      value = ZuCSpan{reinterpret_cast<const char *>(copy.data()), copy.length()};
+    else
+      value = ZuBSpan{copy};
+  }
+  return {};
+}
+
 Event DFWriter::prepare(
-  const void *tuple, Offset offset, Values &values, DirectInputs &direct, Offset row)
+  const void *tuple, Offset offset, Values &values, DirectInputs &direct)
 {
   const auto &df = m_map.frame();
   const auto &list = df.seriesList();
@@ -873,71 +905,28 @@ Event DFWriter::prepare(
   auto cancelled = [this] {
     return m_stopped || (m_stopRequested && !m_attempt) || m_failed;
   };
-  unsigned next = 0, nextDirect = 0;
-  for (unsigned i = 0, n = list.length(); i < n && !cancelled(); ++i) {
+  values.length(list.length());
+  for (unsigned pos = 0, n = list.length(); pos < n && !cancelled(); ++pos) {
+    auto i = df.writeIndex(pos);
     const auto &info = list[i];
     const auto &f = m_map.field(i);
-    SeriesValue value;
+    auto &value = values[i];
     m_seriesIndex = i;
-    const bool completed = skip(i);
-    if (completed && (m_context.rank < m_context.preRows || !df.following())) {
-      if (info.codec == DataFrame::Codec::Sym) ++next;
-      if (info.codec == DataFrame::Codec::Str || info.codec == DataFrame::Codec::Bytes)
-	++nextDirect;
-      values.push(ZuMv(value));
-      continue;
-    }
-    auto error = f.get ? f.get(f, info, tuple, row, offset, value) :
+    Event error;
+    if (f.range) {
+      if (i == m_time && *m_late) value = m_late;
+      else {
+	auto at = m_context.at + m_context.outRows;
+	auto stop = at + 1;
+	error = f.range(*this, i, at, stop, &value);
+      }
+    } else error = f.get ? f.get(f, info, tuple, offset, value) :
       instant(info, external, offset, value);
     if (cancelled()) break;
     if (error) return error;
-    if (info.codec == DataFrame::Codec::Sym) {
-      auto &label = m_labels[next++].pending;
-      if (completed) {
-	values.push(ZuMv(value));
-	continue;
-      }
-      auto text = value.p<ZuCSpan>();
-      const auto &writer = m_writers[i].ref.p<ZmRef<SymSeries::Writer>>();
-      if (auto error = writer->prepare(text, label, offset))
-	return ZeEXCEPT(Error, "Zdf", ([
-	  field = FrameString{info.field->id}, error = ZuMv(error)
-	](auto &s) {
-	  s << field << ": " << error;
-	}));
-      value = label.code;
-    } else if (info.codec == DataFrame::Codec::Str || info.codec == DataFrame::Codec::Bytes) {
-      const bool text = info.codec == DataFrame::Codec::Str;
-      ZuBSpan bytes;
-      if (text) {
-	auto span = value.p<ZuCSpan>();
-	bytes = {reinterpret_cast<const uint8_t *>(span.data()), span.length()};
-      } else {
-	bytes = value.p<ZuBSpan>();
-      }
-      if (bytes.length() > DirectMaxLength)
-	return ZeEXCEPT(Error, "Zdf", ([
-	  field = FrameString{info.field->id}, offset
-	](auto &s) {
-	  s << field << ": direct value exceeds " << unsigned(DirectMaxLength)
-	    << " bytes at offset " << ZuBoxed(offset);
-	}));
-      auto &copy = direct[nextDirect++];
-      if (bytes) {
-#ifdef Zdf_TEST
-	if (auto test = testState()) {
-	  ++test->counts.stageCopies;
-	  test->counts.stageBytes += bytes.length();
-	  if (bytes.length() > copy.size()) ++test->counts.stageGrowth;
-	}
-#endif
-	memcpy(copy.ensure(bytes.length()), bytes.data(), bytes.length());
-      }
-      copy.length(bytes.length(), false);
-      if (text) value = ZuCSpan{reinterpret_cast<const char *>(copy.data()), copy.length()};
-      else value = ZuBSpan{copy};
-    }
-    values.push(ZuMv(value));
+    const auto &writer = m_writers[i];
+    if (writer.stage)
+      if (auto e = writer.stage(*this, i, writer.slot, offset, value, direct)) return e;
   }
   if (cancelled()) return ZeEXCEPT(Error, "Zdf", "writer closed during tuple validation");
   m_seriesIndex = NoSeries;
@@ -948,7 +937,6 @@ Event DFWriter::prepare(
 Event DFWriter::commitLabels()
 {
   for (auto &label : m_labels) {
-    if (skip(label.index)) continue;
     m_seriesIndex = label.index;
     const auto &writer = m_writers[label.index].ref.p<ZmRef<SymSeries::Writer>>();
     if (!writer->commit(label.pending)) {
@@ -964,7 +952,7 @@ void DFWriter::clearLabels(Values *values)
   // A live callback may append recursively. Give it this invocation's tuple
   // buffer with stable dictionary views and release the shared staging.
   for (auto &label : m_labels) {
-    if (values && !skip(label.index)) (*values)[label.index] = label.pending.text;
+    if (values) (*values)[label.index] = label.pending.text;
     label.pending = {};
   }
 }
@@ -972,8 +960,9 @@ void DFWriter::clearLabels(Values *values)
 Event DFWriter::appendTuple(Offset offset, const Values &values)
 {
   if (auto error = commitLabels()) return error;
-  for (unsigned i = 0, n = values.length(); i < n; ++i) {
-    if (skip(i)) continue;
+  const auto &df = m_map.frame();
+  for (unsigned pos = 0, n = values.length(); pos < n; ++pos) {
+    auto i = df.writeIndex(pos);
     if (auto error = dispatch(i)) return error;
     if (m_failed) return m_context.error.p<Event>();
     const auto &writer = m_writers[i];
@@ -983,7 +972,7 @@ Event DFWriter::appendTuple(Offset offset, const Values &values)
 	s << id << ": tuple append failed at offset " << offset;
       }));
     }
-    m_context.partial = true;
+    m_partial = true;
   }
   if (m_failed) return m_context.error.p<Event>();
   return {};
@@ -995,7 +984,7 @@ void DFWriter::bindDirect(Values &values, DirectSlots &data, Offset offset)
   data.length(values.length());
   for (const auto &field : m_direct) {
     auto i = field.index;
-    if (offset >= list[i].start && !skip(i))
+    if (offset >= list[i].start)
       field.bind(m_writers[i].ref, data[i]);
   }
 }
@@ -1028,8 +1017,9 @@ public:
 
 private:
   DataFrame &frame() const { return *m_writer->m_map.m_df; }
+  template <typename V>
   static bool isNull(const SeriesValue &value) {
-    return value.cdispatch([](auto, const auto &v) { return ZuNull(v); });
+    return ZuNull(value.p<V>());
   }
 
   void pump() {
@@ -1038,13 +1028,13 @@ private:
     const auto &list = frame().seriesList();
     while (!m_pending && m_phase != Done) {
       if (!frame().opened()) { finish(frame().reopenError()); break; }
+      m_index = frame().writeIndex(m_pos);
       if (m_index < list.length()) {
-	if (m_writer->skip(m_index)) { ++m_index; continue; }
 	m_writer->m_seriesIndex = m_index;
       }
       if (m_phase == Validate) {
 	if (m_index < list.length()) {
-	  validate(list[m_index]);
+	  m_writer->m_writers[m_index].validate(*this, list[m_index]);
 	  continue;
 	}
 	if (auto error = m_writer->commitLabels()) {
@@ -1054,11 +1044,11 @@ private:
 	m_phase = Apply;
 	frame().m_writing = true;
 	frame().m_editing = !m_append;
-	m_index = 0;
+	m_pos = 0;
 	continue;
       }
       if (m_phase == Apply && m_index < list.length()) {
-	apply(list[m_index]);
+	m_writer->m_writers[m_index].apply(*this, list[m_index]);
 	continue;
       }
       finish(m_rank + 1);
@@ -1066,99 +1056,100 @@ private:
     m_pumping = false;
   }
 
+public:
+  template <typename Ref>
   void validate(const DataFrame::SeriesInfo &info) {
+    using Value = typename Ref::T::Value;
+    using Stored = ZuIf<ZuIsSame<typename Ref::T, SymSeries>{}, int128_t, Value>;
+    const auto &series = info.series.p<Ref>();
     const auto &value = m_values[m_index];
     auto inPrefix = m_rank < info.start;
     auto physical = inPrefix ? Offset{0} : m_rank - info.start;
-    const auto ordered = (info.field->props | info.field->type->props) & Prop::Index();
-    info.series.cdispatch([this, physical, ordered, inPrefix, &info, &value](
-      auto, const auto &series
-    ) {
-      const auto head = series->firstOffset();
-      if (physical < head) {
-	finish(fieldError(info.field->id, "insertion precedes retained history"));
+    const auto ordered = info.indexed();
+    const auto head = series->firstOffset();
+    if (physical < head) {
+      finish(fieldError(info.field->id, "insertion precedes retained history"));
+      return;
+    }
+    if (inPrefix) {
+      if (isNull<Stored>(value)) { ++m_pos; return; }
+      if (ordered || info.codec == DataFrame::Codec::Time) {
+	finish(fieldError(info.field->id, "insertion would create a gap in ordered values"));
 	return;
       }
-      if (inPrefix) {
-	if (isNull(value)) { ++m_index; return; }
-	if (ordered || info.codec == DataFrame::Codec::Time) {
-	  finish(fieldError(info.field->id, "insertion would create a gap in ordered values"));
+    }
+    if constexpr (ZuIsSame<Value, ZuCSpan>{} || ZuIsSame<Value, ZuBSpan>{}) {
+      ++m_pos;
+    } else if (!ordered) {
+      ++m_pos;
+    } else {
+      const bool before = physical > head;
+      const bool after = physical < series->count();
+      const unsigned length = unsigned(before) + unsigned(after);
+      if (!length) { ++m_pos; return; }
+      auto &neighbors = m_neighbors.template p<Neighbors<Value>>().values;
+      m_pending = true;
+      series->read(physical - before, {neighbors, length}, [
+	self = ZmRef{this}, before, after, length
+      ](ReadResult result) {
+	self->m_pending = false;
+	if (result.type()) { self->finish(ZuMv(result.p<1>())); return; }
+	const auto &neighbors = self->m_neighbors.template p<Neighbors<Value>>().values;
+	const auto &value = self->m_values[self->m_index].p<Value>();
+	if (result.p<0>().filled != length ||
+	    (before && value < neighbors[0]) || (after && neighbors[before] < value)) {
+	  const auto &info = self->frame().seriesList()[self->m_index];
+	  self->finish(fieldError(info.field->id, "insertion violates index order"));
 	  return;
 	}
-      }
-      using Value = typename ZuDecay<decltype(series)>::T::Value;
-      if constexpr (ZuIsSame<Value, ZuCSpan>{} || ZuIsSame<Value, ZuBSpan>{}) {
-	++m_index;
-      } else if (!ordered) {
-	++m_index;
-      } else {
-	const bool before = physical > head;
-	const bool after = physical < series->count();
-	const unsigned length = unsigned(before) + unsigned(after);
-	if (!length) { ++m_index; return; }
-	auto &neighbors = m_neighbors.template p<Neighbors<Value>>().values;
-	m_pending = true;
-	series->read(physical - before, {neighbors, length}, [
-	  self = ZmRef{this}, before, after, length
-	](ReadResult result) {
-	  self->m_pending = false;
-	  if (result.type()) { self->finish(ZuMv(result.p<1>())); return; }
-	  const auto &neighbors = self->m_neighbors.template p<Neighbors<Value>>().values;
-	  const auto &value = self->m_values[self->m_index].p<Value>();
-	  if (result.p<0>().filled != length ||
-	      (before && value < neighbors[0]) || (after && neighbors[before] < value)) {
-	    const auto &info = self->frame().seriesList()[self->m_index];
-	    self->finish(fieldError(info.field->id, "insertion violates index order"));
-	    return;
-	  }
-	  ++self->m_index;
-	  self->pump();
-	});
-      }
-    });
+	++self->m_pos;
+	self->pump();
+      });
+    }
   }
 
+  template <typename W>
   void apply(const DataFrame::SeriesInfo &info) {
+    using Value = typename W::Value;
+    using Stored = ZuIf<ZuIsSame<W, SymSeries::Writer>{}, int128_t, Value>;
     const auto &value = m_values[m_index];
     const bool inPrefix = m_rank < info.start;
-    const bool implicit = inPrefix && isNull(value);
+    const bool implicit = inPrefix && isNull<Stored>(value);
     if (auto error = m_writer->dispatch(m_index)) { fail(ZuMv(error)); return; }
     if (implicit) {
-      ++frame().editSeries()[m_index++].start;
-      m_startsChanged = m_writer->m_context.partial = true;
+      ++frame().editSeries()[m_index].start;
+      ++m_pos;
+      m_startsChanged = m_writer->m_partial = true;
       return;
     }
 
-    auto writer = m_writer->m_writers[m_index].ref;
+    auto w = m_writer->m_writers[m_index].ref.p<ZmRef<W>>();
     m_pending = true;
-    writer.cdispatch([this, &info, &value, inPrefix](auto, const auto &w) {
-      using W = typename ZuDecay<decltype(w)>::T;
-      using Value = typename W::Value;
-      auto physical = inPrefix ? Offset{0} : m_rank - info.start;
-      auto gap = inPrefix ? info.start - m_rank : Offset{0};
-      using LocateFn = SymSeries::LocateFn;
-      auto done = LocateFn{ZmRef{this}, [](Insert *self, LocateResult result) {
-	self->m_pending = false;
-	if (result.type()) { self->fail(ZuMv(result.p<1>())); return; }
-	auto &entry = self->frame().editSeries()[self->m_index];
-	if (self->m_rank < entry.start) {
-	  entry.start = self->m_rank;
-	  self->m_startsChanged = true;
-	}
-	self->m_writer->m_context.partial = true;
-	++self->m_index;
-	self->pump();
-      }};
-      bool started;
-      if constexpr (ZuIsSame<W, SymSeries::Writer>{})
-	started = w->insertCode(physical, value.p<int128_t>(), ZuMv(done), gap);
-      else
-	started = w->insertAt_(physical, value.p<Value>(), ZuMv(done), gap);
-      if (!started && m_pending)
-	fail(fieldError(info.field->id, "insertion was rejected"));
-    });
+    auto physical = inPrefix ? Offset{0} : m_rank - info.start;
+    auto gap = inPrefix ? info.start - m_rank : Offset{0};
+    using LocateFn = SymSeries::LocateFn;
+    auto done = LocateFn{ZmRef{this}, [](Insert *self, LocateResult result) {
+      self->m_pending = false;
+      if (result.type()) { self->fail(ZuMv(result.p<1>())); return; }
+      auto &entry = self->frame().editSeries()[self->m_index];
+      if (self->m_rank < entry.start) {
+	entry.start = self->m_rank;
+	self->m_startsChanged = true;
+      }
+      self->m_writer->m_partial = true;
+      ++self->m_pos;
+      self->pump();
+    }};
+    bool started;
+    if constexpr (ZuIsSame<W, SymSeries::Writer>{})
+      started = w->insertCode(physical, value.p<int128_t>(), ZuMv(done), gap);
+    else
+      started = w->insertAt_(physical, value.p<Value>(), ZuMv(done), gap);
+    if (!started && m_pending)
+      fail(fieldError(info.field->id, "insertion was rejected"));
   }
 
+private:
   void fail(Event event) {
     m_pending = false;
     if (m_index < frame().seriesList().length()) m_writer->m_seriesIndex = m_index;
@@ -1187,21 +1178,19 @@ private:
     }
     m_phase = Done;
     auto &w = *m_writer;
-    if (w.m_resume && !result.type() && !w.m_failed)
-      for (const auto &entry : df.seriesList())
-	if (entry.end() != w.m_context.preRows + 1) {
-	  result = fieldError(entry.field->id, "incomplete insertion repair");
-	  break;
-	}
     const bool success = !result.type() && !w.m_failed;
-    const bool notify = m_append && success && df.following() && !w.skip(m_values.length() - 1);
+    const bool notify = m_append && success && df.following();
     w.clearLabels(notify ? &m_values : nullptr);
     auto data = ZtScratch(DirectSlots, notify && w.m_direct ? m_values.length() : 0);
     if (notify && w.m_direct) w.bindDirect(m_values, data, m_rank);
-    if (!success && w.m_context.partial && !m_append) df.m_repair = true;
-    const bool refresh = w.m_resume && w.m_time != NoSeries;
+    if (!success && w.m_partial) {
+      df.m_repair = true;
+      if (w.m_attempt)
+	for (unsigned i = 0; i < w.m_context.ends.length(); ++i)
+	  w.m_context.ends[i] = df.seriesList()[i].end();
+    }
     if (success) {
-      if (m_append && w.m_time != NoSeries && !w.skip(w.m_time))
+      if (m_append && w.m_time != NoSeries)
 	w.m_tail = m_values[w.m_time].p<ZuDecimal>();
       w.accept(!m_append);
       df.m_repair = false;
@@ -1218,14 +1207,10 @@ private:
       w.m_notifying = false;
     }
     if (w.m_attempt) w.m_values = ZuMv(m_values);
-    else if (!success && w.m_context.partial && !w.m_failed)
+    else if (!success && w.m_partial && !w.m_failed)
       w.fail(result.p<Event>());
     auto fn = ZuMv(m_fn);
-    if (refresh && success) {
-      w.m_waiting = false;
-      w.m_pending = 1;
-      w.ready();
-    } else fn(ZuMv(result));
+    fn(ZuMv(result));
     if (w.m_stopRequested && !w.m_attempt && !w.m_inserting) w.drain();
   }
 
@@ -1235,6 +1220,7 @@ private:
   Values		m_values;
   DirectInputs		m_direct;
   Adjacent		m_neighbors;
+  unsigned		m_pos = 0;
   unsigned		m_index = 0;
   bool			m_startsChanged = false;
   unsigned		m_phase = Validate;
@@ -1243,13 +1229,83 @@ private:
   bool			m_pumping = false;
 };
 
+bool DFWriter::start()
+{
+  const auto &list = m_map.m_df->seriesList();
+  m_direct.length(0);
+  m_labels.length(0);
+  for (unsigned j = 0; j < list.length(); ++j) {
+    const auto &info = list[j];
+    if (!m_map.m_schema && info.primary) m_time = j;
+    auto claimed = info.series.cdispatch([this, j](auto, const auto &s) {
+      ErrorFn error = [self = ZmRef{this}, j](Event e) { self->fail(j, ZuMv(e)); };
+      auto w = s->claimWriter(ZuMv(error));
+      if (!w) return false;
+      using Ref = decltype(w);
+      using Value = typename Ref::T::Value;
+      BoundWriter::Stage stageFn = nullptr;
+      unsigned slot = 0;
+      if constexpr (ZuIsSame<typename Ref::T, SymSeries::Writer>{}) {
+	stageFn = stage<typename Ref::T>;
+	slot = m_labels.length();
+	m_labels.push(Label{{}, j});
+      } else if constexpr (Ref::T::Direct) {
+	stageFn = stage<typename Ref::T>;
+	slot = m_direct.length();
+	m_direct.push(DirectField{j, [](
+	  const WriterRef &writer, DirectSlot &slot) -> SeriesValue
+	{
+	  return writer.p<Ref>()->written(slot);
+	}});
+      }
+      m_writers.push(BoundWriter{WriterRef{ZuMv(w)},
+	[](const WriterRef &writer, const SeriesValue &value) {
+	  if constexpr (ZuIsSame<typename Ref::T, SymSeries::Writer>{})
+	    return writer.p<Ref>()->writeCode(value.p<int128_t>());
+	  else
+	    return writer.p<Ref>()->write(value.p<Value>());
+	},
+	[](Insert &edit, const DataFrame::SeriesInfo &info) {
+	  edit.validate<ZuDecay<decltype(s)>>(info);
+	},
+	[](Insert &edit, const DataFrame::SeriesInfo &info) {
+	  edit.apply<typename Ref::T>(info);
+	}, stageFn, slot});
+      return true;
+    });
+    if (!claimed) {
+      if (!m_attempt) stop();
+      return false;
+    }
+  }
+  if (m_direct) m_staging.length(m_direct.length());
+  if (!m_map.m_schema) m_values.size(list.length());
+  m_pending = m_writers.length();
+  for (unsigned j = 0; j < list.length() && !m_stopped && !m_failed; ++j) {
+    const auto &info = list[j];
+    info.series.cdispatch([this, j](auto, const auto &s) {
+      using Series = typename ZuDecay<decltype(s)>::T;
+      using Writer = typename Series::Writer;
+      auto next = [self = ZmRef{this}, j](const auto &w) {
+	if (w) self->ready();
+	else if (!self->m_stopped)
+	  self->fail(j, ZeEXCEPT(Error, "Zdf", "writer preparation canceled"));
+      };
+      auto error = [self = ZmRef{this}, j](Event e) { self->fail(j, ZuMv(e)); };
+      auto w = m_writers[j].ref.p<ZmRef<Writer>>();
+      s->prepareWriter(ZuMv(w), ZuMv(next), ZuMv(error));
+    });
+  }
+  return true;
+}
+
 void DFWriter::insertAt(Offset rank, const ZfVSchema *schema, const void *tuple, InsertFn fn)
 {
   ZmRef<DFWriter> self{this};
   auto &df = *m_map.m_df;
   ZmAssert(df.invoked());
   if (!df.opened()) { fn(df.reopenError()); return; }
-  if (m_context.layout || m_stopped || m_inserting || m_stopRequested || m_failed ||
+  if (!m_map.m_schema || m_stopped || m_inserting || m_stopRequested || m_failed ||
       m_pending || df.m_writing ||
       schema != m_map.m_schema || !tuple) {
     fn(ZeEXCEPT(Error, "Zdf", "invalid dataframe writer or tuple schema"));
@@ -1268,76 +1324,83 @@ void DFWriter::insertAt(Offset rank, const ZfVSchema *schema, const void *tuple,
   insert->start(tuple);
 }
 
-bool DFWriter::submit(const void *batch, Offset first, Offset count, DoneFn done)
+bool DFWriter::write(Offset at, const ZfVBatch *batch, Offset first, Offset count, DoneFn done)
 {
-  return attempt(batch, first, count, ZuMv(done), false, MaxOffset);
+  return attempt(at, batch, first, count, ZuMv(done), false);
 }
 
-bool DFWriter::insertAt(Offset rank, const void *batch, Offset row, DoneFn done)
+bool DFWriter::insertAt(Offset rank, const ZfVBatch *batch, Offset row, DoneFn done)
 {
-  if (rank == MaxOffset) return false;
-  return attempt(batch, row, 1, ZuMv(done), false, rank);
-}
-
-bool DFWriter::retry(const void *batch, Offset first, Offset count, DoneFn done)
-{
-  return attempt(batch, first, count, ZuMv(done), true, MaxOffset);
+  return attempt(rank, batch, row, 1, ZuMv(done), true);
 }
 
 bool DFWriter::attempt(
-  const void *batch, Offset first, Offset count, DoneFn done, bool resume, Offset rank)
+  Offset at, const ZfVBatch *batch, Offset first, Offset count, DoneFn done, bool edit)
 {
-  ZmAssert(m_map.frame().invoked());
-  if (!done || !m_context.layout || m_attempt || m_stopRequested || m_stopped ||
-      m_pending || m_draining || resume != m_context.retryable || (!resume && m_failed))
-    return false;
-  if (resume && (!count || !valid() ||
-      (!m_recover && count != m_context.inRows - m_context.outRows))) return false;
+  const auto &df = m_map.frame();
+  ZmAssert(df.invoked());
+  if (!done || m_map.m_schema || m_attempt || m_stopRequested || m_stopped ||
+      m_pending || m_draining || m_failed || df.m_writing) return false;
   ZmRef<DFWriter> self{this};
   m_attempt = self;
   m_done = ZuMv(done);
   m_row = first;
-  m_resume = resume;
-  m_failed = false;
-  m_seriesIndex = NoSeries;
-  m_context.retryable = false;
-  m_context.series = NoSeries;
-  if (!resume || m_recover) {
-    static_cast<DFIOContext &>(m_context) = {};
-    m_context.inRows = count;
-    m_source = first;
-    // The saved rank may belong to an explicit end insertion that
-    // failed ordered-neighbor validation. Recheck the missing fields.
-    m_explicit = (resume ? m_context.rank : rank) != MaxOffset;
-    if (!resume) {
-      clearPosition();
-      m_context.rank = rank;
-      if (m_explicit) m_context.preRows = m_map.frame().count();
-    }
-  } else {
-    m_context.error = {};
-    m_source = m_context.retryOffset;
+  clearPosition();
+  m_explicit = edit;
+  m_mutated = false;
+  auto &ctx = m_context;
+  static_cast<DFIOContext &>(ctx) = {};
+  ctx.at = at;
+  ctx.inRows = count;
+  if (!ctx.ends) {
+    ctx.ends.size(df.seriesList().length());
+    for (const auto &info : df.seriesList()) ctx.ends.push(info.end());
   }
   if (auto error = m_map.refresh(batch, first, count, m_seriesIndex)) {
-    m_recover = false;
     fail(ZuMv(error));
     return true;
   }
-  if (resume && !m_recover) {
-    if (!start()) fail(ZeEXCEPT(Error, "Zdf", "component writer unavailable for retry"));
+  if (count && (at > Blk::OffsetMask || count > Blk::OffsetMask - at)) {
+    fail(ZeEXCEPT(Error, "Zdf", "destination range overflow"));
     return true;
   }
-  m_recover = false;
+  if (edit) {
+    m_rank = at;
+    m_preRows = df.count();
+    if (df.needsRepair() || at > m_preRows || m_preRows >= Blk::OffsetMask) {
+      fail(ZeEXCEPT(Error, "Zdf", "invalid insertion rank or incomplete frame"));
+      return true;
+    }
+  } else if (count) {
+    for (unsigned i = 0; i < ctx.ends.length(); ++i)
+      if (ctx.ends[i] < at) {
+	m_seriesIndex = i;
+	ctx.position = at;
+	fail(fieldError(df.seriesList()[i].field->id, "append gap"));
+	return true;
+      }
+    progress();
+  }
   pump();
   return true;
 }
 
+void DFWriter::progress()
+{
+  auto &ctx = m_context;
+  auto end = ctx.at + ctx.inRows;
+  for (auto n : ctx.ends) if (n < end) end = n;
+  m_row += end - ctx.at - ctx.outRows;
+  ctx.outRows = end - ctx.at;
+}
+
 void DFWriter::clearPosition()
 {
-  m_context.retryOffset = m_context.rank = m_context.preRows = MaxOffset;
-  m_context.partial = false;
-  m_context.series = NoSeries;
+  m_rank = MaxOffset;
+  m_late = {};
+  m_partial = false;
   m_seriesIndex = NoSeries;
+  m_context.position = MaxOffset;
   m_dispatched = false;
 }
 
@@ -1348,11 +1411,10 @@ void DFWriter::accept(bool inserted)
   if (m_attempt) {
     ++m_context.outRows;
     ++m_row;
-    ++m_source;
+    for (auto &end : m_context.ends) ++end;
   }
   clearPosition();
   m_explicit = false;
-  m_resume = false;
 }
 
 Event DFWriter::dispatch(SeriesIndex i)
@@ -1363,7 +1425,9 @@ Event DFWriter::dispatch(SeriesIndex i)
     m_dispatched = true;
   }
 #ifdef Zdf_TEST
-  if (auto test = testState(); test && test->failWrite == i) {
+  if (auto test = testState()) {
+    if (test->write) test->write(i);
+    if (test->failWrite != i) return {};
     if (test->skipWrites) { --test->skipWrites; return {}; }
     test->failWrite = NoSeries;
     return fieldError(m_map.frame().seriesList()[i].field->id, "injected write failure");
@@ -1382,16 +1446,18 @@ void DFWriter::pump()
   unsigned left = 32;
   while (m_attempt && !m_waiting && !m_failed && !m_pending) {
     if (m_context.outRows == m_context.inRows) {
-      if (!m_context.inRows && left) --left;
+      if (!m_mutated && left) --left;
       complete();
       if (!left) break;
     } else if (left) {
-      --left;
-      position();
+      position(left);
     } else break;
   }
   m_pumping = false;
-  if (!m_attempt || m_waiting || m_pending) return;
+  if (!m_attempt || m_waiting || m_pending) {
+    if (!m_attempt && m_failed && !m_waiting && !m_pending) drain();
+    return;
+  }
   if (m_failed) { drain(); return; }
   m_waiting = true;
   m_map.frame().run({this, [](DFWriter *writer) {
@@ -1400,75 +1466,97 @@ void DFWriter::pump()
   }});
 }
 
-void DFWriter::position()
+void DFWriter::position(unsigned &left)
 {
   auto &df = *m_map.m_df;
   if (!df.opened()) { fail(df.reopenError()); return; }
   auto &ctx = m_context;
-  if (ctx.rank == MaxOffset) ctx.preRows = df.count();
-  if (ctx.preRows >= Blk::OffsetMask || (ctx.rank != MaxOffset && ctx.rank > ctx.preRows)) {
-    fail(ZeEXCEPT(Error, "Zdf", "dataframe insertion rank out of range"));
-    return;
-  }
-  if (m_resume && ctx.rank != MaxOffset) {
-    bool all = true;
-    for (unsigned i = 0; i < m_writers.length(); ++i) {
-      auto &w = m_writers[i];
-      w.completed = df.seriesList()[i].end() == ctx.preRows + 1;
-      all &= w.completed;
-    }
-    if (all) {
-      if (!m_dispatched) ++m_submitted;
-      accept(ctx.rank < ctx.preRows);
-      if (df.m_repair) {
-	df.m_repair = false;
-	df.edited(true);
+  auto at = ctx.at + ctx.outRows;
+  m_mutated = true;
+  if (!m_explicit) {
+    auto remaining = ctx.inRows - ctx.outRows;
+    auto stop = at + (remaining < left ? remaining : left);
+    auto before = ctx.outRows;
+    df.m_writing = true;
+    Event error;
+    for (unsigned pos = 0; pos < m_writers.length(); ++pos) {
+      auto i = df.writeIndex(pos);
+      auto start = ctx.ends[i];
+      if (start >= stop) continue;
+      m_dispatched = true;
+      error = dispatch(i);
+      if (!error && !m_failed) {
+#ifdef Zdf_TEST
+	if (auto test = testState()) ++test->counts.appendCalls;
+#endif
+	error = m_map.field(i).range(*this, i, start, stop, nullptr);
       }
-      m_pending = 1;
-      ready();
+      if (error || m_failed) {
+	if (ctx.block == MaxOffset) ctx.position = ctx.ends[i];
+	break;
+      }
+    }
+    progress();
+    auto accepted = ctx.outRows - before;
+    m_accepted += accepted;
+    m_submitted += accepted;
+    if ((error || m_failed) && at + accepted < stop)
+      m_submitted += stop - at - accepted;
+    left -= unsigned(accepted);
+    df.m_writing = false;
+    if (df.m_repair) {
+      bool aligned = true;
+      for (auto end : ctx.ends) aligned &= end == ctx.ends[0];
+      if (aligned) df.m_repair = false;
+    }
+    if (accepted && df.following() && !df.m_repair) df.notify(at, {});
+    if (error || m_failed) {
+      if (!m_failed) fail(ZuMv(error));
       return;
     }
+    m_dispatched = false;
+    if (!*m_late) return;
+    if (df.m_repair) {
+      fail(ZeEXCEPT(Error, "Zdf", "cannot insert into incomplete dataframe"));
+      return;
+    }
+    m_preRows = df.count();
   }
-  m_values.length(0);
-  if (auto error = prepare(nullptr, ctx.preRows, m_values, m_staging, m_row)) {
+  --left;
+  ctx.position = ctx.at + ctx.outRows;
+  if (auto error = prepare(nullptr, m_preRows, m_values, m_staging)) {
     fail(ZuMv(error));
     return;
   }
-  if (ctx.rank == MaxOffset) {
-    if (m_time != NoSeries && *m_tail && m_values[m_time].p<ZuDecimal>() < m_tail) {
-      m_waiting = true;
-      df.locate(m_time, m_values[m_time], {this, [](
-	DFWriter *writer, Offset end, LocateResult result)
-      {
-	writer->m_waiting = false;
-	if (result.type() || end != writer->m_context.preRows) {
-	  writer->m_seriesIndex = writer->m_time;
-	  writer->fail(result.type() ? ZuMv(result.p<Event>()) :
-	    ZeEXCEPT(Error, "Zdf", "changed frame during lookup"));
-	  return;
-	}
-	writer->m_context.rank = result.p<Offset>();
-	writer->insert();
-      }});
+  if (m_explicit) { insert(); return; }
+  m_waiting = true;
+  df.locate(m_time, m_values[m_time], {this, [](
+    DFWriter *writer, Offset end, LocateResult result)
+  {
+    writer->m_waiting = false;
+    if (result.type() || end != writer->m_preRows) {
+      writer->m_seriesIndex = writer->m_time;
+      writer->fail(result.type() ? ZuMv(result.p<Event>()) :
+	ZeEXCEPT(Error, "Zdf", "changed frame during lookup"));
       return;
     }
-    ctx.rank = ctx.preRows;
-  }
-  if (ctx.rank < ctx.preRows || m_explicit) insert();
-  else append(ctx.rank, m_values);
+    writer->m_rank = result.p<Offset>();
+    writer->insert();
+  }});
 }
 
 void DFWriter::insert()
 {
   m_inserting = m_waiting = true;
-  auto rank = m_context.rank;
-  ZmRef<Insert> edit = new Insert{this, rank, rank == m_context.preRows,
+  auto rank = m_rank;
+  ZmRef<Insert> edit = new Insert{this, rank, rank == m_preRows,
     {this, [](DFWriter *writer, LocateResult result) {
       writer->m_waiting = false;
       if (result.type()) {
 	writer->fail(ZuMv(result.p<Event>()));
 	return;
       }
+      writer->m_context.position = MaxOffset;
       writer->pump();
     }}};
   edit->start(ZuMv(m_values));
@@ -1501,7 +1589,7 @@ friend inline ZuStringT<"Zdf.ReadContext"> ZmHeapID(ReadContext *);
 
 public:
   ReadContext(DataFrame *df, ZfVSchema *schema, SeriesIndex time, Offset count,
-    ScanFn fn, DFReadDoneFn done) :
+    ScanFn fn, DFReadFn done) :
     m_map{df, schema, false, time}, m_left{count}, m_fn{ZuMv(fn)}, m_done{ZuMv(done)} { }
 
   const DFReaderContext &context() const { return m_context; }
@@ -1640,7 +1728,7 @@ private:
   Offset		m_end;
   Offset		m_left;
   ScanFn		m_fn;
-  DFReadDoneFn		m_done;
+  DFReadFn		m_done;
   ReadBatch		m_batch;
   ReadSet		m_reads;
   bool			m_pending = false;
@@ -1657,7 +1745,7 @@ static DataFrame::ScanFn scanFn(DataFrame::ObjectFn fn)
 }
 
 void DataFrame::scan(
-  ZfVSchema *schema, Offset first, Offset count, ScanFn fn, DFReadDoneFn done)
+  ZfVSchema *schema, Offset first, Offset count, ScanFn fn, DFReadFn done)
 {
   ZmAssert(invoked());
   ZmRef<ReadContext> reader =
@@ -1667,7 +1755,7 @@ void DataFrame::scan(
 
 void DataFrame::read(
   ZfVSchema *schema, Offset first, Offset count, ObjectFn fn,
-  DFReadDoneFn done, SeriesIndex external)
+  DFReadFn done, SeriesIndex external)
 {
   ZmAssert(invoked());
   ZmRef<ReadContext> reader =
@@ -1677,7 +1765,7 @@ void DataFrame::read(
 
 void DataFrame::readBy(
   ZfVSchema *schema, SeriesIndex index, SeriesValue key, Offset count,
-  ObjectFn fn, DFReadDoneFn done, SeriesIndex external)
+  ObjectFn fn, DFReadFn done, SeriesIndex external)
 {
   ZmAssert(invoked());
   ZmRef<ReadContext> reader =
@@ -1688,7 +1776,7 @@ void DataFrame::readBy(
 
 void DataFrame::readTime(
   ZfVSchema *schema, ZuDateTime time, Offset count, ObjectFn fn,
-  DFReadDoneFn done, SeriesIndex external)
+  DFReadFn done, SeriesIndex external)
 {
   ZmAssert(invoked());
   ZmRef<ReadContext> reader =

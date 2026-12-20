@@ -27,7 +27,7 @@ namespace Zdf {
 
 ZtEnumImplNS(StoreState);
 ZtEnumImplNS(OpenMode);
-ZtEnumImplNS(ExportMode);
+ZtEnumImplNS(ConvMode);
 ZtEnumImplNS(Compression);
 
 namespace DB {
@@ -110,7 +110,7 @@ friend inline ZuStringT<"Zdf.Store.Codecs"> ZmHeapID(Codecs *);
 Store::Store() = default;
 Store::~Store() = default;
 
-void Store::init(Zdb *db, DictLimits limits, Zi::Path libdir)
+void Store::init(ZdbSagaDB *db, DictLimits limits, Zi::Path libdir)
 {
   ZiAssert(m_state == StoreState::Uninitialized, "Zdf",
     (state = m_state), "invalid state=" << state, return);
@@ -821,11 +821,12 @@ bool Store::Open::decode(ZuCSpan json, DataFrame &frame, bool restore)
     return false;
   }
   auto &doc = (*roots)[0];
-  auto handler = ZfJSON::handler<ZfFactory>(doc);
+  auto handler = ZfJSON::handler<ZfSchemaData>(doc);
   if (!handler.valid) { fail("invalid catalog schema object"); return false; }
   auto factory = frame.factory();
-  handler.load(*factory);
-  if (auto result = factory->validate(); result.type()) {
+  ZmRef<ZfSchemaData> data = new ZfSchemaData{};
+  handler.load(*data);
+  if (auto result = factory->loadSchema(ZuMv(data)); result.type()) {
     ZiLogEvent(ZuMv(result.p<1>()));
     fail("invalid catalog schema");
     return false;
@@ -894,7 +895,15 @@ bool Store::Open::decodeValues(ZfJSON::AnyNode *doc, DataFrame &frame)
 
 bool Store::Open::encode(const DataFrame *prior)
 {
-  ZfJSON::save(m_json, *m_schema);
+  {
+    ZmRef<ZfSchemaData> data;
+    if (auto result = m_schema->saveSchema(data); result.type()) {
+      ZiLogEvent(ZuMv(result.p<1>()));
+      fail("cannot encode catalog schema");
+      return false;
+    }
+    ZfJSON::save(m_json, *data);
+  }
   if (!decode(m_json, *m_frame) || !compare(m_supplied, m_frame->seriesList(), false))
     return false;
   const ZfVSchema *input = m_schema;

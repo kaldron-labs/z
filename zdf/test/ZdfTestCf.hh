@@ -4,14 +4,21 @@
 #ifndef ZdfTestCf_HH
 #define ZdfTestCf_HH
 
+#include <zof/ZmHeap.hh>
+
 #include <zof/ZtPlatform.hh>
 #include <zof/ZtString.hh>
 
+#include <zof/Zdb.hh>
 #include <zof/ZdbMemStore.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
 
 namespace zdftest {
+
+struct SagaDB : public ZmHeap<SagaDB>, public ZdbSagaDB {
+friend inline ZuStringT<"ZdfTest.DB"> ZmHeapID(SagaDB *);
+};
 
 using Module = ZtString<ZtStringHeapID<"ZdfTest.Module">>;
 

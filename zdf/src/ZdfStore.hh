@@ -54,7 +54,8 @@ public:
 
   static DictLimits dbCf(
     const ZfCf::AnyNode *, ZdbCf &dbCf);	// inject tables into dbCf
-  void init(Zdb *, DictLimits, Zi::Path libdir = {});
+  static void addSagas(Zdb_::SagaDefs &);
+  void init(ZdbSagaDB *, DictLimits, Zi::Path libdir = {});
   const Zi::Path &codecDir() const { return m_libdir; }
   void final();
 
@@ -268,7 +269,7 @@ private:
   void opened(bool ok);
 
 private:
-  Zdb				*m_db = nullptr;
+  ZdbSagaDB			*m_db = nullptr;
   ZmAtomic<int>		m_state = StoreState::Uninitialized;
   struct ReadUsage {
     uint64_t	bytes = 0;
@@ -341,6 +342,7 @@ inline bool Series<Decoder>::opened() const
 template <typename Decoder>
 inline void Series<Decoder>::saveFailed(BlkOffset blkOffset)
 {
+  if (m_writer) m_writer->m_failedBlk = blkOffset;
   saveFailed(error("save block failed", blkOffset));
 }
 

@@ -9,6 +9,7 @@
 #include <zof/ZuSort.hh>
 #include <zof/ZuSwitch.hh>
 #include <zof/ZuTuple.hh>
+#include <zof/ZmHash.hh>
 #include <zof/ZfTuple.hh>
 #include <zof/ZdfStore.hh>
 
@@ -27,17 +28,29 @@ using namespace Zdf;
 namespace Role { enum { Time, ID, Constant, Series }; }
 
 struct Binding {
+  using Compare = unsigned (*)(const Values &, unsigned, unsigned, const ZfVTuple *, unsigned);
+
   unsigned	source;
   unsigned	role;
   unsigned	code;
+  Compare	compare = nullptr;
 };
 
 class Import : public ZmHeap<Import>, public ZmPolymorph {
 friend inline ZuStringT<"ZdfPq.Import"> ZmHeapID(Import *);
 
+  using Key = ZuTuple<FrameString, FrameString>;
+  using Position = ZuUnion<void, Offset>;
+  using CursorMap = ZmHashKV<Key, Position,
+    ZmHashID<"ZdfPq.Cursors", ZmHashHeapID<"ZdfPq.Cursors.Node">>>;
+  struct Cursors : public ZmHeap<Cursors>, public CursorMap {
+  friend inline ZuStringT<"ZdfPq.Cursors"> ZmHeapID(Cursors *);
+  };
+
   using Bindings = ZtArray<WriteSeries, ZtArrayHeapID<"ZdfPq.Bindings">>;
   using Layout = ZtArray<Binding, ZtArrayHeapID<"ZdfPq.Layout">>;
-  using Slots = ZtArray<ZuTuple<unsigned, unsigned>, ZtArrayHeapID<"ZdfPq.ConstantSlots">>;
+  using Slots = ZtArray<ZuTuple<unsigned, unsigned>,
+    ZtArrayHeapID<"ZdfPq.ConstantSlots">>;
 
 public:
   Import(Store &store, LoadOptions options, LoadFn done) :
@@ -51,20 +64,19 @@ public:
   void start(Zi::Path path) {
     m_path = ZuMv(path);
     if (auto e = m_reader.open(m_path); !!e) { finish(ZuMv(e)); return; }
-    auto rows = m_reader.rows();
-    if (m_options.restart.type()) {
-      const auto &issue = m_options.restart.p<LoadIssue>();
-      auto n = m_reader.rows(issue.group);
-      if (m_path != issue.path || !issue.writer.type() ||
-	  n == MaxOffset || issue.row >= n || issue.key.ns != m_key.ns ||
-	  issue.writer.p<DFWriteContext>().version != m_options.version) {
-	finish(error({}, "invalid restart source, coordinates or version"));
+    m_report.io.inRows = m_reader.rows();
+    for (auto &entry : m_options.positions) {
+#ifdef Zdf_TEST
+      if (m_probe) ++m_probe->positions;
+#endif
+      Key key{ZuMv(entry.key.ns), ZuMv(entry.key.name)};
+      auto &at = m_cursors->findAddPtr(ZuMv(key), Position{})->data().p<1>();
+      if (at.type()) {
+	finish(error({}, "duplicate starting position"));
 	return;
       }
-      m_skip = issue.row;
-      for (unsigned i = 0; i < issue.group; ++i) m_skip += m_reader.rows(i);
+      at = entry.at;
     }
-    m_report.io.inRows = rows - m_skip;
     if (auto e = map(); !!e) { finish(ZuMv(e)); return; }
     advance();
   }
@@ -81,50 +93,19 @@ private:
     return b.role == Role::Time || b.role == Role::Series;
   }
 
-  template <typename Vec>
-  static Vec view(const void *p, unsigned slot, bool) {
-    const auto &batch = *static_cast<const Batch *>(p);
-    using T = Vec::T;
-    return Vec{batch.columns[slot], batch.length, [](const void *src, uint64_t row) {
-      return static_cast<const Values *>(src)->data<T>()[row];
-    }};
-  }
-
-  // Keep the footer slot numbering, including unbound routing fields.
-  bool addColumn(const Field &field, unsigned code) {
-    ZfVFieldGet get{};
-    unsigned vector;
-    switch (code) {
-#define ZdfPq_Column(Code, Fn) \
-      case TC::Code: \
-	vector = TC::Code##Vec; \
-	get.get_.Fn##Vec = view<ZfStruct_::Code##Vec>; \
-	break
-      ZdfPq_Column(String, string);
-      ZdfPq_Column(Int8, int8);
-      ZdfPq_Column(UInt8, uint8);
-      ZdfPq_Column(Int16, int16);
-      ZdfPq_Column(UInt16, uint16);
-      ZdfPq_Column(Int32, int32);
-      ZdfPq_Column(UInt32, uint32);
-      ZdfPq_Column(Int64, int64);
-      ZdfPq_Column(UInt64, uint64);
-      ZdfPq_Column(Float, float);
-      ZdfPq_Column(Decimal, decimal);
-      ZdfPq_Column(DateTime, dateTime);
-#undef ZdfPq_Column
-      default: return false;
-    }
-    auto f = m_vectors.addField(m_vectors.addType(vector), field.name);
-    if (!f) return false;
-    f->get = get;
-    f->writable = false;
-    f->set = {};
-    return true;
+  template <unsigned Code>
+  static constexpr bool supported() {
+    return Code == TC::String || (Code >= TC::Int8 && Code <= TC::UInt64) ||
+      Code == TC::Float || Code == TC::Decimal;
   }
 
   Event map() {
     auto fields = m_reader.fields();
+    if (m_options.modes.length() && m_options.modes.length() != fields.length())
+      return error({}, "expected one conversion mode per input field");
+    for (auto mode : m_options.modes)
+      if (mode != ConvMode::Clamp && mode != ConvMode::Null)
+	return error({}, "invalid conversion mode");
     if (!m_options.id || !m_options.time || m_options.id == m_options.time)
       return error({}, "distinct ID and time fields are required");
     m_layout.size(fields.length());
@@ -146,29 +127,36 @@ private:
       unsigned code = field.code();
       if (!valid || (role == Role::ID && code != TC::String) ||
 	  (role == Role::Series && code == TC::String) ||
-	  (role != Role::Time && code == TC::DateTime) || !addColumn(field, code)) {
+	  (role != Role::Time && code == TC::DateTime)) {
 	m_batch.field = field.name;
 	return error(field.name, "unsupported field for its dataframe role");
       }
-      m_layout.push(Binding{i, role, code});
+      auto binding = m_layout.push(Binding{i, role, code});
+      if (role == Role::Constant)
+	ZuSwitch::dispatch<TC::N>(code, [binding](auto type) {
+	  if constexpr (supported<type>()) binding->compare = compare<type>;
+	});
     }
     if (m_id == Missing || m_time == Missing || constants != m_options.constants.length())
       return error({}, "missing or repeated ID, time or constant mapping");
-    m_vectors.finish();
     ZuSort(m_layout.data(), m_layout.length(), [fields](const Binding &l, const Binding &r) {
       if (l.role != r.role) return l.role < r.role ? -1 : 1;
       return ZuCmp<ZuCSpan>::cmp(fields[l.source].name, fields[r.source].name);
     });
+    for (unsigned i = 1; i < m_layout.length(); ++i) {
+      auto &field = fields[m_layout[i].source];
+      if (field.name == fields[m_layout[i - 1].source].name)
+	return error(field.name, "ambiguous column name");
+    }
     return {};
   }
 
-  template <unsigned Code>
-  static constexpr bool supported() {
-    return Code == TC::String || (Code >= TC::Int8 && Code <= TC::UInt64) ||
-      Code == TC::Float || Code == TC::Decimal;
+  bool hasField(ZuCSpan name) const {
+    for (const auto &field : m_reader.fields()) if (field.name == name) return true;
+    return false;
   }
 
-  bool configure(const DataFrame *existing) {
+  bool configure(const DataFrame *existing, bool reuse) {
     m_tuple = nullptr;
     m_schema = ZfFactory{};
     auto fields = m_reader.fields();
@@ -183,7 +171,7 @@ private:
     }
     if (matched != n) {
       for (auto field : stored->fields)
-	if (m_vectors.lookup(field->id) < 0) {
+	if (!hasField(field->id)) {
 	  finish(error(field->id, "stored field is missing"), field->id);
 	  return false;
 	}
@@ -203,6 +191,7 @@ private:
 	finish(error(field->id, "incompatible stored field"), field->id);
 	return false;
       }
+      if (reuse) continue;
       auto type = m_schema.addType(field->type->code, field->type->props);
       auto dest = m_schema.addField(type, field->id, field->props);
       dest->keys = field->keys;
@@ -222,15 +211,20 @@ private:
       }
 #endif
     }
-    m_schema.finish();
-    m_tuple = ZuPtr<ZfVTuple>{static_cast<ZfVTuple *>(m_schema.alloc())};
+    if (!reuse) {
+      m_schema.finish();
+      m_tuple = ZuPtr<ZfVTuple>{static_cast<ZfVTuple *>(m_schema.alloc())};
+    }
     m_bindings.length(0);
     for (unsigned i = 0; i < m_order.length(); ++i) {
       const auto &b = m_order[i];
       if (isSeries(b)) {
-	m_bindings.push(WriteSeries{unsigned(m_bindings.length()), b.source});
+	ConvMode::T mode = m_options.modes.length() ?
+	  m_options.modes[b.source] : ConvMode::T(ConvMode::Clamp);
+	m_bindings.push(WriteSeries{unsigned(m_bindings.length()), b.source, mode});
 	continue;
       }
+      if (reuse) continue;
       ZuSwitch::dispatch<TC::N>(b.code, [this, i, &b](auto code) {
 	if constexpr (supported<code>()) {
 	  auto v = m_batch.columns[b.source].data<TC::Type<code>>()[m_first];
@@ -241,41 +235,17 @@ private:
     return true;
   }
 
-  void decodeFailure(Event e) {
-    // Page setup failures have no decoded cells. A value failure can leave
-    // a prefix even at the first row, before next() returns a valid batch.
-    if (m_batch.decoded > m_id) {
-      auto id = m_batch.columns[m_id].data<ZuCSpan>()[m_first];
-      if (id) {
-	m_knownKey = true;
-	m_key.name = FrameString{id};
-      }
-    }
-    if (!m_skip) outcomes(m_first, m_batch.decoded);
-    finish(ZuMv(e));
-  }
-
   void advance() {
+    if (!!m_failure) { drain(false); return; }
     if (m_first == m_batch.length) {
       m_knownKey = false;
-      if (!!m_batch.error) { decodeFailure(ZuMv(m_batch.error)); return; }
 #ifdef Zdf_TEST
       if (m_probe) m_begin = Zm::monotonicNS();
 #endif
       m_first = 0;
       auto result = m_reader.next(m_batch);
-      if (result.type()) { decodeFailure(ZuMv(result.p<Event>())); return; }
+      if (result.type()) { finish(ZuMv(result.p<Event>())); return; }
       if (!result.p<bool>()) { finish(); return; }
-      if (m_skip) {
-	if (m_skip >= m_batch.length) {
-	  m_skip -= m_batch.length;
-	  m_first = m_batch.length;
-	  m_store.run(0, [self = ZmRef{this}] { self->advance(); });
-	  return;
-	}
-	m_first = unsigned(m_skip);
-	m_skip = 0;
-      }
     }
     auto id = m_batch.columns[m_id].data<ZuCSpan>()[m_first];
     if (!id) {
@@ -289,10 +259,6 @@ private:
       if (m_frame->key().name != m_key.name) { drain(true); return; }
       pump();
     } else {
-      if (m_options.restart.type() && m_options.restart.p<LoadIssue>().key.name != id) {
-	finish(error(m_options.id, "restart frame ID changed"), m_options.id);
-	return;
-      }
       open();
     }
   }
@@ -304,21 +270,20 @@ private:
   }
 
   void opened(ZmRef<DataFrame> frame) {
-    if (m_options.restart.type() && (!frame || frame->version() != m_options.version ||
-	frame->schema()->fields.length() != m_layout.length())) {
-      finish(error({}, "restart requires the original dataframe"));
-      return;
-    }
-    if (!configure(frame.ptr())) return;
+    bool reuse = frame && frame->version() == m_options.version &&
+      frame->schema()->fields.length() == m_layout.length();
+#ifdef Zdf_TEST
+    if (m_probe && m_probe->mode != Test::Bulk) reuse = false;
+#endif
+    if (!configure(frame.ptr(), reuse)) return;
+    if (reuse) { prepare(ZuMv(frame)); return; }
     if (frame) {
       bindConstants(*frame);
-      if (auto name = mismatch(*frame, m_first)) {
-	outcomes(m_first);
+      if (auto name = mismatch(*frame, m_first + 1)) {
 	finish(error(name, "frame constant changed"), name);
 	return;
       }
     }
-    if (m_options.restart.type()) { prepare(ZuMv(frame)); return; }
     frame = nullptr;
     auto epoch = m_options.epoch;
     if (!epoch.type()) epoch = DefltEpoch();
@@ -328,29 +293,32 @@ private:
       {ZmRef{this}, [](Import *self, ZmRef<DataFrame> df) { self->prepare(ZuMv(df)); }});
   }
 
-  ZuCSpan mismatch(const DataFrame &frame, unsigned row) const {
-    auto constants = frame.constants();
+  template <unsigned Code>
+  static unsigned compare(
+    const Values &column, unsigned first, unsigned end, const ZfVTuple *constants, unsigned slot)
+  {
+    if (slot == Missing) return first;
+    auto v = constants->schema->fields[slot]->get.get<Code>(constants, slot);
+    auto values = column.data<TC::Type<Code>>();
+    for (; first < end; ++first) {
+      auto a = values[first];
+      if constexpr (Code == TC::Float) {
+	if (ZuNull(a) && ZuNull(v)) continue;
+	if (ZuPun<double, uint64_t>(a).out != ZuPun<double, uint64_t>(v).out) break;
+      } else if constexpr (Code == TC::String) {
+	if (a != v) break;
+      } else if (!(ZuNull(a) && ZuNull(v)) && a != v) break;
+    }
+    return first;
+  }
+
+  ZuCSpan mismatch(const DataFrame &frame, unsigned end) {
     for (auto [i, slot] : m_constSlots) {
-      const auto &b = m_order[i];
-      if (slot != Missing && ZuSwitch::dispatch<TC::N>(b.code, [
-	this, &b, row, slot, constants
-      ](auto code) {
-	if constexpr (supported<code>()) {
-	  auto a = m_batch.columns[b.source].data<TC::Type<code>>()[row];
-	  auto &get = constants->schema->fields[slot]->get;
-	  auto v = get.get<code>(constants, slot);
-	  if constexpr (code == TC::Float)
-	    return (ZuNull(a) && ZuNull(v)) ||
-	      ZuPun<double, uint64_t>(a).out == ZuPun<double, uint64_t>(v).out;
-	  else if constexpr (code == TC::String)
-	    return a == v;
-	  else
-	    return (ZuNull(a) && ZuNull(v)) || a == v;
-	} else {
-	  return false;
-	}
-      })) continue;
-      return m_schema.fields[i]->id;
+      auto row = m_order[i].compare(
+	m_batch.columns[m_order[i].source], m_first, end, frame.constants(), slot);
+      if (row == end) continue;
+      m_first = row;
+      return m_reader.fields()[m_order[i].source].name;
     }
     return {};
   }
@@ -360,7 +328,8 @@ private:
     const auto constants = frame.constants();
     for (unsigned i = 0; i < m_order.length(); ++i) {
       if (m_order[i].role != Role::Constant) continue;
-      auto slot = constants ? constants->schema->lookup(m_schema.fields[i]->id) : -1;
+      auto &name = m_reader.fields()[m_order[i].source].name;
+      auto slot = constants ? constants->schema->lookup(name) : -1;
       m_constSlots.push(ZuTuple<unsigned, unsigned>{i, unsigned(slot)});
     }
   }
@@ -368,6 +337,16 @@ private:
   void prepare(ZmRef<DataFrame> frame) {
     if (!frame) { finish(error({}, "cannot open compatible dataframe")); return; }
     m_frame = ZuMv(frame);
+    Key key{m_key.ns, m_key.name};
+    auto &at = m_cursors->findAddPtr(ZuMv(key), Position{})->data().p<1>();
+#ifdef Zdf_TEST
+    if (m_probe) {
+      ++m_probe->lookups;
+      if (!at.type()) ++m_probe->defaults;
+    }
+#endif
+    if (!at.type()) at = m_frame->count();
+    m_cursor = &at.p<Offset>();
     bindConstants(*m_frame);
 #ifdef Zdf_TEST
     if (m_probe && m_probe->follow) {
@@ -402,10 +381,7 @@ private:
       return;
     }
 #endif
-    auto admitted = m_options.restart.type() ?
-      m_frame->recover(&m_vectors, m_bindings,
-	m_options.restart.p<LoadIssue>().writer.p<DFWriteContext>(), ZuMv(ready), ZuMv(failed)) :
-      m_frame->write(&m_vectors, m_bindings, ZuMv(ready), ZuMv(failed));
+    auto admitted = m_frame->write(*m_batch.native, m_bindings, ZuMv(ready), ZuMv(failed));
     if (!admitted) finish(error({}, "dataframe writer is already in use"));
   }
 
@@ -419,7 +395,7 @@ private:
   }
 
   void scalar() {
-    if (!!m_failure) { finish(ZuMv(m_failure)); return; }
+    if (!!m_failure) { drain(false); return; }
     auto writer = m_writer;
     const void *input = this;
     while (m_first < m_batch.length) {
@@ -436,8 +412,6 @@ private:
 	}
       }
       outcomes(m_first);
-      m_sentRow = m_batch.index + m_first;
-      m_sentGroup = m_batch.group;
       if (*m_tail && time < m_tail) {
 	m_frame->locateTime(time, [self = ZmRef{this}, input](Offset, LocateResult rank) {
 	  if (rank.type()) { self->finish(ZuMv(rank.p<Event>())); return; }
@@ -495,43 +469,34 @@ private:
 #ifdef Zdf_TEST
     if (m_probe && m_probe->mode != Test::Bulk) { scalar(); return; }
 #endif
-    if (!!m_failure) { finish(ZuMv(m_failure)); return; }
+    if (!!m_failure) { drain(false); return; }
     unsigned end = m_first;
     auto ids = m_batch.columns[m_id].data<ZuCSpan>();
-    while (end < m_batch.length && ids[end] == m_key.name) {
-      if (auto name = mismatch(*m_frame, end)) {
-	if (end != m_first) break;
-	outcomes(end);
-	finish(error(name, "frame constant changed"), name);
-	return;
-      }
-      ++end;
+    while (end < m_batch.length && ids[end] == m_key.name) ++end;
+    if (auto name = mismatch(*m_frame, end)) {
+      finish(error(name, "frame constant changed"), name);
+      return;
     }
-    m_sentGroup = m_batch.group;
-    m_sentRow = m_batch.index + end - 1;
     DFWriter::DoneFn done{ZmRef{this}, [](Import *self, const DFWriteContext &result) {
       self->accepted(result);
     }};
     auto count = end - m_first;
     auto writer = m_writer;
-    auto admitted = m_options.restart.type() ?
-      writer->retry(&m_batch, m_first, count, ZuMv(done)) :
-      writer->submit(&m_batch, m_first, count, ZuMv(done));
+    auto admitted = writer->write(
+      *m_cursor, m_batch.native, m_first, count, ZuMv(done));
     if (!admitted) finish(error({}, "dataframe rejected submission"));
   }
 
   LoadIssue issue(Event e, ZuCSpan field, unsigned row) const {
     return {ZuMv(e), m_knownKey ? m_key : FrameKey{}, FrameString{field},
-      m_batch.index + row, m_batch.group, m_path, {}};
+      m_batch.index + row, m_batch.group, m_path};
   }
 
-  void outcomes(unsigned row) { outcomes(row, m_batch.columns.length()); }
-
-  void outcomes(unsigned row, unsigned count) {
-    for (unsigned i = 0; i < count; ++i) {
+  void outcomes(unsigned row) {
+    for (unsigned i = 0; i < m_batch.columns.length(); ++i) {
       switch (m_batch.columns[i].outcomes[row]) {
-	case Outcome::Overflow: {
-	  ++m_report.io.overflows;
+	case Outcome::Nulled: {
+	  ++m_report.io.nulled;
 	  if (m_reader.fields()[i].logical != Logical::Decimal) break;
 	  ++m_report.conversionErrors;
 	  if (m_options.diagnostic) {
@@ -539,8 +504,8 @@ private:
 	    m_options.diagnostic(issue(error(name, "decimal overflow"), name, row));
 	  }
 	} break;
-	case Outcome::Underflow: ++m_report.io.underflows; break;
-	case Outcome::Rounding: ++m_report.io.roundings; break;
+	case Outcome::Zeroed: ++m_report.io.zeroed; break;
+	case Outcome::Rounded: ++m_report.io.rounded; break;
       }
     }
   }
@@ -554,24 +519,33 @@ private:
     m_completed = completed;
   }
 
+  void writerIssue(const DFWriteContext &result, Event e, unsigned first = Missing) {
+    auto &issue = m_report.issue;
+    issue.event = ZuMv(e);
+    issue.key = m_frame->key();
+    issue.path = m_path;
+    issue.block = result.block;
+    if (result.series < m_bindings.length())
+      issue.field = m_reader.fields()[m_bindings[result.series].sourceSlot].name;
+    if (first != Missing && result.position != MaxOffset && result.position >= result.at &&
+	result.position - result.at < result.inRows) {
+      issue.group = m_batch.group;
+      issue.row = m_batch.index + first + (result.position - result.at);
+    }
+  }
+
   void accepted(const DFWriteContext &result) {
     progress();
     auto &io = m_report.io;
     io.outRows += result.outRows;
-    io.overflows += result.overflows;
-    io.underflows += result.underflows;
-    io.roundings += result.roundings;
+    io += result;
     auto end = m_first + result.outRows;
+    auto first = m_first;
     while (m_first < end) outcomes(m_first++);
-    m_options.restart = {};
+    *m_cursor += result.outRows;
     if (result.error.type() || !!m_failure) {
-      if (result.retryOffset != MaxOffset && m_first < m_batch.length)
-	outcomes(m_first);
-      auto field = result.series < result.layout.length() ?
-	ZuCSpan{result.layout[result.series].name} : ZuCSpan{};
       auto e = result.error.type() ? result.error.p<Event>() : ZuMv(m_failure);
-      m_report.issue = issue(ZuMv(e), field, m_first);
-      if (result.retryable) m_report.issue.writer = result;
+      writerIssue(result, ZuMv(e), first);
       finish();
       return;
     }
@@ -599,7 +573,7 @@ private:
     const auto &context = m_writer->context();
     if (!m_report.issue.event && (context.error.type() || !!m_failure)) {
       auto e = context.error.type() ? context.error.p<Event>() : ZuMv(m_failure);
-      m_report.issue = {ZuMv(e), m_frame->key(), {}, m_sentRow, m_sentGroup, m_path, {}};
+      writerIssue(context, ZuMv(e));
     }
     m_submitted = m_completed = 0;
 #ifdef Zdf_TEST
@@ -633,7 +607,8 @@ private:
   Layout		m_order;
   Slots			m_constSlots;
   Bindings		m_bindings;
-  ZfFactory		m_vectors;
+  ZmRef<Cursors>	m_cursors{new Cursors};
+  Offset		*m_cursor = nullptr;
   ZfFactory		m_schema;
   ZuPtr<ZfVTuple>	m_tuple;
   Batch			m_batch{Missing, MaxOffset, 0, {}, {}, {}};
@@ -642,11 +617,8 @@ private:
   ZmRef<DFWriter>	m_writer;
   LoadReport		m_report;
   Event			m_failure;
-  Offset		m_skip = 0;
   Offset		m_submitted = 0;
   Offset		m_completed = 0;
-  uint64_t		m_sentRow = MaxOffset;
-  unsigned		m_sentGroup = Missing;
   unsigned		m_first = 0;
   unsigned		m_id = Missing;
   unsigned		m_time = Missing;

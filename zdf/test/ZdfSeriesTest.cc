@@ -28,6 +28,9 @@
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfString.hh>
 #include <zof/ZdfStore.hh>
+#ifdef Zdf_TEST
+#include <zof/ZdfTest.hh>
+#endif
 
 #include "ZdfTestCf.hh"
 #include "ZiTest.hh"
@@ -41,7 +44,7 @@ static ZmAtomic<unsigned> completed{0};
 #define ZdfTestCheck(x) do { if (!(x)) failure = #x; } while (0)
 
 // database
-ZmRef<Zdb> db;
+ZmRef<ZdbSagaDB> db;
 
 // dataframe store
 ZuPtr<Zdf::Store> store;
@@ -93,7 +96,6 @@ public:
     m_heldTable = table;
     m_heldFn = ZuMv(fn);
   }
-  static bool hasHeld() { return bool(m_resultFn); }
 
   static void release(bool missing) {
     if (missing) {
@@ -140,6 +142,9 @@ static void evict(const auto &series, Zdf::BlkOffset blk)
 }
 
 struct Test {
+#ifdef Zdf_TEST
+  Zdf::TestState		probe;
+#endif
   ZfFactory			faultFactory;
   ZmRef<TestSeries>		series;
   ZmRef<TestSeries>		followSeries;
@@ -446,6 +451,14 @@ struct Test {
       const ZuDecimal appended{"43.08"};
       for (auto i = series->count(); i < before; ++i) ZdfTestCheck(w->write(appended));
       ZdfTestCheck(series->blkCount() == 2);
+      // Settle the rollover save before forcing a cold read of block zero.
+      w->stop([this] { afterStore([this] { boundedColdRead(); }); });
+    }, failTest());
+  }
+  void boundedColdRead() {
+    series->write([this](ZmRef<TestSeries::Writer> w) {
+      constexpr auto before = Zdf::MaxBlkCount + 1;
+      const ZuDecimal appended{"43.08"};
       evict(series, 0);
       FaultTbl::hold([w, appended] {
 	for (unsigned i = 1; i < Zdf::MaxBlkCount; ++i)
@@ -453,7 +466,15 @@ struct Test {
 	ZdfTestCheck(w->write(ZuDecimal{"43.09"}));
 	FaultTbl::release(false);
       });
+#ifdef Zdf_TEST
+      probe.counts = {};
+      Zdf::testState() = &probe;
+#endif
       series->read(before - 308, values, [this, w, appended](Zdf::ReadResult result) {
+#ifdef Zdf_TEST
+	Zdf::testState() = nullptr;
+	ZdfTestCheck(probe.counts.readSegments == 2 && probe.counts.readValues == 308);
+#endif
 	checkRead(result, 308, before);
 	ZdfTestCheck(series->count() == before + Zdf::MaxBlkCount);
 	ZdfTestCheck(series->blkCount() == 3 && values[307] == appended);
@@ -476,7 +497,15 @@ struct Test {
     const ZuDecimal target{"43.09"};
     series->locate(0, target, [this, target](Zdf::LocateResult result) {
       ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == last);
+#ifdef Zdf_TEST
+      probe.counts = {};
+      Zdf::testState() = &probe;
+#endif
       series->read(last, values, [this, target](Zdf::ReadResult tail) {
+#ifdef Zdf_TEST
+	Zdf::testState() = nullptr;
+	ZdfTestCheck(probe.counts.readSegments == 1 && probe.counts.readValues == 1);
+#endif
 	checkRead(tail, 1, last + 1);
 	ZdfTestCheck(values[0] == target);
 	resumeRollover();
@@ -520,7 +549,15 @@ struct Test {
       }
       opened->locate(0, rolloverValue(count), [this, opened](Zdf::LocateResult result) {
 	ZdfTestCheck(result.is<Zdf::Offset>() && result.p<Zdf::Offset>() == count - 1);
+#ifdef Zdf_TEST
+	probe.counts = {};
+	Zdf::testState() = &probe;
+#endif
 	opened->read(count - 1, {values, 2}, [this](Zdf::ReadResult tail) {
+#ifdef Zdf_TEST
+	  Zdf::testState() = nullptr;
+	  ZdfTestCheck(probe.counts.readSegments == 2 && probe.counts.readValues == 2);
+#endif
 	  checkRead(tail, 2, count + 1);
 	  ZdfTestCheck(values[0] == rolloverValue(count) &&
 	    values[1] == rolloverValue(count + 1));
@@ -1107,22 +1144,13 @@ static void pendingDirectSave()
       s, &added, &full, &released, &stoppedEarly, &before, &after, writer, done
     ] {
       store->blkBytesTbl()->evict<0>(s->shard(), ZuFwdTuple(s->id(), BlkOffset{0}));
-      FaultTbl::hold([] {}, "zdf.blk_bytes");
-      bool wrote = writer->write(ZuBSpan{added, 1}) &&
-	writer->write(ZuBSpan{full, sizeof(full)}) &&
-	writer->write(ZuBSpan{full, sizeof(full)});
-      Test::afterStore([
-	s, &released, &stoppedEarly, &before, &after, writer, wrote, done
-      ] {
-	if (!FaultTbl::hasHeld()) {
-	  FaultTbl::hold({});
-	  writer->stop([done] { done(false); });
-	  return;
-	}
+      // Journal admission can cross shards before the header lookup starts.
+      // Read only once the backing table has actually intercepted that lookup.
+      auto check = [s, &released, &stoppedEarly, &before, &after, writer, done] {
 	s->read(1, before, [
-	  s, &released, &stoppedEarly, &before, &after, writer, wrote, done
+	  s, &released, &stoppedEarly, &before, &after, writer, done
 	](ReadResult result) {
-	  bool pending = wrote && result.is<ReadRange>() &&
+	  bool pending = s->count() == 4 && result.is<ReadRange>() &&
 	    before[0].length() == 1 && before[0][0] == 2;
 	  writer->stop([s, &released, &stoppedEarly, &after, done, pending] {
 	    if (!released) { stoppedEarly = true; return; }
@@ -1137,7 +1165,14 @@ static void pendingDirectSave()
 	    if (early) s->run([done] { done(false); });
 	  }, mx->sid("zdb_store"));
 	});
-      });
+      };
+      FaultTbl::hold([s, check = ZuMv(check)] { s->run(check); }, "zdf.blk_bytes");
+      if (!writer->write(ZuBSpan{added, 1}) ||
+	  !writer->write(ZuBSpan{full, sizeof(full)}) ||
+	  !writer->write(ZuBSpan{full, sizeof(full)})) {
+	FaultTbl::hold({});
+	writer->stop([done] { done(false); });
+      }
     });
   }));
 }
@@ -2177,7 +2212,7 @@ int main(int argc, char **argv)
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
-    db = new Zdb();
+    db = new zdftest::SagaDB();
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
@@ -2200,6 +2235,9 @@ int main(int argc, char **argv)
 
     store = new Zdf::Store{};
     store->init(db, limits);
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    db->sagas(ZuMv(defs));
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "database start failed");

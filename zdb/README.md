@@ -348,7 +348,11 @@ After table registration, populate the derived DB's members and call
 same database through their typed `db()` accessor. The saga stores only a raw
 owner pointer; registration does not retain a separate context reference.
 At startup each database resolves its phase table names to table pointers.
-Recovery indexes those bindings by phase. Keep shared mutable database state
+Recovery indexes those bindings by phase. A derived saga can pass an address
+from its own static phase array to the protected `phaseTable()` accessor,
+for example `phaseTable(&phases[0])`. The database lends the registered
+table for use by that saga. Cast it to the registered table type and dispatch
+mutations to the appropriate shard. Keep shared mutable database state
 on its owning shard.
 
 ### Steps and operation callbacks

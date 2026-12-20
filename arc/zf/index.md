@@ -45,3 +45,4 @@
 - [042 · Local object alignment](042_local_alignment/index.md) · 2026-12-15
 - [043 · Local tuple copy and move](043_local_tuple_copy_move/index.md) · 2026-12-15
 - [044 · Tuple destruction](044_tuple_destruction/index.md) · 2026-12-18
+- [045 · Schema ownership](045_schema_ownership/index.md) · 2026-12-19

@@ -31,6 +31,7 @@
 #include <zof/ZdfTest.hh>
 #endif
 
+#include "ZdfTestBatch.hh"
 #include "ZdfTestCf.hh"
 #include "ZiTest.hh"
 
@@ -43,7 +44,7 @@ static ZmAtomic<unsigned> completed{0};
 #define ZdfTestCheck(x) do { if (!(x)) failure = #x; } while (0)
 
 // database
-ZmRef<Zdb> db;
+ZmRef<ZdbSagaDB> db;
 
 // dataframe store
 ZuPtr<Zdf::Store> store;
@@ -115,6 +116,10 @@ using TradeWriter = FrameWriter<Frame>;
 
 struct Test {
 #ifdef Zdf_TEST
+  TestState		state;
+  TestReadFn		held[65];
+  unsigned		pending = 0;
+  unsigned		pressureCalls = 0;
   bool			expectWriteError = false;
 #endif
   FrameRef		frame;
@@ -140,7 +145,7 @@ struct Test {
   Offset		next = 0, replayEnd = 0, replayStart = 0;
   unsigned		batches = 0, caught = 0;
 
-  static double price(Offset offset) { return double(offset) * 0.125; }
+  static double price(Offset offset) { return offset ? double(offset) * 0.125 : -0.; }
   static unsigned attachmentLength(Offset offset) {
     if (!(offset % 5)) return 0;
     return offset % 7 < 2 ? 2045 : 2;
@@ -197,11 +202,99 @@ struct Test {
 		if (!append(i, writer)) return;
 	      }
 	    }
+#ifdef Zdf_TEST
+	    pressure(0);
+#else
 	    matchedProjection();
+#endif
 	  }, ZmFnPtr<&Test::error>{});
 	if (!accepted) { failure = "dataframe writer busy"; finish(); }
       });
   }
+
+#ifdef Zdf_TEST
+  void pressure(unsigned step) {
+    state.counts = {};
+    testState() = &state;
+    state.shortRead = step == 2;
+    state.failDecode = step == 3;
+    state.readBytes = step == 4 ? 1 : 0;
+    auto n = step == 0 ? 64 : step == 1 ? 65 : 1;
+    if (step < 2) state.holdRead = {this, [](Test *self, TestReadFn fn) {
+      self->held[self->pending++] = ZuMv(fn);
+      if (self->pending == 64) self->frame->run({self, [](Test *self) {
+	while (self->pending) {
+	  auto resume = ZuMv(self->held[--self->pending]);
+	  resume();
+	}
+      }});
+    }};
+    ReadSeries inputs[65];
+    for (unsigned i = 0; i < n; ++i)
+      inputs[i] = {seqID, ZuSpan<int128_t>{quantities + i, 1}};
+    frame->read(40, {inputs, unsigned(n)}, [this, step](const DFReaderContext &result) {
+      ZdfTestCheck(pressureCalls++ == step);
+      ZdfTestCheck(bool(result.error.type()) == bool(step));
+      ZdfTestCheck(result.outRows == !step && result.next == 40 + !step);
+      if (!step) for (unsigned i = 0; i < 64; ++i) ZdfTestCheck(quantities[i] == 20);
+      if (step < 2) ZdfTestCheck(state.counts.peakReadFills == 64);
+      frame->run([this, step] {
+	ZdfTestCheck(!state.counts.readFills && !state.counts.readBytes);
+	state.holdRead = {};
+	testState() = nullptr;
+	if (step == 4) converted(0);
+	else pressure(step + 1);
+      });
+    });
+  }
+
+  void converted(unsigned step) {
+    state = {};
+    testState() = &state;
+    state.shortRead = step == 2;
+    state.failDecode = step == 3;
+    auto n = step == 0 ? 1U : 32U;
+    auto first = step == 1 ? MaxBlkCount - 16 : 0;
+    ZmRef<ZfVBatch> batch = new ZfVBatch;
+    zdftest::column<int32_t>(*batch, n);
+    zdftest::column<float>(*batch, n);
+    zdftest::column<uint64_t>(*batch, n);
+    zdftest::column<ZuCSpan>(*batch, n);
+    zdftest::column<ZuCSpan>(*batch, n);
+    zdftest::column<ZuBSpan>(*batch, n);
+    frame->read(first, batch, [this, batch, step, first, n](const DFReaderContext &result) {
+      auto count = step < 2 ? n : 0;
+      ZdfTestCheck(bool(result.error.type()) == (step >= 2));
+      ZdfTestCheck(result.next == first + count && result.outRows == count);
+      ZdfTestCheck(batch->rows == count && state.counts.readBindings == 6);
+      for (const auto &column : batch->columns) {
+	ZdfTestCheck(column->size == n);
+	ZdfTestCheck(column->data.cdispatch([count](auto, auto span) {
+	  return span.data() && span.length() == count;
+	}));
+      }
+      auto seq = batch->columns[0]->data.p<ZuSpan<int32_t>>();
+      auto price = batch->columns[1]->data.p<ZuSpan<float>>();
+      auto qty = batch->columns[2]->data.p<ZuSpan<uint64_t>>();
+      auto venue = batch->columns[3]->data.p<ZuSpan<ZuCSpan>>();
+      auto message = batch->columns[4]->data.p<ZuSpan<ZuCSpan>>();
+      auto bytes = batch->columns[5]->data.p<ZuSpan<ZuBSpan>>();
+      for (unsigned i = 0; i < count; ++i) {
+	auto rank = first + i;
+	ZdfTestCheck(seq[i] == (rank>>1) && qty[i] == rank + 10);
+	ZdfTestCheck(price[i] == Test::price(rank));
+	if (!rank) ZdfTestCheck(__builtin_signbit(price[i]));
+	ZdfTestCheck(matches(rank, venue[i], message[i], bytes[i]));
+      }
+      frame->run([this, step] {
+	ZdfTestCheck(!state.counts.readFills && !state.counts.readBytes);
+	testState() = nullptr;
+	if (step == 3) matchedProjection();
+	else converted(step + 1);
+      });
+    });
+  }
+#endif
 
   void matchedProjection() {
     // Runtime indexes resolve against the saved layout. Request reversed order.
@@ -268,7 +361,7 @@ struct Test {
     const auto &progress = ctrl.context();
     ZdfTestCheck(!progress.error.type() && progress.next == range.next &&
       progress.inRows == progress.outRows && progress.outRows == range.next - replayStart &&
-      !progress.overflows && !progress.underflows && !progress.roundings);
+      !progress.rounded && !progress.clamped && !progress.nulled && !progress.zeroed);
     ZdfTestCheck(range.filled && range.filled <= Capacity && range.next == ctrl.offset());
     ZdfTestCheck(range.next == next + range.filled && quantities[Capacity] == -1);
     for (unsigned i = 0; i < range.filled; ++i, ++next) {
@@ -497,7 +590,8 @@ struct Test {
     const ReadSeries inputs[]{{priceID, ZuSpan<double>{prices}}};
     frame->readBy(seqID, int128_t{100}, inputs, [this](const DFReaderContext &result) {
       ZdfTestCheck(!result.error.type() && !result.inRows && !result.outRows &&
-	result.next == 100 && !result.overflows && !result.underflows && !result.roundings);
+	result.next == 100 && !result.rounded && !result.clamped &&
+	!result.nulled && !result.zeroed);
       projected = handoffs = 0;
       const SeriesIndex ids[]{priceID};
       selection = frame->followBy(seqID, int128_t{100}, ids,
@@ -551,16 +645,7 @@ struct Test {
 		ZdfTestCheck(writer.write({4, 4., 'B', {}, "B"}));
 		ZdfTestCheck(writer.write({5, 5., 'C', {}, "C"}));
 		ZdfTestCheck(projected == 3 && selection->offset() == 3);
-		writer.insertAt(0, {2, 2., 'D', {}, "D"}, [this](LocateResult d) {
-		  if (d.type()) { error(d.p<1>()); return; }
-		  writer.insertAt(0, {1, 1., 'E', {}, "E"}, [this](LocateResult e) {
-		    if (e.type()) { error(e.p<1>()); return; }
-		    selection->pause();
-		    ZdfTestCheck(selection->context().outRows == 3 && selection->offset() == 5);
-		    selection->resume();
-		    ZdfTestCheck(writer.write({6, 6., 'F', {}, "F"}));
-		  });
-		});
+		interleave();
 	      });
 	    }, ZmFnPtr<&Test::error>{});
 	}, [this](Event event) {
@@ -572,8 +657,58 @@ struct Test {
       });
   }
 
+  void edit() {
+    writer.insertAt(0, {1, 1., 'E', {}, "E"}, [this](LocateResult e) {
+      if (e.type()) { error(e.p<1>()); return; }
+      selection->pause();
+      ZdfTestCheck(selection->context().outRows == 3 && selection->offset() == 5);
+      selection->resume();
+      ZdfTestCheck(writer.write({6, 6., 'F', {}, "F"}));
+    });
+  }
+
+  void interleave() {
+    auto insert = [this](StopFn resume) {
+      writer.insertAt(0, {2, 2., 'D', {}, "D"}, [this, resume = ZuMv(resume)](LocateResult d) {
+	if (d.type()) { error(d.p<1>()); return; }
+	if (resume) resume();
+	else edit();
+      });
+    };
+#ifdef Zdf_TEST
+    state = {};
+    testState() = &state;
+    state.holdRead = [this, insert](TestReadFn fn) {
+      if (pending++) { fn(); return; }
+      frame->run([this, insert, fn = ZuMv(fn)]() mutable {
+	state.holdRead = {};
+	insert([fn = ZuMv(fn)] { fn(); });
+      });
+    };
+    const ReadSeries inputs[]{
+      {qtyID, ZuSpan<int128_t>{qty}}, {priceID, ZuSpan<double>{prices}}
+    };
+    frame->readBy(seqID, int128_t{2}, inputs, [this](const DFReaderContext &result) {
+      ZdfTestCheck(!result.error.type() && result.next == 1 && result.outRows == 1);
+      ZdfTestCheck(qty[0] == 'D' && prices[0] == 2.);
+      ZdfTestCheck(state.counts.readRestarts == 1 && state.counts.readBindings == 2);
+      frame->run([this] {
+	ZdfTestCheck(!state.counts.readFills);
+	edit();
+      });
+    });
+#else
+    insert({});
+#endif
+  }
+
   void checkEdits() {
     selection = {};
+#ifdef Zdf_TEST
+    // The registered subscriber owns its buffers until stop completes.
+    ZdfTestCheck(!state.counts.readFills && !state.counts.readBytes);
+    testState() = nullptr;
+#endif
     frame->read<Frame>(0, 6, [](Offset i, const Frame &row) {
       ZdfTestCheck(i < 6 && row.seqNo == i + 1 && row.quantity == "EDABCF"[i]);
       ZdfTestCheck(row.message.length() == 1 && row.message[0] == row.quantity);
@@ -703,7 +838,7 @@ int main(int argc_, char **argv)
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
-    db = new Zdb();
+    db = new zdftest::SagaDB();
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
@@ -725,6 +860,9 @@ int main(int argc_, char **argv)
 
     store = new Zdf::Store{};
     store->init(db, limits);
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    db->sagas(ZuMv(defs));
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfFloatTest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfFloatTest", "database start failed");

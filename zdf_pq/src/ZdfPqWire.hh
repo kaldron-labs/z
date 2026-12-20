@@ -27,6 +27,7 @@
 #include <zof/ZiPlatform.hh>
 
 #include <zof/Zcomp.hh>
+#include <zof/ZfArray.hh>
 
 namespace ZdfPq {
 
@@ -85,7 +86,7 @@ struct Field {
 };
 
 namespace Outcome {
-  enum { Exact, Overflow, Underflow, Rounding, Null };
+  enum { Exact, Nulled, Zeroed, Rounded, Null };
 }
 
 enum { BatchRows = 32 };
@@ -113,9 +114,16 @@ struct Batch {
   unsigned		length = 0;
   ZuSpan<const Values>	columns;
   ZuCSpan		field;
-  ZeException		error; // deferred failure at index + length
-  unsigned		decoded = 0; // valid cells of a failed row, including a first-row fault
+  ZfVBatch		*native = nullptr;
 };
+
+#ifdef Zdf_TEST
+struct ReadCounts {
+  unsigned	bindings = 0;
+  unsigned	pages = 0;
+  unsigned	ranges = 0;
+};
+#endif
 
 class Reader {
 public:
@@ -129,6 +137,9 @@ public:
   uint64_t rows() const;
   uint64_t rows(unsigned group) const;
   bool time(unsigned index);
+#ifdef Zdf_TEST
+  ReadCounts counts() const;
+#endif
 
   // Columns and their labels borrow storage until the next call.
   ZuUnion<bool, ZeException> next(Batch &);

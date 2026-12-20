@@ -163,7 +163,7 @@ entries 0, 1 and 2 have coefficients 10³², 1 and −10³². The first and
 last overflow on rescaling to 18 places. Read four rows with definition
 levels `1, 0, 1, 1` and indices `0, 1, 0`. The null consumes no index.
 
-Expect null, null, 10⁻¹² and null. Both `overflows` and `conversionErrors`
+Expect null, null, 10⁻¹² and null. Both `nulled` and `conversionErrors`
 are 2. Report diagnostics at rows 0 and 3. Entry 2 contributes nothing.
 Then read a PLAIN page containing coefficient 1 and start a new row
 group whose index 0 means coefficient 1. Both values must be 10⁻¹².
@@ -185,8 +185,8 @@ optional decimal column null throughout.
 * In a separate group alternate an exact signed INT64 maximum with
   2⁶³ from an `Int128` series. `Clamp` produces one entry referenced
   1,024 times. `Null` produces the same entry with 512 indices and
-  512 absent cells. Both saves report 512 overflows and 1,024 output
-  rows. Read back the values and definition levels independently.
+  512 absent cells. Both saves report 1,024 output rows. The first reports
+  512 clamped values and the second reports 512 nulled values. Read back the values and definition levels independently.
 
 ## Parquet and Arrow conversion parity
 
@@ -207,11 +207,11 @@ coefficient 1 at scale 18. Its `price` overflows to null. The
 [load test](../../../zdf_pq/test/ZdfPqLoadTest.cc#L130) should verify
 the [counters](conversions.md#conversion-counters) and diagnostics separately.
 
-| Input | `overflows` | `underflows` | `roundings` | Decimal error callbacks |
-| --- | ---: | ---: | ---: | ---: |
-| One group | 1 | 0 | 1 | 1 |
-| Both groups | 2 | 0 | 2 | 2 |
-| Both groups with row 1's `fraction` changed to −1 at scale 20 in each | 2 | 2 | 0 | 2 |
+| Input | `rounded` | `clamped` | `nulled` | `zeroed` | Decimal error callbacks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One group | 1 | 0 | 1 | 0 | 1 |
+| Both groups | 2 | 0 | 2 | 0 | 2 |
+| Both groups with row 1's `fraction` changed to −1 at scale 20 in each | 0 | 0 | 2 | 2 | 2 |
 
 Repeat with different batch boundaries. Exact rescaling of 100 and −100
 from scale 20 to scale 18 contributes zero in all cases. The two-group
@@ -221,9 +221,9 @@ though two decimal overflow diagnostics fired.
 Exercise [both export modes](conversions.md#range-handling-for-all-zdf-exports)
 with present native `Int128` and `UInt128` values of −2⁶³ and 2⁶⁴−1.
 For signed and unsigned 64-bit output, `Clamp` writes −(2⁶³−1) and
-2⁶⁴−2. `Null` writes two absent values. Both saves complete and report
-`overflows = 2`, `underflows = 0` and `roundings = 0`. Existing nulls
-contribute zero.
+2⁶⁴−2. `Null` writes two absent values. The first save reports `clamped = 2`
+and the second reports `nulled = 2`. All other counters remain zero.
+Existing nulls contribute zero.
 
 For a required output field, both modes clamp present out-of-range
 values and count each adjustment once. The [timestamp boundary test](plan.md#save-a-frame-with-values-outside-the-output-range)
@@ -278,12 +278,12 @@ Expect `outRows = 0` and `next = 0`.
 For a finite historical read force a join to restart across an edit.
 Inspect the single const reference at completion. Expect six rows
 counted once and `next = 6`. Fail a projection at offset 3 in a scan
-from zero and check that `next = 3`. All exact reads leave `overflows`,
-`underflows` and `roundings` at zero.
+from zero and check that `next = 3`. All exact reads leave the
+four conversion counters at zero.
 
 For a separate save, process three rows with two clamped fields in one
 row, then fail publication. Expect `inRows = outRows = 3`,
-`overflows = 2`, zero underflows and roundings, and the publication
+`clamped = 2`, zero for the other counters, and the publication
 exception in `error`. The previous destination remains intact.
 
 ## A failed row is distinct from its frame rank

@@ -94,7 +94,39 @@ Use the whole-field setter to replace a record or to replace or clear a
 vector. Const objects, read-only fields and constants never supply
 mutation targets.
 
+### Native columns and batches
+
+Use [ZfArray.hh](src/ZfArray.hh) for contiguous bulk data. A
+`ZfVBatch` groups a row count and a list of column references. The
+producer and consumer agree on the logical schema and column order.
+Bind each `ZfVArray::data` tag once and access its typed span directly.
+For dictionary encoding, the span holds native integer indices. Skip the
+null sentinel before indexing the separate dictionary's published labels.
+
+A column's `size` counts available slots. Its span length counts published
+elements, so `rows <= length <= size`. Supply the backing owner even for a
+zero-length output span with reserved slots. For example, given a
+reference-counted buffer owner and a pointer to 32 doubles, construct
+`ZfArray<double>{ZuSpan<double>{ptr, 0}, owner, 32}`. The two-argument
+constructor takes the capacity from the span length. To reuse the buffer
+after completion, reset the span to `ZuSpan<double>{ptr, 0}` and clear
+the batch row count. Truncating to zero loses the data pointer.
+
+Holding the owner keeps the slots alive. String and byte slots contain
+descriptors whose payloads can borrow callback scratch. Before retaining
+these past callback return, call `column.retain(storage)` with a separate
+heap-tagged `ZtCArray` or `ZtBArray`. This copies the published payloads
+and updates the descriptors in place, which requires exclusive access.
+Keep the destination alive and stable. For dictionary labels, retain
+the label payloads at the producer before sharing the dictionary.
+Fixed-width columns and dictionary indices leave the destination unchanged.
+
 ### Tuple schemas and vector ownership
+
+Tuple vector getters can compute elements on demand. For nullable Boolean
+vectors use `BoolVec` with byte storage. A byte of 255 denotes null, 0
+denotes false, and 1 through 254 denote true. Scanning normalizes true to
+1. Use `UInt8Vec` to preserve numeric bytes.
 
 `ZfSchema<Config>::instance()` exposes the schema of `Config` at runtime.
 Its `alloc()` default-constructs a `Config`.
@@ -147,68 +179,56 @@ conflicting properties abort in all build modes, including conflicts
 introduced when adding a field. Use type and field pointers immediately
 while building, and publish their views after `finish()`.
 
-`ZfSchemaData` holds the field and key views shared by native schemas,
-typed tuples and runtime factories. Compiled schemas borrow their descriptors.
-Loaded schemas and factories own their descriptors, maps and nested schemas
-in one place. `ZfVSchema` adds lookup, access to live objects and their
-lifetime operations. A factory adds tuple allocation and field offsets.
+`ZfVSchema` exposes field and key views, lookup and object operations.
+Compiled schemas borrow static descriptors and leave `data` null. Dynamic
+schemas hold a `ZmRef<ZfSchemaData>` in `data`. It owns the descriptors,
+maps, nested schemas and indexes behind the views. Copying a metadata
+view shares that owner. A factory adds tuple allocation and field offsets.
 
-Use `assign()` to copy metadata. A factory keeps its allocator and creates
-writable tuple fields even for getter-only native accessors. Standalone
-metadata borrows static views from compiled schemas and copies owned graphs,
-preserving shared children. Compiled schemas reject replacement.
+Use `assign()` for an independent copy of a dynamic graph. A plain
+`ZfVSchema` borrows the static views of a compiled source. A factory keeps
+its allocator and creates writable tuple fields even for getter-only native
+accessors. Compiled schemas reject replacement.
 
-Schema operations return errors as values. `ZfSchemaResult` is
-`ZuUnion<void, ZeException>`. Alternative 0 means success and alternative 1
-carries the error. The examples below propagate errors to a caller returning
-`ZfSchemaResult`. Failed assignments and loads leave the destination unchanged.
-Release all borrowers before replacing a factory.
+Schema operations return `ZfSchemaResult`, a `ZuUnion<void, ZeException>`.
+Alternative 0 means success and alternative 1 carries the error. The examples
+propagate errors to a caller returning `ZfSchemaResult`. Failed assignments
+and loads leave the destination unchanged. Release all rows before replacing
+a factory.
 
 ```cpp
-const ZfSchemaData &native = *ZfSchema<Config>::instance();
+const ZfVSchema &native = *ZfSchema<Config>::instance();
 ZfFactory factory;
 if (auto result = factory.assign(native); result.type()) return result;
-ZfSchemaData metadata;
+ZfVSchema metadata;
 if (auto result = metadata.assign(factory); result.type()) return result;
 ```
 
-Use the adapter's usual error checks for a reflected object. After a
-successful load, call `validate()` once on the destination. This step uses
-only the decoded fields. It consumes the pending data, resolves nested
-definitions, checks field and type indexes, and restores constants. Any
-conversions or defaults applied by the adapter have already taken effect.
-
-Only successful validation replaces the live schema. An unfinished factory
-accepts more fields after validation. A finished factory is ready to allocate
-tuples.
-
-For native text, `scanSchema()` checks that the input contains a complete
-object. Its result and the result of `validate()` are separate.
+For native text, `scanSchema()` checks the complete input, resolves the
+graph and installs the result in one operation.
 
 ```cpp
 ZtString<ZtStringHeapID<"App.Schema">> text;
 if (auto result = factory.printSchema(text); result.type()) return result;
 ZfFactory restored{MyHeap::alloc, MyHeap::free};
 if (auto result = restored.scanSchema(text); result.type()) return result;
-if (auto result = restored.validate(); result.type()) return result;
 ```
 
-`ZfSchemaData` reflects `enums`, `flags`, `udts`, `types`, `fields` and
-`finished` directly on the root object. Both `ZfVSchema` and `ZfFactory`
-inherit those fields. Each field must supply its type index explicitly,
-including index zero.
+For adapters, call `saveSchema()` once to collect a portable snapshot.
+The live descriptors in `data` contain pointers. The snapshot uses indexes
+and reflects `enums`, `flags`, `udts`, `types`, `fields` and `finished`.
+Each field must supply its type index explicitly, including index zero.
+
+Decode into a fresh `ZfSchemaData`. After checking the adapter result, pass
+ownership to `loadSchema()`. It resolves nested definitions, checks indexes,
+restores constants and publishes the views. An unfinished factory accepts
+more fields. A finished factory is ready to allocate tuples.
 
 ```cpp
-ZfVSchema view = *ZfSchema<Config>::instance();
-ZfJSON::save<>(std::cout, view);
-```
-
-The JSON scanner reports parse failures. Check the handler before loading,
-then check the schema's validation result before using the decoded metadata.
-
-```cpp
+ZmRef<ZfSchemaData> snapshot;
+if (auto result = factory.saveSchema(snapshot); result.type()) return result;
 ZtString<ZtStringHeapID<"App.JSON">> json;
-ZfJSON::save<>(json, factory);
+ZfJSON::save<>(json, *snapshot);
 auto parsed = ZfJSON::scan(json);
 auto &doc = parsed.p<1>();
 if (!doc || parsed.p<0>() != json.length() ||
@@ -216,17 +236,16 @@ if (!doc || parsed.p<0>() != json.length() ||
   return ZeEXCEPT(Error, "App", "invalid JSON");
 auto handler = ZfJSON::handler<ZfSchemaData>((*doc)[0]);
 if (!handler.valid) return ZeEXCEPT(Error, "App", "invalid JSON object");
-ZfSchemaData loaded;
-handler.load(loaded);
-if (auto result = loaded.validate(); result.type()) return result;
+ZmRef<ZfSchemaData> decoded = new ZfSchemaData{};
+handler.load(*decoded);
+if (auto result = factory.loadSchema(ZuMv(decoded)); result.type()) return result;
 ```
 
-For YAML, select the schema's JSON facet explicitly with
-`ZfYAML::save<ZuFacet::JSON>(text, view)` and
-`ZfYAML::handler<ZfFactory, ZuFacet::JSON>(node)`. Call `validate()` on
-the factory after loading. Fields without a precision omit `ndp`.
+For YAML, use `ZfYAML::save<ZuFacet::JSON>(text, *snapshot)` and
+`ZfYAML::handler<ZfSchemaData, ZuFacet::JSON>(node)` with the same
+snapshot and load sequence. Fields without a precision omit `ndp`.
 
-`ZfVSchema::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the
+`ZfSchemaData::UDT`, `Enum`, `Flags`, `Type` and `Field` derive from the
 corresponding runtime descriptors. `ZfStruct` describes their persistent
 fields. Each entry in `udts` carries its own ID and scan settings. The
 first reference to a child includes its `definition`. The `schema` field

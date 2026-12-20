@@ -12,7 +12,7 @@ still fills the tuple for each row, then Zdf reads the same fields back.
 `WriteSeries` would let a producer bind `ZfVSchema` column accessors once
 and submit successive batches without building a tuple for each row.
 Parquet is the first consumer. It follows the [conversion rules](conversions.md)
-even when Zarrow is absent. A future Arrow adapter can expose the same
+even when ZdfArrow is absent. A future Arrow adapter can expose the same
 native values to Zdf.
 
 ## Analysis
@@ -53,7 +53,7 @@ when the persisted field uses 128 bits. Neither adapter needs to pass
 a validity bitmap into `WriteSeries`.
 
 The [current Parquet loader](../../../zdf_pq/src/ZdfPq.cc#L248) reports
-lost precision and range together. Follow [Arrow's rescaling](../../../zarrow/src/ZarrowConvert.cc#L124)
+lost precision and range together. Follow [Arrow's rescaling](../../../zdf_arrow/src/ZdfArrowConvert.cc#L124)
 for values. We propose counting only overflow as a decimal conversion
 error. Truncation and underflow are successful conversions. Preserve
 the order and source coordinates of remaining diagnostics.
@@ -215,7 +215,7 @@ and [local save completion](../../../zdf_pq/README.md#load-and-save) distinct.
   advances for that row, on [append](../../../zdf/src/Zdf.cc#L521)
   and [insert](../../../zdf/src/Zdf.cc#L604).
 * **Proposed exclusions** include catalog or codec changes, transactional
-  rollback and implementing an [Arrow adapter](../../../zarrow/src/Zarrow.hh#L119)
+  rollback and implementing an [Arrow adapter](../../../zdf_arrow/src/ZdfArrow.hh#L119)
   in the first stage.
 
 ## Alternatives Weighed

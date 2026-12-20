@@ -16,7 +16,7 @@ only with the dictionary that assigned it.
 Cover standalone series and reflected dataframe fields, including native
 and runtime rows, bulk reads, history and live following, late insertion,
 retention and reopen. Keep Arrow interchange and Parquet import and
-export separate. The [Arrow discussion](../../zarrow/000_init/goal.md)
+export separate. The [Arrow discussion](../../zdf_arrow/000_init/goal.md)
 motivates this work. Zdf must be usable independently of Arrow.
 
 Data migration and backward compatibility are non-goals. Verify persistence

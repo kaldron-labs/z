@@ -36,23 +36,28 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   text and binary data during delivery. Delivery pins hold the backing
   blocks during copying. Deferred delivery owns independent bytes. [ZdfRead.hh:BatchFn] [ZdfRead.cc:FollowCtrl::append]
 
-- `WriteSeries` maps native vector fields to ordered destinations. The
-  writer refreshes views at admission and releases them before `done`.
-  Scalar and vector paths share conversion and staging. `Time` stores
-  signed durations, `DateTime` stores epoch-relative instants and
-  `Bool` stores zero or one. [Zdf.cc:DataFrame::Mapping] [Zdf.cc:DFWriter::prepare]
-- A writer owns its `DFWriteContext` through retry. A reader owns its
+- `WriteSeries` binds a native column slot to a destination and conversion
+  mode. Each admission refreshes typed spans over owned storage.
+  `Time` stores signed durations, `DateTime` stores epoch-relative instants
+  and `Bool` maps non-null bytes to zero or one. [Zdf.cc:DataFrame::Mapping]
+- Zdf, ZdfArrow and ZdfPq use `DFIOContext` for row progress, errors and
+  per-value adjustments. `+=` combines the four `SeriesIOContext` counters
+  and leaves row counts and the error unchanged.
+  [ZdfTypes.hh:DFIOContext]
+- A writer owns its `DFWriteContext` through stop. A reader owns its
   `DFReaderContext` through completion. A retained follower exposes
   cumulative counts and the logical resume offset.
   [ZdfTypes.hh:DFIOContext] [Zdf.hh:DFWriter] [ZdfRead.hh:FollowCtrl]
 
 ## Invariants
 
-- A failed attempt drains the component writers. Recovery validates
-  frame identity, version, layout and logical ends. A series already
-  at the original count plus one receives no duplicate edit. An
-  interrupted insert blocks joined reads through realignment.
-  [Zdf.cc:DataFrame::recover] [Zdf.cc:DFWriter::valid] [Zdf.cc:DFWriter::Insert]
+- A failed bulk writer rejects further submissions. On positional replay
+  each series appends from its own logical end. A partial insert requires
+  operational repair before joined reads. [Zdf.cc:DFWriter::position]
+- Scalar and bulk writes and inserts lead with the indexed timestamp
+  or, in its absence, the first indexed series. All other series retain
+  declaration order. Frame followers use the last write in this order
+  as the completion boundary. [Zdf.cc:DataFrame::indexSeries] [Zdf.hh:DataFrame::writeIndex] [ZdfRead.cc:FollowCtrl::end]
 - Series append delivery can precede tuple acceptance. A frame follower
   receives only completed appends. Historical insertions change live
   positions without producing appends. Historical joins validate
@@ -123,7 +128,14 @@ Runtime dataframes and compressed field series backed by Zdb tables, with histor
   current delivery's storage.
   A failure during append stops the writer and leaves earlier series advanced.
   [ZdfCompress.hh:IntEncoder_::write] [ZdfSeries.hh:Series::write_notify] [Zdf.cc:DFWriter::write]
-- Rollover/stop save block header and payload rows in separate nested callbacks, then unpin payload and notify the writer. These callbacks do not establish a cross-row durable transaction guarantee. [ZdfSeries.hh:Series::saveBlk] [ZdfSeries.hh:Series::savedBlk]
+- The block index retains a cached payload until matching eviction.
+  Rollover and stop submit one-shot header and payload sagas. Zdb
+  compensates an isolated header commit on recovery. The live completion
+  owner releases its pin on the series shard, including callback disposal.
+  A writer with overlapping saves shares stop ownership with the callbacks.
+  The last release completes stop so earlier failures remain observable even
+  when the tail settles first. Edits continue immediately after sealing.
+  [ZdfSeries.hh:Series::saveBlk] [ZdfSeries.cc:BlockSave]
 - Reader stop releases pins and registration and schedules completion.
   Purge advances the in-memory head after the metadata commit. A rejected
   update preserves the old head. An aborted metadata row requires releasing

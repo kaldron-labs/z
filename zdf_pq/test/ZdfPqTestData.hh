@@ -23,7 +23,7 @@ namespace ZdfPqTest {
 enum {
   Good, Repeated, BadCodec, BadDictionary, BadLevels, BadCompression, BadEncoding,
   BadFooter, BeforeEpoch, NullTime, VaryingText, Mixed, BadSnappy, ShortSnappy, WrongPrefix,
-  LateTime, StopFailure, Alternating, Growing, Numeric, Legacy, BadIndex, FirstIndex,
+  StopFailure, Alternating, Growing, Numeric, Legacy, BadIndex, FirstIndex,
   BadLength, BadWidth, ShortRun,
   NoDictionary, LateDictionary, DuplicateDictionary, LongRun
 };
@@ -129,8 +129,7 @@ inline Bytes values(unsigned field, unsigned group, unsigned first, unsigned cou
       case Time:
 	if (group || row != 1 || fault != NullTime)
 	  word(bytes, (!group && row == 1 && fault == BeforeEpoch) ?
-	    EpochNs - 1 : !group && !row &&
-	      (fault == LateTime || fault == StopFailure) ? EpochNs + 2 :
+	    EpochNs - 1 : !group && !row && fault == StopFailure ? EpochNs + 2 :
 	    timestamp(group, row), 8);
 	break;
       case Price: decimal(bytes, Prices[row]); break;

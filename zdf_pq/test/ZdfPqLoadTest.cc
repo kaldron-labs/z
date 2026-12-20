@@ -25,7 +25,7 @@ using namespace ZuTestUtil;
 using namespace ZdfPqTest;
 
 class Fixture {
-  class DB : public ZmHeap<DB>, public Zdb {
+  class DB : public ZmHeap<DB>, public ZdbSagaDB {
   friend inline ZuStringT<"ZdfPqTest.DB"> ZmHeapID(DB *);
 
   public:
@@ -53,6 +53,9 @@ public:
       }
     }, zdftest::testStore({}));
     m_store.init(m_db, limits, Zi::Path{getenv("ZDF_LIBDIR")});
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    m_db->sagas(ZuMv(defs));
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start())) return false;
     m_ready.wait();
     return !m_failed && ZmBlock<bool>{}([this](auto done) {
@@ -82,7 +85,7 @@ public:
 
 private:
   ZuPtr<ZiMultiplex>	m_mx;
-  ZmRef<Zdb>		m_db;
+  ZmRef<ZdbSagaDB>	m_db;
   Zdf::Store		m_store;
   ZmSemaphore		m_ready;
   ZmAtomic<unsigned>	m_failed{0};
@@ -99,7 +102,7 @@ struct FrameValues {
 };
 
 static void checkFrame(
-  Zdf::Store &store, unsigned group, Zdf::FrameString ns, bool late)
+  Zdf::Store &store, unsigned group, Zdf::FrameString ns)
 {
   using namespace Zdf;
   ZuTestScopeRT(checkFrame);
@@ -128,7 +131,8 @@ static void checkFrame(
       if (frame->count() != Rows) { done(false); return; }
       frame->read(0, selection, [done](const DFReaderContext &result) mutable {
 	done(!result.error.type() && result.inRows == Rows && result.outRows == Rows &&
-	  result.next == Rows && !result.overflows && !result.underflows && !result.roundings);
+	  result.next == Rows && !result.rounded && !result.clamped &&
+	  !result.nulled && !result.zeroed);
       });
     });
   });
@@ -137,23 +141,22 @@ static void checkFrame(
   if (!filled) return;
   auto bits = [](double value) { return ZuPun<double, uint64_t>(value).out; };
   for (unsigned row = 0; row < Rows; ++row) {
-    unsigned source = late && !group && row < 2 ? 1 - row : row;
-    unsigned time = late && !group && !source ? 2 : group * Rows + source;
+    unsigned time = group * Rows + row;
     ZuCheckRT(values.timestamps[row] == TimeSeries::decimalOffset(time));
-    auto count = source == 2 || Counts[source] == INT64_MIN ?
-      ZuCmp<int128_t>::null() : int128_t(Counts[source]);
+    auto count = row == 2 || Counts[row] == INT64_MIN ?
+      ZuCmp<int128_t>::null() : int128_t(Counts[row]);
     ZuCheckRT(values.counts[row] == count);
-    if (!source || source == 3) {
-      ZuCheckRT(values.prices[row] == ZuDecimal{source ? "-123.45" : "123.45"});
+    if (!row || row == 3) {
+      ZuCheckRT(values.prices[row] == ZuDecimal{row ? "-123.45" : "123.45"});
     } else {
       ZuCheckRT(!*values.prices[row]);
     }
-    if (source == 2) {
+    if (row == 2) {
       ZuCheckRT(!*values.fractions[row]);
     } else {
-      ZuCheckRT(values.fractions[row].value == (source == 3 ? -1 : 1));
+      ZuCheckRT(values.fractions[row].value == (row == 3 ? -1 : 1));
     }
-    if (source < 2) ZuCheckRT(bits(values.signals[row]) == SignalBits[source]);
+    if (row < 2) ZuCheckRT(bits(values.signals[row]) == SignalBits[row]);
   }
   ZuCheckRT(ZuNull(values.signals[2]) && ZuNull(values.signals[3]));
 }
@@ -172,7 +175,7 @@ static void convert(
     .nameSpace = ns, .version = {1, 0, 0}, .id = "symbol", .time = "timestamp",
     .diagnostic = [&magnitude, &fraction, &unexpected](const ZdfPq::LoadIssue &issue) {
       if (issue.row != 1 || issue.group != magnitude || issue.key.name != symbol(issue.group) ||
-	  issue.writer.type() || !issue.event)
+	  !issue.event)
 	++unexpected;
       else if (issue.field == "price")
 	++magnitude;
@@ -190,12 +193,12 @@ static void convert(
   ZuCheckRT(report.rowsSubmitted == Rows * Groups && report.rowsCompleted == Rows * Groups);
   ZuCheckRT(!report.io.error.type() && report.io.inRows == Rows * Groups &&
     report.io.outRows == Rows * Groups);
-  ZuCheckRT(report.io.overflows == Groups && report.io.roundings == Groups &&
-    !report.io.underflows);
+  ZuCheckRT(report.io.nulled == Groups && report.io.rounded == Groups &&
+    !report.io.zeroed && !report.io.clamped);
   ZuCheckRT(report.conversionErrors == Groups);
   ZuCheckRT(magnitude == Groups && !fraction && !unexpected);
   for (unsigned group = 0; group < Groups; ++group)
-    ZuTestCallRT(checkFrame, store, group, ns, false);
+    ZuTestCallRT(checkFrame, store, group, ns);
 }
 
 static void timeFailure(
@@ -211,11 +214,16 @@ static void timeFailure(
       .nameSpace = name, .version = {1, 0, 0}, .id = "symbol", .time = "timestamp"
     }, done);
   });
+  if (fault == BeforeEpoch) {
+    ZuCheckRT(!report.io.error.type() && report.io.clamped == 1);
+    ZuCheckRT(report.io.outRows == Rows * Groups);
+    return;
+  }
   ZuCheckRT(report.io.error.type() && report.io.inRows == Rows * Groups &&
-    report.io.outRows == 1);
+    !report.io.outRows);
   ZuCheckRT(!!report.issue.event && report.issue.group == 0 && report.issue.row == 1);
   ZuCheckRT(report.issue.field == "timestamp");
-  ZuCheckRT(report.rowsSubmitted == 1 && report.rowsCompleted == 1);
+  ZuCheckRT(report.rowsSubmitted == 2 && !report.rowsCompleted);
   auto later = ZmBlock<ZmRef<DataFrame>>{}([&store, &name](auto done) {
     store.openDF({name, "MSFT"}, done);
   });
@@ -231,22 +239,23 @@ static void decodeFailure(Zdf::Store &store, const Zi::Path &path, int fault)
   ZmAtomic<unsigned> diagnostics{0};
   auto report = ZmBlock<ZdfPq::LoadReport>{}([&store, &path, &diagnostics, fault](auto done) {
     ZdfPq::LoadOptions options{
-      .nameSpace = fault == BadIndex ? "deferred" : "immediate",
+      .nameSpace = fault == BadIndex ? "bad_index" : "first_index",
       .version = {1, 0, 0}, .id = "symbol", .time = "timestamp",
       .diagnostic = [&diagnostics](const ZdfPq::LoadIssue &issue) {
 	if (issue.field == "price" && issue.key.name == "AAPL" &&
-	    !issue.group && issue.row == 1 && !issue.writer.type()) ++diagnostics;
+	    !issue.group && issue.row == 1) ++diagnostics;
       }
     };
     ZdfPq::load(path, store, ZuMv(options), done);
   });
+  auto accepted = unsigned(fault == FirstIndex);
   ZuCheckRT(report.io.error.type() && report.io.inRows == Rows * Groups &&
-    report.io.outRows == 1);
-  ZuCheckRT(report.rowsSubmitted == 1 && report.rowsCompleted == 1);
-  ZuCheckRT(report.issue.group == 0 && report.issue.row == 1 && report.issue.key.name == "AAPL");
-  ZuCheckRT(report.issue.field == "trade_count" && !report.issue.writer.type());
-  ZuCheckRT(diagnostics == 1 && report.conversionErrors == 1 && report.io.overflows == 1 &&
-    report.io.roundings == 1 && !report.io.underflows);
+    report.io.outRows == accepted);
+  ZuCheckRT(report.rowsSubmitted == accepted && report.rowsCompleted == accepted);
+  ZuCheckRT(report.issue.group == 0 && report.issue.row == 1 && !report.issue.key.name);
+  ZuCheckRT(report.issue.field == "trade_count");
+  ZuCheckRT(!diagnostics && !report.conversionErrors && !report.io.nulled &&
+    !report.io.rounded && !report.io.zeroed && !report.io.clamped);
 }
 
 static void corruptSnappy(
@@ -265,7 +274,7 @@ static void corruptSnappy(
   });
   ZuCheckRT(!!report.issue.event && report.issue.field == "signal");
   ZuCheckRT(report.io.error.type() && report.io.inRows == Rows * Groups &&
-    report.io.outRows == 2 && report.io.overflows == 1 && report.io.roundings == 1);
+    report.io.outRows == 2 && report.io.nulled == 1 && report.io.rounded == 1);
   ZuCheckRT(report.issue.group == 0 && report.issue.row == 2);
   ZuCheckRT(report.rowsSubmitted == 2 && report.rowsCompleted == 2);
 }
@@ -309,9 +318,11 @@ static void rejectVaryingText(Zdf::Store &store, const Zi::Path &path)
     });
     ZuCheckRT(frame);
     if (!frame) continue;
-    for (ExportMode::T mode : {ExportMode::Clamp, ExportMode::Null}) {
+    for (ConvMode::T mode : {ConvMode::Clamp, ConvMode::Null}) {
       auto saved = ZmBlock<DFIOContext>{}([&store, &path, &frame, mode](auto done) {
-	ZdfPq::save(path, store, frame->key(), mode, done);
+	ZdfPq::ConvModes modes;
+	modes.push(mode);
+	ZdfPq::save(path, store, frame->key(), ZuMv(modes), done);
       });
       ZuCheckRT(saved.error.is<ZeException>());
       if (saved.error.is<ZeException>()) {
@@ -338,20 +349,19 @@ static void explicitEpoch(Zdf::Store &store, const Zi::Path &path)
     }, done);
   });
   ZuCheckRT(!report.issue.event, log_(report.issue.event));
-  ZuCheckRT(report.rowsCompleted == Rows * Groups);
+  ZuCheckRT(report.rowsCompleted == Rows * Groups && !report.io.clamped);
 }
 
 #ifdef Zdf_TEST
 static ZdfPq::LoadReport interrupted(
   Zdf::Store &store, const Zi::Path &path, const Zdf::FrameString &ns,
-  ZdfPq::LoadIssue issue, Zdf::SeriesIndex series, unsigned skip, bool stop = false)
+  Zdf::SeriesIndex series, bool stop = false)
 {
   using namespace Zdf;
   auto shard = store.shard({ns, "AAPL"});
   TestState state;
   state.failStop = stop;
   state.failWrite = series;
-  state.skipWrites = skip;
   // @z{push; disable: escaping_callback_borrow}
   ZmBlock<>{}([&store, shard, &state](auto done) {
     store.run(shard, [&state, done]() mutable {
@@ -362,7 +372,7 @@ static ZdfPq::LoadReport interrupted(
   ZdfPq::LoadOptions options{
     .nameSpace = ns, .version = {1, 0, 0}, .id = "symbol", .time = "timestamp"
   };
-  if (issue.writer.type()) options.restart = ZuMv(issue);
+  options.positions.push(ZdfPq::LoadPosition{{ns, "AAPL"}, 0});
   auto report = ZmBlock<ZdfPq::LoadReport>{}([&path, &store, &options](auto done) {
     ZdfPq::load(path, store, ZuMv(options), done);
   });
@@ -380,72 +390,57 @@ static void failures(Zdf::Store &store, const Zi::Path &path)
 {
   using namespace Zdf;
   ZuTestScopeRT(failures);
-  auto written = writeFixture(path, BadIndex);
+  auto written = writeFixture(path, FirstIndex);
   ZuCheckRT(written);
   if (!written) return;
-  auto report = interrupted(store, path, "early_writer", {}, 1, 0);
+  auto report = interrupted(store, path, "early_writer", 1);
   ZuCheckRT(report.io.error.type() && !report.io.outRows && report.rowsSubmitted == 1);
-  ZuCheckRT(report.issue.row == 0 && report.issue.writer.type());
-  ZuCheckRT(!report.io.overflows && !report.io.roundings && !report.conversionErrors);
+  ZuCheckRT(report.issue.row == 0 && report.issue.field);
+  ZuCheckRT(!report.io.nulled && !report.io.rounded && !report.conversionErrors);
 
   written = writeFixture(path, StopFailure);
   ZuCheckRT(written);
   if (!written) return;
-  report = interrupted(store, path, "late_stop", {}, NoSeries, 0, true);
+  report = interrupted(store, path, "late_stop", NoSeries, true);
   ZuCheckRT(report.io.error.type() && report.io.outRows == 3);
   ZuCheckRT(report.rowsSubmitted == 3 && report.rowsCompleted == 2);
-  ZuCheckRT(report.issue.group == 0 && report.issue.row == 2 && !report.issue.writer.type());
-  ZuCheckRT(report.io.overflows == 1 && report.io.roundings == 1 &&
+  ZuCheckRT(report.issue.group == unsigned(-1) && report.issue.row == MaxOffset);
+  ZuCheckRT(report.io.nulled == 1 && report.io.rounded == 1 &&
     report.conversionErrors == 1);
 }
 
-static void restart(
-  Zdf::Store &store, const Zi::Path &path, Zdf::FrameString ns, bool late)
+static void replay(Zdf::Store &store, const Zi::Path &path)
 {
   using namespace Zdf;
-  ZuTestScopeRT(restart);
-  bool written = writeFixture(path, late ? LateTime : Good);
-  ZuCheckRT(written);
-  if (!written) return;
-  auto first = interrupted(store, path, ns, {}, 2, 1);
-  ZuCheckRT(first.io.error.type() && first.io.inRows == Rows * Groups && first.io.outRows == 1);
-  ZuCheckRT(first.rowsSubmitted == 2 && first.rowsCompleted == 1);
-  ZuCheckRT(first.issue.group == 0 && first.issue.row == 1 && first.issue.path == path);
-  ZuCheckRT(first.issue.writer.type());
-  if (!first.issue.writer.type()) return;
-  const auto &saved = first.issue.writer.p<DFWriteContext>();
-  ZuCheckRT(saved.preRows == 1 && saved.rank == (late ? 0 : 1));
-  ZuCheckRT(saved.partial && saved.retryable && saved.series == 2);
-  for (unsigned i = 0; i < 6; ++i) {
-    auto bad = first.issue;
-    auto &context = bad.writer.p<DFWriteContext>();
-    switch (i) {
-      case 0: bad.path = {}; break;
-      case 1: bad.row = Rows; break;
-      case 2: bad.group = Groups; break;
-      case 3: bad.key.name = "wrong"; break;
-      case 4: context.version = {2, 0, 0}; break;
-      case 5: context.layout[0].name = "wrong"; break;
-    }
-    auto failed = interrupted(store, path, ns, ZuMv(bad), NoSeries, 0);
-    ZuCheckRT(failed.io.error.type() && !failed.io.outRows && !failed.rowsSubmitted);
+  ZuTestScopeRT(replay);
+  ZuCheckRT(writeFixture(path, Good));
+  ZdfPq::Test::Probe probe{ZdfPq::Test::Bulk, false};
+  auto run = [&store, &path, &probe](unsigned n, unsigned modes, bool invalid = false) {
+    ZdfPq::LoadOptions options{
+      .nameSpace = "replay", .version = {1, 0, 0}, .id = "symbol", .time = "timestamp"
+    };
+    for (unsigned i = 0; i < n; ++i)
+      options.positions.push(ZdfPq::LoadPosition{{"replay", symbol(i % Groups)}, 0});
+    for (unsigned i = 0; i < modes; ++i)
+      options.modes.push(invalid ? ConvMode::N : i & 1 ? ConvMode::Clamp : ConvMode::Null);
+    probe = {ZdfPq::Test::Bulk, false};
+    return ZmBlock<ZdfPq::LoadReport>{}([&path, &store, &options, &probe](auto done) {
+      ZdfPq::Test::measure(path, store, ZuMv(options), probe, done);
+    });
+  };
+  for (auto report : {run(3, 0), run(0, 1), run(0, Fields, true)}) {
+    ZuCheckRT(report.io.error.type() && !report.io.outRows && !report.rowsSubmitted);
   }
-  auto again = interrupted(store, path, ns, first.issue, 3, 0);
-  ZuCheckRT(again.io.error.type() && again.io.inRows == Rows * Groups - 1 && !again.io.outRows);
-  ZuCheckRT(again.issue.group == 0 && again.issue.row == 1 && again.issue.writer.type());
-  if (!again.issue.writer.type()) return;
-  const auto &retried = again.issue.writer.p<DFWriteContext>();
-  ZuCheckRT(retried.rank == saved.rank && retried.preRows == saved.preRows);
-  ZuCheckRT(retried.series == 3 && retried.partial && retried.retryable);
-  auto result = interrupted(store, path, ns, ZuMv(again.issue), NoSeries, 0);
-  ZuCheckRT(!result.io.error.type(), log_(result.issue.event));
-  if (result.io.error.type()) return;
-  ZuCheckRT(result.io.inRows == Rows * Groups - 1 && result.io.outRows == result.io.inRows);
-  ZuCheckRT(result.rowsSubmitted == result.io.outRows &&
-    result.rowsCompleted == result.io.outRows);
-  ZuCheckRT(result.io.overflows == Groups && result.io.roundings == Groups);
-  for (unsigned group = 0; group < Groups; ++group)
-    ZuTestCallRT(checkFrame, store, group, ns, late);
+  for (unsigned n : {0U, 1U, 2U}) {
+    auto result = run(n, Fields);
+    ZuCheckRT(!result.io.error.type(), log_(result.issue.event));
+    ZuCheckRT(result.io.inRows == Rows * Groups && result.io.outRows == result.io.inRows);
+    ZuCheckRT(result.rowsSubmitted == (Groups - n) * Rows);
+    ZuCheckRT(result.rowsCompleted == result.rowsSubmitted);
+    ZuCheckRT(probe.positions == n && probe.lookups == Groups && probe.defaults == Groups - n);
+    if (!n) for (unsigned group = 0; group < Groups; ++group)
+      ZuTestCallRT(checkFrame, store, group, Zdf::FrameString{"replay"});
+  }
 }
 #endif
 
@@ -465,8 +460,8 @@ static void constants(Zdf::Store &store, const Zi::Path &path)
   ZuCheckRT(report.io.error.type() && report.io.outRows == 2);
   ZuCheckRT(report.rowsSubmitted == 2 && report.rowsCompleted == 2);
   ZuCheckRT(report.issue.group == 0 && report.issue.row == 2 && report.issue.key.name == "AAPL");
-  ZuCheckRT(report.issue.field == "signal" && !report.issue.writer.type());
-  ZuCheckRT(report.io.overflows == 1 && report.io.roundings == 1 &&
+  ZuCheckRT(report.issue.field == "signal");
+  ZuCheckRT(report.io.nulled == 1 && report.io.rounded == 1 &&
     report.conversionErrors == 1);
 }
 
@@ -585,6 +580,13 @@ static void measure(Zdf::Store &store, const Zi::Path &path)
       ZuCheckRT(probe.delivered == (follow ? BenchRows - (late ? BenchRows/32 : 0) : 0));
       ZuCheckRT(probe.samples == BenchRows/32);
       ZuCheckRT(probe.turnCount == BenchRows/32 - 1);
+      if (mode == Test::Bulk) {
+	ZuCheckRT(state.counts.bindings == width && !state.counts.getters && !probe.copies);
+	if (!late) {
+	  ZuCheckRT(state.counts.appendCalls == (BenchRows/ZdfPq::BatchRows) * width);
+	  ZuCheckRT(state.counts.appendValues == BenchRows * width);
+	}
+      }
       if (!probe.samples || !probe.turnCount) continue;
       auto frame = ZmBlock<ZmRef<DataFrame>>{}([&store, &key](auto done) {
 	store.openDF(key, done);
@@ -618,8 +620,8 @@ static void measure(Zdf::Store &store, const Zi::Path &path)
 	" ns/row=", elapsed/BenchRows, " batch-p99-ns=", probe.batches[(probe.samples*99-1)/100],
 	" turn-p99-ns=", probe.turns[(probe.turnCount * 99 - 1)/100],
 	" bindings=", state.counts.bindings, " getters=", state.counts.getters,
-	" tuple-copies=", probe.copies, " source_bytes=", bytes,
-	" source_allocations=", width + 2);
+	" tuple-copies=", probe.copies, " page_and_block_bytes=", bytes,
+	" append_calls=", state.counts.appendCalls);
     }
   }
 }
@@ -651,8 +653,7 @@ static void exercise()
 #ifdef Zdf_TEST
       if (getenv("ZDF_PQ_BENCH")) ZuTestCallRT(measure, fixture.store(), path);
       ZuTestCallRT(failures, fixture.store(), path);
-      ZuTestCallRT(restart, fixture.store(), path, Zdf::FrameString{"retry_append"}, false);
-      ZuTestCallRT(restart, fixture.store(), path, Zdf::FrameString{"retry_insert"}, true);
+      ZuTestCallRT(replay, fixture.store(), path);
 #endif
       ZuTestCallRT(decodeFailure, fixture.store(), path, BadIndex);
       ZuTestCallRT(decodeFailure, fixture.store(), path, FirstIndex);

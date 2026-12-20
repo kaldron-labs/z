@@ -20,7 +20,8 @@ readers, and statistics over Zdb storage.
   predictors. Wait for creation before reopening the name.
   [src/ZdfStore.cc:Store::Open] [src/ZdfStore.hh:Store::openSeries]
 - `Store::dbCf` registers eight tables and returns the `DictLimits` passed
-  to `Store::init`. Open standalone labels with `openSymSeries` or declare
+  to `Store::init`. Register the eight block saves with `Store::addSagas`
+  before starting `ZdbSagaDB`. Open standalone labels with `openSymSeries` or declare
   a `String` series field in any key. An unkeyed `String` series stores
   direct text. A `Bytes` series stores direct binary. All three reject
   `Index`, `Delta` and `Delta2`. [src/ZdfString.hh:StringSeries]
@@ -52,16 +53,13 @@ readers, and statistics over Zdb storage.
   the logical head while leaving the physical block rows in storage.
   [src/ZdfRead.cc:DataFrame::readBy] [src/ZdfSeries.hh:Series::purge]
 
-- `WriteSeries` pairs source vector slots with destination series. A frame
-  writer borrows a finished schema through stop and input views through
-  submission completion. It exposes cumulative dispatch and local save
-  counts independently of the current operation's accepted prefix.
-  [src/Zdf.hh:DFWriter] [src/ZdfTypes.hh:DFWriteContext]
-- A partial insert requires repair before joined reads. A retry uses the
-  saved rank and each logical end. Callers keep other writers away and
-  resubmit the unaccepted suffix. Uninterrupted live readers skip
-  historical insertions. Fresh reads include them.
-  [src/Zdf.cc:DFWriter::retry] [src/Zdf.cc:DataFrame::recover]
+- `WriteSeries` binds physical slots in a borrowed `ZfVBatch` layout to
+  destination series and conversion modes. The writer retains input columns
+  through use and releases them before completion. Reads publish a common
+  prefix into owned spans in frame order. [src/Zdf.hh:DFWriter] [src/ZdfRead.cc:ReadJoin]
+- Replay a known positional append at its original destination after recovery.
+  Each series skips its covered prefix. Unequal ends block joined reads.
+  Interrupted edits require operational repair. [src/ZdfTypes.hh:DFWriteContext]
 - `DFIOContext` carries conversion counts, row progress and the first
   error. The bulk reader owns `DFReaderContext` with its next undelivered
   offset. Direct payloads and concurrent fills share shard limits.

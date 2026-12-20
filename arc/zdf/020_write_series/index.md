@@ -9,8 +9,8 @@ The [conversion rules](conversions.md) map external values to Z fields
 and Z fields to Zdf series. The [range rule for all Zdf exports](conversions.md#range-handling-for-all-zdf-exports)
 defines the runtime choice of `Clamp` or `Null`. Bulk reads, writes and
 adapters share [`Zdf::DFIOContext`](conversions.md#shared-operation-context)
-for `overflows`, `underflows`, `roundings`, `inRows`, `outRows` and
-`error`. [`Zdf::DFReaderContext`](plan.md#bulk-reader-context)
+for `inRows`, `outRows` and `error`. It inherits `rounded`, `clamped`,
+`nulled` and `zeroed` from `Zdf::SeriesIOContext`. [`Zdf::DFReaderContext`](plan.md#bulk-reader-context)
 adds the logical resume offset `next`. The dataframe writer owns a
 [`Zdf::DFWriteContext`](plan.md#bulk-write-context)
 that extends `DFIOContext` with retry coordinates and failure details. The

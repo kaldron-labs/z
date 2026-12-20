@@ -1,3 +1,5 @@
+import { cppText } from './source';
+
 const records = /^(?:class|struct|union)_specifier$/;
 const field = (node, role) => node?.children.find(n => n.field === role);
 const bases = node => node.children.find(n => n.kind === 'base_class_clause')?.children
@@ -16,9 +18,38 @@ function typeName(type) {
   return depth === 0 && /^(?:::)?\w+(?:::\w+)*$/.test(name) ? name : undefined;
 }
 
-export function scope(node, text) {
+// An export macro can make Tree-sitter end a record at an inner constructor
+// and attach subsequent members to its parent. Recover only those siblings
+// inside the original braces. Ignore braces in comments and literals.
+function recoveredOwners(nodes, text) {
+  const owners = new Map();
+  let masked;
+  for (const node of nodes) {
+    if (node.kind !== 'declaration' || !node.damaged || !records.test(field(node, 'type')?.kind)) continue;
+    const match = /^(?:class|struct)\s+Z\w+API\s+(\w+)\s*:/.exec(text(node));
+    if (!match) continue;
+    masked ??= cppText(text({ start: 0, end: nodes[0].end })).masked;
+    const open = masked.indexOf('{', node.start + match[0].length);
+    if (open < 0 || open >= node.end) continue;
+    let depth = 1;
+    let end = open + 1;
+    for (; end < masked.length && depth; ++end) {
+      if (masked[end] === '{') depth++;
+      else if (masked[end] === '}') depth--;
+    }
+    if (depth || end <= node.end || !/^\s*;/.test(masked.slice(end))) continue;
+    for (const sibling of node.parent.children) {
+      if (sibling.start >= end) break;
+      if (sibling.start >= node.end) owners.set(sibling, match[1]);
+    }
+  }
+  return owners;
+}
+
+export function scope(node, text, owners) {
   const parts = [];
-  for (let p = node.parent; p; p = p.parent) {
+  for (let child = node, p = child.parent; p; child = p, p = p.parent) {
+    if (owners?.has(child)) parts.unshift(owners.get(child));
     if (records.test(p.kind) || p.kind === 'namespace_definition') {
       const name = text(field(p, 'name'));
       parts.unshift(name || '$' + p.start);
@@ -49,13 +80,14 @@ function parameters(node, text) {
   return names;
 }
 
-export function inheritanceFacts(file, nodes, text, location, guard, local = false) {
+export function inheritanceFacts(file, nodes, text, location, guard, local = false,
+  owners = recoveredOwners(nodes, text)) {
   const facts = [];
   for (const node of nodes) {
     if (!(records.test(node.kind) && field(node, 'body')) && !/^(?:alias_declaration|type_definition)$/.test(node.kind)) continue;
     const name = typeName(text(field(node, 'name') ?? field(node, 'declarator')));
     if (!name) continue;
-    const owner = scope(node, text);
+    const owner = scope(node, text, owners);
     const branches = arms(node, guard);
     if (!local && (owner.includes('$') || branches.length)) continue;
     const types = records.test(node.kind) ? bases(node).map(text) : [text(field(node, 'type'))];
@@ -83,7 +115,8 @@ export function inspectBaseOrder(context, file, nodes, facts, inMacro) {
   const text = node => node ? source.slice(node.start, node.end) : '';
   const location = context.location;
   // The include guard does not restrict lexical visibility within this file.
-  const local = inheritanceFacts(file, nodes, text, location, undefined, true);
+  const owners = recoveredOwners(nodes, text);
+  const local = inheritanceFacts(file, nodes, text, location, undefined, true, owners);
   const symbols = new Map();
   for (const fact of [...facts.filter(f => f.kind === 'base_type' && f.site.file !== file), ...local]) {
     const list = symbols.get(fact.name) ?? [];
@@ -123,7 +156,7 @@ export function inspectBaseOrder(context, file, nodes, facts, inMacro) {
     if (!records.test(node.kind) || inMacro(node.start)) continue;
     const list = bases(node);
     if (list.length < 2) continue;
-    const owner = scope(node, text);
+    const owner = scope(node, text, owners);
     const entries = list.map(base => ({ base, ...classify(text(base), owner, node, parameters(node, text)) }));
     const sorted = entries.toSorted((a, b) => a.rank - b.rank);
     if (entries.every((entry, i) => entry === sorted[i])) continue;

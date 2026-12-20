@@ -35,7 +35,7 @@ auto wait(L run) {
   });
 }
 
-class DB : public ZmHeap<DB>, public Zdb {
+class DB : public ZmHeap<DB>, public ZdbSagaDB {
 friend inline ZuStringT<"ZdfExample.DB"> ZmHeapID(DB *);
 
 public:
@@ -72,6 +72,9 @@ public:
       .downFn = [](Zdb *db, bool) { static_cast<DB *>(db)->inactive(); }
     }, new ZdbMem::Store{});
     m_store.init(m_db, limits);
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    m_db->sagas(ZuMv(defs));
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start()))
       throw ZeEXCEPT(Error, "Zdf", "unable to start the example store");
     m_db->waitActive();

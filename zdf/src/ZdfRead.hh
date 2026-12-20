@@ -22,6 +22,7 @@
 #include <zof/ZmPolymorph.hh>
 #include <zof/ZmRef.hh>
 #include <zof/ZtArray.hh>
+#include <zof/ZfArray.hh>
 #include <zof/ZfTuple.hh>
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfString.hh>
@@ -31,36 +32,78 @@ namespace Zdf {
 class DataFrame;
 class FollowCtrl;
 
+template <typename T>
+bool readInteger(int128_t value, T &integer)
+{
+  if (ZuNull(value)) integer = ZuCmp<T>::null();
+  else {
+    if constexpr (ZuIsSame<T, uint128_t>{}) {
+      if (value < 0) return false;
+    } else if (value < int128_t(ZuCmp<T>::minimum()) ||
+               value > int128_t(ZuCmp<T>::maximum()))
+      return false;
+    integer = T(value);
+  }
+  return true;
+}
+
 using SeriesValue = ZuUnion<ZuDecimal, double, int128_t, ZuCSpan, ZuBSpan>;
 using SeriesBuffer = ZuUnion<
   ZuSpan<ZuDecimal>, ZuSpan<double>, ZuSpan<int128_t>,
   ZuSpan<ZuCSpan>, ZuSpan<ZuBSpan>>;
 using ReadSeries = ZuTuple<SeriesIndex, SeriesBuffer>;
-using DFReadDoneFn = ZmFn<
-  void(const DFReaderContext &), ZmFnHeapID<"Zdf.Frame.ReadDoneFn">>;
+using DFReadFn = ZmFn<
+  void(const DFReaderContext &), ZmFnHeapID<"Zdf.Frame.ReadFn">>;
 using ReadDoneFn = Reader<DecimalDecoder>::ReadDoneFn;
 
-// Bind repeated destinations to the first selection of their direct series.
-class DirectSelection {
-friend struct ReadJoin;
-friend class FollowCtrl;
-public:
-  void init(const DataFrame &frame, ZuSpan<const ReadSeries> selection);
-  unsigned runs() const { return m_runs; }
-  bool operator !() const { return !m_runs; }
-  ZuOpBool
-  unsigned primary(unsigned i) const { return m_entries[i].primary; }
-  unsigned slot(unsigned i) const { return m_entries[i].slot; }
-
-private:
-  struct Entry {
-    unsigned		  primary;
-    unsigned		  slot;
+// Bind physical access once. Cursors can then change blocks or restart
+// without dispatching on the series or destination representation.
+struct ReadSource {
+  struct State {
+    Offset		  inserted;
+    Offset		  head;
+    Offset		  count;
+    bool		  editing;
   };
-  using Entries = ZtArray<Entry, ZtArrayHeapID<"Zdf.Read.DirectEntries">>;
-  Entries		m_entries;
-  unsigned		m_runs = 0;
+  using Inspect = State (*)(const void *, ReadJoin *);
+
+  const void		*series;
+  Inspect		inspect;
+
+  State state(ReadJoin *join = nullptr) const { return inspect(series, join); }
+  Offset retained(Offset start) const {
+    auto n = state().head;
+    return n ? start + n : 0;
+  }
+  Offset end(Offset start) const {
+    auto n = state().count;
+    return n < MaxOffset - start ? start + n : MaxOffset;
+  }
 };
+
+struct ReadLookup : public ReadSource {
+  using Done = ZmFn<void(Offset, LocateResult), ZmFnHeapID<"Zdf.Frame.LocateFn">>;
+  using Search = void (*)(const void *, Offset, Offset, Offset, SeriesValue, Done);
+
+  Search	search;
+};
+
+struct ReadColumn : public ReadSource {
+  using Fill = void (*)(ReadJoin &, unsigned);
+  using Store = void (*)(void *, Offset, const SeriesValue &);
+  using Publish = void (*)(ZfVArray &, Offset);
+
+  SeriesIndex		index;
+  unsigned		primary;
+  unsigned		slot = NoSeries;
+  void			*data;
+  Offset		capacity;
+  Fill			fill = nullptr;
+  Store			store = nullptr;
+  Publish		publish = nullptr;
+  ZmRef<ZfVArray>	column;
+};
+using ReadColumns = ZtArray<ReadColumn, ZtArrayHeapID<"Zdf.Read.Columns">>;
 
 class DeliveryRuns {
 public:
@@ -172,6 +215,7 @@ using BatchFn = ZmFn<void(FollowCtrl &, ReadRange), ZmFnHeapID<"Zdf.BatchFn">>;
 // Control operations and callbacks execute on the dataframe's shard.
 class ZdfAPI FollowCtrl : public ZmHeap<FollowCtrl>, public ZmPolymorph {
 friend DataFrame;
+friend struct ReadJoin;
 friend inline ZuStringT<"Zdf.Follower"> ZmHeapID(FollowCtrl *);
 
   using Selection = ZtArray<ReadSeries, ZtArrayHeapID<"Zdf.Follow.Selection">>;
@@ -219,7 +263,10 @@ private:
   FollowCtrl		*m_nextReader = nullptr;
   Selection		m_selection;
   ReadBatch		m_buffers;
-  DirectSelection	m_direct;
+  ReadColumns		m_columns;
+  ReadLookup		m_lookup{};
+  ReadSource		m_last{};
+  unsigned		m_runs = 0;
   DeliveryRuns		m_pins;
   DeliverFn		m_deliver;
   BatchFn		m_batch;

@@ -260,6 +260,8 @@ friend struct ZfTupleTest;
 template <unsigned, typename, typename> friend struct ZfTupleField;
 
   using Object = ZfVTuple;
+  using Field = ZfSchemaData::Field;
+  using Type = ZfSchemaData::Type;
   using AllocFn_ = void *(*)(size_t);
   using FreeFn_ = void (*)(const void *, size_t);
   using Heap = ZmVHeap<"ZfTuple">;
@@ -282,15 +284,13 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
   template <typename VHeap = Heap>
   explicit ZfFactory(VHeap * = nullptr) :
     ZfFactory{VHeap::alloc, VHeap::free} { }
-  ZfFactory(AllocFn_ alloc, FreeFn_ free) : allocFn_{alloc}, freeFn_{free} {
-    storage = new Storage{};
-  }
+  ZfFactory(AllocFn_ alloc, FreeFn_ free) : ZfFactory{alloc, free, new ZfSchemaData{}} { }
 
   ZfFactory(ZfFactory &&) = default;
   ZfFactory &operator =(ZfFactory &&);
 
-  [[nodiscard]] ZfSchemaResult assign(const ZfSchemaData &) final;
-  [[nodiscard]] ZfSchemaResult validate() final;
+  [[nodiscard]] ZfSchemaResult assign(const ZfVSchema &) final;
+  [[nodiscard]] ZfSchemaResult loadSchema(ZmRef<ZfSchemaData>) final;
 
   ZfVFieldType *addType(
     int code, ZfVFieldProp::T props = 0, ZfVFieldType::Info info = {.null = nullptr});
@@ -314,6 +314,11 @@ friend inline ZuStringT<"ZfFactory.UDT"> ZmHeapID(Borrowed *);
 
 private:
   template <typename O, typename Facet> friend auto ZfMkFactory();
+  ZfFactory(AllocFn_ alloc, FreeFn_ free, ZmRef<ZfSchemaData> owner) :
+    allocFn_{alloc}, freeFn_{free}
+  {
+    data = ZuMv(owner);
+  }
   ZfSchemaResult seed(ZfVFieldSpan);
 
   ZfVFieldType *pushType(Type type);
@@ -341,8 +346,8 @@ friend inline ZuStringT<"ZfFactory.NestedSchema"> ZmHeapID(NestedSchema *);
 
   ZfFactory	factory;
 
-  NestedSchema(AllocFn_ alloc, FreeFn_ free) :
-    Nested{Borrowed::descriptor(&factory)}, factory{alloc, free} { }
+  NestedSchema(AllocFn_ alloc, FreeFn_ free, ZmRef<ZfSchemaData> owner = new ZfSchemaData{}) :
+    Nested{Borrowed::descriptor(&factory)}, factory{alloc, free, ZuMv(owner)} { }
 };
 
 template <typename O, typename Facet = ZuFacet::Core>

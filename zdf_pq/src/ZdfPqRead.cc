@@ -524,38 +524,42 @@ static unsigned physicalWidth(const Field &field)
   }
 }
 
-static ZuDecimal decimal(Cursor &in, const Field &field, uint8_t &outcome)
+template <unsigned PhysicalType, bool Divide>
+static ZuDecimal decimal(Cursor &in, unsigned width, int128_t factor, uint8_t &outcome)
 {
   int128_t n;
-  if (field.physical == Physical::Int32) n = in.little<int32_t>();
-  else if (field.physical == Physical::Int64) n = in.little<int64_t>();
+  if constexpr (PhysicalType == Physical::Int32) n = in.little<int32_t>();
+  else if constexpr (PhysicalType == Physical::Int64) n = in.little<int64_t>();
   else {
-    auto bytes = in.take(field.width);
+    auto bytes = in.take(width);
     if (!in.good()) return {};
     auto raw = bytes[0] & 0x80 ? ~uint128_t(0) : uint128_t(0);
     for (auto b : bytes) raw = (raw<<8) | b;
     n = int128_t(raw);
   }
-  if (field.scale > 18) {
-    auto divisor = int128_t(ZuDecimalFn::pow10_128(field.scale - 18));
-    auto quotient = n/divisor;
-    if (n % divisor) outcome = quotient ? Outcome::Rounding : Outcome::Underflow;
+  if constexpr (Divide) {
+    auto quotient = n/factor;
+    if (n % factor) outcome = quotient ? Outcome::Rounded : Outcome::Zeroed;
     return ZuDecimal::Unscaled{quotient};
   }
-  auto value = ZuDecimal::fromScaled(n, field.scale);
-  if (!*value) outcome = Outcome::Overflow;
-  return value;
+  int128_t scaled;
+  if (__builtin_mul_overflow(n, factor, &scaled) || !ZuDecimal::valid(scaled)) {
+    outcome = Outcome::Nulled;
+    return {};
+  }
+  return ZuDecimal::Unscaled{scaled};
 }
 
-template <typename T>
-static T plain(Cursor &in, const Field &field, uint8_t &outcome)
+template <typename T, unsigned PhysicalType, bool Divide>
+static T plain(Cursor &in, unsigned width, int128_t factor, uint8_t &outcome)
 {
   if constexpr (ZuIs_<T, ZuCSpan>{}) return plainText(in);
   else if constexpr (ZuIs_<T, ZuDateTime>{})
     return ZuDateTime{ZuTime{ZuTime::Nano{in.little<int64_t>()}}};
-  else if constexpr (ZuIs_<T, ZuDecimal>{}) return decimal(in, field, outcome);
+  else if constexpr (ZuIs_<T, ZuDecimal>{})
+    return decimal<PhysicalType, Divide>(in, width, factor, outcome);
   else if constexpr (ZuIs_<T, double>{})
-    return field.physical == Physical::Float ? double(in.little<float>()) : in.little<double>();
+    return PhysicalType == Physical::Float ? double(in.little<float>()) : in.little<double>();
   else if constexpr (sizeof(T) < 4) {
     auto n = in.little<int32_t>();
     if (int32_t(T(n)) != n) in.reject();
@@ -563,10 +567,17 @@ static T plain(Cursor &in, const Field &field, uint8_t &outcome)
   } else return in.little<T>();
 }
 
-struct Column {
-  using Decode = bool (*)(Column &, const Field &, Values &, unsigned);
+struct Storage : public ZmHeap<Storage>, public ZmPolymorph {
+friend inline ZuStringT<"ZdfPq.Storage"> ZmHeapID(Storage *);
 
-  Decode		decode;
+  ReadArray<Values>	columns;
+};
+
+struct Column;
+struct ChunkState {
+  using Decode = unsigned (*)(Column &, Values &, unsigned);
+
+  Decode		decode = nullptr;
   Bytes			page;
   Bytes			dictBytes;
   ReadArray<ZuCSpan>	dict;
@@ -580,6 +591,16 @@ struct Column {
   unsigned		dictCount = 0;
   bool			dictionary = false;
   bool			dictRead = false;
+};
+
+struct Column : public ChunkState {
+  using Publish = void (*)(ZfVArray &, unsigned);
+
+  Publish	publish;
+  Decode	plain;
+  Decode	indexed;
+  int128_t	factor = 1;
+  unsigned	width;
 };
 
 class Reader::Impl : public ZmHeap<Reader::Impl> {
@@ -618,7 +639,7 @@ public:
   }
 
   bool time(unsigned index) {
-    if (index >= m_fields.length() || m_values.length()) return false;
+    if (index >= m_fields.length() || m_values->columns.length()) return false;
     auto &field = m_fields[index];
     if (field.code() != ZfFieldTC::Int64 && field.code() != ZfFieldTC::DateTime)
       return false;
@@ -626,13 +647,17 @@ public:
     return true;
   }
 
+#ifdef Zdf_TEST
+  ReadCounts counts() const { return m_counts; }
+#endif
+
   ZuUnion<bool, ZeException> next(Batch &out) {
     if (m_failure) return m_failure;
     out = {};
     while (m_group < m_groups.length() && m_row == uint64_t(m_groups[m_group].count)) {
       ++m_group;
       m_row = 0;
-      m_columns.length(0);
+      for (auto &column : m_columns) static_cast<ChunkState &>(column) = {};
       m_resident = 0;
     }
     if (m_group == m_groups.length()) return false;
@@ -641,19 +666,22 @@ public:
       m_columns.length(group.chunks.length());
       // Each Values owns exactly BatchRows slots and their outcomes.
       static_assert(sizeof(Values) * MaxFields <= 4U<<20);
-      m_values.length(group.chunks.length());
+      m_values->columns.length(group.chunks.length());
+      m_batch->columns.size(group.chunks.length());
+      for (unsigned i = 0; i < m_columns.length(); ++i)
+	bind(m_fields[i], m_values->columns[i], i);
+    }
+    if (!m_row) {
       for (unsigned i = 0; i < m_columns.length(); ++i) {
 	auto &column = m_columns[i];
 	const auto &chunk = group.chunks[i];
 	column.next = chunk.dict >= 0 ? chunk.dict : chunk.data;
 	column.end = column.next + chunk.size;
 	column.data = chunk.data;
-	column.decode = bind(m_fields[i], m_values[i]);
       }
     }
     out.group = m_group;
     out.index = m_row;
-    out.columns = {m_values.data(), m_values.length()};
     unsigned length = BatchRows;
     for (unsigned i = 0; i < m_columns.length(); ++i) {
       auto &column = m_columns[i];
@@ -668,30 +696,36 @@ public:
       }
       if (column.rows < length) length = column.rows;
     }
-    for (; out.length < length; ++out.length, ++m_row) {
-      for (unsigned i = 0; i < m_columns.length(); ++i) {
-	auto &column = m_columns[i];
-	const auto &field = m_fields[i];
-	const char *why = nullptr;
-	if (!column.decode(column, field, m_values[i], out.length))
-	  why = "invalid value, dictionary index or definition level";
-	else if (!--column.rows &&
-	    ((!column.values.good() || column.values.remaining()) ||
-	      (field.optional && !column.definitions.complete()) ||
-	      (column.dictionary && !column.indices.complete())))
-	  why = "data page has an invalid value count or trailing data";
-	else if (m_row + 1 == uint64_t(group.count) && column.next != column.end)
-	  why = "column chunk has trailing pages or bytes";
-	if (why) {
-	  out.field = field.name;
-	  out.decoded = i;
-	  m_failure = rowError(why, field.name);
-	  if (!out.length) return m_failure;
-	  out.error = m_failure;
-	  return true;
-	}
+    for (unsigned i = 0; i < m_columns.length(); ++i) {
+      auto &column = m_columns[i];
+      const auto &field = m_fields[i];
+#ifdef Zdf_TEST
+      ++m_counts.ranges;
+#endif
+      auto filled = column.decode(column, m_values->columns[i], length);
+      column.rows -= filled;
+      const char *why = nullptr;
+      if (filled < length)
+	why = "invalid value, dictionary index or definition level";
+      else if (!column.rows &&
+	  ((!column.values.good() || column.values.remaining()) ||
+	    (field.optional && !column.definitions.complete()) ||
+	    (column.dictionary && !column.indices.complete())))
+	why = "data page has an invalid value count or trailing data";
+      else if (m_row + length == uint64_t(group.count) && column.next != column.end)
+	why = "column chunk has trailing pages or bytes";
+      if (why) {
+	out.field = field.name;
+	out.index = m_row += filled < length ? filled : length - 1;
+	m_failure = rowError(why, field.name);
+	return m_failure;
       }
     }
+    m_row += length;
+    out.length = length;
+    publish(out.length);
+    out.native = m_batch.ptr();
+    out.columns = {m_values->columns.data(), m_values->columns.length()};
     out.field = {};
     return true;
   }
@@ -948,73 +982,123 @@ private:
       }
       if (!body.good()) return rowError("truncated data page", field.name);
       column.values = body;
+      column.decode = column.dictionary ? column.indexed : column.plain;
+#ifdef Zdf_TEST
+      ++m_counts.pages;
+#endif
       return {};
     }
   }
 
-  template <typename T>
-  static bool decode(Column &column, const Field &field, Values &out, unsigned row)
+  template <
+    typename T, unsigned PhysicalType, bool Divide, bool Optional, bool Dictionary>
+  static unsigned decode(Column &column, Values &out, unsigned length)
   {
-    auto &value = out.values.p<Block<T>>().values[row];
-    auto &outcome = out.outcomes[row];
-    outcome = Outcome::Exact;
-    if (field.optional) {
-      unsigned valid;
-      if (!column.definitions.get(valid)) return false;
-      if (!valid) {
-	outcome = Outcome::Null;
-	if constexpr (ZuIs_<T, ZuCSpan>{} || ZuIs_<T, ZuDecimal>{} || ZuIs_<T, ZuDateTime>{})
-	  value = T{};
-	else value = ZuCmp<T>::null();
-	return true;
+    auto values = out.values.p<Block<T>>().values;
+    for (unsigned row = 0; row < length; ++row) {
+      auto &value = values[row];
+      auto &outcome = out.outcomes[row];
+      outcome = Outcome::Exact;
+      if constexpr (Optional) {
+	unsigned valid;
+	if (!column.definitions.get(valid)) return row;
+	if (!valid) {
+	  outcome = Outcome::Null;
+	  if constexpr (ZuIs_<T, ZuCSpan>{} || ZuIs_<T, ZuDecimal>{} || ZuIs_<T, ZuDateTime>{})
+	    value = T{};
+	  else value = ZuCmp<T>::null();
+	  continue;
+	}
+      }
+      if constexpr (!Dictionary) {
+	value = plain<T, PhysicalType, Divide>(
+	  column.values, column.width, column.factor, outcome);
+	if (!column.values.good()) return row;
+      } else {
+	unsigned index;
+	if (!column.indices.get(index) || index >= column.dictCount) return row;
+	if constexpr (ZuIs_<T, ZuCSpan>{}) value = column.dict[index];
+	else {
+	  auto width = column.width;
+	  Cursor in{{column.dictBytes.data() + uint64_t(index) * width, width}};
+	  value = plain<T, PhysicalType, Divide>(in, width, column.factor, outcome);
+	  if (!in.good()) return row;
+	}
       }
     }
-    if (!column.dictionary) {
-      value = plain<T>(column.values, field, outcome);
-      return column.values.good();
-    }
-    unsigned index;
-    if (!column.indices.get(index) || index >= column.dictCount) return false;
-    if constexpr (ZuIs_<T, ZuCSpan>{}) value = column.dict[index];
-    else {
-      auto width = physicalWidth(field);
-      Cursor in{{column.dictBytes.data() + uint64_t(index) * width, width}};
-      value = plain<T>(in, field, outcome);
-      if (!in.good()) return false;
-    }
-    return true;
+    return length;
   }
 
-  template <typename T>
-  static Column::Decode decoder(Values &out) {
-    if (!out.values.type()) out.values = Block<T>{};
-    return decode<T>;
+  template <typename T, unsigned PhysicalType = 0, bool Divide = false>
+  void decoder(Values &out, unsigned i) {
+    auto &column = m_columns[i];
+    column.publish = [](ZfVArray &array, unsigned length) {
+      auto &span = array.data.p<ZuSpan<T>>();
+      span = ZuSpan<T>{span.data(), length};
+    };
+    out.values = Block<T>{};
+    auto ptr = out.values.p<Block<T>>().values;
+    m_batch->columns.push(new ZfArray<T>{ZuSpan<T>{ptr, 0}, m_values, BatchRows});
+    if (m_fields[i].optional) {
+      column.plain = decode<T, PhysicalType, Divide, true, false>;
+      column.indexed = decode<T, PhysicalType, Divide, true, true>;
+    } else {
+      column.plain = decode<T, PhysicalType, Divide, false, false>;
+      column.indexed = decode<T, PhysicalType, Divide, false, true>;
+    }
   }
 
-  static Column::Decode bind(const Field &field, Values &out) {
+  template <unsigned PhysicalType>
+  void bindDecimal(Values &out, unsigned i) {
+    int scale = m_fields[i].scale - 18;
+    m_columns[i].factor = ZuDecimalFn::pow10_128(scale > 0 ? scale : -scale);
+    if (scale > 0) decoder<ZuDecimal, PhysicalType, true>(out, i);
+    else decoder<ZuDecimal, PhysicalType>(out, i);
+  }
+
+  void publish(unsigned length) {
+    m_batch->rows = length;
+    for (unsigned i = 0; i < m_columns.length(); ++i)
+      m_columns[i].publish(*m_batch->columns[i], length);
+  }
+
+  void bind(const Field &field, Values &out, unsigned i) {
+#ifdef Zdf_TEST
+    ++m_counts.bindings;
+#endif
+    m_columns[i].width = physicalWidth(field);
     switch (field.code()) {
-      case ZfFieldTC::Int8: return decoder<int8_t>(out);
-      case ZfFieldTC::Int16: return decoder<int16_t>(out);
-      case ZfFieldTC::Int32: return decoder<int32_t>(out);
-      case ZfFieldTC::Int64: return decoder<int64_t>(out);
-      case ZfFieldTC::UInt8: return decoder<uint8_t>(out);
-      case ZfFieldTC::UInt16: return decoder<uint16_t>(out);
-      case ZfFieldTC::UInt32: return decoder<uint32_t>(out);
-      case ZfFieldTC::UInt64: return decoder<uint64_t>(out);
-      case ZfFieldTC::Float: return decoder<double>(out);
-      case ZfFieldTC::Decimal: return decoder<ZuDecimal>(out);
-      case ZfFieldTC::DateTime: return decoder<ZuDateTime>(out);
-      case ZfFieldTC::String: return decoder<ZuCSpan>(out);
-      default: return nullptr;
+      case ZfFieldTC::Int8: return decoder<int8_t>(out, i);
+      case ZfFieldTC::Int16: return decoder<int16_t>(out, i);
+      case ZfFieldTC::Int32: return decoder<int32_t>(out, i);
+      case ZfFieldTC::Int64: return decoder<int64_t>(out, i);
+      case ZfFieldTC::UInt8: return decoder<uint8_t>(out, i);
+      case ZfFieldTC::UInt16: return decoder<uint16_t>(out, i);
+      case ZfFieldTC::UInt32: return decoder<uint32_t>(out, i);
+      case ZfFieldTC::UInt64: return decoder<uint64_t>(out, i);
+      case ZfFieldTC::Float:
+	if (field.physical == Physical::Float) return decoder<double, Physical::Float>(out, i);
+	return decoder<double, Physical::Double>(out, i);
+      case ZfFieldTC::Decimal:
+	if (field.physical == Physical::Int32) return bindDecimal<Physical::Int32>(out, i);
+	if (field.physical == Physical::Int64) return bindDecimal<Physical::Int64>(out, i);
+	return bindDecimal<Physical::Fixed>(out, i);
+      case ZfFieldTC::DateTime: return decoder<ZuDateTime>(out, i);
+      case ZfFieldTC::String: return decoder<ZuCSpan>(out, i);
+      default: ZmAssert_(false);
     }
   }
 
+#ifdef Zdf_TEST
+  ReadCounts		m_counts;
+#endif
   Zi::Path		m_path;
   ZiFile		m_file;
   ReadArray<Field>	m_fields;
   ReadArray<Group>	m_groups;
   ReadArray<Column>	m_columns;
-  ReadArray<Values>	m_values;
+  ZmRef<Storage>	m_values{new Storage};
+  ZmRef<ZfVBatch>	m_batch{new ZfVBatch};
   Bytes			m_header;
   Bytes			m_compressed;
   ZeException		m_failure;
@@ -1045,6 +1129,9 @@ ZuSpan<const Field> Reader::fields() const
 
 uint64_t Reader::rows() const { return m_impl->rows(); }
 uint64_t Reader::rows(unsigned group) const { return m_impl->rows(group); }
+#ifdef Zdf_TEST
+ReadCounts Reader::counts() const { return m_impl->counts(); }
+#endif
 bool Reader::time(unsigned index) { return m_impl->time(index); }
 
 ZuUnion<bool, ZeException> Reader::next(Batch &batch)

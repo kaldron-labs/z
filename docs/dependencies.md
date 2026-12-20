@@ -142,9 +142,10 @@ Zcomp plugins build private Snappy, LZ4, and Zstandard codec sources from
 the checkout. The common library requires only the Z foundation.
 [Zcomp plugin components](../zcomp/README.md#build-and-install)
 
-Zarrow uses Zfb and Zcomp with the Z foundation. Compressed IPC uses the
+ZdfArrow links publicly to Zdf and privately to Zfb and Zcomp.
+Compressed IPC uses the
 configured in-tree LZ4 or Zstandard Zcomp module at runtime. The Apache Arrow
-SDK is used by the [separately built interoperability peer](../zarrow/interop/README.md).
+SDK is used by the [separately built interoperability peer](../zdf_arrow/interop/README.md).
 
 ## Linux packet I/O
 

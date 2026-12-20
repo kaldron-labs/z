@@ -4,13 +4,13 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <float.h>
+
 #include <zof/ZtScratch.hh>
 
 #include <zof/ZdfStore.hh>
 
 namespace Zdf {
-
-using ReadSelection = ZtArray<ReadSeries, ZtArrayHeapID<"Zdf.ReadSelection">>;
 
 static Event readError(const char *message) {
   return ZeEXCEPT(Error, "Zdf", ([message](auto &s) { s << message; }));
@@ -70,8 +70,7 @@ static bool checkKey(const DataFrame &frame, SeriesIndex index, const SeriesValu
   const auto &list = frame.seriesList();
   if (index >= list.length()) return false;
   const auto &info = list[index];
-  return (((info.field->props | info.field->type->props) & ZfVFieldProp::Index()) != 0) &&
-    key.type() == info.valueType() &&
+  return info.indexed() && key.type() == info.valueType() &&
     key.cdispatch([](auto, auto value) {
       using Value = decltype(value);
       if constexpr (ZuIsSame<Value, ZuCSpan>{} || ZuIsSame<Value, ZuBSpan>{}) return false;
@@ -101,6 +100,25 @@ static bool timeKey(
 }
 
 // Exclude appends after the captured end from this search.
+template <typename Series>
+static void searchSeries(
+  const void *ptr, Offset start, Offset first, Offset end,
+  SeriesValue key, DataFrame::LocateFn fn)
+{
+  using Value = typename Series::Value;
+  auto series = static_cast<const Series *>(ptr);
+  auto floor = first > start ? first - start : 0;
+  series->locate(floor, key.p<Value>(), [
+    start, end, fn = ZuMv(fn)
+  ](LocateResult result) mutable {
+    if (!result.type()) {
+      auto offset = result.p<Offset>();
+      result.p<Offset>() = offset >= end - start ? end : start + offset;
+    }
+    fn(end, ZuMv(result));
+  });
+}
+
 static void locateSeries(
   const DataFrame::SeriesInfo &info, Offset first, Offset end,
   SeriesValue key, DataFrame::LocateFn fn)
@@ -108,19 +126,8 @@ static void locateSeries(
   info.series.cdispatch([&info, &key, &fn, first, end](auto, const auto &series) {
     using Series = typename ZuDecay<decltype(series)>::T;
     using Value = typename Series::Value;
-    if constexpr (!ZuIsSame<Value, ZuCSpan>{} && !ZuIsSame<Value, ZuBSpan>{}) {
-      auto start = info.start;
-      auto floor = first > start ? first - start : 0;
-      series->locate(floor, key.p<Value>(), [
-	start, end, fn = ZuMv(fn)
-      ](LocateResult result) mutable {
-	if (!result.type()) {
-	  auto offset = result.p<Offset>();
-	  result.p<Offset>() = offset >= end - start ? end : start + offset;
-	}
-	fn(end, ZuMv(result));
-      });
-    }
+    if constexpr (!ZuIsSame<Value, ZuCSpan>{} && !ZuIsSame<Value, ZuBSpan>{})
+      searchSeries<Series>(series.ptr(), info.start, first, end, key, ZuMv(fn));
   });
 }
 
@@ -178,44 +185,20 @@ void DataFrame::locateTime(ZuDateTime time, LocateFn fn) const
   locate(index, ZuMv(key), ZuMv(fn));
 }
 
-void DirectSelection::init(const DataFrame &frame, ZuSpan<const ReadSeries> selection)
+static void clearOutput(ZfVBatch *output)
 {
-  const auto &list = frame.seriesList();
-  auto direct = [&list](SeriesIndex i) {
-    return list[i].series.cdispatch([](auto, const auto &series) {
-      using Series = typename ZuDecay<decltype(series)>::T;
-      return bool(Series::Direct);
-    });
-  };
-  for (const auto &entry : selection)
-    if (direct(entry.p<0>())) {
-      m_entries.length(selection.length(), false);
-      break;
-    }
-  if (!m_entries) return;
-  using Slots = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Read.DirectSlots">>;
-  auto slots = ZtScratch(Slots, list.length());
-  slots.length(list.length(), false);
-  for (auto &slot : slots) slot = NoSeries;
-  for (unsigned i = 0; i < selection.length(); ++i) {
-    const auto &entry = selection[i];
-    if (!direct(entry.p<0>())) {
-      m_entries[i] = {i, NoSeries};
-      continue;
-    }
-    auto &first = slots[entry.p<0>()];
-    if (first == NoSeries) {
-      first = i;
-      m_entries[i] = {i, m_runs++};
-    } else {
-      m_entries[i] = m_entries[first];
-    }
-  }
+  if (!output) return;
+  for (auto &column : output->columns)
+    if (column && column->data.type() < ZfVArrayData::N)
+      column->data.dispatch([](auto, auto &span) {
+	span = ZuDecay<decltype(span)>{span.data(), 0};
+      });
 }
 
-static void readFailed(DFReadDoneFn &fn, Event error)
+static void readFailed(DFReadFn &fn, Event error, Offset first = MaxOffset)
 {
   DFReaderContext result;
+  result.next = first;
   result.error = ZuMv(error);
   fn(result);
 }
@@ -229,20 +212,25 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
   };
 
   ZmRef<const DataFrame>	frame;
-  DFReadDoneFn			fn;
+  DFReadFn			fn;
   DFReaderContext		progress;
   Event				error;
   Offset			request;
   Offset			limit;
-  ReadSelection			selection;
+  Offset			head = 0;
+  Offset			end = MaxOffset;
+  Offset			capacity = MaxOffset;
+  ZfVBatch			*output = nullptr;
+  ReadLookup			lookup{};
   SeriesIndex			index;
   SeriesValue			key;
   unsigned			pending = 0;
   ReadBatch			*batch;
   DeliveryRuns			*receiver;
   DeliveryRuns			pins;
-  DirectSelection		local;
-  const DirectSelection		*bindings;
+  ReadColumns			local;
+  ZuSpan<const ReadColumn>	columns;
+  unsigned			runs = 0;
   using Positions = ZtArray<Position, ZtArrayHeapID<"Zdf.Read.Positions">>;
   Positions			positions;
   uint64_t			charge = 0;
@@ -250,12 +238,12 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
   const DFReaderContext &context() const { return progress; }
 
   ReadJoin(
-    const DataFrame *df, Offset first, Offset end, DFReadDoneFn done,
-    ReadBatch *buffers, DeliveryRuns *runs, const DirectSelection *direct,
-    SeriesIndex lookup, SeriesValue value)
+    const DataFrame *df, Offset first, Offset end, DFReadFn done,
+    ReadBatch *buffers, DeliveryRuns *pins_,
+    SeriesIndex index_, SeriesValue value)
   :
     frame{df}, fn{ZuMv(done)}, request{first}, limit{end},
-    index{lookup}, key{value}, batch{buffers}, receiver{runs}, bindings{direct}
+    index{index_}, key{value}, batch{buffers}, receiver{pins_}
   { }
 
   ~ReadJoin() override {
@@ -264,213 +252,405 @@ friend inline ZuStringT<"Zdf.ReadJoin"> ZmHeapID(ReadJoin *);
 
   void fail(Event event) {
     pins.clear();
+    if (!columns) clearOutput(output);
     progress.error = ZuMv(event);
     fn(context());
   }
 
   const DataFrame::SeriesInfo &input(unsigned i) const {
-    return frame->seriesList()[i == selection.length() ? index : selection[i].p<0>()];
+    return frame->seriesList()[i == columns.length() ? index : columns[i].index];
   }
 
-  bool wait() {
+  template <typename Series>
+  static void bindSource(ReadSource &source, const Series *series) {
+    source.series = series;
+    source.inspect = [](const void *ptr, ReadJoin *join) {
+      auto series = static_cast<const Series *>(ptr);
+      auto editing = series->editing();
+      if (editing && join)
+	series->afterEdit({ZmRef{join}, ZmFnPtr<&ReadJoin::resume>{}});
+      return ReadSource::State{
+	series->inserted(), series->firstOffset(), series->count(), editing};
+    };
+  }
+
+  static void bindLookup(const DataFrame::SeriesInfo &info, ReadLookup &lookup) {
+    info.series.cdispatch([&lookup](auto, const auto &series) {
+      using Series = typename ZuDecay<decltype(series)>::T;
+      using Value = typename Series::Value;
+      if constexpr (!ZuIsSame<Value, ZuCSpan>{} && !ZuIsSame<Value, ZuBSpan>{}) {
+	bindSource(lookup, series.ptr());
+	lookup.search = searchSeries<Series>;
+      }
+    });
+  }
+
+  const ReadSource &source(unsigned i) const {
+    if (i == columns.length()) return lookup;
+    return columns[i];
+  }
+
+  bool wait(bool checking) {
     if (!frame->opened()) { fail(frame->reopenError()); return true; }
     if (frame->needsRepair()) { fail(readError("dataframe requires repair")); return true; }
     if (frame->m_editing) {
       frame->m_waiting.push(DataFrame::TaskFn{ZmRef{this}, ZmFnPtr<&ReadJoin::resume>{}});
       return true;
     }
-    for (unsigned i = 0; i < positions.length(); ++i)
-      if (input(i).editing()) {
-	input(i).series.cdispatch([this](auto, const auto &series) {
-	  series->afterEdit({ZmRef{this}, ZmFnPtr<&ReadJoin::resume>{}});
-	});
-	return true;
+    if (!checking) {
+      head = 0;
+#ifdef Zdf_TEST
+      if (auto test = testState()) head = test->readHead;
+#endif
+      end = limit;
+    }
+    for (unsigned i = 0; i < positions.length(); ++i) {
+      auto state = source(i).state(this);
+      if (state.editing) return true;
+      auto start = input(i).start;
+      auto retained = state.head ? start + state.head : 0;
+      if (checking) {
+	if (positions[i].start != start || positions[i].inserted != state.inserted ||
+	    retained > head) {
+	  resume();
+	  return true;
+	}
+      } else {
+	positions[i] = {start, state.inserted};
+	if (retained > head) head = retained;
+	if (state.count < MaxOffset - start && start + state.count < end)
+	  end = start + state.count;
       }
+    }
     return false;
   }
 
   void resume() {
-    if (wait()) return;
+    if (wait(false)) return;
+#ifdef Zdf_TEST
+    if (progress.inRows) if (auto test = testState()) ++test->counts.readRestarts;
+#endif
     if (batch && progress.inRows) batch->release();
     pins.clear();
     error = {};
     progress = {};
-    for (unsigned i = 0; i < positions.length(); ++i) {
-      const auto &info = input(i);
-      positions[i] = {info.start, info.inserted()};
-    }
-    if (index == NoSeries) fill(request, limit);
+    if (index == NoSeries) fill(request);
     else {
-      const auto &info = frame->seriesList()[index];
-      locateSeries(info, 0, info.end(), key, {ZmRef{this}, ZmFnPtr<&ReadJoin::located>{}});
+      auto start = frame->seriesList()[index].start;
+      lookup.search(lookup.series, start, 0, lookup.end(start), key,
+	{ZmRef{this}, ZmFnPtr<&ReadJoin::located>{}});
     }
   }
 
-  bool stale() {
-    if (wait()) return true;
-    for (unsigned i = 0; i < positions.length(); ++i) {
-      const auto &info = input(i);
-      if (positions[i].start != info.start || positions[i].inserted != info.inserted()) {
-	resume();
-	return true;
-      }
-    }
-    return false;
-  }
-
-  void located(Offset end, LocateResult result) {
-    if (stale()) return;
+  void located(Offset, LocateResult result) {
+    if (wait(true)) return;
     if (result.type()) { fail(ZuMv(result.p<1>())); return; }
-    fill(result.p<0>(), end);
+    fill(result.p<0>());
   }
 
   void complete() {
-    if (--pending || stale()) return;
+    if (--pending || wait(true)) return;
     if (!error && !pins.valid()) error = readError("dataframe read block save aborted");
     if (error) { fail(ZuMv(error)); return; }
-    if (*bindings) for (unsigned i = 0; i < selection.length(); ++i) {
-      auto primary = bindings->primary(i);
-      if (primary == i) continue;
-      selection[primary].p<1>().cdispatch([this, i](auto, auto src) {
-	auto dest = selection[i].p<1>().p<decltype(src)>();
-	if (src.data() == dest.data()) return;
-	for (Offset j = 0; j < progress.inRows; ++j) dest[j] = src[j];
-      });
+    if (runs) for (unsigned i = 0; i < columns.length(); ++i) {
+      const auto &column = columns[i];
+      if (column.primary == i) continue;
+      auto src = columns[column.primary].data;
+      if (src != column.data)
+	memcpy(column.data, src, progress.inRows * sizeof(ZuBSpan));
     }
     if (receiver) *receiver = ZuMv(pins);
     progress.outRows = progress.inRows;
     progress.next += progress.outRows;
+    if (output) {
+      for (const auto &column : columns) column.publish(*column.column, progress.outRows);
+      output->rows = progress.outRows;
+    }
     fn(context());
     if (!receiver) pins.clear();
   }
 
-  void done(Offset count, Offset next, ReadResult result) {
-    if (result.type()) {
-      if (!error) error = ZuMv(result.p<1>());
-    } else {
-      const auto &actual = result.p<0>();
-      if (!error && (actual.filled != count || actual.next != next))
-	error = ZeEXCEPT(Error, "Zdf", ([
-	  name = ZeString{frame->m_encodedKey}, first = progress.next
-	](auto &s) { s << name << " projected read changed range at offset " << first; }));
+  void done(unsigned i, Offset physical, Offset count, ReadResult result) {
+    if (!error && (result.type() || result.p<0>().filled != count ||
+	result.p<0>().next != physical + count)) {
+      error = ZeEXCEPT(Error, "Zdf", ([
+	field = FrameString{input(i).field->id}, i, first = progress.next,
+	end = progress.next + progress.inRows, physical, count, result = ZuMv(result)
+      ](auto &s) {
+	s << field << " slot " << i << " range [" << first << ", " << end <<
+	  ") physical " << physical << ": ";
+	if (result.type()) {
+	  const auto &cause = result.p<1>();
+	  cause.l(s, cause);
+	} else {
+	  const auto &actual = result.p<0>();
+	  s << "expected " << count << " next " << physical + count <<
+	    ", received " << actual.filled << " next " << actual.next;
+	}
+      }));
     }
     complete();
   }
 
-  static void read(
-    const DataFrame &frame, Offset first, Offset end,
-    ZuSpan<const ReadSeries> selection, DFReadDoneFn fn,
-    ReadBatch *batch = nullptr, DeliveryRuns *receiver = nullptr,
-    const DirectSelection *bindings = nullptr, SeriesIndex index = NoSeries,
-    SeriesValue key = {})
-  {
-    ZmRef<ReadJoin> join = new ReadJoin{
-      &frame, first, end, ZuMv(fn), batch, receiver, bindings, index, key
+  template <typename Series, typename T, auto Convert = nullptr>
+  static void launch(ReadJoin &join, unsigned i) {
+    const auto &column = join.columns[i];
+    auto series = static_cast<const Series *>(column.series);
+    auto dest = static_cast<T *>(column.data);
+    auto first = join.progress.next;
+    auto count = join.progress.inRows;
+    auto start = join.positions[i].start;
+    Offset prefix = first < start ? start - first : 0;
+    if (prefix > count) prefix = count;
+    for (Offset j = 0; j < prefix; ++j) dest[j] = ZuCmp<T>::null();
+    if (prefix == count) return;
+    auto physical = first + prefix - start;
+    auto length = count - prefix;
+    using Reader = typename Series::Reader;
+    auto cursor = join.batch ? join.batch->cursor<Reader>(i) : nullptr;
+    ++join.pending;
+    if constexpr (!Series::Direct) {
+      if (!join.frame->m_store->reserveRead(join.frame->shard(), 0, 1)) {
+	join.done(i, physical, length, readError("read fill limit exceeded"));
+	return;
+      }
+    }
+    ReadDoneFn callback = [
+      self = ZmRef{&join}, i, physical, length
+    ](ReadResult result) {
+      if constexpr (!Series::Direct)
+	self->frame->m_store->releaseRead(self->frame->shard(), 0, 1);
+      self->done(i, physical, length, ZuMv(result));
     };
-    auto n = uint64_t(selection.length());
-    auto bytes = n * sizeof(ReadSeries) + (n + (index != NoSeries)) * sizeof(Position);
-    if (!bindings) {
-      for (const auto &entry : selection) {
-	auto codec = frame.seriesList()[entry.p<0>()].codec;
-	if (codec == DataFrame::Codec::Str || codec == DataFrame::Codec::Bytes) {
-	  bytes += n * sizeof(DirectSelection::Entry);
-	  break;
+    if constexpr (Series::Direct)
+      series->readSpans(
+	physical, {dest + prefix, length}, ZuMv(callback), cursor, join.pins[column.slot]);
+    else if constexpr (ZuIsSame<T, typename Series::Value>{})
+      series->read(physical, {dest + prefix, length}, ZuMv(callback), cursor);
+    else
+      series->read_(physical, {dest + prefix, length, Reader::template decode<T, Convert>},
+	ZuMv(callback), cursor, nullptr);
+  }
+
+  template <typename Series, typename T>
+  static ReadColumn::Fill resolve(int code) {
+    using Value = typename Series::Value;
+    if constexpr (ZuIsSame<T, Value>{}) return launch<Series, T>;
+    else if constexpr (ZuIsSame<Value, int128_t>{} && ZuTraits<T>::IsIntegral &&
+	ZuTraits<T>::IsPrimitive) {
+      if (code == ZfFieldTC::Bool) {
+	if constexpr (ZuIsSame<T, uint8_t>{})
+	  return launch<Series, T, [](const Series *, int128_t value, T &out) {
+	    out = ZuNull(value) ? ZuCmp<T>::null() : T(value != 0);
+	    return true;
+	  }>;
+	return nullptr;
+      }
+      return launch<Series, T, [](const Series *, int128_t value, T &out) {
+	return readInteger(value, out);
+      }>;
+    } else if constexpr (ZuIsSame<Value, double>{} && ZuIsSame<T, float>{}) {
+      return launch<Series, T, [](const Series *, double value, T &out) {
+	if (ZuNull(value)) out = ZuCmp<T>::null();
+	else {
+	  if (value > FLT_MAX || value < -FLT_MAX) return false;
+	  out = T(value);
+	}
+	return true;
+      }>;
+    } else if constexpr (ZuIsSame<Series, TimeSeries>{} && ZuIsSame<T, ZuDateTime>{}) {
+      return launch<Series, T, [](const auto *series, ZuDecimal value, T &out) {
+	out = static_cast<const TimeSeries *>(series)->time(value);
+	return !*value || !!*out;
+      }>;
+    } else if constexpr (ZuIsSame<Value, ZuDecimal>{} && ZuIsSame<T, ZuTime>{} &&
+	!ZuIsSame<Series, TimeSeries>{}) {
+      if (code == ZfFieldTC::Time)
+	return launch<Series, T, [](const Series *, ZuDecimal value, T &out) {
+	  out = value;
+	  return !*value || !!*out;
+	}>;
+    }
+    return nullptr;
+  }
+
+  static bool bind(
+    const DataFrame &frame, ReadColumns &columns, unsigned &runs,
+    ZuSpan<const ReadSeries> selection, ZfVBatch *output)
+  {
+    const auto &list = frame.seriesList();
+    auto n = output ? list.length() : selection.length();
+    columns.length(n);
+    for (unsigned i = 0; i < n; ++i) {
+      auto &column = columns[i];
+      column.index = output ? i : selection[i].p<0>();
+      column.primary = i;
+      const auto &info = list[column.index];
+      if (output) {
+	column.column = output->columns[i];
+	if (!column.column || !column.column->owner || column.column->dictionary ||
+	    column.column->data.type() >= ZfVArrayData::N)
+	  return false;
+      }
+      info.series.cdispatch([&column, &info, output, selection, i](auto, const auto &series) {
+	using Series = typename ZuDecay<decltype(series)>::T;
+	using Value = typename Series::Value;
+	bindSource(column, series.ptr());
+	if (output) {
+	  column.capacity = column.column->size;
+	  column.column->data.cdispatch([&column, &info](auto, auto span) {
+	    using T = typename decltype(span)::T;
+	    if (span.length() || (column.capacity && !span.data()) ||
+		column.capacity > INT64_MAX/sizeof(T))
+	      return;
+	    column.data = span.data();
+	    column.fill = resolve<Series, T>(info.field->type->code);
+	    column.publish = [](ZfVArray &array, Offset n) {
+	      auto &span = array.data.p<ZuSpan<T>>();
+	      span = ZuSpan<T>{span.data(), n};
+	    };
+	  });
+	} else {
+	  auto span = selection[i].p<1>().p<ZuSpan<Value>>();
+	  column.capacity = span.length();
+	  column.data = span.data();
+	  column.fill = launch<Series, Value>;
+	  column.store = [](void *ptr, Offset pos, const SeriesValue &value) {
+	    static_cast<Value *>(ptr)[pos] = value.p<Value>();
+	  };
+	}
+      });
+      if (!column.fill) return false;
+#ifdef Zdf_TEST
+      if (auto test = testState()) ++test->counts.readBindings;
+#endif
+      if (info.codec == DataFrame::Codec::Str || info.codec == DataFrame::Codec::Bytes)
+	column.slot = runs++;
+    }
+    if (!output && runs > 1) {
+      using Slots = ZtArray<unsigned, ZtArrayHeapID<"Zdf.Read.DirectSlots">>;
+      auto slots = ZtScratch(Slots, list.length());
+      slots.length(list.length(), false);
+      for (auto &slot : slots) slot = NoSeries;
+      runs = 0;
+      for (auto &column : columns) {
+	if (column.slot == NoSeries) continue;
+	auto &first = slots[column.index];
+	if (first == NoSeries) {
+	  first = column.primary;
+	  column.slot = runs++;
+	} else {
+	  column.primary = first;
+	  column.slot = columns[first].slot;
 	}
       }
     }
+    return true;
+  }
+
+  static void read(
+    const DataFrame &frame, Offset first, Offset end,
+    ZuSpan<const ReadSeries> selection, DFReadFn fn,
+    ReadBatch *batch = nullptr, DeliveryRuns *receiver = nullptr,
+    const FollowCtrl *follow = nullptr, SeriesIndex index = NoSeries,
+    SeriesValue key = {}, ZfVBatch *output = nullptr)
+  {
+    ZmRef<ReadJoin> join = new ReadJoin{
+      &frame, first, end, ZuMv(fn), batch, receiver, index, key
+    };
+    join->progress.next = first;
+    join->output = output;
+    auto n = output ? frame.seriesList().length() : selection.length();
+    auto bytes = (n + (index != NoSeries)) * sizeof(Position);
+    if (!follow) bytes += n * sizeof(ReadColumn);
     if (!frame.m_store->reserveRead(frame.shard(), bytes, 0)) {
       join->fail(readError("dataframe read descriptor limit exceeded"));
       return;
     }
     join->charge = bytes;
-    join->selection = ReadSelection{selection};
-    join->positions.length(n + (index != NoSeries));
-    if (!bindings) {
-      join->local.init(frame, selection);
-      join->bindings = &join->local;
+    if (follow) {
+      join->columns = follow->m_columns;
+      join->runs = follow->m_runs;
+    } else {
+      if (!bind(frame, join->local, join->runs, selection, output)) {
+	join->fail(readError("incompatible dataframe destination"));
+	return;
+      }
+      join->columns = join->local;
     }
-    if (*join->bindings) {
-      auto runs = join->bindings->runs();
-      auto storage = uint64_t(runs) * sizeof(DeliveryPins);
+    if (index != NoSeries) bindLookup(frame.seriesList()[index], join->lookup);
+    for (const auto &column : join->columns)
+      if (column.capacity < join->capacity) join->capacity = column.capacity;
+    join->positions.length(n + (index != NoSeries));
+    if (join->runs) {
+      auto storage = uint64_t(join->runs) * sizeof(DeliveryPins);
       if (!frame.m_store->reserveRead(frame.shard(), storage, 0)) {
 	join->fail(readError("dataframe read delivery limit exceeded"));
 	return;
       }
       join->charge += storage;
-      join->pins.init(runs);
+      join->pins.init(join->runs);
     }
     join->resume();
   }
 
-  void fill(Offset, Offset);
+  void fill(Offset first) {
+    if (first == MaxOffset) first = end;
+    else if (first < head) first = head;
+    auto count = first < end ? end - first : 0;
+    if (capacity < count) count = capacity;
+    progress.next = first;
+    progress.inRows = count;
+    pending = 1;
+    if (count) for (unsigned i = 0; !error && i < columns.length(); ++i)
+      if (columns[i].primary == i) columns[i].fill(*this, i);
+    complete();
+  }
 };
 
-void ReadJoin::fill(Offset first, Offset end)
+static void readNative(
+  const DataFrame &frame, Offset first, ZfVBatch *output, DFReadFn fn,
+  SeriesIndex index = NoSeries, SeriesValue key = {}, bool valid = true)
 {
-  auto head = Offset{0};
-  auto capacity = MaxOffset;
-  const auto &list = frame->seriesList();
-  for (const auto &entry : selection) {
-    const auto &info = list[entry.p<0>()];
-    if (auto offset = info.retained(); offset > head) head = offset;
-    if (auto offset = seriesEnd(info); offset < end) end = offset;
-    auto length = entry.p<1>().cdispatch(
-      [](auto, auto span) -> Offset { return span.length(); });
-    if (length < capacity) capacity = length;
+  ZmAssert(frame.invoked());
+  if (output) output->rows = 0;
+  if (!frame.opened() || !output || !valid ||
+      output->columns.length() != frame.seriesList().length() ||
+      (index != NoSeries && !checkKey(frame, index, key))) {
+    clearOutput(output);
+    readFailed(fn, frame.opened() ?
+      readError("invalid dataframe batch read") : frame.reopenError(), first);
+    return;
   }
-  if (first == MaxOffset) first = end;
-  else if (first < head) first = head;
-  auto count = first < end ? end - first : 0;
-  if (capacity < count) count = capacity;
-  progress.next = first;
-  progress.inRows = count;
-  if (!count) { fn(context()); return; }
+  ReadJoin::read(frame, first, MaxOffset, {}, ZuMv(fn), nullptr, nullptr, nullptr,
+    index, key, output);
+}
 
-  pending = 1;
-  for (unsigned i = 0; !error && i < selection.length(); ++i) {
-    const auto &entry = selection[i];
-    if (*bindings && bindings->primary(i) != i) continue;
-    const auto &info = list[entry.p<0>()];
-    info.series.cdispatch([this, &info, &entry, first, count, i](auto, const auto &series) {
-      using Series = typename ZuDecay<decltype(series)>::T;
-      using Value = typename Series::Value;
-      auto dest = entry.p<1>().p<ZuSpan<Value>>();
-      Offset prefix = first < info.start ? info.start - first : 0;
-      if (prefix > count) prefix = count;
-      for (Offset i = 0; i < prefix; ++i) dest[i] = ZuCmp<Value>::null();
-      if (prefix == count) return;
-      auto physical = first + prefix - info.start;
-      auto length = count - prefix;
-      auto cursor = batch ? batch->cursor<typename Series::Reader>(i) : nullptr;
-      if constexpr (!Series::Direct) {
-	if (!frame->m_store->reserveRead(frame->shard(), 0, 1)) {
-	  error = ZeEXCEPT(Error, "Zdf", ([index = entry.p<0>(), first](auto &s) {
-	    s << "read fill limit exceeded for series " << index << " at offset " << first;
-	  }));
-	  return;
-	}
-      }
-      ++pending;
-      ReadDoneFn callback = [
-	join = ZmRef{this}, next = physical + length, length
-      ](ReadResult result) {
-	if constexpr (!Series::Direct)
-	  join->frame->m_store->releaseRead(join->frame->shard(), 0, 1);
-	join->done(length, next, ZuMv(result));
-      };
-      if constexpr (Series::Direct)
-	series->readSpans(
-	  physical, {dest.data() + prefix, length}, ZuMv(callback),
-	  cursor, pins[bindings->slot(i)]);
-      else
-	series->read(physical, {dest.data() + prefix, length}, ZuMv(callback), cursor);
-    });
-  }
-  complete();
+void DataFrame::read(Offset first, ZfVBatch *output, DFReadFn fn) const
+{
+  readNative(*this, first, output, ZuMv(fn));
+}
+
+void DataFrame::readBy(
+  SeriesIndex index, SeriesValue key, ZfVBatch *output, DFReadFn fn) const
+{
+  readNative(*this, 0, output, ZuMv(fn), index, key, index != NoSeries);
+}
+
+void DataFrame::readTime(ZuDateTime time, ZfVBatch *output, DFReadFn fn) const
+{
+  ZmAssert(invoked());
+  auto index = timeIndex(*this);
+  SeriesValue key;
+  bool valid = index != NoSeries && !!*time;
+  if (valid && !timeKey(seriesList()[index], time, key))
+    readNative(*this, MaxOffset, output, ZuMv(fn));
+  else
+    readNative(*this, 0, output, ZuMv(fn), index, key, valid);
 }
 
 void DataFrame::read(
-  Offset first, ZuSpan<const ReadSeries> selection, DFReadDoneFn fn) const
+  Offset first, ZuSpan<const ReadSeries> selection, DFReadFn fn) const
 {
   ZmAssert(invoked());
   if (!opened()) { readFailed(fn, reopenError()); return; }
@@ -483,7 +663,7 @@ void DataFrame::read(
 
 void DataFrame::readUntil(
   Offset first, Offset end, ZuSpan<const ReadSeries> selection,
-  DFReadDoneFn fn, ReadBatch &batch) const
+  DFReadFn fn, ReadBatch &batch) const
 {
   ZmAssert(invoked());
   ReadJoin::read(*this, first, end, selection, ZuMv(fn), &batch);
@@ -491,7 +671,7 @@ void DataFrame::readUntil(
 
 void DataFrame::readBy(
   SeriesIndex index, SeriesValue key,
-  ZuSpan<const ReadSeries> selection, DFReadDoneFn fn) const
+  ZuSpan<const ReadSeries> selection, DFReadFn fn) const
 {
   ZmAssert(invoked());
   if (!opened()) { readFailed(fn, reopenError()); return; }
@@ -504,7 +684,7 @@ void DataFrame::readBy(
 }
 
 void DataFrame::readTime(
-  ZuDateTime time, ZuSpan<const ReadSeries> selection, DFReadDoneFn fn) const
+  ZuDateTime time, ZuSpan<const ReadSeries> selection, DFReadFn fn) const
 {
   ZmAssert(invoked());
   if (!opened()) { readFailed(fn, reopenError()); return; }
@@ -636,7 +816,7 @@ void FollowCtrl::settle() {
   auto frame = ZuMv(m_frame);
   m_selection.null();
   m_buffers.null();
-  m_direct = {};
+  m_columns.null();
   m_pins = {};
   if (m_charge) {
     frame->m_store->releaseRead(frame->shard(), m_charge, 0);
@@ -678,23 +858,24 @@ void FollowCtrl::start() {
     return;
   }
   uint64_t bytes = 0;
-  bool direct = false;
   for (const auto &entry : m_selection) {
     const auto &info = list[entry.p<0>()];
-    if (info.codec == DataFrame::Codec::Str || info.codec == DataFrame::Codec::Bytes)
-      direct = true;
     if (!m_batch)
       bytes += ZuSwitch::dispatch<SeriesValue::N>(info.valueType(), [](auto i) {
 	return ReadBatch::Size * sizeof(SeriesValue::Type<i>);
       });
   }
-  if (direct) bytes += m_selection.length() * sizeof(DirectSelection::Entry);
+  bytes += m_selection.length() * sizeof(ReadColumn);
   if (!reserve(bytes)) { stop(); return; }
   if (m_batch) m_buffers.initCursors(m_selection.length());
   else m_buffers.init(m_selection, [&list](SeriesIndex i) { return list[i].valueType(); });
-  m_direct.init(frame, m_selection);
-  if (!reserve(m_direct.runs() * sizeof(DeliveryPins))) { stop(); return; }
-  m_pins.init(m_direct.runs());
+  ReadJoin::bind(frame, m_columns, m_runs, m_selection, nullptr);
+  if (m_index != NoSeries) ReadJoin::bindLookup(list[m_index], m_lookup);
+  list[frame.lastWrite()].series.cdispatch([this](auto, const auto &series) {
+    ReadJoin::bindSource(m_last, series.ptr());
+  });
+  if (!reserve(m_runs * sizeof(DeliveryPins))) { stop(); return; }
+  m_pins.init(m_runs);
 
   ref(); // the active list holds a reference until stop
   m_linked = true;
@@ -710,19 +891,29 @@ Offset FollowCtrl::end() const {
   const auto &list = m_frame->seriesList();
   // Only the final component can establish a complete row, even when
   // the follower projects an earlier field and flushes after a failure.
-  auto end = list[list.length() - 1].end();
-  if (m_index != NoSeries && list[m_index].end() < end) end = list[m_index].end();
-  for (const auto &entry : m_selection)
-    if (auto offset = seriesEnd(list[entry.p<0>()]); offset < end) end = offset;
+  auto last = m_frame->lastWrite();
+  auto end = m_started ? m_last.end(list[last].start) : list[last].end();
+  if (m_index != NoSeries) {
+    const auto &info = list[m_index];
+    auto n = m_started ? m_lookup.end(info.start) : info.end();
+    if (n < end) end = n;
+  }
+  if (m_started) {
+    for (const auto &column : m_columns)
+      if (auto n = column.end(list[column.index].start); n < end) end = n;
+  } else {
+    for (const auto &entry : m_selection)
+      if (auto n = list[entry.p<0>()].end(); n < end) end = n;
+  }
   return end;
 }
 
 void FollowCtrl::locate() {
   const auto &info = m_frame->seriesList()[m_index];
-  m_searchEnd = info.end();
+  m_searchEnd = m_lookup.end(info.start);
   m_pending = true;
   auto first = m_context.next == MaxOffset ? 0 : m_context.next;
-  locateSeries(info, first, m_searchEnd, m_key,
+  m_lookup.search(m_lookup.series, info.start, first, m_searchEnd, m_key,
     {ZmRef<FollowCtrl>{this}, ZmFnPtr<&FollowCtrl::located>{}});
 }
 
@@ -752,7 +943,7 @@ void FollowCtrl::load(Offset first, Offset count) {
   m_base = first;
   m_limit = first + count;
   ReadJoin::read(*m_frame, first, m_limit, m_selection,
-    {ZmRef<FollowCtrl>{this}, ZmFnPtr<&FollowCtrl::loaded>{}}, &m_buffers, &m_pins, &m_direct);
+    {ZmRef<FollowCtrl>{this}, ZmFnPtr<&FollowCtrl::loaded>{}}, &m_buffers, &m_pins, this);
 }
 
 void FollowCtrl::loaded(const DFReaderContext &result) {
@@ -789,9 +980,9 @@ void FollowCtrl::deliver(Offset offset, unsigned pos, ZuSpan<const SeriesValue> 
   }
   m_delivering = true;
   if (m_batch) {
-    if (m_liveBatch && m_direct) {
+    if (m_liveBatch && m_runs) {
       for (unsigned i = 0; i < m_selection.length(); ++i) {
-	auto slot = m_direct.slot(i);
+	auto slot = m_columns[i].slot;
 	if (slot == NoSeries) continue;
 	m_selection[i].p<1>().dispatch([this, slot](auto, auto span) {
 	  using T = typename decltype(span)::T;
@@ -839,9 +1030,9 @@ void FollowCtrl::append(
     auto &entry = m_selection[i];
     auto index = entry.p<0>();
     const auto &value = tuple[index];
-    if (m_direct && m_direct.slot(i) != NoSeries) {
-      if (m_direct.primary(i) != i) continue;
-      auto &pins = m_pins[m_direct.slot(i)];
+    if (m_columns[i].slot != NoSeries) {
+      if (m_columns[i].primary != i) continue;
+      auto &pins = m_pins[m_columns[i].slot];
       ZuBSpan bytes = value.is<ZuBSpan>() ? value.p<ZuBSpan>() : ZuBSpan{value.p<ZuCSpan>()};
       if ((!pos && !pins.prepare(m_frame->m_store, m_frame->shard(), m_capacity)) ||
 	  !pins.append(bytes)) {
@@ -854,9 +1045,7 @@ void FollowCtrl::append(
 	pins.pin(data[index].pin.row());
       continue;
     }
-    entry.p<1>().dispatch([pos, &value](auto, auto span) {
-      span[pos] = value.p<typename decltype(span)::T>();
-    });
+    m_columns[i].store(m_columns[i].data, pos, value);
   }
   ++m_buffered;
   if (m_buffered - m_base == m_capacity) {
@@ -886,7 +1075,7 @@ void FollowCtrl::onTuple(
   auto next = m_batch && m_buffered > m_context.next ? m_buffered : m_context.next;
   if (m_caughtUp && next == offset && !m_impossible &&
       (m_index == NoSeries ||
-       (m_matched && offset < seriesEnd(m_frame->seriesList()[m_index])))) {
+       (m_matched && offset < m_lookup.end(m_frame->start(m_index))))) {
     if (data) {
       for (const auto &entry : m_selection) {
 	auto row = data[entry.p<0>()].pin.row();
@@ -930,7 +1119,7 @@ void FollowCtrl::pump() {
 	continue;
       }
       m_live = true;
-      if (seriesEnd(m_frame->seriesList()[m_index]) > m_searchEnd) {
+      if (m_lookup.end(m_frame->start(m_index)) > m_searchEnd) {
 	locate();
 	continue;
       }
@@ -939,9 +1128,9 @@ void FollowCtrl::pump() {
 
     const auto &list = m_frame->seriesList();
     auto first = m_context.next;
-    auto head = m_index == NoSeries ? 0 : list[m_index].retained();
-    for (const auto &entry : m_selection)
-      if (auto offset = list[entry.p<0>()].retained(); offset > head) head = offset;
+    auto head = m_index == NoSeries ? 0 : m_lookup.retained(list[m_index].start);
+    for (const auto &column : m_columns)
+      if (auto n = column.retained(list[column.index].start); n > head) head = n;
     if (first < head) {
       first = m_context.next = head;
       // A bulk callback always starts at slot zero. Refill after a purge.
@@ -1002,7 +1191,8 @@ void DataFrame::drain(Dispatch *dispatch) {
   while (auto reader = dispatch->next) {
     ZmRef<FollowCtrl> hold{reader};
     dispatch->next = reader->m_nextReader;
-    reader->onTuple(dispatch->offset, dispatch->tuple, dispatch->data);
+    if (dispatch->tuple) reader->onTuple(dispatch->offset, dispatch->tuple, dispatch->data);
+    else reader->notify();
   }
 }
 

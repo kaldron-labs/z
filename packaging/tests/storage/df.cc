@@ -15,7 +15,7 @@ ZfStruct(, (Config, Cf),
   (mx, (Ctor<0>), UDT),
   (db, (Ctor<1>), UDT));
 
-struct DB : ZmHeap<DB>, Zdb {
+struct DB : ZmHeap<DB>, ZdbSagaDB {
   friend ZuStringT<"SDK.DF.DB"> ZmHeapID(DB *);
 
   explicit DB(Zdf::Store &store_) : store{store_} { }
@@ -130,6 +130,9 @@ int main() try
 #endif
   bool plugins = !!libdir;
   store.init(db, limits, ZuMv(libdir));
+  Zdb_::SagaDefs defs;
+  Zdf::Store::addSagas(defs);
+  db->sagas(ZuMv(defs));
   bool started = mx->start();
   bool ok = started && db->start();
   if (ok) {

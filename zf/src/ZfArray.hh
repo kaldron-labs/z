@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Runtime-typed columns and batches
+// monomorphic (type-erased) series data columns and batches
 
 #ifndef ZfArray_HH
 #define ZfArray_HH
@@ -12,6 +12,8 @@
 #ifndef ZfLib_HH
 #include <zof/ZfLib.hh>
 #endif
+
+#include <string.h>
 
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
@@ -22,6 +24,7 @@
 #include <zof/ZuTraits.hh>
 #include <zof/ZuUnion.hh>
 
+#include <zof/ZmAssert.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmObject.hh>
 #include <zof/ZmPolymorph.hh>
@@ -53,25 +56,60 @@ using ZfVArrayData =
     ZuSpan<ZuCSpan>,
     ZuSpan<ZuBSpan>>;
 
-// The caller supplies the owner of the column and any string or byte payloads.
+// The owner backs all size slots. Only the published prefix is readable.
+// Payloads referenced by string and byte descriptors can borrow callback scratch.
 struct ZfVArray : public ZmHeap<ZfVArray>, public ZmObject {
 friend inline ZuStringT<"ZfVArray"> ZmHeapID(ZfVArray *);
 
   ZmRef<ZmPolymorph>	owner;
   ZmRef<const ZfVArray>	dictionary;	// optional
   ZfVArrayData		data;
+  uint64_t		size = 0;
+
+  // Requires exclusive descriptors and separate, stable destination storage.
+  template <
+    typename T, typename NTP,
+    ZuIfT<ZuIsSame<T, char>{} || ZuIsSame<T, uint8_t>{}, int> = 0>
+  void retain(ZtArray<T, NTP> &dest) {
+    auto copy = [&dest]<typename Span>(ZuSpan<Span> spans) {
+      uint64_t total = 0;
+      for (auto span : spans) {
+	ZmAssert_(span.length() <= INT64_MAX - total);
+	total += span.length();
+      }
+      dest.length(total, false);
+      auto ptr = reinterpret_cast<ZuStrip<typename Span::T> *>(dest.data());
+      for (auto &span : spans) {
+	if (!span.data()) continue;
+	auto length = span.length();
+	if (length) memcpy(ptr, span.data(), length);
+	span = Span{ptr, length};
+	ptr += length;
+      }
+    };
+    if (data.is<ZuSpan<ZuCSpan>>()) copy(data.p<ZuSpan<ZuCSpan>>());
+    else if (data.is<ZuSpan<ZuBSpan>>()) copy(data.p<ZuSpan<ZuBSpan>>());
+  }
 };
 
-// A direct column. ZfStruct borrows a ZuVArray view of the typed span.
+// A direct column.
 template <typename T> struct ZfArray : public ZfVArray {
   ZfArray() { data = ZuSpan<T>{}; }
-  ZfArray(ZuSpan<T> data_, ZmRef<ZmPolymorph> owner_) {
-    data = owner_ ? data_ : ZuSpan<T>{};
+  ZfArray(ZuSpan<T> data_, ZmRef<ZmPolymorph> owner_) :
+    ZfArray{data_, ZuMv(owner_), data_.length()} { }
+  ZfArray(ZuSpan<T> data_, ZmRef<ZmPolymorph> owner_, uint64_t size_) {
+    ZmAssert_(owner_);
+    ZmAssert_(data_.length() <= size_);
+    ZmAssert_(!size_ || data_.data());
+    size = size_;
+    data = data_;
     owner = ZuMv(owner_);
   }
-  ZfArray(const ZfArray &a) : ZfArray{a.span(), a.owner} { }
+  ZfArray(const ZfArray &a) { *this = a; }
   ZfArray &operator =(const ZfArray &a) {
+    size = a.size;
     data = a.span();
+    dictionary = a.dictionary;
     owner = a.owner;
     return *this;
   }

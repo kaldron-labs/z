@@ -422,8 +422,11 @@ with the declared field types. Bulk reads and
 Integer fields retain their width and sign
 in the schema and use `int128_t` for searches. Time series store decimal
 seconds relative to an epoch and expose `ZuDateTime` in tuples.
-Use `ZuTime` for signed intervals. Bind native vectors to destination
-series with `WriteSeries` to submit multiple rows in source order.
+Use `ZuTime` for signed intervals. For native bulk transfers use
+[`ZfVBatch`](../zf/src/ZfArray.hh) and owned typed spans. Bind input
+slots to series with `WriteSeries`, then write at absolute offsets.
+Batch reads publish one common length in frame order. Reserve
+`ZuVArray` for computed tuple reflection views.
 
 For repeated labels, open a [`SymSeries`](../zdf/src/ZdfString.hh) with
 `Store::openSymSeries` or declare a reflected `String` series field in

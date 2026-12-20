@@ -79,18 +79,35 @@ For an integer destination, 255 retains its usual `UInt8` null meaning.
 
 ## Shared operation context
 
-Define `Zdf::DFIOContext` in [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh).
-This is the shared context for dataframe bulk reads and writes. Adapters
-such as `zdf_pq` use the same type for the whole import or export.
+Define `Zdf::SeriesIOContext` and its public derivative `Zdf::DFIOContext` in [ZdfTypes.hh](../../../zdf/src/ZdfTypes.hh).
+This is the shared context for dataframe bulk reads and writes. Both
+`zdf_arrow` and `zdf_pq` use the same type for the whole import or export.
 
 ```cpp
-struct DFIOContext {
-  uint64_t overflows = 0;
-  uint64_t underflows = 0;
-  uint64_t roundings = 0;
-  uint64_t inRows = 0; // row count in input
-  uint64_t outRows = 0; // successfully processed row count
-  ZuUnion<void, ZeException> error;
+struct SeriesIOContext {
+  uint64_t			rounded = 0;
+  uint64_t			clamped = 0;
+  uint64_t			nulled = 0;
+  uint64_t			zeroed = 0;
+
+  SeriesIOContext &operator +=(const SeriesIOContext &v) {
+    rounded += v.rounded;
+    clamped += v.clamped;
+    nulled += v.nulled;
+    zeroed += v.zeroed;
+    return *this;
+  }
+};
+
+struct DFIOContext : public SeriesIOContext {
+  uint64_t			inRows = 0;
+  uint64_t			outRows = 0;
+  ZuUnion<void, ZeException>	error;
+
+  DFIOContext &operator +=(const SeriesIOContext &v) {
+    SeriesIOContext::operator +=(v);
+    return *this;
+  }
 };
 ```
 
@@ -133,17 +150,21 @@ See the [operation boundaries](plan.md#shared-bulk-io-context).
 
 ## Conversion counters
 
-Retain three counts in the operation's `DFIOContext`. Classify a present value
+Use [`Zdf::SeriesIOContext`](../../../zdf/src/ZdfTypes.hh#L86) for all conversion
+paths. Its four `uint64_t` counters start at zero. `+=`
+combines only these counters and leaves row
+progress and errors unchanged. Classify a present value
 while the original value and destination range are both available.
 Each converted cell contributes to at most one counter.
 
 | Counter | When to increment | Example |
 | --- | --- | --- |
-| `overflows` | A value outside either end of the usable range is clamped or converted to null. | Exporting a present −2⁶³ to `Int64` in either mode. |
-| `underflows` | A nonzero magnitude is too small to retain and becomes zero. | Converting ±10⁻²⁰ to scale 18. |
-| `roundings` | The result remains nonzero and loses precision, including truncation toward zero. | Converting ±1.01 × 10⁻¹⁸ to ±10⁻¹⁸. |
+| `clamped` | A value is replaced by a range endpoint. | Exporting a present −2⁶³ as −(2⁶³−1) to `Int64`. |
+| `nulled` | A present value becomes null during conversion. | Importing a valid UInt8 dictionary index 255 into a native UInt8 index span. |
+| `zeroed` | A nonzero magnitude is too small to retain and becomes zero. | Converting ±10⁻²⁰ to scale 18. |
+| `rounded` | The result remains nonzero and loses precision, including truncation toward zero. | Converting ±1.01 × 10⁻¹⁸ to ±10⁻¹⁸. |
 
-Classify range overflow first, including a clamp to zero. Removing only
+Count a clamp to zero in `clamped`. Never clamp dictionary indices. Removing only
 trailing zeros is exact. An exact zero, a source null and recognition of
 a source type's own null sentinel add nothing. Count occurrences, even
 when several cells share a dictionary entry or repeat a constant.
@@ -180,7 +201,7 @@ Clamping only applies to a present value outside the usable range.
 For example, −2⁶³ is present in an `Int128` field. When exporting to
 an optional `Int64`, `Clamp` produces −(2⁶³−1) and `Null` produces an
 absent value. A required `Int64` receives −(2⁶³−1) in either mode.
-Each adjustment adds one to `overflows`. If the source itself was
+Each adjustment adds one to `clamped` or `nulled` according to its effect. If the source itself was
 `Int64`, −2⁶³ already meant null on input and adds nothing to the counters.
 
 Expose the [operation context](#shared-operation-context) to the application

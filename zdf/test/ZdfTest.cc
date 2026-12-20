@@ -26,6 +26,7 @@
 
 #include <zof/ZdfCompress.hh>
 #include <zof/ZdfSeries.hh>
+#include <zof/ZfArray.hh>
 #include <zof/ZdfStore.hh>
 #include <zof/ZdfString.hh>
 
@@ -41,7 +42,7 @@ static ZmAtomic<unsigned> completed{0};
 #define ZdfTestCheck(x) do { if (!(x)) failure = #x; } while (0)
 
 // database
-ZmRef<Zdb> db;
+ZmRef<ZdbSagaDB> db;
 
 // dataframe store
 ZuPtr<Zdf::Store> store;
@@ -601,6 +602,22 @@ ZfStruct(, Trade,
   (message,	(Series),		String),
   (payload,	(Series),		Bytes));
 
+struct TradeRange : public ZmHeap<TradeRange>, public ZmPolymorph {
+friend inline ZuStringT<"ZdfTest.TradeRange"> ZmHeapID(TradeRange *);
+
+  ZuDateTime	times[1000];
+  int32_t	seq[1000];
+  ZuCSpan	labels[1000], messages[1000];
+  ZuBSpan	bytes[1000];
+  uint8_t	narrow[1000];
+  Zdf::CArray	retained;
+
+  template <typename T>
+  void add(ZfVBatch &batch, T *data, unsigned n) {
+    batch.columns.push(new ZfArray<T>{{data, 0}, this, n});
+  }
+};
+
 struct VenueTest {
   using Offset = Zdf::Offset;
   using Writer = Zdf::FrameWriter<Trade>;
@@ -612,6 +629,8 @@ struct VenueTest {
     Sequence = 1, Venue = 2, Message = 3, Payload = 4
   };
 
+  ZmRef<TradeRange>		range;
+  unsigned			rangeCalls = 0;
   ZmRef<DF>			frame;
   ZmRef<Zdf::FollowCtrl>	follower, native, runtime;
   Writer			writer;
@@ -648,7 +667,8 @@ struct VenueTest {
       GuardedTrade tuple{stop ? stamp(10) : ZuDateTime{}, {}};
       if (stop) tuple.stop = {&w, [](auto w) { w->stop(); }};
       guarding = true;
-      ZdfTestCheck(!w.write(tuple) && tuple.calls == 1);
+      // A missing primary timestamp fails before the venue getter runs.
+      ZdfTestCheck(!w.write(tuple) && tuple.calls == unsigned(stop));
       guarding = false;
       ZdfTestCheck(w.stopped() && w.failed() == !stop && errors == unsigned(!stop));
       for (const auto &info : frame->seriesList()) ZdfTestCheck(!info.end());
@@ -729,8 +749,54 @@ struct VenueTest {
     store->dictTbl()->find<0>(frame->shard(), ZuFwdTuple(id, uint32_t(0)),
       [this](ZdbRowRef<Zdf::DB::Dict> row) {
 	ZdfTestCheck(row && row->data().code == 0 && row->data().text == first);
-	project(0);
+	range = new TradeRange;
+	ranges(0);
       });
+  }
+
+  void ranges(unsigned step) {
+    using namespace Zdf;
+    auto start = step == 0 ? 3 : step == 1 ? History - 30 : step == 2 ? History - 1 : 0;
+    auto offset = step == 2 ? 30 : 0;
+    auto capacity = step == 0 ? 6 : step == 3 ? 0 : 1000 - offset;
+    ZmRef<ZfVBatch> batch = new ZfVBatch;
+    range->add(*batch, range->times + offset, step ? 1000 - offset : 8);
+    if (step == 5) range->add(*batch, range->narrow, capacity);
+    else range->add(*batch, range->seq + offset, capacity);
+    range->add(*batch, range->labels + offset, 1000 - offset);
+    range->add(*batch, range->messages + offset, 1000 - offset);
+    range->add(*batch, range->bytes + offset, 1000 - offset);
+    if (step == 6) batch->columns[Sequence]->owner = {};
+    auto done = [this, batch, step, start, capacity, offset](const DFReaderContext &result) {
+      ZdfTestCheck(rangeCalls++ == step);
+      auto n = step == 0 ? 6 : step == 1 ? 30 : step == 2 ? 1 : 0;
+      ZdfTestCheck(bool(result.error.type()) == (step >= 5));
+      ZdfTestCheck(result.next == (step == 4 ? History : start + n));
+      ZdfTestCheck(batch->rows == n && result.outRows == n);
+      ZdfTestCheck(batch->columns[Sequence]->size == capacity);
+      for (const auto &column : batch->columns)
+	ZdfTestCheck(column->data.cdispatch([n](auto, auto span) { return span.length() == n; }));
+      auto text = batch->columns[Message];
+      ZdfTestCheck(text->data.p<ZuSpan<ZuCSpan>>().data() == range->messages + offset);
+      text->retain(range->retained);
+      if (!n) ZdfTestCheck(!range->retained.length());
+      for (unsigned i = 0; i < n; ++i) {
+	auto j = i + offset;
+	auto rank = start + i;
+	ZdfTestCheck(range->times[j] == stamp(rank<<1) && range->seq[j] == (rank<<1));
+	ZdfTestCheck(range->labels[j] == label(rank));
+	ZdfTestCheck(matches(rank, range->messages[j], range->bytes[j]));
+      }
+      if (step == 2) ZdfTestCheck(range->seq[0] == ((History - 30)<<1));
+      frame->run([this, step] {
+	if (step == 0) ZdfTestCheck(range->messages[3] == "M6");
+	if (step == 6) { range = {}; project(0); }
+	else ranges(step + 1);
+      });
+    };
+    if (!step) frame->readTime(stamp(start<<1), batch, ZuMv(done));
+    else if (step == 1) frame->readBy(Sequence, int128_t(start<<1), batch, ZuMv(done));
+    else frame->read(step == 4 ? MaxOffset : start, batch, ZuMv(done));
   }
 
   void project(unsigned query) {
@@ -743,7 +809,7 @@ struct VenueTest {
     };
     if (!query) {
       const ReadSeries wrong[]{{Venue, ZuSpan<int128_t>{seq}}};
-      DFReadDoneFn rejected{this, [](VenueTest *self, const DFReaderContext &result) {
+      DFReadFn rejected{this, [](VenueTest *self, const DFReaderContext &result) {
 	ZdfTestCheck(result.error.type());
 	++self->errors;
       }};
@@ -789,7 +855,7 @@ struct VenueTest {
 	const auto &progress = ctrl.context();
 	ZdfTestCheck(!progress.error.type() && progress.next == range.next &&
 	  progress.outRows == range.next && progress.inRows == progress.outRows &&
-	  !progress.overflows && !progress.underflows && !progress.roundings);
+	  !progress.rounded && !progress.clamped && !progress.nulled && !progress.zeroed);
 	ZdfTestCheck(range.next == next + range.filled && labels[Batch] == "guard");
 	ZdfTestCheck(range.filled == Batch || range.next == History);
 	for (unsigned i = 0; i < range.filled; ++i, ++next) {
@@ -1000,7 +1066,7 @@ int main(int argc, char **argv)
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
-    db = new Zdb();
+    db = new zdftest::SagaDB();
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
@@ -1022,6 +1088,9 @@ int main(int argc, char **argv)
 
     store = new Zdf::Store{};
     store->init(db, limits);
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    db->sagas(ZuMv(defs));
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfTest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfTest", "database start failed");

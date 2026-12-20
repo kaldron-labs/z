@@ -189,11 +189,16 @@ ZuDerive(RetainedTexts,
   (ZtArray<ZuPtr<RetainedText>, ZtArrayHeapID<"Zpb.Reflect.RetainedTexts">>));
 
 struct FileDesc {
-  ZuCSpan		name, package, syntax;
+  ZuCSpan	name, package, syntax;
   Dependencies	dependencies;
   Messages	messages;
-  Enums			enums;
+  Enums		enums;
   RetainedTexts	retained;
+
+  // Messages and retained text own move-only values.
+  FileDesc() = default;
+  FileDesc(FileDesc &&) = default;
+  FileDesc &operator =(FileDesc &&) = default;
 };
 inline Syntax::T fileSyntax(const FileDesc &file) {
   return file.syntax == "proto3" ? Syntax::Proto3 : Syntax::Proto2;

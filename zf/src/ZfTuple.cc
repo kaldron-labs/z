@@ -44,7 +44,7 @@ void ZfFactory::Borrowed::print(const void *o_, ZuVStream &out, const ZtVFmt &fm
 static bool validType(int code, ZfVFieldProp::T props, ZfVFieldType::Info info)
 {
   using namespace ZfFieldTC;
-  ZmAssert_(ZfFactory::validProps(code, props));
+  ZmAssert_(ZfSchemaData::validProps(code, props));
   if (props & ZfVFieldProp::Enum()) ZmAssert_(info.enum_);
   if (props & ZfVFieldProp::Flags()) ZmAssert_(info.flags);
   if (code != UDT && code != UDTVec) return true;
@@ -62,19 +62,19 @@ ZfVFieldType *ZfFactory::addType(
 
 ZfVSchemaEnum *ZfFactory::addEnum(ZfVSchemaEnum map)
 {
-  return allocFn || !map.map.valid() ? nullptr : storage->enums.push(ZuMv(map));
+  return allocFn || !map.map.valid() ? nullptr : data->enums.push(ZuMv(map));
 }
 
 ZfVSchemaFlags *ZfFactory::addFlags(ZfVSchemaFlags map)
 {
-  return allocFn || !map.map.valid() ? nullptr : storage->flags.push(ZuMv(map));
+  return allocFn || !map.map.valid() ? nullptr : data->flags.push(ZuMv(map));
 }
 
 ZfVFieldUDT *ZfFactory::addUDT(ZfFactory *schema)
 {
   if (allocFn) return nullptr;
   ZmAssert_(schema && schema->allocFn);
-  return storage->udts.push(ZmRef<Nested>{new Borrowed{schema}})->ptr_();
+  return data->udts.push(ZmRef<Nested>{new Borrowed{schema}})->ptr_();
 }
 
 ZmRef<ZfFactory::NestedSchema> ZfFactory::newNested() const
@@ -90,8 +90,8 @@ static ZfSchemaResult mkFactory(
 {
   namespace Prop = ZfVFieldProp;
   unsigned n = fields.length();
-  factory.storage->types.size(n);
-  factory.storage->fields.size(n);
+  factory.data->types.size(n);
+  factory.data->fields.size(n);
   factory.offsets.size(n);
   for (unsigned i = 0; i < n; ++i) {
     auto src = fields[i];
@@ -107,7 +107,7 @@ static ZfSchemaResult mkFactory(
 	auto &nested = found->p<1>();
 	if (!nested->factory.allocFn)
 	  return ZeEXCEPT(Error, "ZfFactory", "recursive nested schema");
-	info.udt = factory.storage->udts.push(nested)->ptr_();
+	info.udt = factory.data->udts.push(nested)->ptr_();
       } else {
 	auto nested = factory.newNested();
 	// An unfinished entry marks the current recursion path.
@@ -115,7 +115,7 @@ static ZfSchemaResult mkFactory(
 	if (auto result = mkFactory(nested->factory, schema->fields, schemas); result.type())
 	  return result;
 	nested->factory.finish();
-	info.udt = factory.storage->udts.push(ZuMv(nested))->ptr_();
+	info.udt = factory.data->udts.push(ZuMv(nested))->ptr_();
       }
     } else if (type->props & Prop::Enum()) {
       info.enum_ = factory.addEnum(*type->info.enum_);
@@ -153,11 +153,11 @@ ZfFactory::Field *ZfFactory::addField(ZfVFieldType *type, ZuCSpan id, ZfVFieldPr
   props |= type->props | ZfVFieldProp::Mutable();
   props &= ~ZfVFieldProp::Synthetic();
   if (!validType(type->code, props, type->info)) return nullptr;
-  if (!storage->ids) storage->ids = new Storage::Index{};
-  if (!id || storage->ids->find(id)) return nullptr;
-  auto i = unsigned(storage->fields.length());
-  auto field = storage->fields.push(Field{type, id, props});
-  storage->ids->add(field->id, i);
+  if (!data->ids) data->ids = new ZfSchemaData::Index{};
+  if (!id || data->ids->find(id)) return nullptr;
+  auto i = unsigned(data->fields.length());
+  auto field = data->fields.push(Field{type, id, props});
+  data->ids->add(field->id, i);
   bind(field);
   return field;
 }
@@ -207,7 +207,7 @@ void ZfFactory::finish()
 {
   if (allocFn) return;
   publish();
-  matcher = Storage::match;
+  matcher = match;
   // A heap or inline header can precede a more strictly aligned payload.
   if (alignment < alignof(ZfVTuple)) alignment = alignof(ZfVTuple);
   size += sizeof(ZfVTuple) + alignment - alignof(ZfVTuple);
@@ -234,13 +234,13 @@ void ZfFactory::finish()
 // Fields can also reference externally owned, compiled types.
 ZfVFieldType *ZfFactory::pushType(Type type)
 {
-  auto &types = storage->types;
+  auto &types = data->types;
   auto base = reinterpret_cast<uintptr_t>(types.data());
   auto end = base + types.length() * sizeof(Type);
   auto result = types.push(type);
   auto next = reinterpret_cast<uintptr_t>(types.data());
   if (base && next != base)
-    for (auto &field : storage->fields) {
+    for (auto &field : data->fields) {
       auto addr = reinterpret_cast<uintptr_t>(field.type);
       if (addr >= base && addr < end)
 	field.type = reinterpret_cast<ZfVFieldType *>(next + (addr - base));

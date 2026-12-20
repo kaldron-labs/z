@@ -30,10 +30,11 @@
 #include <zof/ZdfTest.hh>
 
 #include "ZdfTestCf.hh"
+#include "ZdfTestBatch.hh"
 #include "ZiTest.hh"
 
 // database
-ZmRef<Zdb> db;
+ZmRef<ZdbSagaDB> db;
 
 using namespace ZuTestUtil;
 
@@ -552,7 +553,7 @@ static void timeAndDuration()
 	row.elapsed == rows[i].elapsed && row.event == rows[i].event;
     }, [&seen, &ok, done](const DFReaderContext &r) {
       done(ok && seen == 3 && !r.error.type() && r.inRows == 3 && r.outRows == 3 &&
-	r.next == 3 && !r.overflows && !r.underflows && !r.roundings);
+	r.next == 3 && !r.rounded && !r.clamped && !r.nulled && !r.zeroed);
     });
   }));
   ZuCheck(onShard<bool>(frame->shard(), [frame](auto done) {
@@ -562,7 +563,7 @@ static void timeAndDuration()
 	return {};
       }, [done](const DFReaderContext &r) {
 	done(r.error.type() && r.inRows == 3 && r.outRows == 1 && r.next == 1 &&
-	  !r.overflows && !r.underflows && !r.roundings);
+	  !r.rounded && !r.clamped && !r.nulled && !r.zeroed);
       });
   }));
 }
@@ -1043,24 +1044,10 @@ ZfStruct(, PrefixTick,
   (unsignedSize,	(Series),	UInt64),
   (tag,			(Series),	Int64));
 
-template <typename T> using PrefixValues = ZtArray<T, ZtArrayHeapID<"Zdf.Test.Prefix">>;
-struct PrefixBatch {
-  PrefixValues<double>		price{-1.};
-  PrefixValues<int64_t>		signedSize{ZuCmp<int64_t>::null()};
-  PrefixValues<uint64_t>	unsignedSize{99};
-  PrefixValues<int64_t>		tag{88};
-};
-ZfStruct(, PrefixBatch,
-  (price,		(Mutable),	FloatVec),
-  (signedSize,		(Mutable),	Int64Vec),
-  (unsignedSize,	(Mutable),	UInt64Vec),
-  (tag,			(Mutable),	Int64Vec));
-
 struct PrefixTest {
-  Zdf::FrameKey		key{"test", "prefixRetry"};
+  Zdf::FrameKey		key{"test", "prefixInsert"};
   FrameRef		frame;
-  PrefixBatch		batch;
-  Zdf::DFWriteContext	saved;
+  ZfVBatch		batch;
   Zdf::TestState	probe;
   unsigned		errors = 0;
   bool			acquired = false;
@@ -1127,7 +1114,11 @@ struct PrefixTest {
     acquired = observed = false;
     errors = 0;
     return onShard<bool>(frame->shard(), [this, fault, missing](auto done) {
-      auto schema = ZfSchema<PrefixBatch>::instance();
+      batch.rows = 1;
+      zdftest::column<double>(batch, 1).data()[0] = -1.;
+      zdftest::column<int64_t>(batch, 1).data()[0] = ZuCmp<int64_t>::null();
+      zdftest::column<uint64_t>(batch, 1).data()[0] = 99;
+      zdftest::column<int64_t>(batch, 1).data()[0] = 88;
       constexpr WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}, {3, 3}};
       auto ready = [this, fault, missing, done](ZmRef<DFWriter> w) {
 	acquired = true;
@@ -1140,17 +1131,14 @@ struct PrefixTest {
 	  });
 	};
 	auto callback = [this, finish, fault, missing](const DFWriteContext &ctx) {
-	  saved = ctx;
 	  if (missing) {
-	    finish(errors == 1 && ctx.error.type() && !ctx.retryable && !frame->opened());
+	    finish(errors == 1 && ctx.error.type() && !frame->opened());
 	  } else if (fault != NoSeries) {
 	    finish(errors == 1 && observed && ctx.error.type() && ctx.series == fault &&
-	      ctx.inRows == 1 && !ctx.outRows && ctx.partial && ctx.retryable &&
-	      !ctx.retryOffset && ctx.rank == 1 && ctx.preRows == 6);
+	      ctx.inRows == 1 && !ctx.outRows);
 	  } else finish(!errors && !ctx.error.type() && ctx.outRows == 1 && aligned(fault));
 	};
-	bool admitted = saved.retryable ? w->retry(&batch, 0, 1, callback) :
-	  w->insertAt(1, &batch, 0, callback);
+	bool admitted = w->insertAt(1, &batch, 0, callback);
 	if (!admitted) finish(false);
       };
       auto error = [this, fault, missing, done](Event) {
@@ -1158,9 +1146,7 @@ struct PrefixTest {
 	++errors;
 	if (!missing) observed = aligned(fault);
       };
-      bool admitted = saved.retryable ?
-	frame->recover(schema, bindings, saved, ready, error) :
-	frame->write(schema, bindings, ready, error);
+      bool admitted = frame->write(batch, bindings, ready, error);
       if (!admitted) done(false);
     });
   }
@@ -1183,14 +1169,15 @@ struct PrefixTest {
   }
 };
 
-static void prefixRetry()
+static void prefixInsert()
 {
-  ZuTestScopeRT(prefixRetry);
+  ZuTestScopeRT(prefixInsert);
   using namespace Zdf;
-  PrefixTest run;
-  ZuCheckRT(run.seed());
-  if (!run.frame) return;
-  for (unsigned fault : {2U, 3U, 3U, NoSeries}) {
+  for (unsigned fault : {2U, 3U, NoSeries}) {
+    PrefixTest run;
+    run.key.name << ZuBoxed(fault);
+    ZuCheckRT(run.seed());
+    if (!run.frame) return;
     ZuCheckRT(run.attempt(fault));
     ZuCheckRT(run.inspect(fault));
     if (fault != NoSeries) ZuCheckRT(run.guarded());
@@ -1200,8 +1187,8 @@ static void prefixRetry()
     if (!run.frame) return;
     ZuCheckRT(run.inspect(fault));
     if (fault != NoSeries) ZuCheckRT(run.guarded());
+    else ZuCheckRT(run.verify());
   }
-  ZuCheckRT(run.verify());
 }
 
 // Catalog loss invalidates the store. Run this case in its own process.
@@ -1285,7 +1272,12 @@ static void damagedComponent(const Zdf::FrameKey &key, uint8_t type, ZuDateTime 
     auto table = store->frameTbl();
     ZmRef<ZdbRow<DB::Frame>> row = new ZdbRow<DB::Frame>{table, shard};
     FrameString json;
-    ZfJSON::save(json, *ZfSchema<HistoricalTuple>::instance());
+    ZmRef<ZfSchemaData> data;
+    if (ZfSchema<HistoricalTuple>::instance()->saveSchema(data).type()) {
+      done(false);
+      return;
+    }
+    ZfJSON::save(json, *data);
     new (row->ptr()) DB::Frame{
       .ns = key.ns, .name = key.name,
       .version = ZuSemVer(1, 0, 0).value(),
@@ -1362,10 +1354,13 @@ static void dictionaryConfig()
   auto fields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
   ZdbCf config{fields.zdb.p<const ZfCf::AnyNode *>()};
   auto limits = Store::dbCf(cf, config);
-  ZmRef<Zdb> otherDB = new Zdb{};
+  ZmRef<ZdbSagaDB> otherDB = new zdftest::SagaDB{};
   otherDB->init(ZuMv(config), mx, {}, zdftest::testStore({}));
   Store other;
   other.init(otherDB, limits);
+  Zdb_::SagaDefs defs;
+  Zdf::Store::addSagas(defs);
+  otherDB->sagas(ZuMv(defs));
   ZuCheck(other.dictLimits().dictEntries == 65536 && other.dictLimits().dictBytes == 4194304);
   ZuCheck(store->dictLimits().dictEntries == 2 && store->dictLimits().dictBytes == 8);
   other.final();
@@ -2168,6 +2163,181 @@ static void directGetters()
   }));
 }
 
+#ifdef Zdf_TEST
+struct FollowRow {
+  uint128_t	quantity;
+  ZuCSpan	venue;
+  ZuBSpan	payload;
+};
+ZfStruct(, FollowRow,
+  (quantity,	(Series),		UInt128),
+  (venue,	(Series, Keys<1>),	String),
+  (payload,	(Series),		Bytes));
+
+struct FollowTest {
+  FrameRef				frame;
+  Zdf::TestState			probe;
+  ZfVBatch				input;
+  ZmRef<Zdf::FollowCtrl>		tuples, batches;
+  Zdf::FrameWriter<FollowRow>		*scalar = nullptr;
+  Zdf::Offset				nextTuple = 1, nextBatch = 1;
+  int128_t				numbers[3];
+  ZuCSpan				venues[3];
+  ZuBSpan				payloads[3];
+  uint8_t				bytes[7][2]{};
+  uint8_t				oversized[4094]{};
+  unsigned				errors = 0;
+  bool					valid = true;
+  bool					acquired = false;
+  unsigned				started = 0;
+
+  void init() {
+    input.rows = 7;
+    auto values = zdftest::column<uint128_t>(input, 7);
+    auto indices = zdftest::column<uint8_t>(input, 7);
+    auto data = zdftest::column<ZuBSpan>(input, 7);
+    ZfVBatch dict;
+    dict.rows = 2;
+    auto labels = zdftest::column<ZuCSpan>(dict, 2);
+    labels[0] = "XNAS";
+    labels[1] = "ARCX";
+    input.columns[1]->dictionary = dict.columns[0];
+    for (unsigned i = 0; i < 7; ++i) {
+      values[i] = i == 3 ? uint128_t(ZuCmp<int128_t>::maximum()) + 1 : i;
+      indices[i] = i & 1;
+      bytes[i][1] = i;
+      data[i] = ZuBSpan{bytes[i], 2};
+    }
+    data[6] = ZuBSpan{oversized, sizeof(oversized)};
+  }
+
+  bool check(Zdf::Offset rank, uint128_t quantity, ZuCSpan venue, ZuBSpan payload) {
+    for (const auto &info : frame->seriesList())
+      if (info.end() <= rank) return false;
+    return rank < 6 && quantity == (rank == 3 ? uint128_t(ZuCmp<int128_t>::maximum()) : rank) &&
+      venue == (rank & 1 ? "ARCX" : "XNAS") && payload == ZuBSpan{bytes[rank], 2};
+  }
+
+  bool follow() {
+    using namespace Zdf;
+    return onShard<bool>(frame->shard(), [this](auto done) {
+      const SeriesIndex ids[]{0, 1, 2};
+      tuples = frame->follow(MaxOffset, ids, [this](
+	FollowCtrl &ctrl, Offset rank, const ZfVTuple &tuple)
+      {
+	auto fields = tuple.schema->fields;
+	valid &= rank == nextTuple++;
+	valid &= check(rank, fields[0]->get.get<ZfFieldTC::UInt128>(&tuple, 0),
+	  fields[1]->get.get<ZfFieldTC::String>(&tuple, 1),
+	  fields[2]->get.get<ZfFieldTC::Bytes>(&tuple, 2));
+	if (rank == 1) {
+	  ctrl.pause();
+	  valid &= scalar && scalar->write({2, "XNAS", {bytes[2], 2}});
+	}
+      }, [this, done] { ++started; done(true); }, [this, done](Event) {
+	valid = false;
+	if (!started) done(false);
+      });
+    }) && onShard<bool>(frame->shard(), [this](auto done) {
+      const ReadSeries selection[]{
+	{0, ZuSpan<int128_t>{numbers}}, {1, ZuSpan<ZuCSpan>{venues}},
+	{2, ZuSpan<ZuBSpan>{payloads}}
+      };
+      batches = frame->follow(MaxOffset, selection, [this](FollowCtrl &, ReadRange range) {
+	valid &= range.filled && range.filled <= 3 && range.next == nextBatch + range.filled;
+	for (unsigned i = 0; i < range.filled && i < 3; ++i)
+	  valid &= check(nextBatch++, numbers[i], venues[i], payloads[i]);
+      }, [this, done] { ++started; done(true); }, [this, done](Event) {
+	valid = false;
+	if (started < 2) done(false);
+      });
+    });
+  }
+
+  bool write(Zdf::Offset at, unsigned count, bool replay = false) {
+    using namespace Zdf;
+    return onShard<bool>(frame->shard(), [this, at, count, replay](auto done) {
+      constexpr WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}};
+      auto ready = [this, at, count, replay, done](ZmRef<DFWriter> writer) {
+	acquired = true;
+	auto reads = probe.counts.readSegments;
+	auto finish = [this, writer, done](bool ok) {
+	  writer->stop([this, done, ok] {
+	    testState() = nullptr;
+	    done(ok && valid);
+	  });
+	};
+	auto result = [this, at, count, replay, reads, finish](const DFWriteContext &ctx) {
+	  bool partial = at == 5;
+	  auto filled = count - unsigned(partial);
+	  bool ok = ctx.outRows == filled && bool(ctx.error.type()) == partial &&
+	    ctx.clamped == unsigned(at == 3 && !replay) && errors == unsigned(partial);
+	  if (!at || replay) ok &= probe.counts.readSegments == reads;
+	  else ok &= probe.counts.readSegments > reads;
+	  finish(ok);
+	};
+	if (!writer->write(at, &input, at, count, result)) finish(false);
+      };
+      testState() = &probe;
+      acquired = false;
+      auto error = [this, done](Event) {
+	++errors;
+	if (!acquired) {
+	  testState() = nullptr;
+	  done(false);
+	}
+      };
+      if (!frame->write(input, bindings, ready, error)) {
+	testState() = nullptr;
+	done(false);
+      }
+    });
+  }
+};
+
+static void bulkFollowers()
+{
+  ZuTestScopeRT(bulkFollowers);
+  using namespace Zdf;
+  FollowTest test;
+  test.frame = open<FollowRow>({"test", "bulkFollowers"}, {1, 0, 0});
+  ZuCheckRT(test.frame);
+  if (!test.frame) return;
+  test.init();
+  ZuCheckRT(test.write(0, 1));
+  auto following = test.follow();
+  ZuCheckRT(following);
+  if (!following) {
+    onShard<bool>(test.frame->shard(), [&test](auto done) {
+      if (test.tuples && !test.tuples->stopped()) test.tuples->stop([done] { done(false); });
+      else done(false);
+    });
+    return;
+  }
+  ZuCheckRT(append<FollowRow>(test.frame, [&test](auto &writer) {
+    test.scalar = &writer;
+    bool ok = writer.write({1, "ARCX", {test.bytes[1], 2}});
+    test.scalar = nullptr;
+    return ok && test.nextBatch == 1 && test.nextTuple == 2 && test.tuples->paused();
+  }));
+  ZuCheckRT(test.write(3, 2));
+  ZuCheckRT(onShard<bool>(test.frame->shard(), [&test](auto done) {
+    bool ok = test.nextBatch == 5 && test.nextTuple == 2;
+    test.tuples->resume();
+    done(ok && test.nextTuple == 5 && test.valid);
+  }));
+  ZuCheckRT(test.write(3, 2, true));
+  ZuCheckRT(test.write(5, 2));
+  ZuCheckRT(onShard<bool>(test.frame->shard(), [&test](auto done) {
+    test.tuples->stop([&test, done] {
+      test.batches->stop([&test, done] {
+	done(test.nextTuple == 6 && test.nextBatch == 6 && test.valid);
+      });
+    });
+  }));
+}
+#endif
+
 static void catalog()
 {
 #ifdef Zdf_TEST
@@ -2190,7 +2360,8 @@ static void catalog()
   ZuTestCall(versionAndRetry);
   ZuTestCall(prefixNulls);
 #ifdef Zdf_TEST
-  ZuTestCall(prefixRetry);
+  ZuTestCall(prefixInsert);
+  ZuTestCall(bulkFollowers);
 #endif
   ZuTestCall(insertAligned);
   ZuTestCall(integerBindings);
@@ -2228,7 +2399,7 @@ int main(int argc, char **argv)
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
-    db = new Zdb();
+    db = new zdftest::SagaDB();
 
     ZdbCf dbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()};
 
@@ -2250,6 +2421,9 @@ int main(int argc, char **argv)
 
     store = new Zdf::Store{};
     store->init(db, limits, Zi::Path{ZuCSpan{getenv("ZDF_LIBDIR")}});
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    db->sagas(ZuMv(defs));
     ZuTestCall(dictionaryConfig);
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfStoreTest", "multiplexer start failed");

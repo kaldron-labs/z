@@ -326,7 +326,7 @@ and test dependencies already installed. [Contributor images](packaging/images/R
 | [zf](zf/README.md) | Structured metadata and format adapters |
 | [zi](zi/README.md) | Framework I/O: files, sockets, DNS, multiplexing, pooled buffers, shared-memory rings and heap tuning |
 | [zcomp](zcomp/README.md) | Loadable byte compression codecs for raw Snappy blocks and complete LZ4 and Zstandard frames |
-| [zarrow](zarrow/README.md) | Native record batches and Apache Arrow IPC streams and files |
+| [zdf_arrow](zdf_arrow/README.md) | Native record batches and Apache Arrow IPC streams and files |
 | [zpkt](zpkt/README.md) | Linux Ethernet packet I/O through AF_PACKET, AF_XDP, DPDK, Solarflare ef_vi and Mellanox mlx5 |
 | [zutcp](zutcp/README.md) | Linux user-mode TCP/IP and UDP over Zpkt through ZiMultiplex |
 | [zv](zv/README.md) | Framework server-side utilities: configuration trees, TOML/YAML and runtime parameter binding |

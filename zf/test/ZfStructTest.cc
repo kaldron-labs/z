@@ -1032,7 +1032,7 @@ static void codeLayout()
     Int64, UInt64, Int128, UInt128, Float, Decimal, Time, DateTime, UDT,
     CStringVec, StringVec, BytesVec, Int8Vec, UInt8Vec, Int16Vec, UInt16Vec,
     Int32Vec, UInt32Vec, Int64Vec, UInt64Vec, Int128Vec, UInt128Vec, FloatVec,
-    DecimalVec, TimeVec, DateTimeVec, UDTVec};
+    DecimalVec, TimeVec, DateTimeVec, UDTVec, BoolVec};
   ZuAssert(sizeof(codes) / sizeof(*codes) == N);
   ZuAssert(UDTVec == DateTimeVec + 1);
   ZuAssert(Elem<UDTVec>{} == UDT);

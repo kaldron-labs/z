@@ -147,8 +147,23 @@ struct Last {
 };
 
 struct Blk {
+  ZmRef<BlkData>	blkData;
   Last			endpoint;		// last value in block
   uint64_t		oc = 0;			// offset/count, high five bits unused
+
+  Blk() = default;
+  Blk(const Blk &src) : endpoint{src.endpoint}, oc{src.oc} { }
+  ~Blk() { cache(nullptr); }
+
+  void cache(ZmRef<BlkData> row) {
+    if (blkData && blkData->data().blk == this) blkData->data().blk = nullptr;
+    if (row) {
+      auto &prior = row->data().blk;
+      if (prior && prior != this) prior->blkData = nullptr;
+      prior = this;
+    }
+    blkData = ZuMv(row);
+  }
 
   static constexpr uint64_t OffsetMask = (uint64_t(1)<<47) - 1;
   enum { CountShift = 47 };
@@ -278,7 +293,13 @@ struct Blk {
   }
 };
 
-ZuAssert(sizeof(Blk) == 24);
+ZuAssert(sizeof(Blk) == 32);
+
+inline void DB::BlkDataEvict::evict(BlkDataTable_Row *row)
+{
+  if (auto blk = row->data().blk; blk && blk->blkData.ptr() == row)
+    blk->cache(nullptr);
+}
 
 } // namespace Zdf
 

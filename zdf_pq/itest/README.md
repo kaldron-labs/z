@@ -21,15 +21,16 @@ rows repeat this sequence across a group boundary. The suite checks the
 conversion counts and reopens both outputs after importing them into
 separate namespaces. A second frame combines an out-of-range constant,
 a wide value in an Int32 field, and a required timestamp one nanosecond
-above the signed 64-bit Unix limit. Both modes report 1,027 adjustments
-across its 1,025 rows.
+above the signed 64-bit Unix limit. Across 1,025 rows, `Clamp` reports 1,027 clamped
+values. `Null` reports one clamped timestamp and 1,026 nulled values.
 
 The driver rejects an invalid mode and codec. With `Z_DF_TEST` it also
-injects failure after writing a dictionary page and just before publication.
+injects failure after writing a dictionary page, using a separate output path.
 A separate 64-row fixture inserts at rank zero after the exporter has
 processed the first 32 rows. The save must fail before returning the
 shifted boundary row a second time. The driver checks callback counts,
-shard, processed rows, temporary file cleanup and the previous output bytes. The last four timing samples in this
+shard and processed rows. The DICT fixture exercises 256 and 257 distinct
+values with nulls and verifies 8-bit and 9-bit dictionary widths. The last four timing samples in this
 configuration use PLAIN encoding as a control. Set `ZDF_PQ_MEASURE=1` to
 log preparation time through encoding selection for each full chunk,
 excluding the file write. Scratch bytes sum live scratch capacities and

@@ -21,7 +21,6 @@
 #ifdef Zdf_TEST
 #include <zof/ZmAtomic.hh>
 #endif
-#include <zof/ZmPlatform.hh>
 #include <zof/ZmTime.hh>
 
 #include <zof/ZtArray.hh>
@@ -35,6 +34,7 @@
 
 #include <zof/Zcomp.hh>
 
+#include <zof/ZfArray.hh>
 #include <zof/ZdfStore.hh>
 
 #include <zof/ZdfPq.hh>
@@ -46,6 +46,8 @@ namespace ZdfPq {
 ZtEnumImplNS(Compression);
 
 #ifdef Zdf_TEST
+static ZmAtomic<unsigned> bindings, ranges, width8, width9;
+Test::WriteCounts Test::exportCounts() { return {bindings, ranges, width8, width9}; }
 static ZmAtomic<int> probe{Test::Normal};
 void Test::exportProbe(int mode) { probe = mode; }
 #endif
@@ -137,18 +139,26 @@ enum {
   PageBytes = 4<<20
 };
 
+template <typename T>
+struct Output : public ZmHeap<Output<T>>, public ZmPolymorph {
+friend inline ZuStringT<"ZdfPq.Output"> ZmHeapID(Output *);
+
+  T	values[Zdf::ReadBatch::Size];
+};
+
 struct ExportColumn {
-  using Input = Zdf::SeriesBuffer;
-  using Encode = bool (*)(ExportColumn &, const void *, unsigned);
+  using Encode = bool (*)(
+    ExportColumn &, const void *, unsigned, unsigned, Zdf::SeriesIOContext &);
+  using Reset = void (*)(ZfVArray &, unsigned);
 
   const ZfVField	*field = nullptr;
-  const Input		*input = nullptr;
+  ZfVArray		*input = nullptr;
+  Reset			reset = nullptr;
   int128_t		minimum = INT64_MIN;
   int128_t		maximum = INT64_MAX;
   int128_t		epoch = 0;
   Zdf::Offset		start = 0;
   Zdf::Offset		inserted = 0;
-  unsigned		adjustments = 0;
   bool			clamp = false;
   unsigned		slot = 0;
   unsigned		physical = 0;
@@ -202,8 +212,9 @@ static int128_t nanoseconds(ZuDateTime value)
   return int128_t(value.as_time_t()) * 1000000000 + value.nsec();
 }
 
-template <unsigned Code>
-static bool encodeValue(ExportColumn &column, const void *constants, unsigned pos)
+template <unsigned Code, bool Series, bool Clamp>
+static bool encodeValue(
+  ExportColumn &column, const void *constants, unsigned pos, Zdf::SeriesIOContext &counts)
 {
   auto get = [&column, constants] { return column.field->get.get<Code>(constants, column.slot); };
   if constexpr (Code == TC::String) {
@@ -211,12 +222,12 @@ static bool encodeValue(ExportColumn &column, const void *constants, unsigned po
     return stringValue(column, value, value.length());
   } else if constexpr (Code == TC::Decimal || Code == TC::Float) {
     using T = TC::Type<Code>;
-    auto value = column.series ? column.input->p<ZuSpan<T>>()[pos] : get();
+    auto value = Series ? column.input->data.p<ZuSpan<T>>()[pos] : get();
     bool present = !ZuNull(value);
     column.level(present);
     if (!present) return !column.required;
     if constexpr (Code == TC::Decimal) {
-      if (!ZuDecimal::valid(value.value)) return false;
+      if constexpr (!Series) if (!ZuDecimal::valid(value.value)) return false;
       octets(column.values, ZuBigEndian<int128_t>{value.value});
     } else
       octets(column.values, ZuLittleEndian<uint64_t>{ZuPun<double, uint64_t>(value).out});
@@ -224,8 +235,8 @@ static bool encodeValue(ExportColumn &column, const void *constants, unsigned po
     int128_t value = 0;
     bool present;
     if constexpr (Code == TC::DateTime) {
-      if (column.series) {
-	auto delta = column.input->p<ZuSpan<ZuDecimal>>()[pos];
+      if constexpr (Series) {
+	auto delta = column.input->data.p<ZuSpan<ZuDecimal>>()[pos];
 	present = !ZuNull(delta);
 	if (present) value = column.epoch + delta.value/1000000000;
       } else {
@@ -233,8 +244,8 @@ static bool encodeValue(ExportColumn &column, const void *constants, unsigned po
 	present = *instant;
 	if (present) value = nanoseconds(instant);
       }
-    } else if (column.series) {
-      value = column.input->p<ZuSpan<int128_t>>()[pos];
+    } else if constexpr (Series) {
+      value = column.input->data.p<ZuSpan<int128_t>>()[pos];
       present = !ZuNull(value);
     } else {
       auto scalar = get();
@@ -245,13 +256,17 @@ static bool encodeValue(ExportColumn &column, const void *constants, unsigned po
 	value = scalar;
     }
     if (present && (value < column.minimum || value > column.maximum)) {
-      ++column.adjustments;
-      present = column.clamp;
-      value = value < column.minimum ? column.minimum : column.maximum;
+      if constexpr (Clamp) {
+	++counts.clamped;
+	value = value < column.minimum ? column.minimum : column.maximum;
+      } else {
+	++counts.nulled;
+	present = false;
+      }
     }
     column.level(present);
     if (!present) return !column.required;
-    if (column.physical == Physical::Int32)
+    if constexpr (Code != TC::DateTime && sizeof(TC::Type<Code>) <= 4)
       octets(column.values, ZuLittleEndian<uint32_t>{uint32_t(value)});
     else
       octets(column.values, ZuLittleEndian<uint64_t>{uint64_t(value)});
@@ -259,35 +274,71 @@ static bool encodeValue(ExportColumn &column, const void *constants, unsigned po
   return true;
 }
 
-static bool bindColumn(ExportColumn &column)
+template <unsigned Code, bool Series, bool Clamp>
+static bool encode(
+  ExportColumn &column, const void *constants,
+  unsigned first, unsigned end, Zdf::SeriesIOContext &counts)
+{
+  for (; first < end; ++first)
+    if (!encodeValue<Code, Series, Clamp>(column, constants, first, counts)) return false;
+  return true;
+}
+
+template <unsigned Code>
+static void bind(ExportColumn &column, ZfVBatch &batch)
+{
+#ifdef Zdf_TEST
+  ++bindings;
+#endif
+  if (!column.series) {
+    column.encode = column.clamp ? encode<Code, false, true> : encode<Code, false, false>;
+    return;
+  }
+  if constexpr (Code != TC::String) {
+    using T = ZuIf<Code == TC::Float, double,
+      ZuIf<Code == TC::Decimal || Code == TC::DateTime, ZuDecimal, int128_t>>;
+    ZmRef<Output<T>> owner = new Output<T>;
+    column.input = new ZfArray<T>{
+      ZuSpan<T>{owner->values, 0}, owner, Zdf::ReadBatch::Size};
+    batch.columns.push(column.input);
+    column.reset = [](ZfVArray &array, unsigned size) {
+      auto &span = array.data.p<ZuSpan<T>>();
+      span = ZuSpan<T>{span.data(), 0};
+      array.size = size;
+    };
+    column.encode = column.clamp ? encode<Code, true, true> : encode<Code, true, false>;
+  }
+}
+
+static bool bindColumn(ExportColumn &column, ZfVBatch &batch)
 {
   switch (column.field->type->code) {
     case TC::String:
-      column.encode = encodeValue<TC::String>;
+      bind<TC::String>(column, batch);
       column.physical = Physical::ByteArray;
       column.logical = Logical::String;
       return !column.series;
     case TC::Float:
-      column.encode = encodeValue<TC::Float>;
+      bind<TC::Float>(column, batch);
       column.physical = Physical::Double;
       return true;
     case TC::DateTime:
-      column.encode = encodeValue<TC::DateTime>;
+      bind<TC::DateTime>(column, batch);
       column.physical = Physical::Int64;
       column.logical = Logical::Timestamp;
       return true;
     case TC::Decimal:
-      column.encode = encodeValue<TC::Decimal>;
+      bind<TC::Decimal>(column, batch);
       column.physical = Physical::Fixed;
       column.logical = Logical::Decimal;
       return true;
     default:
       if (column.field->type->code > TC::UInt128) return false;
       return ZuSwitch::dispatch<TC::UInt128 + 1>(
-	column.field->type->code, [&column](auto code) {
+	column.field->type->code, [&column, &batch](auto code) {
 	  if constexpr (code >= TC::Int8 && code <= TC::UInt128) {
 	    using T = TC::Type<code>;
-	    column.encode = encodeValue<code>;
+	    bind<code>(column, batch);
 	    column.physical = sizeof(T) <= 4 ? Physical::Int32 : Physical::Int64;
 	    column.logical = Logical::Integer;
 	    column.bits = sizeof(T) <= 8 ? sizeof(T)<<3 : 64;
@@ -367,10 +418,9 @@ friend inline ZuStringT<"ZdfPq.Export"> ZmHeapID(Export *);
   using Columns = ZtArray<ExportColumn, ZtArrayHeapID<"ZdfPq.ExportColumns">>;
 
 public:
-  Export(Zi::Path path, SaveFn done, Zdf::ExportMode::T mode, int codec, Zi::Path codecDir) :
+  Export(Zi::Path path, SaveFn done, ConvModes modes, int codec, Zi::Path codecDir) :
     m_path{ZuMv(path)}, m_done{ZuMv(done)}, m_codecDir{ZuMv(codecDir)}, m_codec{codec},
-    m_mode{mode} { }
-  ~Export() { cleanup(); }
+    m_modes{ZuMv(modes)} { }
 
 #ifdef Zdf_TEST
   void edit(Test::EditFn fn) { m_edit = ZuMv(fn); }
@@ -388,7 +438,7 @@ public:
       if (auto head = info.retained(); head > first) first = head;
     m_end = m_frame->count();
     m_io.inRows = first < m_end ? m_end - first : 0;
-    if (auto event = schema(); !!event) { finish(ZuMv(event)); return; }
+    if (auto event = schema(first); !!event) { finish(ZuMv(event)); return; }
     if (m_codec != Codec::Raw) {
       auto result = Zcomp::Codec::load(Codec::kind(m_codec), m_codecDir);
       if (result.type()) { finish(ZuMv(result.p<1>())); return; }
@@ -414,9 +464,12 @@ private:
 
   void read(Zdf::Offset first) {
     if (first >= m_end) { complete(m_io.outRows); return; }
-    if (m_end - first < Zdf::ReadBatch::Size)
-      Zdf::ReadBatch::resize(m_selection, m_end - first);
-    m_frame->read(first, m_selection, [self = ZmRef{this}, first](
+    auto size = m_end - first < Zdf::ReadBatch::Size ?
+      unsigned(m_end - first) : unsigned(Zdf::ReadBatch::Size);
+    m_batch->rows = 0;
+    for (auto &column : m_columns)
+      if (column.series) column.reset(*column.input, size);
+    m_frame->read(first, m_batch.ptr(), [self = ZmRef{this}, first](
       const Zdf::DFReaderContext &result)
     {
       if (result.error.type()) { self->finish(result.error.p<1>()); return; }
@@ -424,11 +477,10 @@ private:
 	self->finish(ZeEXCEPT(Error, "ZdfPq", "frame range changed during export"));
 	return;
       }
-      for (unsigned i = 0; i < result.outRows; ++i)
-	if (auto event = self->append(first + i, i); !!event) {
-	  self->finish(ZuMv(event));
-	  return;
-	}
+      if (auto event = self->append(first, result.outRows); !!event) {
+	self->finish(ZuMv(event));
+	return;
+      }
 #ifdef Zdf_TEST
       if (auto edit = ZuMv(self->m_edit)) {
 	edit(*self->m_frame, [self, next = result.next] { self->read(next); });
@@ -445,15 +497,13 @@ private:
     ](auto &s) { s << name << " at dataframe offset " << row << ": " << reason; }));
   }
 
-  Event schema() {
+  Event schema(Zdf::Offset first) {
     const auto &fields = m_frame->schema()->fields;
     auto constants = m_frame->constants();
     const auto key = m_frame->idField();
     uint64_t rowBytes = 0;
     const auto &list = m_frame->seriesList();
-    m_selection.length(list.length());
-    for (unsigned i = 0; i < list.length(); ++i) m_selection[i].p<0>() = i;
-    m_batch.init(m_selection, [&list](unsigned index) { return list[index].valueType(); });
+    m_batch->columns.size(list.length());
     unsigned index = 0;
     m_columns.size(fields.length());
     for (unsigned i = 0; i < fields.length(); ++i) {
@@ -466,14 +516,19 @@ private:
       column.series = series;
       column.required = field == key || (series && field->type->code == TC::DateTime &&
 	  ((field->props | field->type->props) & Prop::Index()));
-      column.clamp = column.required || m_mode == Zdf::ExportMode::Clamp;
+      if (m_modes.length() && m_columns.length() > m_modes.length())
+	return columnError(column, 0, "missing export mode");
+      column.clamp = column.required || !m_modes.length() ||
+	m_modes[m_columns.length() - 1] == Zdf::ConvMode::Clamp;
       if (field->type->code == TC::DateTime) column.epoch = nanoseconds(m_frame->epoch());
-      if ((field == key && field->type->code != TC::String) || !bindColumn(column))
+      if ((field == key && field->type->code != TC::String) || !bindColumn(column, *m_batch))
 	return columnError(column, 0, "unsupported native field type");
       if (series) {
 	column.start = list[index].start;
 	column.inserted = list[index].inserted();
-	column.input = &m_selection[index++].p<1>();
+	++index;
+	if (column.required && first < m_end && first < column.start)
+	  return columnError(column, first, "missing required timestamp prefix");
 	rowBytes += 18; // At most one 16-byte value and two definition-level bytes.
 	continue;
       }
@@ -483,7 +538,7 @@ private:
 	ok = stringValue(column, name, bool(name));
 	column.constantPresent = true;
       } else {
-	ok = column.encode(column, constants, 0);
+	ok = column.encode(column, constants, 0, 1, m_constantCounts);
 	column.constantPresent = column.lastPresent;
       }
       if (!ok) return columnError(column, 0, "constant outside Parquet field range");
@@ -492,6 +547,8 @@ private:
       column.run = 0;
       rowBytes += column.constant.length() + 2;
     }
+    if (m_modes.length() && m_modes.length() != m_columns.length())
+      return ZeEXCEPT(Error, "ZdfPq", "unexpected export mode count");
     if (rowBytes > PageBytes/PageRows) {
       auto cap = PageBytes/rowBytes;
       m_pageRows = cap ? cap : 1;
@@ -500,32 +557,40 @@ private:
   }
 
   Event open() {
-    Zi::Path leaf;
-    leaf << ".zdf-pq-" << Zm::getPID() << "-" << Zm::getTID() << "-" << Zm::monotonicNS();
-    auto path = ZiFile::append(ZiFile::dirname(m_path), leaf);
-    if (m_file.open(path, ZiFile::WriteOnly | ZiFile::Create | ZiFile::Exclusive |
-	ZiFile::NoFollow | ZiFile::GC, 0600) != Zi::OK)
-      return fileError("opening temporary output", m_file.error());
-    m_temp = ZuMv(path);
+    if (m_file.open(m_path, ZiFile::Write | ZiFile::NoFollow | ZiFile::GC, 0600) != Zi::OK)
+      return fileError("opening Parquet output", m_file.error());
     static constexpr uint8_t magic[] = {'P', 'A', 'R', '1'};
     return write(magic);
   }
 
-  Event append(Zdf::Offset offset, unsigned pos) {
-    for (auto &column : m_columns) {
-      if (column.series) {
-	column.adjustments = 0;
-	if (!column.encode(column, nullptr, pos))
-	  return columnError(column, offset, "value outside Parquet field range");
-      } else {
-	column.level(column.constantPresent);
-	column.values.append(column.constant.data(), column.constant.length());
+  Event append(Zdf::Offset offset, unsigned length) {
+    for (unsigned first = 0; first < length; ) {
+      unsigned count = length - first;
+      if (count > m_pageRows - m_rows) count = m_pageRows - m_rows;
+      Zdf::SeriesIOContext counts;
+      for (auto &column : m_columns) {
+	if (column.series) {
+#ifdef Zdf_TEST
+	  ++ranges;
+#endif
+	  if (!column.encode(column, nullptr, first, first + count, counts))
+	    return columnError(column, offset + first, "value outside Parquet field range");
+	} else {
+	  for (unsigned i = 0; i < count; ++i) {
+	    column.level(column.constantPresent);
+	    column.values.append(column.constant.data(), column.constant.length());
+	  }
+	}
       }
-      m_io.overflows += column.adjustments;
+      for (unsigned i = 0; i < count; ++i) counts += m_constantCounts;
+      m_io += counts;
+      m_io.outRows += count;
+      first += count;
+      m_rows += count;
+      if (m_rows == m_pageRows)
+	if (auto e = flushGroup(); !!e) return e;
     }
-    ++m_io.outRows;
-    if (++m_rows < m_pageRows) return {};
-    return flushGroup();
+    return {};
   }
 
   Event flushGroup() {
@@ -596,7 +661,6 @@ private:
     const ExportColumn &column, Page &page, ZuBSpan input,
     unsigned encoding, unsigned entries = 0)
   {
-    if (!validPageSize(input.length())) return pageError(column, "expanded page exceeds 64 MiB");
     page.stored = page.expanded = input.length();
     if (m_codec != Codec::Raw) {
       const auto lz4 = m_codec == Codec::Lz4;
@@ -779,6 +843,10 @@ private:
 	if (m_started) measure(m_base + codes.size());
 #endif
 	if (m_dict.length() + m_indices.length() < m_plain.length()) {
+#ifdef Zdf_TEST
+	  if (codes[prefix] == 8) ++width8;
+	  if (codes[prefix] == 9) ++width9;
+#endif
 	  expanded = m_dict.size() + m_indices.size();
 	  if (auto event = emit(m_dict, entries); !!event) return event;
 #ifdef Zdf_TEST
@@ -850,44 +918,23 @@ private:
       finish(fileError("closing Parquet output", m_file.error()));
       return;
     }
-#ifdef Zdf_TEST
-    if (probe == Test::FailPublish) {
-      finish(ZeEXCEPT(Error, "ZdfPq", "injected publication failure"));
-      return;
-    }
-#endif
-    ZeError error;
-    if (ZiFile::rename(m_temp, m_path, &error) != Zi::OK) {
-      finish(fileError("publishing Parquet output", error));
-      return;
-    }
-    m_temp = {};
     finish({});
-  }
-  void cleanup() {
-    m_file.close();
-    if (m_temp) {
-      ZiFile::remove(m_temp);
-      m_temp = {};
-    }
   }
   void finish(Event event) {
     if (event) m_io.error = ZuMv(event);
-    cleanup();
+    m_file.close();
     auto done = ZuMv(m_done);
     done(ZuMv(m_io));
   }
 
   Zi::Path		m_path;
-  Zi::Path		m_temp;
   ZiFile		m_file;
   SaveFn		m_done;
   ZmRef<Zdf::DataFrame>	m_frame;
-  using Selection = ZtArray<Zdf::ReadSeries, ZtArrayHeapID<"Zdf.ReadSelection">>;
   Zdf::DFIOContext	m_io;
+  Zdf::SeriesIOContext	m_constantCounts;
   Zdf::Offset		m_end = 0;
-  Selection		m_selection;
-  Zdf::ReadBatch	m_batch;
+  ZmRef<ZfVBatch>	m_batch{new ZfVBatch};
   Columns		m_columns;
   Page			m_plain;
   Page			m_dict;
@@ -897,7 +944,7 @@ private:
   ZmRef<Zcomp::Codec>	m_encoder;
   uint64_t		m_offset = 0;
   const int		m_codec;
-  Zdf::ExportMode::T	m_mode;
+  ConvModes		m_modes;
   unsigned		m_pageRows = PageRows;
   unsigned		m_rows = 0;
   unsigned		m_groupCount = 0;
@@ -912,7 +959,7 @@ private:
 };
 
 void save(
-  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, Zdf::ExportMode::T mode,
+  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, ConvModes modes,
   SaveFn done, Compression::T compression)
 {
   int codec;
@@ -923,17 +970,18 @@ void save(
     case Compression::Lz4: codec = Codec::Lz4; break;
     default: codec = -1; break;
   }
-  if (codec < 0 || (mode != Zdf::ExportMode::Clamp && mode != Zdf::ExportMode::Null)) {
-    store.run(store.shard(key), [done = ZuMv(done), compression, mode] {
+  bool valid = codec >= 0;
+  for (auto mode : modes)
+    if (mode != Zdf::ConvMode::Clamp && mode != Zdf::ConvMode::Null) valid = false;
+  if (!valid) {
+    store.run(store.shard(key), [done = ZuMv(done)] {
       Zdf::DFIOContext io;
-      io.error = ZeEXCEPT(Error, "ZdfPq", ([compression, mode](auto &s) {
-	s << "invalid compression or export mode " << int(compression) << "/" << int(mode);
-      }));
+      io.error = ZeEXCEPT(Error, "ZdfPq", "invalid compression or export mode");
       done(ZuMv(io));
     });
     return;
   }
-  ZmRef<Export> out = new Export{ZuMv(path), ZuMv(done), mode, codec, store.codecDir()};
+  ZmRef<Export> out = new Export{ZuMv(path), ZuMv(done), ZuMv(modes), codec, store.codecDir()};
   store.openDF(ZuMv(key), [out](ZmRef<Zdf::DataFrame> frame) { out->start(ZuMv(frame)); });
 }
 
@@ -942,7 +990,7 @@ void Test::saveAcrossEdit(
   Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, EditFn edit, SaveFn done)
 {
   ZmRef<Export> out = new Export{
-    ZuMv(path), ZuMv(done), Zdf::ExportMode::Clamp, Codec::Raw, {}};
+    ZuMv(path), ZuMv(done), {}, Codec::Raw, {}};
   out->edit(ZuMv(edit));
   store.openDF(ZuMv(key), [out](ZmRef<Zdf::DataFrame> frame) { out->start(ZuMv(frame)); });
 }

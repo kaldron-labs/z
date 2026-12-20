@@ -32,9 +32,9 @@ static bool matches(const ZdfPq::Batch &batch, unsigned row)
   return
     columns[Price].data<ZuDecimal>()[row].value ==
       (index == 1 ? ZuDecimal::null() : Prices[index] * pow10(6)) &&
-    columns[Price].outcomes[row] == (index == 1 ? Outcome::Overflow : Outcome::Exact) &&
+    columns[Price].outcomes[row] == (index == 1 ? Outcome::Nulled : Outcome::Exact) &&
     columns[Fraction].data<ZuDecimal>()[row].value == Fractions[index]/100 &&
-    columns[Fraction].outcomes[row] == (index == 1 ? Outcome::Rounding : Outcome::Exact) &&
+    columns[Fraction].outcomes[row] == (index == 1 ? Outcome::Rounded : Outcome::Exact) &&
     columns[Count].data<int64_t>()[row] == Counts[index] &&
     ZuPun<double, uint64_t>(columns[Signal].data<double>()[row]).out == SignalBits[index];
 }
@@ -76,11 +76,16 @@ static void decode(const Zi::Path &path, int fixture)
 	return;
       }
       ZuCheckRT(result.p<bool>() && row.group == group && row.index == index &&
-	row.columns.length() == Fields && row.length == 2 && !row.error);
+	row.columns.length() == Fields && row.length == 2);
       for (unsigned i = 0; i < row.length; ++i)
 	ZuCheckRT(matches(row, i), log_("row ", group, ':', index + i));
     }
   }
+#ifdef Zdf_TEST
+  auto counts = reader.counts();
+  ZuCheckRT(counts.bindings == Fields && counts.pages == Groups * (Fields + 1));
+  ZuCheckRT(counts.ranges == Groups * Fields * 2);
+#endif
   auto end = reader.next(row);
   ZuCheckRT(end.is<bool>() && !end.p<bool>());
 }
@@ -130,7 +135,7 @@ static void growthBudget(const Zi::Path &path)
     ZuCheckRT(!first.type() && first.p<bool>() && batch.length == 1);
     auto next = reader.next(batch);
     if (limit < bytes) {
-      ZuCheckRT(next.type() && batch.field == "signal" && !batch.decoded);
+      ZuCheckRT(next.type() && batch.field == "signal");
     } else {
       ZuCheckRT(!next.type() && next.p<bool>() && batch.length == Rows - 1);
       for (unsigned row = 0; row < batch.length; ++row) ZuCheckRT(matches(batch, row));
@@ -167,9 +172,9 @@ static void rejectPage(const Zi::Path &path, int fault, ZuCSpan field)
       row.field, ' ', row.group, ':', row.index));
 }
 
-static void deferred(const Zi::Path &path, int fault, unsigned length)
+static void invalidValue(const Zi::Path &path, int fault, unsigned length)
 {
-  ZuTestScopeRT(deferred);
+  ZuTestScopeRT(invalidValue);
   ZuCheckRT(writeFixture(path, fault));
   ZdfPq::Reader reader{Zi::Path{getenv("ZDF_LIBDIR")}};
   auto error = reader.open(path);
@@ -177,9 +182,8 @@ static void deferred(const Zi::Path &path, int fault, unsigned length)
   if (error) return;
   ZdfPq::Batch batch;
   auto result = reader.next(batch);
-  ZuCheckRT(result.is<bool>() && result.p<bool>() && batch.length == length &&
-    batch.index == 0 && !batch.group && !!batch.error && batch.field == "trade_count");
-  ZuCheckRT(batch.decoded == Count && batch.columns[Count].data<int64_t>()[0] == Counts[0]);
+  ZuCheckRT(result.is<ZeException>() && !batch.length &&
+    batch.index == length && !batch.group && batch.field == "trade_count");
 }
 
 static void laterPage(const Zi::Path &path, int fault)
@@ -192,14 +196,11 @@ static void laterPage(const Zi::Path &path, int fault)
   if (error) return;
   ZdfPq::Batch batch;
   auto first = reader.next(batch);
-  ZuCheckRT(first.is<bool>() && first.p<bool>() && batch.length == 2 && !batch.error);
+  ZuCheckRT(first.is<bool>() && first.p<bool>() && batch.length == 2);
   auto second = reader.next(batch);
-  ZuCheckRT(batch.index == 2 && !batch.group && batch.field == "trade_count");
-  if (fault == LongRun) {
-    ZuCheckRT(second.is<bool>() && second.p<bool>() && batch.length == 1 && !!batch.error);
-  } else {
-    ZuCheckRT(second.is<ZeException>() && !batch.length);
-  }
+  ZuCheckRT(batch.index == (fault == LongRun ? 3 : 2) && !batch.group &&
+    batch.field == "trade_count");
+  ZuCheckRT(second.is<ZeException>() && !batch.length);
 }
 
 static void requireCodecDir(const Zi::Path &path)
@@ -233,7 +234,7 @@ static bool carrier(
     Batch batch;
     for (unsigned i = 0; i < 39; i += BatchRows) {
       auto result = reader.next(batch);
-      if (result.type() || !result.p<bool>() || batch.error || batch.index != i ||
+      if (result.type() || !result.p<bool>() || batch.index != i ||
 	  batch.length != (i ? 7 : unsigned(BatchRows))) return false;
       const auto &column = batch.columns[0];
       if (!column.values.is<Block<T>>()) return false;
@@ -256,6 +257,25 @@ static void carriers(const Zi::Path &path)
 {
   using namespace ZdfPq;
   ZuTestScopeRT(carriers);
+  for (bool dictionary : {false, true}) {
+    ZuCheckRT(writeCarrier(path, {Physical::Int32, 11, 4, 0, 256}, dictionary));
+    Reader reader{{}};
+    ZuCheckRT(!reader.open(path));
+    Batch batch;
+    ZuCheckRT(reader.next(batch).is<ZeException>() && !batch.length && !batch.index);
+
+    ZuCheckRT(writeCarrier(path, {Physical::Int64, -1, 8, 0, -1}, dictionary));
+    Reader time{{}};
+    ZuCheckRT(!time.open(path) && time.time(0));
+    auto result = time.next(batch);
+    ZuCheckRT(result.is<bool>() && result.p<bool>());
+    if (batch.length) {
+      auto instant = batch.columns[0].data<ZuDateTime>()[0];
+      ZuCheckRT(instant.as_time_t() == -1 && instant.nsec() == 999999999);
+      ZuCheckRT(batch.native && batch.native->rows == BatchRows &&
+	batch.native->columns[0]->size == BatchRows && batch.native->columns[0]->owner);
+    }
+  }
   ZuCheckRT(carrier(path, {Physical::Int32, 15, 4, 0, -128}, int8_t(-128)));
   ZuCheckRT(carrier(path, {Physical::Int32, 11, 4, 0, 255}, uint8_t(255)));
   ZuCheckRT(carrier(path, {Physical::Int32, 16, 4, 0, -32768}, int16_t(-32768)));
@@ -271,13 +291,13 @@ static void carriers(const Zi::Path &path)
   ZuCheckRT(carrier(path, {Physical::Fixed, 5, 2, 4, 1234}, ZuDecimal{1234, 4}));
   for (int sign : {-1, 1}) {
     ZuCheckRT(carrier(path, {Physical::Fixed, 5, 16, 20, sign},
-      ZuDecimal{0}, Outcome::Underflow));
+      ZuDecimal{0}, Outcome::Zeroed));
     ZuCheckRT(carrier(path, {Physical::Fixed, 5, 16, 20, sign * 199},
-      ZuDecimal{sign, 18}, Outcome::Rounding));
+      ZuDecimal{sign, 18}, Outcome::Rounded));
     ZuCheckRT(carrier(path, {Physical::Fixed, 5, 16, 18, sign * ZuDecimal::maximum()},
       ZuDecimal{ZuDecimal::Unscaled{sign * ZuDecimal::maximum()}}));
     ZuCheckRT(carrier(path, {Physical::Fixed, 5, 16, 17, sign * pow10(37)},
-      ZuDecimal{}, Outcome::Overflow));
+      ZuDecimal{}, Outcome::Nulled));
   }
 }
 
@@ -296,8 +316,8 @@ static void exercise()
   ZuTestCallRT(decode, path, Mixed);
   ZuTestCallRT(decode, path, Numeric);
   ZuTestCallRT(decode, path, Legacy);
-  ZuTestCallRT(deferred, path, BadIndex, 1);
-  ZuTestCallRT(deferred, path, ShortRun, 1);
+  ZuTestCallRT(invalidValue, path, BadIndex, 1);
+  ZuTestCallRT(invalidValue, path, ShortRun, 1);
   ZuTestCallRT(rejectPage, path, BadLength, "trade_count");
   ZuTestCallRT(rejectPage, path, BadWidth, "trade_count");
   ZuTestCallRT(rejectPage, path, NoDictionary, "trade_count");

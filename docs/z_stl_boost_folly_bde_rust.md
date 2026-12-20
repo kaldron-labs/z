@@ -6305,8 +6305,10 @@ buffers of `int128_t`, `ZuDecimal`, `double`, `ZuCSpan` or `ZuBSpan`.
 Dataframes group named series by offset. Text and byte spans borrow
 storage through callback return. Copy the payload to retain it.
 Standalone direct series deliver the same borrowed spans.
-Bind columns once with `Zdf::WriteSeries` and submit successive batches
-through `DFWriter`. Readers receive individual values from a series or tuples from
+Use [`ZfVBatch`](../zf/src/ZfArray.hh) for native bulk reads and
+positional writes. Bind owned spans once with `Zdf::WriteSeries`.
+`ZuVArray` provides computed reflection views for tuple fields.
+Readers receive individual values from a series or tuples from
 a dataframe. Integer and decimal series have separate codecs, each with optional delta or
 delta-of-delta prediction. Doubles use Chimp. Time series store delta-coded
 decimal seconds from an epoch and expose `ZuDateTime` in timestamp bindings.

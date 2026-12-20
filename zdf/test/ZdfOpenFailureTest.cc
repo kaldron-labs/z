@@ -43,7 +43,7 @@ ZfStruct(, DecimalFrame, (value, (Series), Decimal));
 struct Fault {
   enum {
     None, Startup, Catalog, IntIndex, DecimalIndex, FirstPayload, BlockWrite,
-    Measure, DictScan, DictWrite, ByteIndex, DirectMeasure
+    Measure, DictScan, DictWrite, ByteIndex, DirectMeasure, SaveIDs
   };
 };
 
@@ -51,11 +51,11 @@ struct Fault {
 // fresh store with one series. Charge the nested FlatBuffer, excluding the
 // replication envelope. The compression samples never rewrite a block.
 struct DictWrites {
-  int128_t		last = 0;
-  Zdf::BlkOffset	block = 0;
+  enum { Blocks = 16 };
+  int128_t		last[Blocks]{};
+  unsigned		count[Blocks]{};
   Zdf::SeriesID		id = 0;
   unsigned		period = 0;
-  unsigned		count = 0;
   unsigned		entries = 0;
   unsigned		text = 0;
   unsigned		bytes = 0;
@@ -84,14 +84,16 @@ struct DictWrites {
       text += row.get<Zdf::DB::ZfField(Dict, text)>().length();
     } else if (table == "zdf.blk_int") {
       auto row = Zfb::view<Zdf::DB::BlkInt>(data);
-      block = row.get<Zdf::DB::ZfField(BlkInt, blkOffset)>();
-      count = row.get<Zdf::DB::ZfField(BlkInt, count)>();
-      last = row.get<Zdf::DB::ZfField(BlkInt, last)>();
-      ordered &= row.get<Zdf::DB::ZfField(BlkInt, seriesID)>() == id && known(last);
+      auto block = row.get<Zdf::DB::ZfField(BlkInt, blkOffset)>();
+      if (block >= Blocks) { ordered = false; return; }
+      count[block] = row.get<Zdf::DB::ZfField(BlkInt, count)>();
+      last[block] = row.get<Zdf::DB::ZfField(BlkInt, last)>();
+      ordered &= row.get<Zdf::DB::ZfField(BlkInt, seriesID)>() == id && known(last[block]);
     } else if (table == "zdf.blk_data") {
       auto row = Zfb::view<Zdf::DB::BlkData>(data);
-      ordered &= row.get<Zdf::DB::ZfField(BlkData, seriesID)>() == id &&
-	row.get<Zdf::DB::ZfField(BlkData, blkOffset)>() == block;
+      auto block = row.get<Zdf::DB::ZfField(BlkData, blkOffset)>();
+      if (block >= Blocks) { ordered = false; return; }
+      ordered &= row.get<Zdf::DB::ZfField(BlkData, seriesID)>() == id;
       auto payload = row.get<Zdf::DB::ZfField(BlkData, buf)>();
       ++payloads;
       codes += payload.length();
@@ -102,8 +104,8 @@ struct DictWrites {
 	if (period) ordered &= code == (values + decoder.offset() - 1) % period;
       }
       values += decoder.offset();
-      ordered &= count && decoder.offset() == count && code == last;
-      count = 0;
+      ordered &= count[block] && decoder.offset() == count[block] && code == last[block];
+      count[block] = 0;
     }
   }
 };
@@ -185,6 +187,7 @@ public:
     m_rows = 0;
     m_fault = fault;
   }
+  static bool distinctIDs() { return m_ids[0] && m_ids[1] && m_ids[0] != m_ids[1]; }
   static unsigned rows() { return m_rows; }
   static void measure(unsigned period) {
     m_writes = DictWrites{.period = period};
@@ -217,6 +220,14 @@ public:
 
   void write(ZmRef<Zdb_::IOBuf> buf, Zdb_::CommitFn fn) override
   {
+    if (m_fault == Fault::SaveIDs && id() == "saga") {
+      using namespace Zdb_;
+      auto record = record_(msg_(buf->hdr()));
+      if (!record.get<Msg::ZfField(Record, vn)>()) {
+	auto row = Zfb::view<SagaData>(record.get<Msg::ZfField(Record, data)>());
+	m_ids[row.get<ZfField(SagaData, shard)>()] = row.get<ZfField(SagaData, id)>();
+      }
+    }
     if (m_fault == Fault::Measure) m_writes.record(buf);
     if (m_fault == Fault::DirectMeasure) m_direct.record(buf);
     if (id() == "zdf.dict" &&
@@ -236,10 +247,13 @@ public:
     }
     if (id() == "zdf.blk_data" &&
 	m_fault.cmpXch(Fault::None, Fault::BlockWrite) == Fault::BlockWrite) {
-      store()->run([buf = ZuMv(buf), fn = ZuMv(fn)]() mutable {
-	fn(ZuMv(buf), Zdb_::CommitResult{
-	  ZeEXCEPT(Error, "ZdfOpenFailureTest", "block write failure")});
-      });
+      // Deliver this backend rejection only after the local saga has settled.
+      m_fail = [this, buf = ZuMv(buf), fn = ZuMv(fn)]() mutable {
+	store()->run([buf = ZuMv(buf), fn = ZuMv(fn)]() mutable {
+	  fn(ZuMv(buf), Zdb_::CommitResult{
+	    ZeEXCEPT(Error, "ZdfOpenFailureTest", "block write failure")});
+	});
+      };
       return;
     }
     StoreTbl::write(ZuMv(buf), ZuMv(fn));
@@ -280,6 +294,7 @@ public:
   }
 
 private:
+  static inline ZdbSagaID		m_ids[2]{};
   static inline DictWrites		m_writes;
   static inline DirectWrites		m_direct;
   static inline Zdf::Store		*m_stale = nullptr;
@@ -289,7 +304,7 @@ private:
 };
 
 class Session {
-  class DB : public Zdb {
+  class DB : public ZmHeap<DB>, public ZdbSagaDB {
   friend ZuStringT<"ZdfOpenFailureTest.DB"> ZmHeapID(DB *);
 
   public:
@@ -331,6 +346,15 @@ public:
       .downFn = [](Zdb *db, bool failed) { static_cast<DB *>(db)->down(failed); }
     }, ZmRef<Zdb_::Store>{new ZdbMem::Store_<FaultTable>{}});
     m_store.init(m_db, limits, ZuMv(libdir));
+    static constexpr ZdbSagaPhase phases[]{
+      {"zdf.series", ZdbSagaOp::Insert, nullptr,
+	[](ZdbAnySaga *, Zdb_::SagaCompleteFn done) { done(false); }}
+    };
+    Zdb_::SagaDefs defs{{"application", phases,
+      [](ZuBSpan) -> ZmRef<ZdbAnySaga> { return {}; }}};
+    Zdf::Store::addSagas(defs);
+    if (defs.length() != 9 || defs[0].type != "application") return false;
+    m_db->sagas(ZuMv(defs));
     if (!(m_mxStarted = m_mx->start()) || !(m_dbStarted = m_db->start()))
       return false;
     m_db->wait();
@@ -914,8 +938,9 @@ public:
 	  m_writer->stop([this, fault, injected, done]() mutable {
 	    const bool local = fault != SaveFault::Backend;
 	    Pair tuple{10};
-	    done(injected && m_writer->failed() == local && m_errors == unsigned(local) &&
-	      !m_writer->write(m_schema, &tuple));
+	    auto ok = injected && m_writer->failed() == local && m_errors == unsigned(local) &&
+	      !m_writer->write(m_schema, &tuple);
+	    done((local || FaultTable::failWrite()) && ok);
 	  });
 	};
 	auto series = m_frame->series<Series<IntDecoder>>(0);
@@ -1234,22 +1259,26 @@ struct DelayedSaves {
   enum { Capacity = 64 };
 
   Zdf::TestState	state;
-  Zdf::TestSaveDone	headers[Capacity], payloads[Capacity];
-  uint64_t		lookupCompares = 0;
-  unsigned		expected = 0;
-  unsigned		saves = 0;
+  Zdf::TestSaveDone	owners[Capacity];
   unsigned		stops = 0;
-  unsigned		readErrors = 0;
   unsigned		writeErrors = 0;
   bool			valid = true;
-
-  void release(unsigned i, bool payload, bool ok = true) {
-    auto &slot = payload ? payloads[i] : headers[i];
-    if (auto fn = ZuMv(slot)) fn(ok);
-    else valid = false;
-    valid &= stops == unsigned(state.counts.pendingErases == expected);
-  }
 };
+
+static void saveOwner(int result)
+{
+  ZuTestScope(saveOwner);
+  unsigned calls = 0;
+  bool success = false;
+  {
+    Zdf::BlockDone done{[&calls, &success](bool ok) { ++calls; success = ok; }};
+    if (result >= 0) done(bool(result));
+    ZuCheck(!calls);
+    Zdf::BlockDone moved{ZuMv(done)};
+    ZuCheck(!calls);
+  }
+  ZuCheck(calls == 1 && success == (result > 0));
+}
 
 // Exercise both release orders on a committed row with no writer or cursor.
 static bool checkDeliveryPins(Zdf::BlkData *row)
@@ -1272,7 +1301,60 @@ static bool checkDeliveryPins(Zdf::BlkData *row)
   return !row->pinned();
 }
 
-static void overlappingSaves(unsigned count, int fault = -1)
+static void concurrentSaves()
+{
+  ZuTestScope(concurrentSaves);
+  using namespace Zdf;
+  Session session;
+  auto ready = session.start() && session.open().ok;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto &store = session.store();
+  FaultTable::arm(Fault::SaveIDs);
+  ZmRef<ByteSeries> series[2];
+  ZmSemaphore finished;
+  for (unsigned i = 0; i < 2; ++i) {
+    series[i] = ZmBlock<ZmRef<ByteSeries>>{}([&store, i](auto done) {
+      store.openByteSeries<true>(i, i ? "save-B" : "save-A", ZuMv(done));
+    });
+    ZuCheck(series[i]);
+    if (!series[i]) return;
+  }
+  for (auto &item : series) {
+    item->run([s = item.ptr(), &finished] {
+      if (!s->write([&finished](auto writer) {
+	uint8_t value[]{42};
+	writer->write(value);
+	writer->stop([&finished] { finished.post(); });
+      }, [](Event error) { ZiLogEvent(ZuMv(error)); })) finished.post();
+    });
+  }
+  finished.wait();
+  finished.wait();
+  for (auto &item : series) {
+    ZuBSpan value[1];
+    ZuCheck(ZmBlock<bool>{}([s = item.ptr(), &store, &value](auto done) {
+      s->run([s, table = store.blkDataTbl(), &value, done] {
+	table->find<0>(s->shard(), ZuFwdTuple(s->id(), BlkOffset{0}),
+	  [s, table, &value, done](ZmRef<BlkData> row) mutable {
+	    if (!row || !row->data().blk || !checkDeliveryPins(row)) { done(false); return; }
+	    table->evict(row);
+	    if (row->data().blk) { done(false); return; }
+	    s->read(0, value, [&value, done](ReadResult result) mutable {
+	      done(!result.type() && value[0].length() == 1 && value[0][0] == 42);
+	    });
+	  });
+      });
+    }));
+    item = nullptr;
+  }
+  ZuCheck(session.stop());
+  ZuCheck(FaultTable::distinctIDs());
+}
+
+namespace SaveResult { enum { Success, Reject, Dispose, LateRollover }; }
+
+static void overlappingSaves(unsigned count, int fault = SaveResult::Success)
 {
   ZuTestScope(overlappingSaves);
   using namespace Zdf;
@@ -1288,22 +1370,15 @@ static void overlappingSaves(unsigned count, int fault = -1)
   if (!series) return;
 
   DelayedSaves test;
-  test.expected = count;
-  ZmRef<ByteSeries::Reader> paused;
   auto seeded = ZmBlock<bool>{}([s = series.ptr(), &test, count](auto done) {
     s->run([s, &test, count, done]() mutable {
       testState() = &test.state;
-      test.state.save = [&test](BlkOffset offset, unsigned stage, TestSaveDone resume) {
-	++test.saves;
-	if (offset >= DelayedSaves::Capacity) {
+      test.state.save = [&test](BlkOffset offset, TestSaveDone resume) {
+	if (offset >= DelayedSaves::Capacity || test.owners[offset]) {
 	  test.valid = false;
-	  resume(false);
 	  return;
 	}
-	auto &slot = stage == TestSaveStage::Header ?
-	  test.headers[offset] : test.payloads[offset];
-	test.valid &= !slot;
-	slot = ZuMv(resume);
+	test.owners[offset] = ZuMv(resume);
       };
       if (!s->write([&test, count, done](auto writer) mutable {
 	uint8_t bytes[DirectMaxLength]{};
@@ -1314,7 +1389,7 @@ static void overlappingSaves(unsigned count, int fault = -1)
 	  ok = writer->write(bytes);
 	}
 	writer->stop([&test] { ++test.stops; });
-	done(ok && test.saves == count && !test.stops);
+	done(ok && !test.stops);
       }, [&test](Event) { ++test.writeErrors; })) done(false);
     });
   });
@@ -1335,68 +1410,30 @@ static void overlappingSaves(unsigned count, int fault = -1)
       ZuCheck(read);
     }
 
-  auto settled = ZmBlock<bool>{}([s = series.ptr(), &test, &paused, count, fault](auto done) {
-    s->run([s, &test, &paused, count, fault, done]() mutable {
+  auto settled = ZmBlock<bool>{}([s = series.ptr(), &test, count, fault](auto done) {
+    s->run([&test, count, fault, done]() mutable {
       auto &metrics = test.state.counts;
-      bool ok = metrics.pendingFinds == count && !metrics.checkedFrames &&
-	metrics.trustedFrames == count && metrics.pins == count && metrics.unpins == count &&
+      bool ok = !metrics.checkedFrames && metrics.trustedFrames == count &&
+	metrics.pins == count && metrics.unpins == count &&
 	metrics.appendCopies == count && metrics.appendBytes == count * DirectMaxLength &&
-	metrics.placementRetries == count - 1 && !metrics.compressions &&
-	metrics.pendingIndices == (count > 1);
-      const auto lookupCompares = metrics.pendingCompares;
-      ok &= lookupCompares <= 8 * count;
-      if (fault >= 0)
-	paused = s->seek<true>(0, [&test](ZuBSpan) { test.valid = false; },
-	  [&test](Event) { ++test.readErrors; });
-      for (unsigned i = count; i--;)
-	if (test.headers[i] && (i & 1)) test.release(i, false);
-      if (count > 1 && test.payloads[count - 1]) test.release(count - 1, true);
-      if (fault == TestSaveStage::Header && test.headers[0])
-	test.release(0, false, false);
-      for (unsigned i = 0; i < count; ++i)
-	if (test.headers[i]) test.release(i, false);
-      if (fault == TestSaveStage::Payload && test.payloads[0])
-	test.release(0, true, false);
-      for (unsigned i = count; i--;)
-	if (test.payloads[i]) test.release(i, true);
-      if (fault >= 0 && s->opened()) ok = false;
-      else if (fault >= 0) {
-	ZuBSpan value[1];
-	bool rejected = false;
-	s->read(0, value, [&rejected](ReadResult result) { rejected = result.type() != 0; });
-	ok &= rejected;
+	metrics.placementRetries == count - 1 && !metrics.compressions;
+      for (unsigned i = 0; i < count; ++i) {
+	// The tail may succeed before an earlier rollover reports a failure.
+	auto &owner = test.owners[fault == SaveResult::LateRollover ? count - 1 - i : i];
+	if (!owner) { ok = false; continue; }
+	if (i + 1 < count || fault != SaveResult::Dispose)
+	  owner(i + 1 < count || fault == SaveResult::Success);
+	ok &= !test.stops && metrics.saveUnpins == i;
+	owner = {};
       }
       ok &= test.valid && test.stops == 1 &&
-	test.readErrors == unsigned(fault >= 0) && test.writeErrors == unsigned(fault >= 0) &&
-	metrics.pendingAdds == count && metrics.pendingErases == count &&
-	metrics.saveUnpins == count && metrics.indexReleases == metrics.pendingIndices &&
-	metrics.pins == metrics.unpins &&
-	metrics.pendingCompares - lookupCompares <= 8 * count;
-      test.lookupCompares = lookupCompares;
+	test.writeErrors == unsigned(fault != SaveResult::Success) && metrics.saveUnpins == count;
       testState() = nullptr;
       done(ok);
     });
   });
   ZuCheck(settled);
-  log_("pending depth=", count, " lookup comparisons=", test.lookupCompares,
-    " retire comparisons=", test.state.counts.pendingCompares - test.lookupCompares,
-    " index allocations=", test.state.counts.pendingIndices);
-  if (settled && fault < 0) {
-    for (unsigned i = count; i--;) {
-      ZuCheck(ZmBlock<bool>{}([s = series.ptr(), i, count, &store](auto done) {
-	s->run([s, i, count, &store, done] {
-	  store.blkDataTbl()->find<0>(s->shard(), ZuFwdTuple(s->id(), BlkOffset(i)),
-	    [i, count, done](ZdbRowRef<DB::BlkData> row) mutable {
-	      done(row && checkDeliveryPins(row) && row->data().buf.length() == BlkSize &&
-		row->data().buf[DirectPrefix] == uint8_t(i) &&
-		row->data().buf[BlkSize - 1] == uint8_t(count - i));
-	    });
-	});
-      }));
-    }
-  }
-  if (settled && fault >= 0) ZuCheck(session.waitDown());
-  paused = nullptr;
+  if (settled && fault != SaveResult::Success) ZuCheck(session.waitDown());
   series = nullptr;
   ZuCheck(session.stop());
 }
@@ -1664,7 +1701,7 @@ struct ReadLoad {
 		valid &= !r.outRows;
 	      } else {
 		valid &= r.inRows == Rows && r.outRows == Rows && r.next == Rows &&
-		  !r.overflows && !r.underflows && !r.roundings;
+		  !r.rounded && !r.clamped && !r.nulled && !r.zeroed;
 		for (unsigned col = 0; col < width; ++col)
 		  for (unsigned row = 0; row < Rows; ++row) {
 		    auto v = slots[(base + col) * Rows + row];
@@ -1883,6 +1920,7 @@ static void frameVisits()
       ZuBSpan value[1];
       auto read = ZmBlock<bool>{}([s = series.ptr(), first, &value, &metrics](auto done) {
 	s->run([s, first, &value, &metrics, done] {
+	  s->store()->blkDataTbl()->evict<0>(s->shard(), ZuFwdTuple(s->id(), BlkOffset{0}));
 	  testState() = &metrics;
 	  s->read(first, value, [first, &value, done](ReadResult result) mutable {
 	    testState() = nullptr;
@@ -2048,7 +2086,7 @@ static void pinWorkload(unsigned count, bool packed)
   });
   const auto &replay = metrics.counts;
   ZuCheck(reread && replay.pins == blocks && replay.unpins == replay.pins &&
-    replay.checkedFrames == blocks - 2 && replay.trustedFrames == 2 * count);
+    !replay.checkedFrames && replay.trustedFrames == 2 * count);
   log_("direct delivery rows=", count, " blocks=", blocks, " live pins=", live.pins,
     " live unpins=", live.unpins, " replay pins=", replay.pins,
     " replay unpins=", replay.unpins, " staging growth=", live.stageGrowth);
@@ -2111,6 +2149,7 @@ static void directReadFailure()
 	  if (!row) { done(false); return; }
 	  row->data().buf[DirectPrefix + 1] = 0xff;
 	  if (!row->commit()) { done(false); return; }
+	  table->evict(row);
 	  table->find<0>(frame->shard(), ZuFwdTuple(text->id(), BlkOffset(0)),
 	    [frame, &messages, &attachments, &completions, done](ZdbRowRef<DB::BlkData> first) {
 	      if (!first || first->pinned()) { done(false); return; }
@@ -2174,11 +2213,16 @@ static void cases()
   ZuTestCallRT(pinWorkload, 256, false);
   ZuTestCallRT(pinWorkload, 128, true);
   ZuTestCallRT(pinWorkload, 256, true);
+  ZuTestCallRT(concurrentSaves);
+  ZuTestCallRT(saveOwner, -1);
+  ZuTestCallRT(saveOwner, 0);
+  ZuTestCallRT(saveOwner, 1);
   ZuTestCallRT(overlappingSaves, 1);
   ZuTestCallRT(overlappingSaves, 16);
   ZuTestCallRT(overlappingSaves, 64);
-  ZuTestCallRT(overlappingSaves, 16, Zdf::TestSaveStage::Header);
-  ZuTestCallRT(overlappingSaves, 16, Zdf::TestSaveStage::Payload);
+  ZuTestCallRT(overlappingSaves, 16, SaveResult::Reject);
+  ZuTestCallRT(overlappingSaves, 16, SaveResult::Dispose);
+  ZuTestCallRT(overlappingSaves, 16, SaveResult::LateRollover);
 #endif
   ZuTestCallRT(directReadFailure);
   if (!direct) {

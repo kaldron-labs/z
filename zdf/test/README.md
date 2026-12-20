@@ -14,7 +14,7 @@ make -C zdf test
 | `ZdfSeriesTest` | Integer and decimal reads, later-block lookup, resumed append, purge and abort recovery, cold block failures, and reader cancellation |
 | `ZdfTest` | Typed buffers and keys, retention, direct writer notifications, reentrant appends, and repair |
 | `ZdfFloatTest` | Mixed integer and floating-point projections, indexed continuations, and native, runtime and bulk subscribers |
-| `ZdfWriteSeriesTest` | Native vector bindings, range coverage, mixed append and insert batches, explicit ranks and retry after per-field failures |
+| `ZdfWriteSeriesTest` | Native vector bindings, range coverage, mixed append and insert batches, explicit ranks and positional replay |
 | `ZdfStatsTest` | Incremental statistics, including count and extrema |
 
 `ZdfFloatTest` follows an index into unequal buffers, pauses during
@@ -26,9 +26,12 @@ timestamp into label and integer buffers across an implicit null prefix.
 `ZdfWriteSeriesTest` splits 39 observations at every boundary, including
 a 32-row batch followed by seven rows in fresh buffers. The first six
 observations have duplicate keys. Historical reads must return rows
-5, 4, 1, 2, 3 and 6. Instrumented builds also check binding and getter
-counts and interrupt the same append or late insertion twice before
-retrying it to completion.
+5, 4, 1, 2, 3 and 6. Instrumented builds check bindings and
+interrupt a 35-row append on the second turn. A failed writer rejects
+further requests. Covered positions count toward output without a second
+mutation. A dispatch probe checks a scalar write with
+the integer index last and a bulk append followed by a late insert with
+the primary timestamp declared after another index.
 
 The integer series tests cover nulls, both usable signed 128-bit limits,
 wrapping predictor differences and a difference with the null bit pattern.
@@ -197,14 +200,14 @@ cmake --build build/clang-debug --target zdf-unit-tests
 ctest --test-dir build/clang-debug -L '^zdf-unit$' --output-on-failure
 ```
 
-`ZdfOpenFailureTest` holds header and payload commits before local
-acceptance, reads outstanding blocks in reverse, and retires them in mixed
-order. The test also checks copy, capacity growth, frame visits and
+`ZdfOpenFailureTest` holds terminal save callbacks across rollover,
+reads cached blocks in reverse and verifies that callback destruction
+settles each pin once, including disposal without invocation. The test also checks copy, capacity growth, frame visits and
 delivery pins for standalone writes and repeated dataframe selections.
 The pin workloads include one value per block and densely packed values
 with two overlapping subscribers. They cover nulls at rollover and at the
 start of a batch within a block. The test log records counts at each
-queue depth and batch size.
+batch size.
 
 For focused Valgrind runs, set `ZDF_TEST_DIRECT=1` on the instrumented
 `ZdfOpenFailureTest` process. It runs direct read and save failures,
@@ -233,3 +236,10 @@ For a focused Valgrind run, use `ZDF_TEST_DIRECT=1` with
 CTest suite for the two overlapping 32-column reads and limit checks.
 Set `ZDF_FAIL_CATALOG=1` for a separate `ZdfStoreTest` process to test
 loss of the catalog during a prefix edit.
+
+
+The SQLite persistence suite seeds four series with 0, 5, 9 and 10
+values. A fresh process replays the same ten positions twice, then
+another process verifies the saved result by repeating the request.
+The fixture also persists only the timestamp side of an insertion and
+withholds positional replay for that frame.

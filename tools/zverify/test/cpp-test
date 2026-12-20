@@ -103,6 +103,33 @@ test('follows scoped aliases and inherited providers through includes', t => {
   assert.ok(findings[0].related.some(site => site.file === 'zm/src/ZmOrder.hh' && site.line === 4));
 });
 
+test('export annotations preserve the scope of nested heap providers', t => {
+  const f = fixture(t);
+  const header = 'zf/src/ZfSchema.hh';
+  f.write(header, [
+    '  #ifndef ZfSchema_HH', '#define ZfSchema_HH',
+    'struct ZfAPI Schema : public ZmHeap<Schema>, public ZmObject {',
+    '  struct Field { Field() : id{0} {} int id; }; // }',
+    '  struct Index : ZmHeap<Index> {};',
+    '};', 'struct Root : ZmObject {};', '#endif'
+  ].join('\n'));
+  const file = 'zdf/src/ZdfSeries.cc';
+  f.write(file, [
+    '#include <zof/ZfSchema.hh>',
+    'namespace Zdf {',
+    'ZmPQueueDerive(Index, Block, Options);',
+    'struct Good : ZmHeap<Good>, ZmObject, Index {};',
+    'struct Bad : ZmObject, Schema::Index {};',
+    'struct Late : Index, Root {};',
+    '}'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  const findings = report.findings.filter(f => f.rule === 'base_class_order');
+  assert.deepEqual(findings.map(f => [f.location.line, f.status]), [[5, 'proven'], [6, 'needs_review']]);
+  assert.ok(findings[0].related.some(site => site.file === header && site.line === 5));
+});
+
 test('reviews custom and unresolved providers without claiming template instantiation', t => {
   const f = fixture(t);
   const file = 'zf/test/ZfOrder.cc';

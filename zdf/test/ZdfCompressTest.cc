@@ -18,6 +18,7 @@
 
 #include <zof/ZdfCompress.hh>
 #include <zof/ZdfScale.hh>
+#include <zof/ZdfTest.hh>
 
 using namespace ZuTestUtil;
 
@@ -269,6 +270,69 @@ static bool scaledBlocks() {
       if (!reader.read(found) || found != expected) return false;
   }
   return !reader.read(found);
+}
+
+template <unsigned Mode>
+static bool autoScale(int128_t first)
+{
+  using namespace Zdf;
+  using Decoder = ScaledDecoder<DeltaDecoder<DecimalDecoder>>;
+  uint8_t bytes[128];
+  auto end = bytes + sizeof(bytes);
+  Decoder::Encoder write{bytes, end, Scale::Auto};
+  constexpr int128_t price = 12000000000000LL;
+  if (!write.append<Scale::Auto>(first, 0) || write.scale() != Mode ||
+      !write.append<Mode>(price, 0)) return false;
+  write.finish();
+  Decoder reader{bytes, write.pos()};
+  if (reader.scale() != Mode || !reader.seek(2)) return false;
+  Decoder::Encoder resumed{reader, end};
+  if (resumed.scale() != Mode || !resumed.append<Mode>(-1, 0) ||
+      !resumed.append<Mode>(ZuDecimal::null(), 0)) return false;
+  resumed.finish();
+  reader = Decoder{bytes, resumed.pos()};
+  for (auto expected : {first, price, int128_t(-1), ZuDecimal::null()}) {
+    int128_t value;
+    if (!reader.read(value) || value != expected) return false;
+  }
+  return reader.offset() == 4;
+}
+
+static bool scaleChoices()
+{
+  using namespace Zdf;
+#ifdef Zdf_TEST
+  TestState probes;
+  testState() = &probes;
+#endif
+  bool ok = autoScale<Scale::Price>(ZuDecimal::null()) &&
+    autoScale<Scale::Price>(3000000000000LL) && autoScale<Scale::Raw>(1);
+#ifdef Zdf_TEST
+  testState() = nullptr;
+  ok &= probes.counts.scaleChoices == 3;
+#endif
+  return ok;
+}
+
+static bool nanoOffsets()
+{
+  using namespace Zdf;
+  using Decoder = ScaledDecoder<DeltaDecoder<DecimalDecoder>>;
+  uint8_t bytes[128];
+  Decoder::Encoder writer{bytes, bytes + sizeof(bytes), Scale::Nano};
+  auto null = ZuDecimal::null();
+  auto limit = TimeSeries::decimalOffset(INT64_MAX).value;
+  if (!writer.append<Scale::Nano>(0, 0) ||
+      !writer.append<Scale::Nano>(null, 0) ||
+      !writer.append<Scale::Nano>(limit, INT64_MAX) ||
+      !writer.write(null)) return false;
+  writer.finish();
+  Decoder reader{bytes, writer.pos()};
+  for (auto expected : {int128_t(0), null, limit, null}) {
+    int128_t value;
+    if (!reader.read(value) || value != expected) return false;
+  }
+  return reader.offset() == 4;
 }
 
 static bool directFraming()
@@ -523,6 +587,8 @@ int main(int argc, char **argv)
     "decimal prefixes and payloads");
   ZuTestCall((testCodec<IntDecoder>));
   ZuTestCall((testCodec<DecimalDecoder>));
+  ZuCHECK(scaleChoices(), "one scale choice per new block, preserved across resume");
+  ZuCHECK(nanoOffsets(), "direct nanosecond offsets preserve nulls and both limits");
   using DecimalDelta = DeltaDecoder<DecimalDecoder>;
   ZuCHECK((scaledBlocks<DecimalDecoder, Scale::Price>()), "scaled plain decimal blocks");
   ZuCHECK((scaledBlocks<DecimalDelta, Scale::Price>()), "scaled delta decimal blocks");

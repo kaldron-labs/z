@@ -31,7 +31,11 @@ late observation goes before the first time greater than or equal to it.
 New frames default to 2020-01-01 00:00:00 UTC. Set `LoadOptions::epoch`
 to a `ZuDateTime` to override that default. Existing frames use their stored epochs.
 Event times may equal the frame epoch. Every event time must be present,
-with a nanosecond offset between zero and `INT64_MAX`.
+and Zdf clamps its offset to the inclusive range from zero through
+`INT64_MAX` nanoseconds. Each adjustment contributes to `clamped`.
+`LoadOptions::modes` takes one `Zdf::ConvMode` per footer column,
+including routing fields and constants. An empty list selects `Clamp`.
+The mapping follows source ordinals even when stored fields are reordered.
 
 ### Load progress and restart
 
@@ -39,21 +43,33 @@ The completion callback receives a `LoadReport`. Check `report.io.error`
 for failure. The shared `Zdf::DFIOContext` in `report.io` includes the
 validated input count in `inRows`, fully accepted rows in `outRows` and
 the conversion counts described below. If a later page fails to decode,
-the loader submits its valid prefix and reports the first fatal event.
+the loader keeps completed batches and reports the first fatal event.
+It never submits a partially decoded batch.
 `report.rowsSubmitted` counts rows dispatched for mutation, including
 an interrupted write. `report.rowsCompleted` counts successful local
 saves through final drain. A failed drain can leave this count below
 `outRows`. Zdb owns backing-store durability.
 
 `report.issue` identifies the source path, row group, row, field and
-frame key when known. If `report.issue.writer` contains a retryable
-`DFWriteContext`, pass the issue as `LoadOptions::restart` on a new
-load of the same unchanged file. Keep the same namespace, version,
-column bindings and constants. Allow no intervening writes. The saved
-rank and pre-write row count describe the destination. The group and
-row identify the first source observation to resubmit. Recovery skips
-fields already written and completes the missing fields. The new report
-counts just the requested suffix. Skipped rows produce no diagnostics.
+frame key when known. For delayed errors, check the block and field.
+Unknown rows and groups use `Zdf::MaxOffset` and `unsigned(-1)`.
+
+Each load starts at the current extent of each frame by default. For
+append-only input, record each frame's starting position on its shard
+before the first attempt. Supply these same positions on every attempt,
+including the first. For a new frame use zero. Duplicate keys fail.
+
+```cpp
+ZdfPq::LoadPosition start{frame->key(), frame->count()};
+// Keep start with the application import record.
+options.positions.push(start);
+ZdfPq::load(path, store, ZuMv(options), done);
+```
+
+After recovery, load the same file from the beginning with unchanged
+routing. Zdf skips covered positions independently for each series.
+A complete replay reports full coverage in `outRows` and zero mutations.
+Late inserts change positions and cannot use this replay protocol.
 
 ### Save options and completion
 
@@ -65,11 +81,12 @@ Frames without a declared ID field export the remaining native fields.
 Text IDs and constants use `String`. Parquet stores their UTF-8 bytes
 with an explicit length. The adapter does not accept `CString`.
 
-Choose a `Zdf::ExportMode` for every save. The default codec is Snappy.
+Pass one conversion mode per emitted column, including IDs and constants.
+An empty array selects `Clamp` throughout. The default codec is Snappy.
 
 ```cpp
-ZdfPq::save(path, store, key, Zdf::ExportMode::Clamp, done);
-ZdfPq::save(path, store, key, Zdf::ExportMode::Null, done, ZdfPq::Compression::Raw);
+ZdfPq::save(path, store, key, {}, done);
+ZdfPq::save(path, store, key, ZuMv(modes), done, ZdfPq::Compression::Raw);
 ```
 
 For present integers outside the usable logical output range, `Clamp`
@@ -77,18 +94,18 @@ writes the nearest usable endpoint. `Null` writes an absent optional
 value. Required fields always clamp. The usable range excludes the
 Z null sentinel. For example, a present signed 128-bit value of −2⁶³
 would collide with the signed 64-bit null sentinel. Clamping writes
-−(2⁶³−1). Each adjustment increments `overflows`, including each
-occurrence of a repeated constant. Existing optional nulls remain
+−(2⁶³−1). Each adjustment increments [`clamped` or `nulled`](../zdf/README.md#conversion-results)
+according to the actual result, including each occurrence of a repeated
+constant. Existing optional nulls remain
 absent and contribute nothing. Missing required values fail the save.
 The source frame stays unchanged.
 
 The codec applies to every chunk. Pass `Compression::Raw`, `Snappy`,
 `Lz4` or `Zstd`. Invalid selections fail before opening an output file.
 `inRows` counts the retained input range. `outRows` counts fully
-processed rows even if a later flush or publication fails. The writer
-replaces the destination only after syncing and closing the new file.
-An empty `error` confirms publication of `outRows` rows, including when
-the application receives nonzero conversion counts.
+processed rows even if a later flush fails. After setup, the writer
+creates or truncates the requested path. An interrupted export may
+leave an incomplete file. Check `error` before reading the result.
 
 ## Supported Parquet profile
 
@@ -116,9 +133,9 @@ becomes null before widening. Event times bind as `DateTime`.
 FLOAT promotes to DOUBLE and follows Zdf's NaN null convention.
 
 Decimals convert to scale 18. Discarded nonzero digits count once in
-`roundings` when truncation toward zero leaves a nonzero value, or in
-`underflows` when the result is zero. Overflow produces null, increments
-both `overflows` and `LoadReport::conversionErrors` and invokes the
+`rounded` when truncation toward zero leaves a nonzero value, or in
+`zeroed` when the result is zero. Overflow produces null, increments
+both `io.nulled` and `LoadReport::conversionErrors` and invokes the
 optional diagnostic callback. Counts and diagnostics apply to each
 referenced value in source order. Exact conversions and source nulls
 add nothing.

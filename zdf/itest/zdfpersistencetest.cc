@@ -25,6 +25,8 @@
 
 #include <zof/ZdfStore.hh>
 
+#include "../test/ZdfTestBatch.hh"
+
 #include "../../zi/test/ZiTest.hh"
 #include "../../zi/test/ZiTestDir.hh"
 
@@ -61,7 +63,7 @@ ZfStruct(ZuPP_Empty(), WrongTuple,
 struct FirstField {
   double	foo;
 };
-ZfStruct(ZuPP_Empty(), FirstField, (foo, (Series), Float));
+ZfStruct(ZuPP_Empty(), FirstField, (foo,	(Series),	Float));
 
 struct FrameTuple {
   TestString	symbol;
@@ -151,6 +153,15 @@ static void require(bool condition, const char *message)
   if (!condition) throw ZeEXCEPT(Error, "ZdfPersistenceTest", message);
 }
 
+static TestString schemaJSON(const ZfVSchema &schema)
+{
+  ZmRef<ZfSchemaData> data;
+  require(!schema.saveSchema(data).type(), "collect catalog schema");
+  TestString json;
+  ZfJSON::save(json, *data);
+  return json;
+}
+
 template <typename T, typename Fn>
 static T wait(Fn start)
 {
@@ -165,7 +176,7 @@ static T wait(Fn start)
 }
 
 class Fixture {
-  class FixtureDB : public ZmHeap<FixtureDB>, public Zdb {
+  class FixtureDB : public ZmHeap<FixtureDB>, public ZdbSagaDB {
     friend inline ZuStringT<"Zdf.Persistence.DB"> ZmHeapID(FixtureDB *);
   public:
     explicit FixtureDB(Fixture *fixture) : fixture{fixture} { }
@@ -210,6 +221,9 @@ public:
       }
     }, {});
     m_store.init(m_db, limits, ZuMv(libdir));
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    m_db->sagas(ZuMv(defs));
     m_initialized = true;
     require((m_mxStarted = m_mx->start()), "multiplexer start failed");
     require((m_dbStarted = m_db->start()), "database start failed");
@@ -436,7 +450,7 @@ public:
 
 private:
   ZuPtr<ZiMultiplex>	m_mx;
-  ZmRef<Zdb>		m_db;
+  ZmRef<ZdbSagaDB>	m_db;
   TestString		m_connect;
   Store			m_store;
   ZmSemaphore		m_active;
@@ -577,8 +591,7 @@ static void nativeInspect(Fixture &fixture)
   }), "native tuples after runtime append");
 
   auto catalog = fixture.catalog(NativeKey);
-  TestString json;
-  ZfJSON::save(json, *schema);
+  auto json = schemaJSON(*schema);
   require(catalog.json == json && catalog.version == V10.value(), "native catalog bytes");
 
   frame = fixture.open(ManualKey, V10, schema, OpenMode::FindOnly);
@@ -626,8 +639,7 @@ static void inspectExtension(Fixture &fixture)
     complete(quantity->count() == 0);
   }), "new series has no values");
   auto catalog = fixture.catalog(QuotesKey);
-  TestString json;
-  ZfJSON::save(json, *ZfSchema<Extended>::instance());
+  auto json = schemaJSON(*ZfSchema<Extended>::instance());
   require(catalog.json == json && catalog.version == V11.value() &&
     catalog.starts.length() == 3 && catalog.starts[2] == 100, "saved extension catalog");
 }
@@ -788,8 +800,7 @@ static void followExtension(Fixture &fixture)
 
 static void cutCreate(Fixture &fixture)
 {
-  TestString json;
-  ZfJSON::save(json, *ZfSchema<Sample>::instance());
+  auto json = schemaJSON(*ZfSchema<Sample>::instance());
   require(fixture.stage(NativeKey, V10, json, Starts{0, 0}, true),
     "stage a catalog row without components");
 }
@@ -817,8 +828,7 @@ static void cutPopulated(Fixture &fixture)
   }), "populate the first component before cutting creation");
   fixture.recordIDs("first", {seriesID<Series<FloatDecoder>>(*frame, 0)});
   frame = {};
-  TestString json;
-  ZfJSON::save(json, *ZfSchema<Sample>::instance());
+  auto json = schemaJSON(*ZfSchema<Sample>::instance());
   require(fixture.stage(NativeKey, V10, json, Starts{0, 0}, false),
     "stage creation with one populated component and another missing");
 }
@@ -864,8 +874,7 @@ static void stageExtension(Fixture &fixture, bool firstAdded)
       "pre-existing component at interrupted boundary");
     fixture.recordIDs("quantity", {seriesID<Series<IntDecoder>>(*frame, 2)});
   }
-  TestString json;
-  ZfJSON::save(json, *ZfSchema<ExtendedAgain>::instance());
+  auto json = schemaJSON(*ZfSchema<ExtendedAgain>::instance());
   require(fixture.stage(QuotesKey, V11, json, Starts{0, 0, 100, 100}, false),
     "stage a catalog update cut before all new components exist");
 }
@@ -1933,6 +1942,184 @@ static void directFrameInspect(Fixture &fixture)
   }
 }
 
+static void wideReplay(Fixture &fixture, bool seed)
+{
+  using zdftest::column;
+  constexpr unsigned Rows = MaxBlkCount + 1;
+  for (auto width : {2U, 16U}) {
+    FrameKey key{"native", width == 2 ? "narrow" : "wide"};
+    ZfFactory factory;
+    auto time = factory.addType(ZfFieldTC::DateTime);
+    auto price = factory.addType(ZfFieldTC::Float);
+    auto integer = factory.addType(ZfFieldTC::Int32);
+    ZfVBatch batch;
+    batch.rows = Rows;
+    WriteSeries mapping[16];
+    for (unsigned i = 0; i < width; ++i) {
+      FrameString name;
+      name << "series" << ZuBoxed(i);
+      auto props = ZfVFieldProp::Series();
+      if (!i) props |= ZfVFieldProp::Index();
+      factory.addField(!i ? time : i & 1 ? price : integer, name, props);
+      mapping[i] = {i, i};
+      if (!i) {
+	auto slots = column<ZuDateTime>(batch, Rows);
+	for (unsigned j = 0; j < Rows; ++j) slots[j] = timestamp(j);
+      } else if (i & 1) {
+	auto slots = column<double>(batch, Rows);
+	for (unsigned j = 0; j < Rows; ++j) slots[j] = i + j * .125;
+      } else {
+	auto slots = column<int32_t>(batch, Rows);
+	for (unsigned j = 0; j < Rows; ++j) slots[j] = int32_t(i * 10000 + j);
+      }
+    }
+    factory.finish();
+    auto frame = seed ? create(fixture, key, &factory) : fixture.open(key);
+    require(frameInfo(frame, V10, seed ? 0 : Rows), "open native range frame");
+    require(fixture.on<bool>(frame->shard(), [
+      frame, &batch, &mapping, width, seed
+    ](auto done) {
+      if (!frame->write(batch, {mapping, width}, [&batch, done, seed](ZmRef<DFWriter> w) {
+	if (!w->write(0, &batch, 0, Rows, [w, done, seed](const DFWriteContext &ctx) {
+	  bool ok = ctx.outRows == Rows && !ctx.error.type();
+	  w->stop([w, ok, seed, done] {
+	    auto n = seed ? Rows : 0;
+	    done(ok && w->rowsSubmitted() == n && w->rowsCompleted() == n);
+	  });
+	})) done(false);
+      }, [done](Event) { done(false); })) done(false);
+    }), "native range append and covered replay");
+    ZfVBatch out;
+    column<ZuDateTime>(out, Rows);
+    for (unsigned i = 1; i < width; ++i) {
+      if (i & 1) column<double>(out, Rows);
+      else column<int32_t>(out, Rows);
+    }
+    auto ctx = fixture.on<DFReaderContext>(frame->shard(), [frame, &out](auto done) {
+      frame->read(0, &out, ZuMv(done));
+    });
+    require(!ctx.error.type() && ctx.outRows == Rows && out.rows == Rows,
+      "native range read after rollover");
+    for (unsigned i = 0; i < width; ++i) {
+      auto &a = batch.columns[i]->data;
+      auto &b = out.columns[i]->data;
+      auto same = [&a, &b]<typename T>() {
+	return a.p<ZuSpan<T>>() == b.p<ZuSpan<T>>();
+      };
+      require(!i ? same.operator ()<ZuDateTime>() :
+	i & 1 ? same.operator ()<double>() : same.operator ()<int32_t>(),
+	"native values after replay");
+    }
+  }
+}
+
+struct Replay {
+  double	a;
+  double	b;
+  double	c;
+  double	d;
+};
+ZfStruct(, Replay,
+  (a,	(Series),	Float),
+  (b,	(Series),	Float),
+  (c,	(Series),	Float),
+  (d,	(Series),	Float));
+
+struct ReplayValues : public ZmHeap<ReplayValues>, public ZmPolymorph {
+friend inline ZuStringT<"Zdf.Persistence.Replay"> ZmHeapID(ReplayValues *);
+
+  double	data[4][10];
+};
+
+static void replaySeed(Fixture &fixture)
+{
+  auto frame = create(fixture, NativeKey, ZfSchema<Replay>::instance());
+  constexpr unsigned ends[]{0, 5, 9, 10};
+  for (unsigned i = 1; i < 4; ++i) {
+    auto series = frame->series<Series<FloatDecoder>>(i);
+    require(series && fixture.on<bool>(frame->shard(), [
+      series, i, n = ends[i]
+    ](auto done) {
+      if (!series->write([i, n, done](auto writer) {
+	bool ok = true;
+	for (unsigned j = 0; j < n; ++j) ok &= writer->write(i * 10 + j);
+	writer->stop([done, ok] { done(ok); });
+      }, [done](Event) { done(false); })) done(false);
+    }), "persist the initial series prefix");
+  }
+
+  auto schema = ZfSchema<Original>::instance();
+  frame = create(fixture, QuotesKey, schema);
+  require(fixture.append(*frame, schema, [](auto append) {
+    return append(Original{timestamp(1), 20.});
+  }), "seed a complete row before interrupting an edit");
+  auto time = frame->series<TimeSeries>(0);
+  require(time && fixture.on<bool>(frame->shard(), [time](auto done) {
+    if (!time->write([done](auto writer) {
+      if (!writer->insertAt(0, ZuDecimal{1}, [writer, done](LocateResult result) {
+	writer->stop([done, ok = !result.type()] { done(ok); });
+      })) done(false);
+    }, [done](Event) { done(false); })) done(false);
+  }), "persist only the timestamp for the insertion at rank zero");
+}
+
+static void replayResume(Fixture &fixture, bool recovered)
+{
+  auto frame = fixture.open(NativeKey);
+  require(bool(frame), "reopen the unequal series by key");
+  ZmRef<ReplayValues> values = new ReplayValues{};
+  ZfVBatch batch;
+  batch.rows = 10;
+  auto column = [&values](unsigned i) {
+    for (unsigned j = 0; j < 10; ++j) values->data[i][j] = i * 10 + j;
+    return ZmRef<ZfVArray>{new ZfArray<double>{values->data[i], values}};
+  };
+  batch.columns = {column(0), column(1), column(2), column(3)};
+  for (unsigned pass = 0; pass < 2; ++pass) {
+    require(fixture.on<bool>(frame->shard(), [frame, &batch, pass, recovered](auto done) {
+      Offset earliest = 10;
+      for (const auto &info : frame->seriesList())
+	if (info.end() < earliest) earliest = info.end();
+      auto changed = 10 - earliest;
+      if ((pass || recovered) && changed) { done(false); return; }
+      const WriteSeries bindings[]{{0, 0}, {1, 1}, {2, 2}, {3, 3}};
+      if (!frame->write(batch, bindings, [&batch, changed, done](ZmRef<DFWriter> writer) {
+	if (!writer->write(0, &batch, 0, 10, [
+	  writer, changed, done
+	](const DFWriteContext &ctx) {
+	  auto ok = !ctx.error.type() && ctx.outRows == 10 &&
+	    writer->rowsSubmitted() == changed && !writer->rowsCompleted();
+	  writer->stop([writer, changed, done, ok] {
+	    done(ok && writer->rowsSubmitted() == changed && writer->rowsCompleted() == changed);
+	  });
+	})) done(false);
+      }, [done](Event) { done(false); })) done(false);
+    }), "submit the same ten positions after reopening");
+    require(frameInfo(frame, V10, 10) &&
+      fixture.read(*frame, ZfSchema<Replay>::instance(), 0, 10, [](Offset i, const Replay &v) {
+	return v.a == i && v.b == i + 10 && v.c == i + 20 && v.d == i + 30;
+      }), "each replay fills only missing suffixes");
+  }
+
+  frame = fixture.open(QuotesKey);
+  require(bool(frame), "reopen an interrupted insertion");
+  double value;
+  auto blocked = fixture.on<DFReaderContext>(frame->shard(), [frame, &value](auto done) {
+    const ReadSeries first[]{{1, ZuSpan<double>{&value, 1}}};
+    frame->read(0, first, ZuMv(done));
+  });
+  require(blocked.error.type() && !blocked.outRows, "withhold replay of an unknown edit");
+  require(fixture.on<bool>(frame->shard(), [frame](auto done) {
+    if (!frame->write(ZfSchema<Original>::instance(), [done](ZmRef<DFWriter> writer) {
+      writer->stop([done] { done(false); });
+    }, [done](Event) { done(true); })) done(false);
+  }), "reject ordinary edits while series ends differ");
+  require(fixture.on<bool>(frame->shard(), [frame](auto done) {
+    done(frame->series<TimeSeries>(0)->count() == 2 &&
+      frame->series<Series<FloatDecoder>>(1)->count() == 1);
+  }), "withholding replay preserves both ends");
+}
+
 struct LegacyFrame {
   uint64_t	seq;
   ZuCSpan	venue;
@@ -1954,8 +2141,7 @@ static void directLegacySeed(Fixture &fixture)
   }), "seed a catalog backed by a symbol component");
   frame = {};
   auto record = fixture.catalog(DirectLegacy);
-  TestString json;
-  ZfJSON::save(json, *ZfSchema<LegacyFrame>::instance());
+  auto json = schemaJSON(*ZfSchema<LegacyFrame>::instance());
   require(fixture.stage(DirectLegacy, V10, json, ZuMv(record.starts), false),
     "restore the legacy unkeyed catalog shape");
 }
@@ -1973,6 +2159,11 @@ static constexpr struct {
   void		(*fn)(Fixture &);
   const char	*settings = "";
 } Phases[]{
+  {"wide-seed", [](Fixture &f) { wideReplay(f, true); }},
+  {"wide-replay", [](Fixture &f) { wideReplay(f, false); }},
+  {"replay-seed", replaySeed},
+  {"replay-resume", [](Fixture &f) { replayResume(f, false); }},
+  {"replay-verify", [](Fixture &f) { replayResume(f, true); }},
   {"native-seed", nativeSeed},
   {"runtime-append", runtimeAppend},
   {"native-inspect", nativeInspect},
@@ -2261,6 +2452,8 @@ int main(int argc, char **argv)
   ZiTest::init("ZdfPersistenceTest");
   parse(argc, argv);
   ZuTestMain();
+  const char *const wide[]{"wide-seed", "wide-replay"};
+  const char *const replay[]{"replay-seed", "replay-resume", "replay-verify"};
   const char *const native[]{"native-seed", "runtime-append", "native-inspect"};
   const char *const upgrades[]{
     "quote-seed", "extend", "inspect-extension", "append-extension",
@@ -2302,6 +2495,8 @@ int main(int argc, char **argv)
   };
   const char *const directLegacy[]{"direct-legacy-seed", "direct-legacy-inspect"};
   const char *const constants[]{"constant-seed", "constant-inspect"};
+  ZuTestCall(scenario, argv[0], "wide", wide);
+  ZuTestCall(scenario, argv[0], "replay", replay);
   ZuTestCall(scenario, argv[0], "native", native);
   ZuTestCall(scenario, argv[0], "upgrade", upgrades);
   ZuTestCall(scenario, argv[0], "patch", patches);

@@ -138,6 +138,37 @@ static void indexed(const ZfVField *field, void *row, unsigned i, View src)
   ZuCheckRT(!deflt.writable() && deflt.length() == 0, log_(field->id));
 }
 
+struct FlagsRow {
+  TestArray<uint8_t>	flags;
+  TestArray<uint8_t>	bytes;
+};
+ZfStruct(, FlagsRow,
+  (flags, (Mutable),	BoolVec),
+  (bytes, (Mutable),	UInt8Vec));
+
+static void booleans()
+{
+  ZuTestScopeRT(booleans);
+  using namespace ZfFieldTC;
+  FlagsRow row{{0, 2, 254, 255}, {0, 2, 254, 255}};
+  auto field = ZfVFields<FlagsRow>()[0];
+  auto src = field->get.get<BoolVec>(&row, 0);
+  ZuCheckRT(src[1].get() == 2 && src[2].get() == 254 && src[3].get() == 255);
+  using Tuple = ZfTuple<FlagsRow>;
+  Tuple tuple;
+  auto fields = ZfVFields<Tuple>();
+  ZuTestCallRT(indexed<BoolVec>, fields[0], &tuple, 0, src);
+  fields[0]->set.set<BoolVec>(&tuple, 0, src);
+  TestText text;
+  fields[0]->get.print<BoolVec>(text, &tuple, 0, fields[0], ZtVFmt{});
+  FlagsRow dest;
+  field->set.scan<BoolVec>(&dest, 0, text, field, ZtVFmt{});
+  ZuCheckRT(dest.flags == (TestArray<uint8_t>{0, 1, 1, 255}), log_(text));
+  auto numeric = ZfVFields<FlagsRow>()[1];
+  numeric->set.scan<UInt8Vec>(&dest, 1, "[0,2,254,255]", numeric, ZtVFmt{});
+  ZuCheckRT(dest.bytes == row.bytes && row.flags == row.bytes);
+}
+
 static void fields()
 {
   ZuTestScopeRT(fields);
@@ -568,6 +599,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(VectorTest::booleans);
   ZuTestCall(VectorTest::fields);
   ZuTestCall(VectorTest::scanVectors);
   ZuTestCall(VectorTest::udtVectors);

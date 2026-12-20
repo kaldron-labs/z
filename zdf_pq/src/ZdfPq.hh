@@ -13,7 +13,6 @@
 #include <zof/ZdfPqLib.hh>
 #endif
 
-#include <zof/ZuUnion.hh>
 #include <zof/ZmFn.hh>
 #include <zof/ZtArray.hh>
 #include <zof/ZtEnum.hh>
@@ -31,23 +30,27 @@ using ConstantNames =
 ZtEnumNS(ZdfPqAPI, Compression, int8_t, Raw, Zstd, Snappy, Lz4);
 
 struct LoadIssue {
-  using Snapshot = ZuUnion<void, Zdf::DFWriteContext>;
-
   ZeException		event;
   Zdf::FrameKey		key;
   Zdf::FrameString	field;
   uint64_t		row = Zdf::MaxOffset;
   unsigned		group = unsigned(-1);
   Zi::Path		path;
-  Snapshot		writer;
+  Zdf::BlkOffset	block = Zdf::MaxOffset;
 };
 
 using DiagnosticFn = ZmFn<
   void(const LoadIssue &), ZmFnHeapID<"ZdfPq.DiagnosticFn">>;
 
-struct LoadOptions {
-  using Restart = ZuUnion<void, LoadIssue>;
+struct LoadPosition {
+  Zdf::FrameKey	key;
+  Zdf::Offset	at;
+};
 
+using LoadPositions = ZtArray<LoadPosition, ZtArrayHeapID<"ZdfPq.LoadPositions">>;
+using ConvModes = ZtArray<Zdf::ConvMode::T, ZtArrayHeapID<"ZdfPq.ConvModes">>;
+
+struct LoadOptions {
   Zdf::FrameString	nameSpace;
   ZuSemVer		version;
   Zdf::FrameString	id;
@@ -55,7 +58,8 @@ struct LoadOptions {
   ConstantNames		constants;
   Zdf::OpenEpoch	epoch;
   DiagnosticFn		diagnostic;
-  Restart		restart;
+  LoadPositions		positions;
+  ConvModes		modes;
 };
 
 struct LoadReport {
@@ -72,13 +76,20 @@ using SaveFn = ZmFn<void(Zdf::DFIOContext), ZmFnHeapID<"ZdfPq.SaveFn">>;
 ZdfPqAPI void load(
   Zi::Path path, Zdf::Store &store, LoadOptions options, LoadFn done);
 ZdfPqAPI void save(
-  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, Zdf::ExportMode::T mode,
+  Zi::Path path, Zdf::Store &store, Zdf::FrameKey key, ConvModes modes,
   SaveFn done, Compression::T compression = Compression::Snappy);
 
 #ifdef Zdf_TEST
 namespace Test {
-  enum { Normal, FailPublish, FailDataPage, PlainOnly };
+  enum { Normal, FailDataPage, PlainOnly };
   ZdfPqAPI void exportProbe(int);
+  struct WriteCounts {
+    unsigned	bindings = 0;
+    unsigned	ranges = 0;
+    unsigned	width8 = 0;
+    unsigned	width9 = 0;
+  };
+  ZdfPqAPI WriteCounts exportCounts();
   using ResumeFn = ZmFn<void(), ZmFnHeapID<"ZdfPq.Test.Resume">>;
   using EditFn = ZmFn<void(Zdf::DataFrame &, ResumeFn), ZmFnHeapID<"ZdfPq.Test.Edit">>;
   ZdfPqAPI void saveAcrossEdit(Zi::Path, Zdf::Store &, Zdf::FrameKey, EditFn, SaveFn);
@@ -88,6 +99,9 @@ namespace Test {
     enum { MaxSamples = 128 };
     int		mode;
     bool	follow;
+    unsigned	positions = 0;
+    unsigned	lookups = 0;
+    unsigned	defaults = 0;
     unsigned	delivered = 0;
     unsigned	copies = 0;
     unsigned	samples = 0;

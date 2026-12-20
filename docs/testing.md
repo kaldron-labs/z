@@ -165,21 +165,21 @@ build for comparisons with the same upstream revisions.
 [Zcomp plugin and format guide](../zcomp/README.md) ·
 [Benchmark commands](../zcomp/bench/README.md)
 
-## Zarrow IPC tests
+## ZdfArrow IPC tests
 
-Select `--test-modules zarrow` for batches, conversions, dictionaries and
-IPC framing. Select `--integration-modules zarrow` for codec loading,
+Select `--test-modules zdf_arrow` for batches, conversions, dictionaries and
+IPC framing. Select `--integration-modules zdf_arrow` for codec loading,
 ownership and shared-memory tests. The codec test receives the build-tree
-modules through `ZARROW_LZ4_MODULE` and `ZARROW_ZSTD_MODULE`. Select
-`--interop-modules zarrow` and set `ZARROW_PEER` to the absolute path of
+modules through `ZDF_ARROW_LZ4_MODULE` and `ZDF_ARROW_ZSTD_MODULE`. Select
+`--interop-modules zdf_arrow` and set `ZDF_ARROW_PEER` to the absolute path of
 the separately built Arrow peer to run the full IPC matrix.
 
 ```sh
-cmake --build "$Z_BUILD_DIR" --target zarrow-unit-tests zarrow-integration-tests zarrow-interop-tests
-ctest --test-dir "$Z_BUILD_DIR" -L '^zarrow-(unit|integration|interop)$' --no-tests=error --output-on-failure
+cmake --build "$Z_BUILD_DIR" --target zdf_arrow-unit-tests zdf_arrow-integration-tests zdf_arrow-interop-tests
+ctest --test-dir "$Z_BUILD_DIR" -L '^zdf_arrow-(unit|integration|interop)$' --no-tests=error --output-on-failure
 ```
 
-[Peer setup and invocation](../zarrow/interop/README.md)
+[Peer setup and invocation](../zdf_arrow/interop/README.md)
 
 ## Zpkt packet tests
 

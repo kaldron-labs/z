@@ -83,6 +83,23 @@ static void write(const char *kind, const char *path)
     {"AAPL", "USD", 1, 8, 8.},
     {"AAPL", "USD", 3, 0, 9., false, false, true},
   };
+  const Row initial[] = {
+    {"AAPL", "USD", 0, 1, 1.},
+    {"MSFT", "USD", 0, 1, 1.},
+    {"MSFT", "USD", 1, 2, 2.},
+  };
+  const Row append[] = {
+    {"AAPL", "USD", 3, 3, 3.},
+    {"MSFT", "USD", 4, 4, 4.},
+    {"AAPL", "USD", 5, 5, 5.},
+    {"MSFT", "USD", 6, 6, 6.},
+  };
+  const Row crossed[] = {
+    {"AAPL", "USD", 10, 10, 10.},
+    {"AAPL", "USD", 5, 5, 5.},
+    {"MSFT", "USD", 15, 15, 15.},
+    {"AAPL", "USD", 20, 20, 20.},
+  };
   const Row bad[] = {
     {"AAPL", "USD", 4, 11, 0., false, true},
     {"MSFT", "USD", 4, 12, 3.},
@@ -98,6 +115,15 @@ static void write(const char *kind, const char *path)
   if (isLate) {
     rows = late;
     length = std::size(late);
+  } else if (name == "initial") {
+    rows = initial;
+    length = std::size(initial);
+  } else if (name == "part" || name == "append") {
+    rows = append;
+    length = name == "part" ? 2 : std::size(append);
+  } else if (name == "crossed") {
+    rows = crossed;
+    length = std::size(crossed);
   } else if (name == "bad") {
     rows = bad;
     length = std::size(bad);

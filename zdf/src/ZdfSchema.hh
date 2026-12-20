@@ -20,6 +20,8 @@
 #include <zof/ZdfTypes.hh>
 
 
+namespace Zdf { struct Blk; }
+
 namespace Zdf::DB {
 
 struct Frame {
@@ -146,13 +148,20 @@ ZfStruct(ZdfAPI, (BlkBytes, FB),
 
 using BlkDataBuf = ZuArray<uint8_t, BlkSize>;
 
+struct BlkDataTable_Row;
+struct BlkDataEvict {
+  static void evict(BlkDataTable_Row *);
+};
+
 struct BlkData {
+friend BlkDataEvict ZdbEvictHook(BlkData *);
 friend ZfStructPrint ZuPrintType(BlkData *);
 friend Zfb::AsTable<"Zdf.DB.fbs.BlkData"> ZfbFmt(BlkData *);
 
   BlkOffset		blkOffset;
   SeriesID		seriesID;
   BlkDataBuf		buf;
+  Blk			*blk = nullptr;	// shard-local, outside the wire schema
 };
 
 ZfStruct(ZdfAPI, (BlkData, FB),

@@ -76,43 +76,50 @@ struct FrameKey {
 ZtEnumNS(ZdfAPI, OpenMode, int8_t, FindOnly, CreateIfMissing);
 
 using OpenEpoch = ZuUnion<void, ZuDateTime>;
-ZtEnumNS(ZdfAPI, ExportMode, int8_t, Clamp, Null);
+ZtEnumNS(ZdfAPI, ConvMode, int8_t, Clamp, Null);
 
 struct WriteSeries {
   SeriesIndex	destination;
   unsigned	sourceSlot;
+  ConvMode::T	mode = ConvMode::Clamp;
 };
 
-struct DFIOContext {
-  uint64_t			overflows = 0;
-  uint64_t			underflows = 0;
-  uint64_t			roundings = 0;
+struct SeriesIOContext {
+  uint64_t			rounded = 0;
+  uint64_t			clamped = 0;
+  uint64_t			nulled = 0;
+  uint64_t			zeroed = 0;
+
+  SeriesIOContext &operator +=(const SeriesIOContext &v) {
+    rounded += v.rounded;
+    clamped += v.clamped;
+    nulled += v.nulled;
+    zeroed += v.zeroed;
+    return *this;
+  }
+};
+
+struct DFIOContext : public SeriesIOContext {
   uint64_t			inRows = 0;
   uint64_t			outRows = 0;
   ZuUnion<void, ZeException>	error;
+
+  DFIOContext &operator +=(const SeriesIOContext &v) {
+    SeriesIOContext::operator +=(v);
+    return *this;
+  }
 };
 
 struct DFReaderContext : public DFIOContext {
   Offset	next = MaxOffset;
 };
 
-struct WriteField {
-  unsigned	sourceSlot;
-  int		element;
-  FrameString	name;
-};
-using WriteLayout = ZtArray<WriteField, ZtArrayHeapID<"Zdf.WriteLayout">>;
-
 struct DFWriteContext : public DFIOContext {
-  Offset	retryOffset = MaxOffset;
-  Offset	rank = MaxOffset;
-  Offset	preRows = MaxOffset;
+  Offset	at = 0;
+  Offset	position = MaxOffset;
+  BlkOffset	block = MaxOffset;
   SeriesIndex	series = NoSeries;
-  bool		partial = false;
-  bool		retryable = false;
-  FrameKey	key;
-  ZuSemVer	version;
-  WriteLayout	layout;
+  Starts	ends;
 };
 
 struct ReadRange {

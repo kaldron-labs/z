@@ -16,6 +16,9 @@
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuUnion.hh>
 #include <zof/ZdfCompress.hh>
+#ifdef Zdf_TEST
+#include <zof/ZdfTest.hh>
+#endif
 
 namespace Zdf {
 
@@ -124,6 +127,14 @@ public:
   bool seek(unsigned n) {
     return m_scale ? m_codec.template p<Compact>().seek(n) : m_codec.template p<D>().seek(n);
   }
+  template <typename L>
+  auto segment(L &&loop) {
+    if (!m_scale) return loop(m_codec.template p<D>(), ZuUnsigned<Scale::Raw>{});
+    auto &codec = m_codec.template p<Compact>();
+    if (m_scale == Scale::Nano) return loop(codec, ZuUnsigned<Scale::Nano>{});
+    return loop(codec, ZuUnsigned<Scale::Price>{});
+  }
+
   bool read(int128_t &value) {
     if (!m_scale) return m_codec.template p<D>().read(value);
     if (!m_codec.template p<Compact>().read(value)) return false;
@@ -186,16 +197,31 @@ public:
     else m_codec.template p<Raw>().finish();
   }
 
+  unsigned scale() const { return m_scale; }
+
+  template <unsigned Mode>
+  bool append(int128_t value, int64_t ns) {
+    if constexpr (Mode == Scale::Raw) return m_codec.template p<Raw>().write(value);
+    if constexpr (Mode == Scale::Price)
+      return m_codec.template p<Compact>().write(Scale::pack(value, Scale::Price));
+    if constexpr (Mode == Scale::Nano)
+      return m_codec.template p<Compact>().write(value == ZuDecimal::null() ? value : ns);
+    return write(value);
+  }
+
   bool write(int128_t value) {
     if (m_scale == Scale::Auto) {
-	int64_t quotient;
+#ifdef Zdf_TEST
+      if (auto test = testState()) ++test->counts.scaleChoices;
+#endif
+      int64_t quotient;
       if (value == ZuDecimal::null() || Scale::priceQuotient(value, quotient))
 	begin(Scale::Price);
       else
 	m_scale = Scale::Raw;
     }
     if (!packed()) return m_codec.template p<Raw>().write(value);
-    if (m_scale == Scale::Nano && value % 1000000000) return false;
+    if (m_scale == Scale::Nano && value != ZuDecimal::null() && value % 1000000000) return false;
     return m_codec.template p<Compact>().write(Scale::pack(value, m_scale));
   }
 

@@ -244,6 +244,8 @@ public:
 
 protected:
   AnySaga() = default;
+  // The phase must belong to definition(). The DB lends the registered table.
+  ZdbAPI AnyTable *phaseTable(const SagaPhase *) const;
 
 private:
   void init_(
@@ -263,7 +265,6 @@ private:
   }
 
   auto phase() const { return m_position.phase(); }
-  AnyTable *phaseTable(const SagaPhase *) const;
   void step(uint32_t v) { m_position.seek(v); }
   void stepInc() { step(step() + 1); }
   void stepDec() { step(step() - 1); }

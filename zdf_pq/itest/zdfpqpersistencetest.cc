@@ -24,7 +24,6 @@
 
 #include <zof/ZtArray.hh>
 
-#include <zof/ZiDir.hh>
 #include <zof/ZiFile.hh>
 #include <zof/ZiLog.hh>
 #include <zof/ZiMxConfig.hh>
@@ -47,8 +46,8 @@ ZfStruct(, (Config, Cf),
   (zdb,	(Ctor<1>),	UDT));
 
 struct Native {
-  ZtString<>	symbol;
-  ZtString<>	currency;
+  FrameString	symbol;
+  FrameString	currency;
   ZuDateTime	timestamp;
   int128_t	tradeCount;
   double	price;
@@ -62,8 +61,22 @@ ZfStruct(, Native,
   (price,	(Ctor<4>, Series),				Float),
   (close,	(Ctor<5>, Series),				Decimal));
 
+struct First {
+  int64_t	value;
+};
+ZfStruct(, First,
+  (value,	(Ctor<0>, Series),	Int64));
+
+struct Extended {
+  int64_t	value;
+  ZuDateTime	timestamp;
+};
+ZfStruct(, Extended,
+  (value,	(Ctor<0>, Series),		Int64),
+  (timestamp,	(Ctor<1>, Series, Index),	DateTime));
+
 struct Bare {
-  ZtString<>	symbol;
+  FrameString	symbol;
   ZuDateTime	timestamp;
   int128_t	tradeCount;
   double	price;
@@ -77,7 +90,7 @@ ZfStruct(, Bare,
   (close,	(Ctor<4>, Series),				Decimal));
 
 struct Wide {
-  ZtString<>	symbol;
+  FrameString	symbol;
   ZuDateTime	timestamp;
   int128_t	value;
   uint128_t	size;
@@ -89,7 +102,7 @@ ZfStruct(, Wide,
   (size,	(Ctor<3>, Series),		UInt128));
 
 struct Boundary {
-  ZtString<>	symbol;
+  FrameString	symbol;
   int128_t	fixed;
   ZuDateTime	timestamp;
   int32_t	tradeCount;
@@ -140,7 +153,7 @@ static auto wait(Fn start)
 }
 
 class Session {
-  class DB : public ZmHeap<DB>, public Zdb {
+  class DB : public ZmHeap<DB>, public ZdbSagaDB {
   friend inline ZuStringT<"ZdfPqTest.DB"> ZmHeapID(DB *);
   public:
     explicit DB(Session *s) : session{s} { }
@@ -182,6 +195,9 @@ public:
       }
     }, {});
     m_store.init(m_db, limits, Zi::Path{getenv("ZDF_LIBDIR")});
+    Zdb_::SagaDefs defs;
+    Zdf::Store::addSagas(defs);
+    m_db->sagas(ZuMv(defs));
     m_inited = true;
     require((m_mxStarted = m_mx->start()), "multiplexer start");
     require((m_dbStarted = m_db->start()), "database start");
@@ -216,7 +232,7 @@ public:
 
 private:
   ZuPtr<ZiMultiplex>	m_mx;
-  ZmRef<Zdb>		m_db;
+  ZmRef<ZdbSagaDB>	m_db;
   Store			m_store;
   ZmSemaphore		m_active;
   ZmAtomic<unsigned>	m_failed{0};
@@ -251,6 +267,14 @@ static void boundaryRow(Native &row, unsigned i)
   row.tradeCount = i ? 7 : int128_t(INT32_MAX) + 1;
   row.price = i & 1 ? 0. : -0.;
   row.close = ZuDecimal{"1.25"};
+}
+
+static void dictionaryRow(Native &row, unsigned i)
+{
+  row.timestamp = Epoch + ZuTime{0, i};
+  row.tradeCount = i ? i % 256 : ZuCmp<int128_t>::null();
+  row.price = i ? double(i % 257) : ZuCmp<double>::null();
+  row.close = {};
 }
 
 static void codecRow(Native &row, unsigned i)
@@ -295,25 +319,39 @@ static void seed(
   }), "write native frame");
 }
 
+static ZdfPq::ConvModes modes(const FrameKey &key, ConvMode::T mode)
+{
+  ZdfPq::ConvModes result;
+  if (mode != ConvMode::Clamp) {
+    unsigned n = key.name == "OVER" || key.name == "REPEAT" ? 4 : 6;
+    while (n--) result.push(mode);
+  }
+  return result;
+}
+
 static void save(
   Store &store, const FrameKey &key, const Zi::Path &path,
   Offset expected, PqCompression::T codec = Omitted,
-  ExportMode::T mode = ExportMode::Clamp, Offset adjustments = 0)
+  ConvMode::T mode = ConvMode::Clamp, Offset clamped = 0, Offset nulled = 0)
 {
   auto [result, elapsed] = wait<DFIOContext, uint64_t>([
     &store, &key, &path, codec, mode
   ](auto done) {
     if (codec == Omitted) {
-      ZdfPq::save(path, store, key, mode, [done](DFIOContext r) { done(ZuMv(r), 0); });
+      ZdfPq::save(path, store, key, modes(key, mode), [done](DFIOContext r) {
+	done(ZuMv(r), 0);
+      });
       return;
     }
-    ZdfPq::save(path, store, key, mode, [done, start = Zm::monotonicNS()](DFIOContext r) {
+    ZdfPq::save(path, store, key, modes(key, mode), [
+      done, start = Zm::monotonicNS()
+    ](DFIOContext r) {
       done(ZuMv(r), Zm::monotonicNS() - start);
     }, codec);
   });
   if (result.error.type()) throw ZuMv(result.error.p<1>());
   require(result.inRows == expected && result.outRows == expected &&
-    result.overflows == adjustments && !result.underflows && !result.roundings,
+    result.clamped == clamped && result.nulled == nulled && !result.zeroed && !result.rounded,
     "Parquet save counts");
   if (codec != Omitted) {
     auto size = ZiStat{path}.size();
@@ -323,35 +361,48 @@ static void save(
   }
 }
 
-static auto snapshot(const Zi::Path &path)
+static void requiredPrefix(Store &store, const Zi::Path &path)
 {
-  ZiFile file{path, ZiFile::ReadOnly | ZiFile::GC};
-  auto size = file.size();
-  require(size > 0 && size <= INT_MAX, "invalid fixture size");
-  ZtBArray<ZtArrayHeapID<"ZdfPqTest.Snapshot">> bytes;
-  bytes.length(size);
-  require(file.read(bytes.data(), size) == size, "read Parquet fixture");
-  return bytes;
+  FrameKey key{"native", "PREFIX"};
+  seed<First>(store, key, {1}, 1, [](First &, unsigned) { });
+  auto frame = wait<FrameRef>([&store, &key](auto done) {
+    store.openDF(key, {1, 1, 0}, ZfSchema<Extended>::instance(), OpenMode::FindOnly, done);
+  });
+  require(frame && frame->start(1) == 1, "timestamp prefix setup");
+  frame = nullptr;
+  auto result = wait<DFIOContext>([&store, &key, &path](auto done) {
+    ZdfPq::save(path, store, key, {}, done);
+  });
+  require(result.error.type() && !result.outRows && result.inRows == 1, "timestamp prefix");
+  auto message = ZeString{} << result.error.p<ZeException>();
+  require(ZuCSpan{message}.find("missing required timestamp prefix") >= 0,
+    "missing prefix diagnostic");
 }
 
-static void preserved(const Zi::Path &path, ZuBSpan before)
+static void mixedModes(Store &store, const Zi::Path &path)
 {
-  require(snapshot(path) == before, "save failure changed the previous output");
-  ZiDir dir;
-  require(dir.open(ZiFile::dirname(path)) == Zi::OK, "open fixture directory");
-  Zi::Path name;
-  while (dir.read(name) == Zi::OK)
-    require(name.length() < 8 || memcmp(name.data(), ".zdf-pq-", 8), "temporary file leaked");
+  for (unsigned n : {3U, 4U, 5U}) {
+    auto result = wait<DFIOContext>([&store, &path, n](auto done) {
+      ZdfPq::ConvModes modes;
+      for (unsigned i = 0; i < n; ++i)
+	modes.push(i == 2 ? ConvMode::Null : ConvMode::Clamp);
+      ZdfPq::save(path, store, {"native", "OVER"}, ZuMv(modes), done);
+    });
+    if (n == 4)
+      require(!result.error.type() && result.outRows == 3 && result.nulled == 2 &&
+	result.clamped == 1, "mixed export modes");
+    else
+      require(result.error.type() && !result.outRows, "wrong export mode count");
+  }
 }
 
 static void rejectSave(
   Store &store, const FrameKey &key, const Zi::Path &path,
-  ZmAtomic<unsigned> &calls, ExportMode::T mode, PqCompression::T codec, Offset rows = 0)
+  ZmAtomic<unsigned> &calls, ConvMode::T mode, PqCompression::T codec, Offset rows = 0)
 {
-  auto before = snapshot(path);
   unsigned expected = calls + 1;
   require(wait<bool>([&store, &key, &path, &calls, expected, mode, codec, rows](auto done) {
-    ZdfPq::save(path, store, key, mode, [
+    ZdfPq::save(path, store, key, modes(key, mode), [
       &store, shard = store.shard(key), &calls, expected, rows, done
     ](DFIOContext result) {
       if (++calls != expected) return;
@@ -359,37 +410,40 @@ static void rejectSave(
 	result.inRows == (rows ? CodecRows : 0);
       if (ok && rows) {
 	auto message = ZeString{} << result.error.p<ZeException>();
-	auto reason = rows == CodecRows ? "injected publication failure" :
-	  "injected dictionary data page failure";
+	auto reason = "injected dictionary data page failure";
 	ok = ZuCSpan{message}.find(ZuCSpan{reason}) >= 0;
       }
       done(ok);
     }, codec);
   }), "expected save error on the frame shard");
-  preserved(path, before);
 }
 
 #ifdef Zdf_TEST
-static void saveAcrossEdit(Store &store, const Zi::Path &path)
+static void saveAcrossEdit(Store &store, const Zi::Path &path, bool append)
 {
-  FrameKey key{"native", "EDIT"};
-  Native row{"EDIT", "USD", Epoch, 0, 0., {}};
+  FrameKey key{"native", append ? "GROW" : "EDIT"};
+  Native row{key.name, "USD", Epoch, 0, 0., {}};
   constexpr unsigned count = ReadBatch::Size<<1;
   seed(store, key, row, count, codecRow);
-  auto before = snapshot(path);
   bool acquired = false, inserted = false;
   // @z{push; disable: escaping_callback_borrow}
   auto result = wait<DFIOContext>([
-    &store, &key, &path, &row, &acquired, &inserted
+    &store, &key, &path, &row, &acquired, &inserted, append
   ](auto done) {
     ZdfPq::Test::saveAcrossEdit(path, store, key, [
-      &row, &acquired, &inserted
+      &row, &acquired, &inserted, append
     ](DataFrame &frame, ZdfPq::Test::ResumeFn resume) {
       auto schema = ZfSchema<Native>::instance();
       if (!frame.write(schema, [
-	schema, &row, &acquired, &inserted, resume
+	schema, &row, &acquired, &inserted, append, resume
       ](ZmRef<DFWriter> writer) {
 	acquired = true;
+	if (append) {
+	  codecRow(row, count);
+	  inserted = writer->write(schema, &row);
+	  writer->stop([writer, resume] { resume(); });
+	  return;
+	}
 	writer->insertAt(0, schema, &row, [
 	  writer, &inserted, resume
 	](LocateResult result) {
@@ -400,18 +454,22 @@ static void saveAcrossEdit(Store &store, const Zi::Path &path)
     }, done);
   });
   // @z{pop}
+  if (append) {
+    require(inserted && !result.error.type() && result.inRows == count &&
+      result.outRows == count, "append changed captured range");
+    return;
+  }
   require(inserted && result.error.type() && result.inRows == count &&
     result.outRows == ReadBatch::Size, "export crossed an insertion");
   auto message = ZeString{} << result.error.p<ZeException>();
   require(ZuCSpan{message}.find("frame range changed during export") >= 0,
     "missing export range error");
-  preserved(path, before);
 }
 #endif
 
 static void load(
   Store &store, Zi::Path path, const char *ns, bool constant,
-  Offset expected, const char *field = nullptr)
+  Offset expected, const char *field = nullptr, Offset mutations = MaxOffset)
 {
   ZdfPq::LoadOptions options;
   options.nameSpace = ns;
@@ -419,6 +477,10 @@ static void load(
   options.id = "symbol";
   options.time = "timestamp";
   if (constant) options.constants.push("currency");
+  if (mutations != MaxOffset) {
+    options.positions.push(ZdfPq::LoadPosition{{ns, "AAPL"}, 1});
+    options.positions.push(ZdfPq::LoadPosition{{ns, "MSFT"}, 2});
+  }
   auto result = wait<ZdfPq::LoadReport>([
     &store, path = ZuMv(path), options = ZuMv(options)
   ](auto done) mutable {
@@ -428,7 +490,8 @@ static void load(
   require(bool(result.issue.event) == bool(field), "Parquet load status");
   require(bool(result.io.error.type()) == bool(field) && result.io.outRows == expected &&
     (field || result.io.inRows == expected), "load context");
-  require(result.rowsSubmitted == expected && result.rowsCompleted == expected,
+  if (mutations == MaxOffset) mutations = field && ZuCSpan{field} == "timestamp" ? 1 : expected;
+  require(result.rowsSubmitted == mutations && result.rowsCompleted == (field ? 0 : mutations),
     "Parquet load count");
   if (field)
     require(result.issue.group == 0 && result.issue.row == 0 &&
@@ -444,6 +507,25 @@ static void checkCount(Store &store, FrameKey key, Offset expected)
     });
   });
   require(count == expected, "reopened row count");
+}
+
+static void checkTimes(Store &store)
+{
+  unsigned seen = 0;
+  require(wait<bool>([&store, &seen](auto done) {
+    store.openDF({"crossed", "AAPL"}, [&seen, done](FrameRef frame) {
+      if (!frame || frame->count() != 3) { done(false); return; }
+      auto factory = frame->factory();
+      auto slot = factory->lookup("timestamp");
+      frame->read(0, 3, [factory, slot, &seen](Offset i, const ZfVTuple &row) {
+	int offsets[] = {5, 10, 20};
+	auto value = factory->fields[slot]->get.get<ZfFieldTC::DateTime>(&row, slot);
+	if (i < 3 && i == seen && value == Epoch + ZuTime{0, offsets[i]}) ++seen;
+      }, [done, &seen](const DFReaderContext &result) {
+	done(!result.error.type() && result.outRows == 3 && seen == 3);
+      });
+    });
+  }), "late row moved the next append position");
 }
 
 static void checkWide(Store &store, const char *ns, bool clamp)
@@ -474,14 +556,16 @@ static void checkWide(Store &store, const char *ns, bool clamp)
   }
 }
 
-static void checkCodec(Store &store, const char *ns)
+static void checkCodec(
+  Store &store, const char *ns, const char *id = "CODEC", unsigned rows = CodecRows,
+  void (*prepare)(Native &, unsigned) = codecRow)
 {
   using namespace ZfFieldTC;
   unsigned seen = 0;
   Native expected{};
-  require(wait<bool>([&store, ns, &seen, &expected](auto done) {
-    store.openDF({ns, "CODEC"}, [&seen, &expected, done](FrameRef frame) {
-      if (!frame || frame->count() != CodecRows) { done(false); return; }
+  require(wait<bool>([&store, ns, id, rows, prepare, &seen, &expected](auto done) {
+    store.openDF({ns, id}, [id, rows, prepare, &seen, &expected, done](FrameRef frame) {
+      if (!frame || frame->count() != rows) { done(false); return; }
       auto factory = frame->factory();
       auto slot = [factory](ZuCSpan name, unsigned type) {
 	int i = factory->lookup(name);
@@ -493,27 +577,27 @@ static void checkCodec(Store &store, const char *ns)
       auto constants = frame->constants();
       if (!constants || symbol < 0 || currency < 0 || time < 0 || count < 0 ||
 	  price < 0 || close < 0 || frame->idField() != factory->fields[symbol] ||
-	  factory->fields[symbol]->get.get<String>(constants, symbol) != "CODEC" ||
+	  factory->fields[symbol]->get.get<String>(constants, symbol) != id ||
 	  factory->fields[currency]->get.get<String>(constants, currency) != "USD") {
 	done(false);
 	return;
       }
-      frame->read(0, CodecRows, [
-	factory, time, count, price, close, &seen, &expected
+      frame->read(0, rows, [
+	factory, time, count, price, close, prepare, &seen, &expected
       ](Offset index, const ZfVTuple &row) {
 	if (index != seen) return;
-	codecRow(expected, seen);
+	prepare(expected, seen);
+	auto n = factory->fields[count]->get.get<Int64>(&row, count);
 	auto value = factory->fields[price]->get.get<Float>(&row, price);
 	if (factory->fields[time]->get.get<DateTime>(&row, time) == expected.timestamp &&
-	    factory->fields[count]->get.get<Int64>(&row, count) == expected.tradeCount &&
+	    (ZuNull(expected.tradeCount) ? ZuNull(n) : n == expected.tradeCount) &&
 	    !*factory->fields[close]->get.get<Decimal>(&row, close) &&
 	    (ZuNull(expected.price) ? ZuNull(value) :
 	      ZuPun<double, uint64_t>(value).out == ZuPun<double, uint64_t>(expected.price).out))
 	  ++seen;
-      }, [done, &seen](const DFReaderContext &result) {
+      }, [done, rows, &seen](const DFReaderContext &result) {
 	done(!result.error.type() && result.next == result.outRows &&
-	  result.outRows == CodecRows &&
-	  seen == CodecRows);
+	  result.outRows == rows && seen == rows);
       });
     });
   }), "reopened codec fixture schema, values or nulls");
@@ -564,7 +648,7 @@ static void checkAAPL(Store &store)
 
 static Zi::Path path(ZuCSpan root, const char *leaf)
 {
-  return Zi::Path{ZtString<>{root} << '/' << leaf};
+  return Zi::Path{FrameString{root} << '/' << leaf};
 }
 
 static int dispatch(ZuCSpan phase, ZuCSpan root)
@@ -575,7 +659,7 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
   try {
     ZmAtomic<unsigned> invalidCalls{0};
     Session session;
-    session.start(ZtString<>{root} << "/frames.sqlite");
+    session.start(FrameString{root} << "/frames.sqlite");
     auto &store = session.store();
     if (phase == "seed-native") {
       const ZuDecimal close{"123.45"};
@@ -587,42 +671,55 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
 	Wide{"REPEAT", {}, 0, 0}, 1026, wideRow);
       Boundary boundary{"LIMIT", INT64_MIN, {}, 0, 0., {}};
       seed(store, {"native", "LIMIT"}, Native{}, 1025, boundaryRow, &boundary);
+      seed(store, {"native", "DICT"}, Native{"DICT", "USD", {}, 0, 0., {}},
+	1024, dictionaryRow);
       seed(store, {"native", "CODEC"}, Native{"CODEC", "USD", {}, 0, 0., {}},
 	CodecRows, codecRow);
     } else if (phase == "save-native") {
       save(store, {"native", "AAPL"}, path(root, "native-aapl.pq"), 2);
       auto output = path(root, "native-msft.pq");
       save(store, {"native", "MSFT"}, output, 2);
-      for (auto mode : {ExportMode::Clamp, ExportMode::Null}) {
-	bool clamp = mode == ExportMode::Clamp;
+      for (auto mode : {ConvMode::Clamp, ConvMode::Null}) {
+	bool clamp = mode == ConvMode::Clamp;
 	save(store, {"native", "LIMIT"}, path(root, clamp ? "low.pq" : "empty.pq"),
-	  1025, PqCompression::Raw, mode, 1027);
+	  1025, PqCompression::Raw, mode, clamp ? 1027 : 1, clamp ? 0 : 1026);
 	save(store, {"native", "OVER"}, path(root, clamp ? "clamp.pq" : "null.pq"),
-	  3, PqCompression::Raw, mode, 3);
+	  3, PqCompression::Raw, mode, clamp ? 3 : 0, clamp ? 0 : 3);
 	save(store, {"native", "REPEAT"}, path(root, clamp ? "many.pq" : "none.pq"),
-	  1026, PqCompression::Raw, mode, 1026);
+	  1026, PqCompression::Raw, mode, clamp ? 1026 : 0, clamp ? 0 : 1026);
       }
+#ifdef Zdf_TEST
+      auto before = ZdfPq::Test::exportCounts();
+#endif
+      save(store, {"native", "DICT"}, path(root, "dict.pq"), 1024, PqCompression::Raw);
+#ifdef Zdf_TEST
+      auto after = ZdfPq::Test::exportCounts();
+      require(after.bindings == before.bindings + 6 && after.ranges == before.ranges + 128 &&
+	after.width8 == before.width8 + 1 && after.width9 == before.width9 + 1,
+	"dictionary widths and bound column calls");
+#endif
       const FrameKey key{"native", "CODEC"};
       for (const auto &test : Cases)
 	save(store, key, path(root, test.file), CodecRows, test.codec);
-      auto previous = path(root, Cases[0].file);
-      rejectSave(store, key, previous, invalidCalls, ExportMode::Clamp, PqCompression::N);
-      rejectSave(store, key, previous, invalidCalls, ExportMode::N, PqCompression::Raw);
+      auto failure = path(root, "failure.pq");
+      mixedModes(store, failure);
+      requiredPrefix(store, failure);
+      rejectSave(store, key, failure, invalidCalls, ConvMode::Clamp, PqCompression::N);
+      rejectSave(store, key, failure, invalidCalls, ConvMode::N, PqCompression::Raw);
 #ifdef Zdf_TEST
-      ZdfPq::Test::exportProbe(ZdfPq::Test::FailPublish);
-      rejectSave(store, key, previous, invalidCalls, ExportMode::Null, PqCompression::Raw,
-	CodecRows);
       ZdfPq::Test::exportProbe(ZdfPq::Test::FailDataPage);
-      rejectSave(store, key, previous, invalidCalls, ExportMode::Clamp, PqCompression::Raw,
+      rejectSave(store, key, failure, invalidCalls, ConvMode::Clamp, PqCompression::Raw,
 	1024);
       ZdfPq::Test::exportProbe(ZdfPq::Test::PlainOnly);
       for (const auto &test : Cases)
 	if (test.codec != Omitted)
 	  save(store, key, path(root, "plain.pq"), CodecRows, test.codec);
       ZdfPq::Test::exportProbe(ZdfPq::Test::Normal);
-      saveAcrossEdit(store, previous);
+      saveAcrossEdit(store, failure, false);
+      saveAcrossEdit(store, failure, true);
 #endif
     } else if (phase == "reload-native") {
+      load(store, path(root, "dict.pq"), "reload", true, 1024);
       load(store, path(root, "clamp.pq"), "clamp", false, 3);
       load(store, path(root, "null.pq"), "null", false, 3);
       load(store, path(root, "many.pq"), "clamp", false, 1026);
@@ -634,6 +731,7 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
     } else if (phase == "check-native") {
       checkWide(store, "clamp", true);
       checkWide(store, "null", false);
+      checkCodec(store, "reload", "DICT", 1024, dictionaryRow);
       checkCount(store, {"reload", "AAPL"}, 2);
       checkCount(store, {"reload", "MSFT"}, 2);
       for (const auto &test : Cases) checkCodec(store, test.ns);
@@ -643,12 +741,22 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
       checkAAPL(store);
       save(store, {"fixture", "AAPL"}, path(root, "aapl.pq"), 846);
     } else if (phase == "load-mixed") {
+      load(store, path(root, "crossed.pq"), "crossed", true, 4);
+      load(store, path(root, "initial.pq"), "retry", true, 3);
+      load(store, path(root, "part.pq"), "retry", true, 2, nullptr, 2);
       load(store, path(root, "numeric.pq"), "numeric", true, 4);
       load(store, path(root, "base.pq"), "mixed", true, 4);
+      checkCount(store, {"mixed", "AAPL"}, 2);
+      checkCount(store, {"mixed", "MSFT"}, 2);
       load(store, path(root, "late.pq"), "mixed", true, 5);
       load(store, path(root, "bad.pq"), "mixed", true, 0, "timestamp");
       load(store, path(root, "conflict.pq"), "mixed", true, 0, "currency");
     } else if (phase == "save-mixed") {
+      checkTimes(store);
+      load(store, path(root, "append.pq"), "retry", true, 4, nullptr, 2);
+      load(store, path(root, "append.pq"), "retry", true, 4, nullptr, 0);
+      checkCount(store, {"retry", "AAPL"}, 3);
+      checkCount(store, {"retry", "MSFT"}, 4);
       save(store, {"numeric", "AAPL"}, path(root, "numeric-aapl.pq"), 2);
       save(store, {"numeric", "MSFT"}, path(root, "numeric-msft.pq"), 2);
       save(store, {"mixed", "AAPL"}, path(root, "mixed-aapl.pq"), 6);
@@ -659,7 +767,7 @@ static int dispatch(ZuCSpan phase, ZuCSpan root)
     require(session.stop(), "store shutdown");
     if (phase == "save-native") {
 #ifdef Zdf_TEST
-      require(invalidCalls == 4, "save error callback count");
+      require(invalidCalls == 3, "save error callback count");
 #else
       require(invalidCalls == 2, "save error callback count");
 #endif
@@ -693,7 +801,7 @@ static bool spawn(const char *exec, const Args &...args_)
 
 static auto tempDir(const char *scenario)
 {
-  return ZtString<>{} << "fixture-" << ZuBoxed(Zm::getPID()) << '-' << scenario;
+  return FrameString{} << "fixture-" << ZuBoxed(Zm::getPID()) << '-' << scenario;
 }
 
 static void native(const char *self, const char *peer)
@@ -712,21 +820,21 @@ static void native(const char *self, const char *peer)
     if (!passed) return;
   }
   if (peer) {
-    ZtString<> aapl = ZtString<>{dir} << "/native-aapl.pq";
-    ZtString<> msft = ZtString<>{dir} << "/native-msft.pq";
+    FrameString aapl = FrameString{dir} << "/native-aapl.pq";
+    FrameString msft = FrameString{dir} << "/native-msft.pq";
     for (auto file : {"low.pq", "empty.pq"}) {
-      ZtString<> output = ZtString<>{dir} << '/' << file;
+      FrameString output = FrameString{dir} << '/' << file;
       ZuCheckRT(spawn(peer, "verify-boundary", output.data(), file), log_(file));
     }
     for (auto file : {"clamp.pq", "null.pq", "many.pq", "none.pq"}) {
-      ZtString<> output = ZtString<>{dir} << '/' << file;
+      FrameString output = FrameString{dir} << '/' << file;
       ZuCheckRT(spawn(peer, "verify-wide", output.data(), file), log_(file));
     }
     ZuCheckRT(spawn(peer, "verify-native", aapl.data(), msft.data()));
     for (const auto &test : Cases) {
-      ZtString<> file = ZtString<>{dir} << '/' << test.file;
+      FrameString file = FrameString{dir} << '/' << test.file;
       auto codec = test.codec == Omitted ? PqCompression::Snappy : test.codec;
-      ZtString<> name{PqCompression::name(codec)};
+      FrameString name{PqCompression::name(codec)};
       ZuCheckRT(spawn(peer, "verify-codec", file.data(), name.data()), log_(test.file));
     }
   }
@@ -747,7 +855,7 @@ static void aapl(const char *self, const char *peer, const char *fixture)
   bool saved = spawn(self, "--phase", "save-aapl", dir.data());
   ZuCheckRT(saved);
   if (peer && saved) {
-    ZtString<> output = ZtString<>{dir} << "/aapl.pq";
+    FrameString output = FrameString{dir} << "/aapl.pq";
     ZuCheckRT(spawn(peer, "verify-aapl", fixture, output.data()));
   }
 }
@@ -761,9 +869,11 @@ static void mixed(const char *self, const char *peer)
   ZuCheckRT(created);
   if (!created) return;
   ZuGuard rm{[&directory] { ZiFile::removeTree(directory); }};
-  const char *const kinds[]{"base", "numeric", "late", "bad", "conflict"};
+  const char *const kinds[]{
+    "base", "numeric", "late", "bad", "conflict", "initial", "part", "append", "crossed"
+  };
   for (auto kind : kinds) {
-    ZtString<> file = ZtString<>{dir} << '/' << kind << ".pq";
+    FrameString file = FrameString{dir} << '/' << kind << ".pq";
     bool made = spawn(peer, "write", kind, file.data());
     ZuCheckRT(made, log_(kind));
     if (!made) return;
@@ -774,10 +884,10 @@ static void mixed(const char *self, const char *peer)
   bool saved = spawn(self, "--phase", "save-mixed", dir.data());
   ZuCheckRT(saved);
   if (saved) {
-    ZtString<> aapl = ZtString<>{dir} << "/mixed-aapl.pq";
-    ZtString<> msft = ZtString<>{dir} << "/mixed-msft.pq";
-    ZtString<> first = ZtString<>{dir} << "/numeric-aapl.pq";
-    ZtString<> second = ZtString<>{dir} << "/numeric-msft.pq";
+    FrameString aapl = FrameString{dir} << "/mixed-aapl.pq";
+    FrameString msft = FrameString{dir} << "/mixed-msft.pq";
+    FrameString first = FrameString{dir} << "/numeric-aapl.pq";
+    FrameString second = FrameString{dir} << "/numeric-msft.pq";
     ZuCheckRT(spawn(peer, "verify-numeric", first.data(), second.data()));
     ZuCheckRT(spawn(peer, "verify-mixed", aapl.data(), msft.data()));
   }

@@ -20,17 +20,24 @@
 
 namespace Zdf {
 
-namespace TestSaveStage { enum { Header, Payload }; }
-
 using TestSaveDone = ZmFn<void(bool), ZmFnHeapID<"Zdf.Test.SaveDone">>;
-using TestSaveFn = ZmFn<void(BlkOffset, unsigned, TestSaveDone), ZmFnHeapID<"Zdf.Test.Save">>;
+using TestSaveFn = ZmFn<void(BlkOffset, TestSaveDone), ZmFnHeapID<"Zdf.Test.Save">>;
 
 using TestReadFn = ZmFn<void(), ZmFnHeapID<"Zdf.Test.Read">>;
 using TestHoldReadFn = ZmFn<void(TestReadFn), ZmFnHeapID<"Zdf.Test.HoldRead">>;
+using TestWriteFn = ZmFn<void(SeriesIndex), ZmFnHeapID<"Zdf.Test.Write">>;
 
 struct TestCounts {
+  uint64_t	readBindings = 0;
+  uint64_t	readSegments = 0;
+  uint64_t	readValues = 0;
+  uint64_t	readRestarts = 0;
   uint64_t	bindings = 0;
   uint64_t	getters = 0;
+  uint64_t	refreshes = 0;
+  uint64_t	appendCalls = 0;
+  uint64_t	appendValues = 0;
+  uint64_t	scaleChoices = 0;
   uint64_t	readBytes = 0;
   uint64_t	peakReadBytes = 0;
   unsigned	readFills = 0;
@@ -47,19 +54,17 @@ struct TestCounts {
   uint64_t	stageBytes = 0;
   uint64_t	stageGrowth = 0;
   uint64_t	compressions = 0;
-  uint64_t	pendingAdds = 0;
-  uint64_t	pendingFinds = 0;
-  uint64_t	pendingErases = 0;
-  uint64_t	pendingCompares = 0;
-  uint64_t	pendingIndices = 0;
-  uint64_t	indexReleases = 0;
   uint64_t	saveUnpins = 0;
 };
 
 struct TestState {
+  Offset		readHead = 0;
+  bool			shortRead = false;
+  bool			failDecode = false;
   TestCounts		counts;
   TestSaveFn		save;
   TestHoldReadFn	holdRead;
+  TestWriteFn		write;
   uint64_t		readBytes = 0;
   unsigned		readFills = 0;
   SeriesIndex		failWrite = NoSeries;

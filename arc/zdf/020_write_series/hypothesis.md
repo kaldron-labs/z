@@ -1,7 +1,7 @@
 # WriteSeries working hypothesis
 
 Zdf's general-purpose `WriteSeries` will bind `ZfVSchema` accessors once
-and consume native-width columns from `zdf_pq` and potentially `zarrow`
+and consume native-width columns from `zdf_pq` and potentially `zdf_arrow`
 without constructing a tuple per row. Binding rejects incompatible types,
 and integer writes use signed `int128_t` storage with existing null handling
 and the current `UInt128` range check. Results must match serial processing
