@@ -27,10 +27,10 @@ namespace Zfix {
 
 namespace RxFraming_ {
 
-template <typename Stream, typename Alloc, typename SliceAlloc>
+template <typename Stream, typename Alloc>
 int64_t extract(
   Stream &stream, uint64_t length,
-  Alloc &&alloc, SliceAlloc &&sliceAlloc, ZmRef<ZiIOBuf> &out)
+  Alloc &&alloc, ZmRef<ZiIOBuf> &out)
 {
   uint64_t remaining = length;
   auto frameEnd = [&remaining](auto span) -> int64_t {
@@ -38,11 +38,7 @@ int64_t extract(
     remaining -= span.length();
     return 0;
   };
-  if constexpr (ZuIsSame<ZuDecay<SliceAlloc>, decltype(nullptr)>{})
-    return stream.extract(frameEnd, ZuFwd<Alloc>(alloc), out);
-  else
-    return stream.extractShared(
-      frameEnd, ZuFwd<Alloc>(alloc), ZuFwd<SliceAlloc>(sliceAlloc), out);
+  return stream.extract(frameEnd, ZuFwd<Alloc>(alloc), out);
 }
 
 } // RxFraming_
@@ -52,8 +48,7 @@ int64_t extract(
 // Alloc supplies a queue-compatible pooled buffer. The caller retains a
 // completed frame across admission pauses and must not call next_ until that
 // frame is consumed. Reset only after abandoning the old stream on disconnect.
-// Complete input uses RxStream::extract's detach/smaller-side-copy policy,
-// or its explicit shared-view path when the caller budgets slice descriptors.
+// Complete input uses RxStream::extract's detach/smaller-side-copy policy.
 // Fragmented input is gathered once directly into its final pooled buffer.
 // An optional view borrows that output buffer and reuses the validated offsets.
 class RxFramer {
@@ -70,20 +65,6 @@ public:
   template <typename Stream, typename Alloc>
   int next_(Stream &stream, Alloc &&alloc, ZmRef<ZiIOBuf> &out,
       Fmt::FrameView *view = nullptr) {
-    return next_0(stream, ZuFwd<Alloc>(alloc), nullptr, out, view);
-  }
-
-  template <typename Stream, typename Alloc, typename SliceAlloc>
-  int nextShared_(Stream &stream, Alloc &&alloc, SliceAlloc &&sliceAlloc,
-      ZmRef<ZiIOBuf> &out, Fmt::FrameView *view = nullptr) {
-    return next_0(stream, ZuFwd<Alloc>(alloc),
-      ZuFwd<SliceAlloc>(sliceAlloc), out, view);
-  }
-
-private:
-  template <typename Stream, typename Alloc, typename SliceAlloc>
-  int next_0(Stream &stream, Alloc &&alloc, SliceAlloc &&sliceAlloc,
-      ZmRef<ZiIOBuf> &out, Fmt::FrameView *view) {
     out = nullptr;
     if (view) *view = {};
     Fmt::FrameView parsed;
@@ -148,7 +129,7 @@ private:
       out = ZuMv(m_prefix);
     } else {
       auto n = RxFraming_::extract(
-	stream, m_expected, ZuFwd<Alloc>(alloc), ZuFwd<SliceAlloc>(sliceAlloc), out);
+	stream, m_expected, ZuFwd<Alloc>(alloc), out);
       if (n < 0) return fail({Fmt::ErrorCode::Output});
       if (!n) return 0;
     }
@@ -158,7 +139,7 @@ private:
       parsed = r.view;
     }
     if (view) {
-      // Extraction may have copied or sliced the validated head buffer.
+      // Extraction may have copied the validated frame.
       // Rebase validated offsets without repeating the checksum traversal.
       auto bytes = ZuCSpan{out->cspan()};
       auto rebase = [old = parsed.wire.data(), data = bytes.data()](ZuCSpan span) {
@@ -218,36 +199,20 @@ public:
 
   template <typename Stream, typename Alloc>
   int next_(Stream &stream, Alloc &&alloc, ZmRef<ZiIOBuf> &out, FrameInfo *info = nullptr) {
-    return next_0(stream, ZuFwd<Alloc>(alloc), nullptr, out, info);
-  }
-
-  template <typename Stream, typename Alloc, typename SliceAlloc>
-  int nextShared_(
-    Stream &stream, Alloc &&alloc, SliceAlloc &&sliceAlloc,
-    ZmRef<ZiIOBuf> &out, FrameInfo *info = nullptr)
-  {
-    return next_0(stream, ZuFwd<Alloc>(alloc), ZuFwd<SliceAlloc>(sliceAlloc), out, info);
-  }
-
-private:
-  template <typename Stream, typename Alloc, typename SliceAlloc>
-  int next_0(
-    Stream &stream, Alloc &&alloc, SliceAlloc &&sliceAlloc,
-    ZmRef<ZiIOBuf> &out, FrameInfo *info)
-  {
     out = nullptr;
     if (info) *info = {};
     FrameInfo local;
     int status = inspect_(stream, local);
     if (status <= 0) return status;
     auto n = RxFraming_::extract(
-      stream, local.length, ZuFwd<Alloc>(alloc), ZuFwd<SliceAlloc>(sliceAlloc), out);
+      stream, local.length, ZuFwd<Alloc>(alloc), out);
     if (n < 0) return fail({ZfixSBE::Status::Capacity, 0, 0});
     if (!n) return 0;
     if (info) *info = local;
     return 1;
   }
 
+private:
   int fail(ZfixSBE::Result error) { m_error = error; return -1; }
 
   const uint64_t	m_cap;

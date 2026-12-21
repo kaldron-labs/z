@@ -428,12 +428,7 @@ public:
     if (m_pending) return 0;
     ZmRef<ZiIOBuf> bytes; Fmt::FrameView frame;
     auto alloc = [this] { return impl()->fixAllocRx(); };
-    int n = impl()->fixSharedRx() ?
-      m_framer.nextShared_(stream, alloc,
-        [this](auto *source, uint8_t *data, unsigned length) {
-          return impl()->fixAllocSliceRx(source, data, length);
-        }, bytes, &frame) :
-      m_framer.next_(stream, alloc, bytes, &frame);
+    int n = m_framer.next_(stream, alloc, bytes, &frame);
     if (n < 0) {
       m_rx.framingError(); fault_(SessionError::Protocol, m_framer.error_().tag);
       return -1;
@@ -692,13 +687,6 @@ public:
   void fixStoppedRx(bool) { }
 
   void fixBlockedRx(TxContext) { }
-
-  // Standalone links retain the ordinary copy policy; native hooks opt in to
-  // budgeted shared descriptors for coalesced plain-TCP frames.
-  bool fixSharedRx() const { return false; }
-  ZmRef<ZiRxQueue::Node> fixAllocSliceRx(ZiRxQueue::Node *, uint8_t *, unsigned) {
-    return {};
-  }
 
   void fixStateRx(SessionEvent) { }
 

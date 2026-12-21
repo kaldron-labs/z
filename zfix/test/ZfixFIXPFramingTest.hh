@@ -183,28 +183,6 @@ static void splitsAndSuffix()
     ZuCheck(framer.next_(stream, alloc, second) == 1 && !stream && second &&
       second->cspan() == ZuBSpan(SOFHWire));
   }
-
-  Stream stream;
-  Zfix::SBERxFramer<Inclusive> framer;
-  auto storage = alloc();
-  storage->append(ZuBSpan(SOFHWire));
-  storage->append(ZuBSpan(SOFHWire));
-  auto data = storage->data();
-  stream.push(ZuMv(storage));
-  unsigned copies = 0;
-  auto copy = [&copies] { ++copies; return alloc(); };
-  auto slice = [](Queue::Node *source, uint8_t *p, unsigned n) -> ZmRef<Queue::Node> {
-    auto heap = source->allocator();
-    if (auto view = dynamic_cast<Zi::RxSlice<Queue::Node> *>(source)) heap = view->slice.heap;
-    return new Zi::RxSlice<Queue::Node>{source, p, n, heap};
-  };
-  ZmRef<ZiIOBuf> first, second;
-  ZuCheck(framer.nextShared_(stream, copy, slice, first) == 1 && first &&
-    first->data() == data);
-  ZuCheck(framer.nextShared_(stream, copy, slice, second) == 1 && second &&
-    second->data() == data + sizeof(SOFHWire) && !copies && !stream);
-  stream.clean();
-  ZuCheck(first && first->cspan() == second->cspan());
 }
 
 static void fixedOnly()

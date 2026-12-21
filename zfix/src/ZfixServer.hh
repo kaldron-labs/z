@@ -29,6 +29,7 @@ class SrvLink : public Net::template SrvLink<App, Impl, RxAlloc, TxAlloc>,
   using EngineBase = Engine<Impl, NativeRx>;
   using Hooks = LinkHooks<Impl, Net>;
 public:
+  enum { Encrypted = Net::Encrypted };
   using MessageCatalog = MTList;
   using Config = typename EngineBase::Config;
   using NetBase::app;
@@ -39,8 +40,6 @@ public:
   using Hooks::fixCloseRx;
   using Hooks::fixTraceField;
   using Hooks::fixTraceSecret;
-  using Hooks::fixSharedRx;
-  using Hooks::fixAllocSliceRx;
   using typename NetBase::Cxn;
   using typename NetBase::RxBufAlloc;
   using typename NetBase::TxBufAlloc;

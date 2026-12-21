@@ -149,8 +149,6 @@ struct NativeRx {
 // Stateless native hooks for managed and raw links.
 template <typename Impl, typename Net> class LinkHooks {
 public:
-  static constexpr bool fixSharedRx() { return !Net::Encrypted; }
-
   void resumeRx() {
     ZmAssert(impl()->app()->rxInvoked());
     impl()->drainRx_();
@@ -242,14 +240,6 @@ public:
   ZmRef<ZiRxQueue::Node> fixAllocRx() {
     if constexpr (Net::Encrypted) return impl()->app()->rxAllocator()->allocBuf(impl());
     else return impl()->app()->fixFrameAllocator()->allocBuf(impl());
-  }
-
-  ZmRef<ZiRxQueue::Node> fixAllocSliceRx(
-      ZiRxQueue::Node *source, uint8_t *data, unsigned length) {
-    if constexpr (!Net::Encrypted)
-      return new Zi::RxSlice<ZiRxQueue::Node>{
-	source, data, length, impl()->app()->fixFrameAllocator()};
-    else return nullptr;
   }
 
   WireGeometry fixGeometryTx() {

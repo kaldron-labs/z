@@ -323,11 +323,7 @@ public:
     Body frame;
     FrameInfo info;
     auto alloc = [this] { return impl()->fixAllocRx(); };
-    int status = impl()->fixSharedRx() ?
-      m_framer.nextShared_(stream, alloc,
-	[this](auto *source, uint8_t *data, unsigned length) {
-	  return impl()->fixAllocSliceRx(source, data, length);
-	}, frame, &info) : m_framer.next_(stream, alloc, frame, &info);
+    int status = m_framer.next_(stream, alloc, frame, &info);
     if (status <= 0) return status;
     auto bytes = Framing::bare(frame->cspan());
     if (info.header.schemaID == SchemaID && !sequencedApplication(info.header.templateID))
@@ -528,8 +524,6 @@ private:
   }
 
   static uint64_t retained(const ZiIOBuf &frame) {
-    if (auto slice = dynamic_cast<const Zi::RxSlice<ZiRxQueue::Node> *>(&frame))
-      if (slice->slice.source) return sizeof(*slice) + sizeof(frame) + slice->slice.source->size;
     return sizeof(frame) + frame.size;
   }
 
@@ -945,7 +939,7 @@ private:
     });
     if (!frame) return -1;
     m_selecting = final;
-    if constexpr (Link::fixSharedRx()) {
+    if constexpr (!Link::Encrypted) {
       if (!cxn->send(ZuMv(frame), final)) return -1;
     } else {
       constexpr unsigned capacity = Ztls_::TxRecordCapacity;

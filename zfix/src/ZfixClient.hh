@@ -39,8 +39,6 @@ public:
   using Hooks::fixCloseRx;
   using Hooks::fixTraceField;
   using Hooks::fixTraceSecret;
-  using Hooks::fixSharedRx;
-  using Hooks::fixAllocSliceRx;
   using typename NetBase::Cxn;
   using typename NetBase::RxBufAlloc;
   using typename NetBase::TxBufAlloc;
