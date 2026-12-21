@@ -39,10 +39,9 @@ ZuDerive(TableString, (ZtString<ZtStringHeapID<"Zdf.Table.String">>));
 ZuDerive(Starts, (ZtArray<Offset, ZtArrayHeapID<"Zdf.Table.Starts">>));
 
 struct TableKey {
-  TableString	ns;
+  TableString	ns;	// namespace
   TableString	name;
 };
-
 
 using OpenEpoch = ZuUnion<void, ZuDateTime>;
 ZtEnumNS(ZdfAPI, ConvMode, int8_t, Clamp, Null);
@@ -54,10 +53,10 @@ struct WriteColumn {
 };
 
 struct ColIOContext {
-  uint64_t			rounded = 0;
-  uint64_t			clamped = 0;
-  uint64_t			nulled = 0;
-  uint64_t			zeroed = 0;
+  uint64_t	rounded = 0;
+  uint64_t	clamped = 0;
+  uint64_t	nulled = 0;
+  uint64_t	zeroed = 0;
 
   ColIOContext &operator +=(const ColIOContext &v) {
     rounded += v.rounded;
