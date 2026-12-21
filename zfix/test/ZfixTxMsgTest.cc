@@ -113,10 +113,12 @@ static TxContext context() {
   return {.seqNo = 7,
     .sendingTime = ZuDateTime{ZuDateTimeScan::FIX{}, "20261027-12:34:56"}};
 }
-static RxMsg metadata(const FrameView &frame) {
-  RxMsg input; input.frame = frame;
+static ZmRef<RxQueue::Node> metadata(const FrameView &frame) {
+  ZmRef<RxQueue::Node> node = new RxQueue::Node;
+  auto &input = node->data();
+  input.frame = frame;
   readSession(input);
-  return input;
+  return node;
 }
 
 static void retained()
@@ -135,7 +137,8 @@ static void retained()
   MessageHandler<Order> decoded{parsed.view};
   auto order = decoded.ctor();
   ZuCheck(decoded.valid() && order.id == "abc" && order.data == ZuCSpan{"ABCD"});
-  ZuCheck(metadata(parsed.view).seqNo == 7 && metadata(parsed.view).sendingTime == h.sendingTime);
+  auto original = metadata(parsed.view);
+  ZuCheck(original->data().seqNo == 7 && original->data().sendingTime == h.sendingTime);
 
   // Transport mutation and partial-send cursor changes cannot touch history.
   memset(wire->data(), 'X', wire->length);
@@ -149,10 +152,11 @@ static void retained()
   MessageHandler<Order> restored{frame(ZuCSpan{replay->cspan()}).view};
   auto got = restored.ctor();
   ZuCheck(restored.valid() && got.id == "abc" && got.data == ZuCSpan{"ABCD"});
-  ZuCheck(metadata(frame(replay->cspan()).view).seqNo == 7 &&
-    metadata(frame(replay->cspan()).view).possDup &&
-    metadata(frame(replay->cspan()).view).origSendingTime == h.origSendingTime &&
-    metadata(frame(replay->cspan()).view).sendingTime == h.sendingTime);
+  auto replayNode = metadata(frame(replay->cspan()).view);
+  auto &replayHeader = replayNode->data();
+  ZuCheck(replayHeader.seqNo == 7 && replayHeader.possDup &&
+    replayHeader.origSendingTime == h.origSendingTime &&
+    replayHeader.sendingTime == h.sendingTime);
 }
 
 static void controls()
@@ -170,7 +174,7 @@ static void controls()
   auto input = metadata(frame(encoded->cspan()).view);
 
   ZuCheck(!Session::read(frame(ZuCSpan{encoded->cspan()}).view, got));
-  ZuCheck(got.type() == Session::Msg::Index<Session::HeartBt>{} && input.seqNo == 7);
+  ZuCheck(got.type() == Session::Msg::Index<Session::HeartBt>{} && input->data().seqNo == 7);
   value.p<Session::Reject>(Session::Reject{});
   auto &reject = value.p<Session::Reject>();
   reject.refSeqNo = 4;

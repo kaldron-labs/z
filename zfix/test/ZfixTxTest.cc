@@ -46,8 +46,12 @@ static SessionConfig config()
   c.identity.peer = "SERVER";
   return c;
 }
-static Fmt::Error readControl(const Fmt::FrameView &frame, Session::Msg &message, RxMsg &input) {
-  input = {}; input.frame = frame;
+static Fmt::Error readControl(
+  const Fmt::FrameView &frame, Session::Msg &message, ZmRef<RxQueue::Node> &node)
+{
+  node = new RxQueue::Node;
+  auto &input = node->data();
+  input.frame = frame;
   if (auto error = readSession(input)) return error;
   return Session::read(frame, message);
 }
@@ -360,13 +364,13 @@ static void replay()
   ZuCheck(first.ctor().possDup && first.ctor().seqNo == 1 &&
     first.ctor().sendingTime == tx.now && first.ctor().origSendingTime == original);
   Session::Msg fill;
-  RxMsg h;
+  ZmRef<RxQueue::Node> h;
 
   ZuCheck(!readControl(view(tx.output[5]), fill, h));
   ZuCheck(fill.is<Session::SeqReset>() && fill.p<Session::SeqReset>().gapFill &&
-    fill.p<Session::SeqReset>().newSeqNo == 3 && h.seqNo == 2 && h.possDup);
+    fill.p<Session::SeqReset>().newSeqNo == 3 && h->data().seqNo == 2 && h->data().possDup);
   ZuCheck(!readControl(view(tx.output[6]), fill, h) && fill.is<Session::Reject>());
-  ZuCheck(h.seqNo == 3 && h.origSendingTime == original);
+  ZuCheck(h->data().seqNo == 3 && h->data().origSendingTime == original);
   ZuCheck(tx.acknowledge(tx.epoch_(), 5));
   tx.drain();
   ZuCheck(!tx.retained_() && tx.history.length() == 3 && tx.acknowledged_() == 5);
@@ -429,7 +433,7 @@ static void recovery()
   missing.missingHistory = true;
   ZuCheck(missing.replay_(1, 1)); missing.drain();
   Session::Msg fill;
-  RxMsg h;
+  ZmRef<RxQueue::Node> h;
 
   ZuCheck(missing.output.length() == 2 &&
     !readControl(view(missing.output[1]), fill, h));
@@ -479,11 +483,11 @@ static void sequenceLimit()
   ZuCheck(tx.replay_(tx.epoch_(), 1)); tx.drain();
   ZuCheck(tx.output.length() == 7 && tx.next_() == 5);
   Session::Msg fill;
-  RxMsg header;
+  ZmRef<RxQueue::Node> header;
 
   if (tx.output.length() == 7)
     ZuCheck(!readControl(view(tx.output[6]), fill, header) &&
-      fill.is<Session::SeqReset>() && header.seqNo == 3 &&
+      fill.is<Session::SeqReset>() && header->data().seqNo == 3 &&
       fill.p<Session::SeqReset>().newSeqNo == 5);
 }
 
@@ -604,11 +608,12 @@ static void reconnectRetained()
   ZuCheck(tx.output[2].body->id() == 2 && tx.output[2].context.seqNo == 2 &&
     tx.output[2].context.connection == 2 && !tx.output[2].context.replay);
   Session::Msg fill;
-  RxMsg header;
+  ZmRef<RxQueue::Node> header;
 
   ZuCheck(!readControl(view(tx.output[3]), fill, header));
   ZuCheck(fill.is<Session::SeqReset>() && fill.p<Session::SeqReset>().gapFill &&
-    fill.p<Session::SeqReset>().newSeqNo == 4 && header.seqNo == 3 && header.possDup);
+    fill.p<Session::SeqReset>().newSeqNo == 4 &&
+    header->data().seqNo == 3 && header->data().possDup);
   ZuCheck(tx.output[4].body->id() == 3 && tx.output[4].context.seqNo == 4 &&
     tx.output[4].context.connection == 2);
   ZuCheck(tx.next_() == 6 && tx.published_() == 6 && tx.acknowledged_() == 1 &&
@@ -647,11 +652,12 @@ static void repeatedReconnect()
   ZuCheck(tx.output.length() == 5 && tx.output[3].body->id() == 2 &&
     tx.output[3].context.seqNo == 2 && tx.output[3].context.connection == 3);
   Session::Msg fill;
-  RxMsg header;
+  ZmRef<RxQueue::Node> header;
 
   ZuCheck(!readControl(view(tx.output[4]), fill, header));
   ZuCheck(fill.is<Session::SeqReset>() && fill.p<Session::SeqReset>().gapFill &&
-    fill.p<Session::SeqReset>().newSeqNo == 4 && header.seqNo == 3 && header.possDup);
+    fill.p<Session::SeqReset>().newSeqNo == 4 &&
+    header->data().seqNo == 3 && header->data().possDup);
   ZuCheck(tx.next_() == 5 && tx.published_() == 5 && tx.acknowledged_() == 1 &&
     !tx.queuedBytes_() && !tx.unloaded.length() && tx.associations.length() == 4);
 }
@@ -766,12 +772,13 @@ static void unavailableAssigned()
   ZuCheck(tx.output.length() == 2 && tx.next_() == 4 && tx.published_() == 4 &&
     tx.acknowledged_() == 1 && !tx.queuedBytes_() && !tx.waiting_() && !tx.error);
   Session::Msg fill;
-  RxMsg header;
+  ZmRef<RxQueue::Node> header;
 
   if (tx.output.length() == 2) {
     ZuCheck(!readControl(view(tx.output[1]), fill, header));
     ZuCheck(fill.is<Session::SeqReset>() && fill.p<Session::SeqReset>().gapFill &&
-      fill.p<Session::SeqReset>().newSeqNo == 3 && header.seqNo == 1 && header.possDup);
+      fill.p<Session::SeqReset>().newSeqNo == 3 &&
+      header->data().seqNo == 1 && header->data().possDup);
   }
   ZuCheck(!tx.unloaded.length() && !tx.failed_());
 }
@@ -804,11 +811,11 @@ static void abortedAssigned()
   uint64_t next = 2;
   for (unsigned i = 2, n = tx.output.length(); i < n; ++i) {
     Session::Msg fill;
-    RxMsg header;
+    ZmRef<RxQueue::Node> header;
 
     ZuCheck(!readControl(view(tx.output[i]), fill, header));
     ZuCheck(fill.is<Session::SeqReset>() && fill.p<Session::SeqReset>().gapFill &&
-      header.seqNo == next && header.possDup);
+      header->data().seqNo == next && header->data().possDup);
     auto end = fill.p<Session::SeqReset>().newSeqNo;
     ZuCheck(end > next && end <= 5);
     next = end;
@@ -972,10 +979,10 @@ static void appReplayChoice()
     received.ctor().origSendingTime == tx.output[0].original);
   tx.missingHistory = true;
   ZuCheck(tx.replay_(1, 1)); tx.drain();
-  Session::Msg fill; RxMsg header;
+  Session::Msg fill; ZmRef<RxQueue::Node> header;
   ZuCheck(tx.historyCalls == 3 && tx.output.length() == 3 &&
     !readControl(view(tx.output[2]), fill, header));
-  ZuCheck(fill.is<Session::SeqReset>() && header.seqNo == 1);
+  ZuCheck(fill.is<Session::SeqReset>() && header->data().seqNo == 1);
   ZuCheck(tx.lookups.length() == 3 && tx.lookups[0].replay && tx.lookups[2].replay);
   Engine held;
   held.start(); held.send(1); held.drain(); held.delayHistory = true;

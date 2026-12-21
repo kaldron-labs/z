@@ -23,7 +23,7 @@
 
 namespace Zfix {
 
-struct RxMsg {
+struct RxMsg : public ZmObject {
   ZmRef<ZiIOBuf>	buffer;
   Fmt::FrameView	frame;
   ZuCSpan		sender, target, senderSub, targetSub;
@@ -50,8 +50,10 @@ struct RxMsg {
   uint64_t retainedBytes() const { return charge; }
 };
 
-using RxQueue = ZmPQueue<RxMsg, ZmPQueueHeapID<"Zfix.Rx",
-  ZmPQueueNode<ZmObject, ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>>;
+ZmPQueueDerive(RxQueue, RxMsg,
+  ZmPQueueHeapID<"Zfix.Rx",
+    ZmPQueueNode<RxMsg,
+      ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>);
 } // Zfix
 
 #endif /* ZfixRxMsg_HH */

@@ -26,12 +26,13 @@ static SessionConfig config(bool initiator = true, unsigned mode = Transport::FI
   cfg.mode = mode;
   return cfg;
 }
-static RxMsg header(uint64_t seqNo = 1, ZuCSpan version = "FIX.4.4")
+static ZmRef<RxQueue::Node> header(uint64_t seqNo = 1, ZuCSpan version = "FIX.4.4")
 {
-  RxMsg h;
+  ZmRef<RxQueue::Node> node = new RxQueue::Node;
+  auto &h = node->data();
   h.frame.beginString = version; h.frame.msgType = "A";
   h.sender = "PEER"; h.target = "LOCAL"; h.seqNo = seqNo;
-  return h;
+  return node;
 }
 static SessionEvent start(LinkState &s, uint64_t seqNo = 1)
 {
@@ -45,10 +46,10 @@ static SessionEvent establish(LinkState &s, uint64_t peerSeq = 1, uint64_t expec
   auto e = start(s, localSeq);
   Session::Logon logon; logon.nextExpected = nextExpected; logon.defaultAppVerID = "9";
   auto h = header(peerSeq, Version::Wire::v2s(s.config_().identity.version));
-  auto admission = s.peerLogon(e.connection, h, logon, expected, ZuTime{102});
+  auto admission = s.peerLogon(e.connection, h->data(), logon, expected, ZuTime{102});
   s.admit_(e.connection, admission.ticket, true, ZuTime{103});
   if (!s.config_().initiator) s.logonSent(e.connection, localSeq, ZuTime{104});
-  return s.peerLogon(e.connection, h, logon, expected, ZuTime{104});
+  return s.peerLogon(e.connection, h->data(), logon, expected, ZuTime{104});
 }
 static SessionEvent recover(LinkState &s, ZuTime now = ZuTime{105})
 {
@@ -67,18 +68,18 @@ static void initiator()
   ZuCheck(busy.error == E::Busy && (busy.actions & A::Refuse) &&
     busy.connection == connection && busy.change == e.change);
   Session::Logon peer;
-  e = s.peerLogon(connection, header(), peer, 1, ZuTime{102});
+  e = s.peerLogon(connection, header()->data(), peer, 1, ZuTime{102});
   ZuCheck((e.actions & A::Admission) && e.ticket && s.admissionPending());
   auto ticket = e.ticket;
-  ZuCheck(!s.peerLogon(connection, header(), peer, 1, ZuTime{102}).actions);
+  ZuCheck(!s.peerLogon(connection, header()->data(), peer, 1, ZuTime{102}).actions);
   ZuCheck(!s.admit_(connection, ticket + 1, true, ZuTime{103}).actions);
   e = s.admit_(connection, ticket, true, ZuTime{103});
   ZuCheck((e.actions & A::RetryInput) && !s.admissionPending());
-  ZuCheck(!s.peerLogon(connection, header(), peer, 1, ZuTime{103}).actions);
+  ZuCheck(!s.peerLogon(connection, header()->data(), peer, 1, ZuTime{103}).actions);
   ZuCheck(s.state_() == State::Logon && !s.ready_());
   e = s.logonSent(connection, 1, ZuTime{104});
   ZuCheck(e.actions & A::RetryInput);
-  e = s.peerLogon(connection, header(), peer, 1, ZuTime{104});
+  e = s.peerLogon(connection, header()->data(), peer, 1, ZuTime{104});
   ZuCheck(e.state == State::Established && !(e.actions & (A::SendProbe | A::Ready)) &&
     !s.ready_() && !s.txDone_() && !s.probeID().length());
   ZuCheck(!*s.deadline_(T::Logon) && s.deadline_(T::Receive) == ZuTime{140});
@@ -99,13 +100,13 @@ static void acceptor()
   auto connection = e.connection;
   ZuCheck(e.state == State::Accepting && !(e.actions & A::SendLogon));
   Session::Logon peer; peer.heartBtInt = 7;
-  e = s.peerLogon(connection, header(), peer, 1, ZuTime{101});
+  e = s.peerLogon(connection, header()->data(), peer, 1, ZuTime{101});
   ZuCheck((e.actions & A::Admission) && s.heartBtInt_() == 7 && e.heartBtInt == 7);
   auto ticket = e.ticket;
   e = s.admit_(connection, ticket, true, ZuTime{102});
   ZuCheck(e.state == State::Logon && (e.actions & A::SendLogon));
   s.logonSent(connection, 1, ZuTime{103});
-  e = s.peerLogon(connection, header(), peer, 1, ZuTime{103});
+  e = s.peerLogon(connection, header()->data(), peer, 1, ZuTime{103});
   ZuCheck(e.state == State::Established && !(e.actions & (A::SendProbe | A::Ready)));
   ZuCheck(!*s.deadline_(T::Probe) &&
     s.deadline_(T::Receive) == ZuTime(111, 400000000));
@@ -115,7 +116,7 @@ static void acceptor()
 
   LinkState denied{config(false)};
   e = denied.open_(ZuTime{100}); connection = e.connection;
-  e = denied.peerLogon(connection, header(), peer, 1, ZuTime{101});
+  e = denied.peerLogon(connection, header()->data(), peer, 1, ZuTime{101});
   e = denied.admit_(connection, e.ticket, false, ZuTime{102});
   ZuCheck(e.error == E::Admission && e.state == State::Logout && (e.actions & A::SendLogout));
   ZuCheck(!denied.ready_() && !*denied.deadline_(T::Logon));
@@ -127,7 +128,8 @@ static void identities()
   auto cfg = config(false);
   cfg.identity.localSub = "LS"; cfg.identity.peerSub = "PS";
   cfg.identity.localLocation = "LL"; cfg.identity.peerLocation = "PL";
-  auto h = header();
+  auto node = header();
+  auto &h = node->data();
   ZuCheck(cfg.identity.mismatch(h) == 50);
   h.senderSub = "PS"; h.targetSub = "LS";
   ZuCheck(cfg.identity.mismatch(h) == 142);
@@ -173,7 +175,7 @@ static void modes()
 static void invalidLogon()
 {
   ZuTestScope(invalidLogon);
-  auto invalid = [](unsigned mode, RxMsg h, Session::Logon peer) {
+  auto invalid = [](unsigned mode, const RxMsg &h, Session::Logon peer) {
     LinkState s{config(true, mode)};
     auto e = start(s);
     e = s.peerLogon(e.connection, h, peer, 1, ZuTime{103});
@@ -184,32 +186,32 @@ static void invalidLogon()
     return e;
   };
   Session::Logon peer;
-  auto wrongType = header(); wrongType.frame.msgType = "D";
-  auto e = invalid(Transport::FIX4, wrongType, peer);
+  auto wrongType = header(); wrongType->data().frame.msgType = "D";
+  auto e = invalid(Transport::FIX4, wrongType->data(), peer);
   ZuCheck(e.error == E::Type && (e.actions & A::Refuse) &&
     !(e.actions & (A::Admission | A::SendLogout)));
-  e = invalid(Transport::FIX4, header(1, "FIX.4.2"), peer);
+  e = invalid(Transport::FIX4, header(1, "FIX.4.2")->data(), peer);
   ZuCheck(e.error == E::Version && e.tag == 8 && (e.actions & A::SendLogout));
   peer.heartBtInt = 10;
-  e = invalid(Transport::FIX4, header(), peer);
+  e = invalid(Transport::FIX4, header()->data(), peer);
   ZuCheck(e.error == E::Heartbeat && e.tag == 108);
   peer.heartBtInt = 30;
-  e = invalid(Transport::FIX44A, header(), peer);
+  e = invalid(Transport::FIX44A, header()->data(), peer);
   ZuCheck(e.error == E::Sync && e.tag == 789);
   peer.nextExpected = 3;
-  e = invalid(Transport::FIX44A, header(), peer);
+  e = invalid(Transport::FIX44A, header()->data(), peer);
   ZuCheck(e.error == E::Sync && e.tag == 789);
-  e = invalid(Transport::FIXT11, header(), peer);
+  e = invalid(Transport::FIXT11, header()->data(), peer);
   ZuCheck(e.error == E::AppVersion && e.tag == 1137);
   peer.defaultAppVerID = "8";
-  e = invalid(Transport::FIXT11, header(), peer);
+  e = invalid(Transport::FIXT11, header()->data(), peer);
   ZuCheck(e.error == E::AppVersion);
   peer.resetSeqNum = true;
-  e = invalid(Transport::FIX4, header(), peer);
+  e = invalid(Transport::FIX4, header()->data(), peer);
   ZuCheck(e.actions == A::NeedReset);
   LinkState low{config()};
   e = start(low);
-  e = low.peerLogon(e.connection, header(1), Session::Logon{}, 2, ZuTime{103});
+  e = low.peerLogon(e.connection, header(1)->data(), Session::Logon{}, 2, ZuTime{103});
   ZuCheck(e.error == E::Sequence && !(e.actions & A::Admission));
 }
 
@@ -240,7 +242,8 @@ static void clocks()
   ZuCheck(e.error == E::Timeout && e.state == State::Closing);
   LinkState admission{config(false)};
   e = admission.open_(ZuTime{100});
-  auto pending = admission.peerLogon(e.connection, header(), Session::Logon{}, 1, ZuTime{101});
+  auto pending = admission.peerLogon(
+    e.connection, header()->data(), Session::Logon{}, 1, ZuTime{101});
   e = admission.timer_(e.connection, T::Logon, ZuTime{110});
   ZuCheck(e.error == E::Timeout && !admission.admissionPending());
   ZuCheck(!admission.admit_(e.connection, pending.ticket, true, ZuTime{111}).actions);
@@ -308,9 +311,9 @@ static void zeroHeartbeat()
   LinkState s{ZuMv(cfg)};
   auto e = start(s);
   Session::Logon peer; peer.heartBtInt = 0;
-  e = s.peerLogon(e.connection, header(), peer, 1, ZuTime{102});
+  e = s.peerLogon(e.connection, header()->data(), peer, 1, ZuTime{102});
   s.admit_(e.connection, e.ticket, true, ZuTime{103});
-  e = s.peerLogon(e.connection, header(), peer, 1, ZuTime{104});
+  e = s.peerLogon(e.connection, header()->data(), peer, 1, ZuTime{104});
   ZuCheck(!(e.actions & (A::SendProbe | A::Ready)) && !*s.deadline_(T::Probe));
   recover(s);
   ZuCheck(s.ready_() && !*s.deadline_(T::Receive) && !e.heartBtInt);
@@ -402,7 +405,8 @@ static void raw()
   SessionConfig cfg; cfg.mode = Transport::Raw;
   LinkState s{ZuMv(cfg)};
   ZuCheck(s.open_(ZuTime{100}).actions == A::Bypass);
-  ZuCheck(s.peerLogon(1, {}, {}, 0, ZuTime{100}).actions == A::Bypass);
+  ZmRef<RxQueue::Node> empty = new RxQueue::Node;
+  ZuCheck(s.peerLogon(1, empty->data(), {}, 0, ZuTime{100}).actions == A::Bypass);
   ZuCheck(s.admit_(1, 1, false, ZuTime{100}).actions == A::Bypass);
   ZuCheck(s.recovery_(1, false, false, ZuTime{100}).actions == A::Bypass);
   ZuCheck(s.heartbeat_(1, "0", ZuTime{100}).actions == A::Bypass);
@@ -620,7 +624,7 @@ static void resetPreparation()
   ZuCheck((e.actions & A::SendLogon) && e.state == State::Logon);
   session.logonSent(1, 1, ZuTime{117});
   Session::Logon logon; logon.resetSeqNum = true;
-  e = session.peerLogon(1, header(), logon, 1, ZuTime{118});
+  e = session.peerLogon(1, header()->data(), logon, 1, ZuTime{118});
   ZuCheck(e.state == State::Established && !(e.actions & A::Admission) && !session.resetArmed());
   recover(session, ZuTime{119});
   ZuCheck(session.ready_() && session.epoch_() == 2 && session.connection_() == 1);
@@ -633,7 +637,7 @@ static void resetPreparation()
   LinkState bad{config()}; drain(bad);
   bad.resetPrepare(1, 1, 2, true, ZuTime{114}); bad.resetReady(1, 2, ZuTime{115});
   bad.resetStart(1, ZuTime{116}); bad.logonSent(1, 1, ZuTime{117});
-  e = bad.peerLogon(1, header(), Session::Logon{}, 1, ZuTime{118});
+  e = bad.peerLogon(1, header()->data(), Session::Logon{}, 1, ZuTime{118});
   ZuCheck(e.state == State::Logout && e.tag == 141 && !bad.ready_());
 }
 
@@ -775,11 +779,11 @@ static void initialReset()
       if (driver) s.logonSent(1, 1, ZuTime{101});
       Session::Logon logon; logon.resetSeqNum = true; logon.nextExpected = 1;
       logon.defaultAppVerID = "9";
-      e = s.peerLogon(1, header(), logon, 1, ZuTime{102});
+      e = s.peerLogon(1, header()->data(), logon, 1, ZuTime{102});
       ZuCheck((e.actions & A::Admission) && !s.ready_());
       s.admit_(1, e.ticket, true, ZuTime{103});
       if (!driver) s.logonSent(1, 1, ZuTime{103});
-      e = s.peerLogon(1, header(), logon, 1, ZuTime{104});
+      e = s.peerLogon(1, header()->data(), logon, 1, ZuTime{104});
       ZuCheck(e.state == State::Established && !s.resetArmed() && s.epoch_() == 7);
       recover(s, ZuTime{105});
       ZuCheck(s.ready_());
@@ -790,11 +794,11 @@ static void initialReset()
   LinkState plain{config(false)};
   plain.open_(ZuTime{100});
   Session::Logon logon; logon.resetSeqNum = true;
-  auto e = plain.peerLogon(1, header(), logon, 1, ZuTime{101});
+  auto e = plain.peerLogon(1, header()->data(), logon, 1, ZuTime{101});
   ZuCheck((e.actions & A::NeedReset) && !plain.admissionPending() && plain.epoch_() == 1);
   LinkState missing{config(false)};
   ZuCheck(missing.resetOnOpen(1)); missing.open_(ZuTime{100});
-  e = missing.peerLogon(1, header(), Session::Logon{}, 1, ZuTime{101});
+  e = missing.peerLogon(1, header()->data(), Session::Logon{}, 1, ZuTime{101});
   ZuCheck(e.state == State::Logout && e.tag == 141 && !missing.admissionPending());
   LinkState raw{config(false, Transport::Raw)};
   ZuCheck(!raw.resetOnOpen(1) && !raw.resetOnOpen());
@@ -807,8 +811,8 @@ static SessionEvent phase(LinkState &s, unsigned n)
   if (n < 3) {
     auto e = start(s);
     Session::Logon peer; peer.nextExpected = 2; peer.defaultAppVerID = "9";
-    e = s.peerLogon(e.connection, header(1, Version::Wire::v2s(s.config_().identity.version)),
-      peer, 1, ZuTime{102});
+    auto h = header(1, Version::Wire::v2s(s.config_().identity.version));
+    e = s.peerLogon(e.connection, h->data(), peer, 1, ZuTime{102});
     return n == 1 ? e : s.admit_(e.connection, e.ticket, true, ZuTime{103});
   }
   establish(s); auto e = recover(s);
@@ -903,7 +907,7 @@ static void logonMatrix()
 	  Session::Logon peer; peer.nextExpected = 8; peer.defaultAppVerID = "9";
 	  if (!driver) peer.heartBtInt = 7;
 	  auto h = header(seqNo, Version::Wire::v2s(version));
-	  auto e = s.peerLogon(1, h, peer, 5, ZuTime{103});
+	  auto e = s.peerLogon(1, h->data(), peer, 5, ZuTime{103});
 	  if (seqNo < 5) {
 	    ZuCheck(e.state == State::Logout && e.error == E::Sequence && e.tag == 34 &&
 	      (e.actions & A::SendLogout) && !(e.actions & A::Admission) &&
@@ -913,11 +917,11 @@ static void logonMatrix()
 	  ZuCheck((e.actions & A::Admission) && e.ticket && !s.ready_());
 	  auto ticket = e.ticket;
 	  ZuCheck(!s.admit_(1, ticket + 1, true, ZuTime{103}).actions &&
-	    !s.peerLogon(1, h, peer, 5, ZuTime{103}).actions);
+	    !s.peerLogon(1, h->data(), peer, 5, ZuTime{103}).actions);
 	  e = s.admit_(1, ticket, true, ZuTime{104});
 	  ZuCheck((e.actions & A::RetryInput) && bool(e.actions & A::SendLogon) == !driver);
 	  if (!driver) s.logonSent(1, 7, ZuTime{104});
-	  e = s.peerLogon(1, h, peer, 5, ZuTime{104});
+	  e = s.peerLogon(1, h->data(), peer, 5, ZuTime{104});
 	  ZuCheck(e.state == State::Established && (e.actions & A::Observe) && !s.ready_() &&
 	    !*s.deadline_(T::Logon) && s.heartBtInt_() == peer.heartBtInt);
 	  if (seqNo == 5) ZuCheck(!(e.actions & (A::SendProbe | A::RequestGap | A::Replay)) &&
@@ -942,11 +946,11 @@ static void logonMatrix()
     for (uint64_t next : {uint64_t(0), uint64_t(1), uint64_t(7), uint64_t(8), uint64_t(9)}) {
       LinkState s{config(driver, Transport::FIX44A)}; start(s, 7);
       Session::Logon peer; peer.nextExpected = next;
-      auto e = s.peerLogon(1, header(5), peer, 5, ZuTime{103});
+      auto e = s.peerLogon(1, header(5)->data(), peer, 5, ZuTime{103});
       if (e.actions & A::Admission) {
 	s.admit_(1, e.ticket, true, ZuTime{104});
 	if (!driver) s.logonSent(1, 7, ZuTime{104});
-	e = s.peerLogon(1, header(5), peer, 5, ZuTime{104});
+	e = s.peerLogon(1, header(5)->data(), peer, 5, ZuTime{104});
       }
       if (!next || next > 8) ZuCheck(e.state == State::Logout && e.error == E::Sync
 	&& e.tag == 789 && !e.acknowledged);
@@ -987,12 +991,12 @@ static void admissionMatrix()
       Session::Logon peer; peer.resetSeqNum = true; peer.nextExpected = 2;
       peer.defaultAppVerID = "9";
       auto state = reset.state_(); auto deadline = reset.deadline_(T::Logon);
-      e = reset.peerLogon(1, header(), peer, 1, ZuTime{103});
+      e = reset.peerLogon(1, header()->data(), peer, 1, ZuTime{103});
       ZuCheck(e.actions == A::NeedReset && reset.state_() == state && reset.epoch_() == 17 &&
 	reset.deadline_(T::Logon) == deadline && !reset.admissionPending());
       if (mode == Transport::FIXT11) {
 	LinkState missing{config(driver, mode)}; start(missing);
-	e = missing.peerLogon(1, header(), Session::Logon{}, 1, ZuTime{103});
+	e = missing.peerLogon(1, header()->data(), Session::Logon{}, 1, ZuTime{103});
 	ZuCheck(e.state == State::Logout && e.error == E::AppVersion && e.tag == 1137 &&
 	  (e.actions & A::SendLogout) && !missing.admissionPending());
       }
@@ -1048,9 +1052,9 @@ static void nextTimerTie()
   cfg.heartBtInt = 1; cfg.receivePct = 100; cfg.drainTimeout = ZuTime{1};
   LinkState s{cfg}; start(s);
   Session::Logon peer; peer.heartBtInt = 1;
-  auto admission = s.peerLogon(1, header(), peer, 1, ZuTime{102});
+  auto admission = s.peerLogon(1, header()->data(), peer, 1, ZuTime{102});
   s.admit_(1, admission.ticket, true, ZuTime{103});
-  s.peerLogon(1, header(), peer, 1, ZuTime{104});
+  s.peerLogon(1, header()->data(), peer, 1, ZuTime{104});
   recover(s);
   s.drain_(1, ZuTime{105});
   ZuTime at;
@@ -1088,7 +1092,7 @@ static void replacement()
       if (!phase) {
         auto e = start(s);
         Session::Logon logon; logon.defaultAppVerID = "9"; logon.nextExpected = 2;
-        e = s.peerLogon(e.connection, header(1, Version::Wire::v2s(version)),
+        e = s.peerLogon(e.connection, header(1, Version::Wire::v2s(version))->data(),
           logon, 1, ZuTime{102});
         oldTicket = e.ticket;
         ZuCheck((e.actions & A::Admission) && oldTicket);
