@@ -1,17 +1,17 @@
-# Kafka and the Zmqp data model
+# Kafka and the Zmq data model
 
 A Kafka producer writes a record to a broker, which appends it to one
 partition of a topic. Consumers fetch records independently while the
-broker retains them. In direct Zmqp fan-out, a `Pub` sends a live update
-over the sessions on its watch list. In Kafka, the producer can finish a
+broker retains them. A Zmq `Pub` publishes its live feed independently of
+subscriber interest. Receiving programs filter and dispatch updates. In Kafka, the producer can finish a
 send while every consumer is offline. The roles of publishing and consuming
 map across the two systems. Delivery paths and recovery positions differ.
 [Kafka design](https://kafka.apache.org/43/design/design/) ·
-[Decided Zmqp model](../000_amqp_protocol/index.md#decided-class-model)
+[Decided Zmq model](../000_amqp_protocol/index.md#decided-class-model)
 
 ## Classes and cardinalities
 
-| Class | Adopted Zmqp relationship | Kafka counterpart |
+| Class | Adopted AMQP relationship | Kafka counterpart |
 | --- | --- | --- |
 | `Hub` | The application owns one or more Hubs. Each selects V0 or V1 and owns its `Pub` and `Sub` objects. | An application can own a set of producer and consumer clients. The broker runs the cluster-side storage and delivery service. |
 | `Cxn` | One socket belongs to one Hub's workload. A Hub can have many connections. | One client can maintain TCP connections to several brokers to reach different partitions. |
@@ -51,10 +51,10 @@ use distinct group IDs and track progress separately.
 
 ## Snapshot and catch-up
 
-Zmqp leaves sequence assignment and snapshots to the dependent application.
+Zmq leaves sequence assignment and snapshots to the dependent application.
 The subscriber receives live updates while installing a snapshot through
 sequence S, drops buffered updates covered by S, and applies later updates.
-[Zmqp recovery contract](../000_amqp_protocol/index.md#live-publication-and-application-recovery)
+[Zmq recovery contract](../000_amqp_protocol/index.md#live-publication-and-application-recovery)
 
 Kafka provides an ordered log and a seek position per partition. Suppose a
 snapshot includes all updates through offset 120 in partition 0 and offset
@@ -71,7 +71,7 @@ individual delivery or range of deliveries.
 
 ## Close behavior and the application API
 
-Closing a Zmqp `Session` removes its watches and closes its active `Sub`
+Closing a Zmq `Session` detaches its delivery paths and closes its active `Sub`
 objects. Closing a `Cxn` closes its sessions. Closing a `Hub` drains every
 `Pub` before closing connections. In Kafka, a consumer can reconnect after
 a broker socket fails and continue fetching. Explicit consumer close ends
@@ -79,13 +79,13 @@ its participation. Kafka producer flush waits for previously submitted
 sends to complete under the configured acknowledgment policy. If several
 topic-specific publication handles share a Kafka producer, its flush covers
 pending sends across those topics.
-[Zmqp close semantics](../000_amqp_protocol/index.md#decided-close-semantics) ·
+[Zmq close semantics](../000_amqp_protocol/index.md#decided-close-semantics) ·
 [Kafka producer API](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html) ·
 [Kafka consumer API](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html)
 
-**Implication for a possible common API.** Payloads, application metadata,
+**Implication for the shared API.** Payloads, application metadata,
 asynchronous publish completion and delivery callbacks are candidates for
 sharing. A dependent that relies on routing, replay or draining needs to
 know what a destination selects, what position it can resume from, and
-which pending sends a close covers. Kafka integration and a common API
-remain design questions. The adopted Zmqp model covers AMQP V0 and V1.
+which pending sends a close covers. The `zmq_kafka` backend supplies
+Kafka-specific behavior under the [shared data model](../002_data_model/index.md).

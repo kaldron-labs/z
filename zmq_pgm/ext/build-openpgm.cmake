@@ -1,0 +1,16 @@
+file(REMOVE_RECURSE "${stage}/pgm")
+file(COPY "${src}" DESTINATION "${stage}")
+set(dir "${stage}/pgm")
+configure_file("${dir}/openpgm-5.2.pc.in" "${dir}/openpgm-5.3.pc.in" COPYONLY)
+function(run)
+  execute_process(COMMAND ${ARGV} WORKING_DIRECTORY "${dir}" COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+run("${git}" apply --whitespace=nowarn "${CMAKE_CURRENT_LIST_DIR}/openpgm.patch")
+run("${autoreconf}" -fi)
+run("${CMAKE_COMMAND}" -E env "CC=${cc}" "CFLAGS=${cflags} -DDISABLE_REUSEPORT"
+  ./configure "--prefix=${prefix}" --enable-shared --disable-static)
+run("${make}" -j4)
+run("${make}" install)
+run("${CMAKE_COMMAND}" -E env "PKG_CONFIG_LIBDIR=${prefix}/lib/pkgconfig"
+  "PKG_CONFIG_PATH=" "${pkgconfig}" --cflags --libs openpgm-5.3)
+file(TOUCH "${stage}/done")

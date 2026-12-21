@@ -1,0 +1,78 @@
+--- a/source.c
++++ b/source.c
+@@ -1022,4 +1022,5 @@
+ 						( (sqn_list->len-1) * sizeof(uint32_t) )));
+ 	opt_header = (struct pgm_opt_header*)(opt_len + 1);
++	opt_header->opt_reserved = 0;
+ 	opt_header->opt_type	= PGM_OPT_NAK_LIST | PGM_OPT_END;
+ 	opt_header->opt_length	= sizeof(struct pgm_opt_header) +
+@@ -1497,5 +1498,5 @@
+ 	pgm_skb_put (STATE(skb), (uint16_t)STATE(tsdu_length));
+ 
+-	STATE(skb)->pgm_header  = (struct pgm_header*)STATE(skb)->data;
++	STATE(skb)->pgm_header  = (struct pgm_header*)STATE(skb)->head;
+ 	STATE(skb)->pgm_data    = (struct pgm_data*)(STATE(skb)->pgm_header + 1);
+ 	memcpy (STATE(skb)->pgm_header->pgm_gsi, &sock->tsi.gsi, sizeof(pgm_gsi_t));
+@@ -1522,5 +1523,5 @@
+ 		dst += vector[i-1].iov_len;
+ 		const uint32_t unfolded_element = pgm_csum_partial_copy ((const char*)vector[i].iov_base, dst, (uint16_t)vector[i].iov_len, 0);
+-		STATE(unfolded_odata) = pgm_csum_block_add (STATE(unfolded_odata), unfolded_element, (uint16_t)vector[i-1].iov_len);
++		STATE(unfolded_odata) = pgm_csum_block_add (STATE(unfolded_odata), unfolded_element, (uint16_t)(dst - (char*)(STATE(skb)->pgm_data + 1)));
+ 	}
+ 
+@@ -1698,4 +1699,5 @@
+ /* OPT_FRAGMENT */
+ 		opt_header				= (struct pgm_opt_header*)(opt_len + 1);
++		opt_header->opt_reserved = 0;
+ 		opt_header->opt_type			= PGM_OPT_FRAGMENT | PGM_OPT_END;
+ 		opt_header->opt_length			= sizeof(struct pgm_opt_header) +
+@@ -2072,4 +2074,5 @@
+ /* OPT_FRAGMENT */
+ 		opt_header				= (struct pgm_opt_header*)(opt_len + 1);
++		opt_header->opt_reserved = 0;
+ 		opt_header->opt_type			= PGM_OPT_FRAGMENT | PGM_OPT_END;
+ 		opt_header->opt_length			= sizeof(struct pgm_opt_header) +
+@@ -2351,4 +2354,5 @@
+ /* OPT_FRAGMENT */
+ 			opt_header				= (struct pgm_opt_header*)(opt_len + 1);
++			opt_header->opt_reserved = 0;
+ 			opt_header->opt_type			= PGM_OPT_FRAGMENT | PGM_OPT_END;
+ 			opt_header->opt_length			= sizeof(struct pgm_opt_header) +
+--- a/checksum.c
++++ b/checksum.c
+@@ -1112,5 +1112,5 @@
+ 		sum = _mm_add_epi32 (sum, lo);
+ 		sum = _mm_add_epi32 (sum, hi);
+-		_mm_store_si128((__m128i*)dstbuf, tmp);
++		_mm_storeu_si128((__m128i*)dstbuf, tmp);
+ 		srcbuf = &srcbuf[ 16 ];
+ 		dstbuf = &dstbuf[ 16 ];
+@@ -1410,5 +1410,5 @@
+ 		sum = _mm256_add_epi32 (sum, lo);
+ 		sum = _mm256_add_epi32 (sum, hi);
+-		_mm256_store_si256((__m256i*)dstbuf, tmp);
++		_mm256_storeu_si256((__m256i*)dstbuf, tmp);
+ 		srcbuf = &srcbuf[ 32 ];
+ 		dstbuf = &dstbuf[ 32 ];
+--- a/receiver.c
++++ b/receiver.c
+@@ -1279,4 +1279,5 @@
+ 						( (sqn_list->len-1) * sizeof(uint32_t) ) );
+ 	opt_header = (struct pgm_opt_header*)(opt_len + 1);
++	opt_header->opt_reserved = 0;
+ 	opt_header->opt_type	= PGM_OPT_NAK_LIST | PGM_OPT_END;
+ 	opt_header->opt_length	= sizeof(struct pgm_opt_header) + sizeof(uint8_t)
+--- a/socket.c
++++ b/socket.c
+@@ -1572,4 +1572,5 @@
+ 			const struct pgm_group_source_req* gsr = tmp_optval;
+ 			struct group_req* gr = pgm_alloca (sizeof (struct group_req));
++			memset (gr, 0, sizeof (*gr));
+ /* copy contents to bypass byte packing differences */
+ 			gr->gr_interface = gsr->gsr_interface;
+@@ -1623,4 +1624,5 @@
+ 			const struct pgm_group_source_req* gsr = tmp_optval;
+ 			struct group_req* gr = pgm_alloca (sizeof (struct group_req));
++			memset (gr, 0, sizeof (*gr));
+ /* copy contents to bypass byte packing differences */
+ 			gr->gr_interface = gsr->gsr_interface;

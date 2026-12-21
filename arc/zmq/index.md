@@ -1,0 +1,21 @@
+# zmq
+
+`zmq` is Z's messaging module. Its application-facing data model spans
+four backends. Development starts with `zmq_pgm`, using the OpenPGM library
+for reliable multicast transport.
+
+| Backend | Protocol or transport |
+| --- | --- |
+| `zmq_kafka` | Apache Kafka |
+| `zmq_amqp` | AMQP 0-9-1 and AMQP 1.0, with RabbitMQ as the interoperability target |
+| `zmq_pgm` | Pragmatic General Multicast (OpenPGM) |
+| `zmq_aeron` | Aeron Transport |
+
+## Design phases
+
+- [000 · AMQP protocol brainstorm](000_amqp_protocol/index.md) · 2026-12-11
+  · [Decided class model](000_amqp_protocol/index.md#decided-class-model)
+- [001 · Kafka discovery](001_kafka/index.md) · 2026-12-11
+- [002 · Messaging data model](002_data_model/index.md) · 2026-12-21
+  · [Decided Hub initialization and message buffers](002_data_model/index.md#decided-hub-initialization-and-message-buffers)
+- [003 · Initial OpenPGM implementation plan](003_initial_pgm/index.md) · 2026-12-21

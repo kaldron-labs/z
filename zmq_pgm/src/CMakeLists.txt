@@ -1,0 +1,7 @@
+add_subdirectory(../ext ext)
+add_library(ZmqPGM MODULE ZmqPGM.cc ZmqPGMRx.cc ZmqPGMTx.cc)
+z_target_build_options(ZmqPGM)
+target_link_libraries(ZmqPGM PRIVATE Z::mq OpenPGM)
+set_target_properties(ZmqPGM PROPERTIES INSTALL_RPATH "$ORIGIN")
+install(TARGETS ZmqPGM LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT mq_pgm)
+install(FILES ZmqPGM.hh DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/zof" COMPONENT mq_pgm)

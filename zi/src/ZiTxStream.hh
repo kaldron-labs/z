@@ -22,7 +22,8 @@
 //     - a finishing flush also sets Finish, including with a null buf
 //     - return false on failure
 // - failed() is sticky; flush() returns false after failure
-// - oversized printables retain an earlier prefix for one final flush
+// - oversized printables retain an earlier prefix for one final flush by default
+// - VTxStream whole publications discard the send closure on failure
 // - TxStream and VTxStream release pending output without sending it on
 //   destruction. Implementations that flush on destruction must do so
 //   while their callback state is alive.
@@ -74,6 +75,8 @@ struct Impl : public TxStream<Impl> {
 };
 #endif
 
+class VTxStream;
+
 template <typename Impl>
 class TxStream {
   TxStream(const TxStream &) = delete;
@@ -98,7 +101,7 @@ public:
   }
   TxStream &operator =(TxStream &&stream) {
     if (this == &stream) return *this;
-    bool ok = flush();
+    bool ok = whole() || flush();
     m_maxSize = stream.m_maxSize;
     m_headRoom = stream.m_headRoom;
     m_tailRoom = stream.m_tailRoom;
@@ -117,7 +120,16 @@ public:
   ZuOpBool
 
 protected:
-  void fail() { m_buf = {}; m_failed = true; }
+  bool whole() const {
+    if constexpr (ZuIsSame<Impl, VTxStream>{}) return impl()->wholePublication();
+    return false;
+  }
+  void fail() {
+    m_buf = {};
+    m_failed = true;
+    if constexpr (ZuIsSame<Impl, VTxStream>{})
+      if (whole()) impl()->discard();
+  }
 
 private:
   bool allocBuf() {
@@ -126,7 +138,7 @@ private:
   }
   bool ensureBuf() { return m_buf || allocBuf(); }
   bool sendBuf(ZmRef<ZiIOBuf> buf, SendFlags::T flags) {
-    if (ZuUnlikely((buf ? buf->failed() : !(flags & SendFlags::Finish())) ||
+    if (ZuUnlikely((buf ? buf->failed() : !whole() && !(flags & SendFlags::Finish())) ||
 	!impl()->sendBuf_(ZuMv(buf), flags))) {
       fail();
       return false;
@@ -141,7 +153,8 @@ private:
 private:
   ZuSpan<uint8_t> reserve_(unsigned length_) {
     if (ZuUnlikely(length_ > m_maxSize - (m_headRoom + m_tailRoom))) {
-      m_failed = true; // retain any preceding output for final flush
+      if (whole()) fail();
+      else m_failed = true; // retain preceding output for final flush
       return {};
     }
     if (!length_ || ZuUnlikely(!ensureBuf())) return {};
@@ -282,7 +295,8 @@ public:
     SendFlags::T flags = SendFlags::Flush();
     if (finish && !m_failed) flags |= SendFlags::Finish();
     if (m_buf && m_buf->length) sendBuf(ZuMv(m_buf), flags);
-    else if (flags & SendFlags::Finish()) sendBuf({}, flags);
+    else if (!m_failed && (whole() || (flags & SendFlags::Finish())))
+      sendBuf({}, flags);
     m_buf = {};
     return !m_failed;
   }
@@ -316,12 +330,17 @@ public:
 
   VTxStream(
     unsigned maxSize, unsigned headRoom, unsigned tailRoom,
-    AllocFn allocFn, SendFn sendFn)
+    AllocFn allocFn, SendFn sendFn, bool wholePublication = false)
   :
     Base{maxSize, headRoom, tailRoom},
-    m_allocFn{ZuMv(allocFn)}, m_sendFn{ZuMv(sendFn)}
+    m_allocFn{ZuMv(allocFn)}, m_sendFn{ZuMv(sendFn)},
+    m_whole{wholePublication}
   {
   }
+  // A whole publication commits only on explicit successful flush. Null
+  // Flush lets the callback seal any earlier buffers after an empty tail.
+  bool wholePublication() const { return m_whole; }
+
   VTxStream(VTxStream &&) = default;
   VTxStream &operator =(VTxStream &&) = default;
 
@@ -333,8 +352,12 @@ public:
   }
 
 private:
+  friend Base;
+  void discard() { m_sendFn = {}; }
+
   AllocFn		m_allocFn;
   SendFn		m_sendFn;
+  bool			m_whole;
 };
 
 // CRTP - implementation must conform to the following interface:

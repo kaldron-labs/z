@@ -1,5 +1,5 @@
 # The names are the module suffixes, used in both selectors and installed targets.
-set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sl db_sl_inspect db_pq df df_db df_pq df_arrow
+set(Z_COMPONENT_NAMES mq mq_pgm u m t e f i v fb pb grpc dbus db db_mem db_sl db_sl_inspect db_pq df df_db df_pq df_arrow
   tc tc_app tc_tools um um_cli um_daemon
   tcp tls quic http ws rest jrpc mcp fix_fmt fix rl gtk dash
   pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp
@@ -12,7 +12,7 @@ set(Z_BUNDLE_sqlite db_sl db_sl_inspect)
 set(Z_BUNDLE_postgres db_pq)
 set(Z_BUNDLE_telemetry tc_app tc_tools)
 set(Z_BUNDLE_identity um_cli um_daemon)
-set(Z_LINUX_COMPONENTS dbus pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp)
+set(Z_LINUX_COMPONENTS mq mq_pgm dbus pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp)
 set(Z_BUNDLE_all ${Z_COMPONENT_NAMES})
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   list(REMOVE_ITEM Z_BUNDLE_all ${Z_LINUX_COMPONENTS})
@@ -24,6 +24,8 @@ set(Z_PUBLIC_t m)
 set(Z_PUBLIC_e t)
 set(Z_PUBLIC_f e)
 set(Z_PUBLIC_i f)
+set(Z_PUBLIC_mq i)
+set(Z_PRIVATE_mq_pgm mq)
 set(Z_PUBLIC_v i)
 set(Z_PUBLIC_fb i)
 set(Z_PUBLIC_pb i)

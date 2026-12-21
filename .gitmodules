@@ -1,3 +1,6 @@
 [submodule "zdb_pq/ext/pguint128"]
 	path = zdb_pq/ext/pguint128
 	url = https://github.com/kaldron-labs/pguint128.git
+[submodule "zmq_pgm/ext/openpgm"]
+	path = zmq_pgm/ext/openpgm
+	url = https://github.com/steve-o/openpgm.git

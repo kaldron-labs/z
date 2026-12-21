@@ -1,0 +1,59 @@
+# Zmq messaging
+
+Create one workload `ZiMultiplex` and configure dedicated, isolated Rx and
+Tx workers for the Hub. Initialize the Hub while allocator registration is
+open. Pass `HubCf`, the multiplexer, a `HubHandler`, and optionally an
+injected `Protocol`. For dynamic loading, assign
+`HubCf::module = getenv("ZMQ_MODULE")` and pass the backend configuration
+through `HubCf::config`. See the [OpenPGM backend](../zmq_pgm/README.md).
+
+On the application's control thread, add feeds, add topics to each feed,
+call `publish(feed)` for outgoing feeds, and register each local subscriber
+with `subscribe(feed, topic, filter, owner)`. A null topic selects all of
+the feed's topics that satisfy the optional filter. Registry and endpoint
+registration is a setup operation. Start the multiplexer, then call
+`Hub::start()` from the control thread. It returns after activation on Rx.
+Check both startup results.
+
+## Receive and recovery
+
+Each complete frame is routed once. With no `FrameFn`, each incoming APDU
+is a frame. A custom `FrameFn` follows the ZiRxStream contract. Return the
+number of bytes consumed in the current span to complete a frame, zero to
+continue to the next span, or a negative result to discard the partial
+frame and report interruption. The callback must support rescanning
+incomplete input. `maxFrame` and `maxSessions` bound partial frame storage.
+`RouteFn` sets the message's feed and topic and may set the application
+sequence. All active matching subscriptions receive the same frame on Rx.
+Call `Sub::close()` to suppress later deliveries to that subscription.
+
+Retain a `ZmRef<RxMsg>` to keep its exact frame bytes, including after the
+subscription closes. Callbacks should treat the frame as read-only once
+routed. Use the source token to distinguish senders. An application can
+retain live messages in an `RxQueue` during snapshot acquisition, advance
+its head to the first sequence after the snapshot, and apply later
+contiguous updates. A gap discards an incomplete frame for the affected
+source and notifies interested subscribers. Registry and endpoint
+pointers may be dereferenced only while their Hub is alive. Release all
+retained buffers before destroying the workload multiplexer.
+
+## Publish and close
+
+`Hub::send(feed, topic, completion)` returns a stream for an existing Pub.
+Use `Hub::alloc()` for detached buffers. Rollover stages bytes and a
+successful nonempty `flush()` admits one publication. Admission includes
+pending handoffs to Tx and is bounded by `HubCf::capacity`. A false flush
+rejects the batch synchronously. Destroying an unfinished stream or
+overwriting it by move assignment discards staged bytes. The same
+successful stream can publish again.
+
+Tx calls the completion once per admitted batch. `Accepted` means local
+transport acceptance. `NotSent` means the batch was never submitted or the
+transport could establish that it was unsent. `Unknown` means the transport
+may have sent data. The application owns delivery tracking and recovery.
+
+`Pub::close()` closes admission and drains pending work. `Hub::close(done)`
+drains all Pubs with a default timeout of ten seconds per Pub, measured
+from its close. Keep the Hub and multiplexer alive until the first close
+callback. Complete producer calls and discard their streams before Hub
+destruction. A repeated close does not register another callback.

@@ -2,40 +2,47 @@
 
 ## Agreed constraints
 
-The proposed `zmqp` module depends on `zi`. The application chooses the
-wire version when constructing each `Zmqp::Hub`. All endpoints on that Hub
+The `zmq_amqp` backend uses `zi`. The application chooses the AMQP
+wire version in `HubCf` when initializing a `Zmq::Hub` for this backend. All endpoints on that Hub
 use the selected version throughout its lifetime, including on reconnect.
 Version probing is outside scope.
 
 | Implementation namespace | Wire protocol |
 | --- | --- |
-| `Zmqp::V0` | AMQP 0-9-1 |
-| `Zmqp::V1` | AMQP 1.0 |
+| `Zmq::V0` | AMQP 0-9-1 |
+| `Zmq::V1` | AMQP 1.0 |
 
 ## Decided class model
 
-The five classes are `Zmqp::Hub`, `Zmqp::Cxn`, `Zmqp::Session`,
-`Zmqp::Pub`, and `Zmqp::Sub`.
+The five classes are `Zmq::Hub`, `Zmq::Cxn`, `Zmq::Session`,
+`Zmq::Pub`, and `Zmq::Sub`.
 
 | Association | Cardinality | Meaning |
 | --- | --- | --- |
 | Application → `Hub` | 1 to 1..N | The application owns its Hubs. |
-| `Hub` → `Cxn` | 1 to 0..N | Each `Cxn` belongs to one Hub's workload, derives from `ZiConnection`, and encapsulates one socket. |
+| `Hub` → `Cxn` | 1 to 0..N | Each `Cxn` belongs to one Hub's workload and encapsulates one socket as a `ZiConnection` subclass. The listening Hub owns each accepted `Cxn` through final teardown. |
 | `Cxn` → `Session` | 1 to 0..N | Each active session uses one connection. It maps to a V0 channel or a V1 session. |
 | `Hub` → `Pub` | 1 to 0..N | The Hub owns each `Pub`, which represents one publication topic. |
 | `Hub` → `Sub` | 1 to 0..N | The Hub owns each `Sub`, which holds its topic or filter directly. |
 | `Session` → active `Sub` | 1 to 0..N | Each active `Sub` uses one session. |
-| `Pub` ↔ `Session` | many to many | In direct fan-out, a `Pub` can send across several sessions, and a session can carry traffic from several `Pub` objects. |
+| `Pub` ↔ `Session` | many to many | A publication can travel over several sessions, and a session can carry publications from several `Pub` objects. |
 
-For direct fan-out, each `Pub` keeps a watch list of matching subscriptions.
-A watch identifies a delivery path by channel and consumer tag on V0, or
-by sender link on V1. Cancellation or detach removes the affected watch.
+A `Pub` publishes each feed update regardless of subscriber count or
+interest in the security. For example, an exchange publishes both IBM and
+AAPL price changes even when nobody subscribes to AAPL. A downstream
+program receiving the feed matches each update against its active filters
+and dispatches it to every matching `Sub`.
+Two `Sub` objects with the same filter remain independent recipients, even
+on the same session. How the application dispatches one recipient's updates
+to worker threads is an application decision.
 
-On V0, a consumer reads a queue whose bindings determine which routing keys
-reach it. On V1, a receiver link identifies a source. Both versions allow
-publishing and consuming on one connection.
-[RabbitMQ messaging model](https://www.rabbitmq.com/tutorials/amqp-concepts) ·
-[AMQP 1.0 transport](https://docs.oasis-open.org/amqp/core/v1.0/os/amqp-core-transport-v1.0-os.html)
+The application creates a `Sub` with a topic or filter. This fully specifies
+its routing interest. Queue identity and binding operations belong to the
+protocol implementation wherever a peer requires them.
+
+On a direct connection, the AMQP delivery path carries the feed to the
+receiving program. That program maintains the local subscription interest.
+Adding or removing a local `Sub` changes which callbacks receive an update.
 
 ## Listening and lifetime
 
@@ -59,13 +66,18 @@ pending callbacks before releasing their owners.
 
 ### Decided close semantics
 
-- Closing a `Session` removes its entries from every `Pub` watch list and
+- Closing a `Session` detaches its delivery paths from each affected `Pub` and
   closes every `Sub` running on that session.
 - Closing a `Cxn` implicitly closes every `Session` on that connection.
   Its former publishers continue serving their other sessions. Connection
   close can complete independently of a publisher drain.
 - Closing a `Pub` stops admission of new publications and drains its
-  outstanding publishing work. Close completes after that drain.
+  outstanding publishing work. The Hub configures one publisher drain
+  timeout interval for all its publishers, defaulting to 10 seconds.
+  Each `Pub` measures the interval from the start of its drain and finishes
+  early if all attempts complete. At expiry it completes each remaining
+  attempt once with `NotSent` if it can prove the message was never sent,
+  or `Unknown` if the peer may have accepted it.
 - Closing a `Hub` stops admission of new work and closes all its `Pub`
   objects. Only after every publisher drain completes does the Hub close
   all its connections. Existing sessions remain available for work needed
@@ -75,14 +87,35 @@ Back-pointers from shorter-lived objects to their owners are raw pointers.
 During connection teardown, prevent new work on the closing paths, cancel
 their timers, drain Rx and then Tx before releasing state referenced by
 queued callbacks. These steps protect connection and session lifetimes.
-The lifetime owner of an accepted `Cxn` and the application-visible outcome
-of a publish whose peer confirmation is lost remain open. See the
-[I/O teardown rules](../../../docs/io.md#teardown).
+See the [I/O teardown rules](../../../docs/io.md#teardown).
+
+### Decided connection ownership and publish completion
+
+**Accepted connection ownership.** The listening `Hub` retains each
+accepted `Cxn` from acceptance through final teardown, including during
+the handshake and while it has zero sessions. The `Cxn` points back to
+the Hub with a raw pointer. Local close, handshake failure and peer
+disconnect converge on one close operation. It retires the sessions and
+their delivery paths, drains connection callbacks in Rx then Tx order, and releases
+the Hub's owning reference once. Stopping the listener leaves already
+accepted connections under the same owner.
+
+**Lost confirmation.** For a send requesting peer confirmation, report
+one terminal completion per attempted delivery. Report a known peer
+outcome when available. If the connection closes before the message
+could have been sent, report `NotSent`. If the peer might have accepted
+it and its outcome remains unknown, report `Unknown`. Serialize outcome
+processing and close on the owning thread so a racing confirmation and
+disconnect complete the attempt only once. In direct fan-out, losing one
+session affects only that delivery path. A broker confirmation applies
+to the publication sent to that broker.
+
+The application decides whether to retry an ambiguous send. It owns the
+feed sequence and recovery policy.
 
 ## Live publication and application recovery
 
-The application's live publish targets every connected subscriber whose
-subscription matches. The publisher keeps no backlog for absent subscribers.
+The publisher keeps no backlog for absent subscribers.
 The requested recovery behavior is for a joining subscriber to collect live
 updates while receiving a snapshot. If the snapshot includes updates through
 sequence S, the subscriber installs it, discards buffered updates through S,
@@ -93,7 +126,7 @@ requests and replies, buffering, and the transition to live processing.
 The application assigns one sequence number per logical update on the
 publisher's topic before fan-out. Every recipient of that update sees
 the same sequence, including when recipients use different sessions.
-Both versions of the Zmqp API must let the application implement this on
+Both versions of the Zmq API must let the application implement this on
 both ends. The subscriber needs to observe when its live subscription is
 active and when it is interrupted, and retain received updates while a
 snapshot is in progress. The publisher needs to send application-defined
@@ -130,17 +163,21 @@ RabbitMQ. The application selects the wire version for its AMQP peer.
 
 When connected to RabbitMQ, a publisher sends one publication to the
 broker. RabbitMQ routes it to matching queues using exchanges and bindings.
-For live topic fan-out, each independent subscriber can consume its own
-exclusive queue bound to the topic exchange. Consumers sharing one ordinary
-queue compete for deliveries. A queue that outlives a consumer can retain
-messages during its absence. V1 uses the same RabbitMQ routing entities
-through AMQP addresses. The direct Hub-to-Hub watch list models the
-live fan-out case. A publishing client connected to RabbitMQ has no direct
-view of the broker's consumers or their sockets. Targeted replies through
+For example, a downstream program can consume the price feed from a queue
+bound to `prices.*` and route updates to its local `Sub` objects. V1 uses
+the same RabbitMQ routing entities through AMQP addresses. Targeted replies through
 the broker need a reply destination.
 [RabbitMQ publish/subscribe](https://www.rabbitmq.com/tutorials/tutorial-three-java) ·
 [RabbitMQ consumers](https://www.rabbitmq.com/docs/consumers) ·
 [RabbitMQ V1 addresses](https://www.rabbitmq.com/docs/amqp#addresses)
+
+For both V0 and V1, exercise the same fan-out case directly and through
+RabbitMQ. Activate A and B on one session with filter `prices.*`, then
+publish `prices.IBM` and `prices.AAPL`. Verify A and B each receive both
+updates. Close A, publish another matching update, and verify B receives it.
+Keep the feed connection active, close B, and publish again. Verify the
+feed still carries the update while the receiving program invokes zero
+subscription callbacks.
 
 For reliable publishing, V0 supports the RabbitMQ publisher-confirm extension.
 If a connection fails before the confirm arrives, the peer may already
@@ -150,5 +187,5 @@ can create a duplicate. [RabbitMQ reliability guide](https://www.rabbitmq.com/do
 On V1 reconnect, the endpoint establishes a new session and attaches a fresh
 AMQP link. RabbitMQ omits link and delivery resumption, so a retry of an
 unresolved transfer starts a new delivery and can also create a duplicate.
-The common publish contract must allow this ambiguity.
+If acceptance remains uncertain, report `Unknown` to the application.
 [RabbitMQ AMQP 1.0 limitations](https://www.rabbitmq.com/docs/amqp#limitations)

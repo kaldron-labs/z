@@ -238,6 +238,13 @@ Select a separate Clang release directory using `zconfig.sh --compiler clang`.
 Compare timings from matching release builds. Veth measurements describe
 the software fixture. Use physical NICs for hardware comparisons.
 
+## OpenPGM multicast tests
+
+The Linux messaging fixture uses UDP-encapsulated multicast and a standalone
+OpenPGM peer to check interoperability, repair and interruption. See the
+[OpenPGM integration fixture](../zmq_pgm/itest/README.md) for interface
+selection and the loss fixture.
+
 ## Logs and cleanup
 
 Make and CTest default `Z_LOGDIR` to the checkout's top-level `logs/`
@@ -274,6 +281,8 @@ directory; tests which do not open a listening socket do not consume a port.
 | `zws/test` | 20800-20899 |
 | `zhttp/itest` | 20900-20999 |
 | `zmcp/itest` | 21000-21099 |
+| `zmq_pgm/test` | 21100-21199 |
+| `zmq_pgm/itest` | 21200-21299 |
 
 Subsidiary allocations within those blocks are:
 
@@ -314,3 +323,5 @@ Subsidiary allocations within those blocks are:
 | `zhttp/itest` | darkhttpd compatibility | 20920-20921 |
 | `zmcp/itest` | plain and legacy HTTP | 21000-21002 |
 | `zmcp/itest` | secure H1/H2/H3 | 21010-21012 |
+| `zmq_pgm/test` | `ZmqPGMTest` | 21100-21101 |
+| `zmq_pgm/itest` | `zmqpgmitest` and `openpgmpeer` | 21200-21201 |

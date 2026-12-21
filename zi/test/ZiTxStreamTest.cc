@@ -86,6 +86,31 @@ struct TestTxStream : public ZiVTxStream {
   }
 };
 
+void testWhole()
+{
+  ZuTestScope(testWhole);
+  StreamHarness h;
+  unsigned commits = 0;
+  auto open = [&h, &commits] {
+    return ZiVTxStream{4, 0, 0,
+      {&h, ZmFnPtr<&StreamHarness::alloc>{}},
+      [&commits](ZmRef<ZiIOBuf> buf, Zi::SendFlags::T flags) {
+	if (buf && (flags & Zi::SendFlags::Flush())) ++commits;
+	return true;
+      }, true};
+  };
+  auto stream = open();
+  stream << "abcde" << BigPrint{5};
+  ZuCheck(stream.failed() && !stream.flush() && !commits);
+  auto other = open();
+  other << "abcde";
+  other = open();
+  ZuCheck(!commits);
+  other << "moved";
+  auto moved = ZuMv(other);
+  ZuCheck(moved.flush() && commits == 1);
+}
+
 void testCapturedSend()
 {
   ZuTestScope(testCapturedSend);
@@ -514,6 +539,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testCapturedSend);
+  ZuTestCall(testWhole);
   ZuTestCall(testSplitAndFlush);
   ZuTestCall(testAdoptedBuffers);
   ZuTestCall(testPrimitiveAppend);

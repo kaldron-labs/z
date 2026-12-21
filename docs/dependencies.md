@@ -437,3 +437,11 @@ Fresh syntax projections are reused across CLI processes. Run
 `scripts/zverify --clean` (Windows: `scripts/zverify.ps1 --clean`) to
 remove logs. To reset the syntax cache, remove `.zverify/tree-sitter/`
 from the input checkout.
+
+## Linux messaging
+
+The standalone `mq` component needs only Zi. For `mq_pgm` install Autoconf,
+Automake, Libtool, GNU Make, Perl and pkg-config, then run
+`git submodule update --init -- zmq_pgm/ext/openpgm`. The backend builds
+steve-o/openpgm release-5-3-128 at
+`cd3456a5c437bb542d9af2a37778ec7941dc05a5` privately with the selected C compiler.
