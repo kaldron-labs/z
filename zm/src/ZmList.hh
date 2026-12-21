@@ -259,6 +259,9 @@ public:
     Iter(List &list) : Base{list} { list.iterBegin(*this); }
     ~Iter() { m_list.iterEnd(); }
 
+    void push(List &&list) {
+      m_list.pushIterateList(*this, ZuMv(list));
+    }
     template <typename P>
     NodeRef push(P &&data) {
       return m_list.pushIterate(*this, ZuFwd<P>(data));
@@ -271,6 +274,9 @@ public:
       m_list.pushIterateNode(*this, node);
     }
 
+    void unshift(List &&list) {
+      m_list.unshiftIterateList(*this, ZuMv(list));
+    }
     template <typename P>
     NodeRef unshift(P &&data) {
       return m_list.unshiftIterate(*this, ZuFwd<P>(data));
@@ -311,53 +317,56 @@ public:
   ZmList(const ZmList &) = delete;
   ZmList &operator =(const ZmList &) = delete;
 
+private:
+  struct Chain {
+    Node	*head;
+    Node	*tail;
+    unsigned	count;
+  };
+
+  Chain detach() {
+    Guard guard(m_lock);
+    Chain chain{m_head, m_tail, m_count};
+    m_head = m_tail = nullptr;
+    m_count = 0;
+    return chain;
+  }
+
+  // The caller holds the destination lock and supplies a non-empty chain.
+  void splice_(Node *before, Node *after, Chain chain) {
+    prev(chain.head, before);
+    next(chain.tail, after);
+    if (before)
+      next(before, chain.head);
+    else
+      m_head = chain.head;
+    if (after)
+      prev(after, chain.tail);
+    else
+      m_tail = chain.tail;
+    m_count += chain.count;
+  }
+
+public:
   ZmList(ZmList &&list) noexcept {
-    Guard guard(list.m_lock);
-    m_head = list.m_head, m_tail = list.m_tail;
-    m_count = list.m_count;
-    list.m_head = list.m_tail = nullptr;
-    list.m_count = 0;
+    auto chain = list.detach();
+    m_head = chain.head, m_tail = chain.tail;
+    m_count = chain.count;
   }
   ZmList &operator =(ZmList &&list) noexcept {
-    unsigned count;
-    Node *head, *tail;
-    {
-      Guard guard(list.m_lock);
-      head = list.m_head, tail = list.m_tail;
-      count = list.m_count;
-      list.m_head = list.m_tail = nullptr;
-      list.m_count = 0;
-    }
-    {
-      Guard guard(m_lock);
-      clean_();
-      m_head = head, m_tail = tail;
-      m_count = count;
-    }
+    auto chain = list.detach();
+    Guard guard(m_lock);
+    clean_();
+    m_head = chain.head, m_tail = chain.tail;
+    m_count = chain.count;
     return *this;
   }
   ZmList &operator +=(ZmList &&list) {
-    unsigned count;
-    Node *head, *tail;
-    {
-      Guard guard(list.m_lock);
-      head = list.m_head, tail = list.m_tail;
-      count = list.m_count;
-      list.m_head = list.m_tail = nullptr;
-      list.m_count = 0;
-    }
-    if (head) {
-      Guard guard(m_lock);
-      if (m_tail) {
-	next(m_tail, head);
-	prev(head, m_tail);
-	m_tail = tail;
-	m_count += count;
-      } else {
-	m_head = head, m_tail = tail;
-	m_count = count;
-      }
-    }
+    push(ZuMv(list));
+    return *this;
+  }
+  ZmList &operator -=(ZmList &&list) {
+    unshift(ZuMv(list));
     return *this;
   }
 
@@ -530,7 +539,14 @@ private:
   }
 
 public:
-  template <typename P>
+  void push(ZmList &&list) {
+    if (this == &list) return;
+    auto chain = list.detach();
+    if (!chain.head) return;
+    Guard guard(m_lock);
+    splice_(m_tail, nullptr, chain);
+  }
+  template <typename P, ZuIfT<!ZuIsSame<P, Impl>{}, int> = 0>
   NodeRef push(P &&data) {
     NodeRef node = new Node{ZuFwd<P>(data)};
     pushNode(node);
@@ -608,7 +624,14 @@ public:
   Key rpopKey() { return keyMv(rpop()); }
   Val rpopVal() { return valMv(rpop()); }
 
-  template <typename P>
+  void unshift(ZmList &&list) {
+    if (this == &list) return;
+    auto chain = list.detach();
+    if (!chain.head) return;
+    Guard guard(m_lock);
+    splice_(nullptr, m_head, chain);
+  }
+  template <typename P, ZuIfT<!ZuIsSame<P, Impl>{}, int> = 0>
   NodeRef unshift(P &&data) {
     NodeRef node = new Node{ZuFwd<P>(data)};
     unshiftNode(node);
@@ -724,6 +747,14 @@ protected:
     pushIterateNode(iter, new Node{ZuFwd<P>(data)});
   }
   template <typename I>
+  void pushIterateList(I &iter, ZmList &&list) {
+    if (this == &list) return;
+    auto chain = list.detach();
+    if (!chain.head) return;
+    Node *node = iter.m_node;
+    splice_(node ? node : m_tail, node ? next(node) : nullptr, chain);
+  }
+  template <typename I>
   void pushIterateNode(I &iter, Node *node) {
     Node *prevNode = iter.m_node;
 
@@ -745,6 +776,14 @@ protected:
   template <typename I, typename P>
   NodeRef unshiftIterate(I &iter, P &&data) {
     unshiftIterateNode(iter, new Node{ZuFwd<P>(data)});
+  }
+  template <typename I>
+  void unshiftIterateList(I &iter, ZmList &&list) {
+    if (this == &list) return;
+    auto chain = list.detach();
+    if (!chain.head) return;
+    Node *node = iter.m_node;
+    splice_(node ? prev(node) : nullptr, node ? node : m_head, chain);
   }
   template <typename I>
   void unshiftIterateNode(I &iter, Node *node) {

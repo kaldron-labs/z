@@ -31,3 +31,4 @@
 - [028 · timeout teardown](028_timeout_teardown/index.md) · 2026-12-06
 - [029 · scoped callback-borrow suppressions](029_scoped_callback_borrows/index.md) · 2026-12-06
 - [030 · enforce template constraints](030_enforce_template_constraints/index.md) · 2026-12-06
+- [031 · list joins](031_list_join/index.md) · 2026-12-21

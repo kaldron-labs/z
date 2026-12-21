@@ -14,6 +14,7 @@
 #include <zof/ZmHash.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmList.hh>
+#include <zof/ZmLock.hh>
 #include <zof/ZmAtomic.hh>
 
 using namespace ZuTestUtil;
@@ -99,10 +100,82 @@ struct O : public ZmObject {
 #endif
 };
 
+ZmListDerive(JoinList, unsigned, ZmListLock<ZmLock>);
+
+static void testJoin()
+{
+  ZuTestScope(testJoin);
+  {
+    ZmList<unsigned> a, b;
+    b.push(1U);
+    a.unshift(ZuMv(b));
+    b += ZuMv(a);
+    ZuCHECK(a.empty() && b.head() == 1 && b.tail() == 1,
+      "prepend to an empty list and append with +=");
+    a.push(2U);
+    a.push(3U);
+    auto &result = (b -= ZuMv(a));
+    ZuCHECK(&result == &b && a.empty() && !a.headPtr() && !a.tailPtr(),
+      "-= returns the destination and drains the source");
+    ZuCHECK(b.count_() == 3 && b.shiftVal() == 2 && b.shiftVal() == 3 &&
+      b.shiftVal() == 1, "-= prepends the source in order");
+  }
+  JoinList list, src;
+  auto drained = [&src] {
+    return src.empty() && !src.headPtr() && !src.tailPtr();
+  };
+  src.push(3U);
+  src.push(6U);
+  auto first = src.headPtr(), last = src.tailPtr();
+  list.push(ZuMv(src));
+  ZuCHECK(drained() && list.headPtr() == first && list.tailPtr() == last,
+    "push transfers both endpoints to an empty list");
+  src.push(1U);
+  src.push(2U);
+  list.unshift(ZuMv(src));
+  ZuCHECK(drained() && list.head() == 1 && list.tailPtr() == last,
+    "unshift prepends the reused source");
+  src.push(7U);
+  list.push(ZuMv(src));
+  list.unshift(ZuMv(src));
+  ZuCHECK(drained() && list.count_() == 5 && list.tail() == 7,
+    "append a singleton and prepend an empty list");
+  {
+    auto iter = list.iter();
+    src.push(8U);
+    iter.push(ZuMv(src));
+    ZuCHECK(drained(), "iterator append drains the source");
+    src.push(0U);
+    iter.unshift(ZuMv(src));
+    ZuCHECK(drained() && iter.key() == 0 && iter.key() == 1,
+      "before iteration push appends and unshift prepends");
+    ZuCHECK(iter.key() == 2 && iter() == first, "cursor reaches original node");
+    src.push(4U);
+    src.push(5U);
+    iter.push(ZuMv(src));
+    ZuCHECK(drained() && iter.key() == 4 && iter.key() == 5 && iter() == last,
+      "iteration visits the inserted chain then resumes");
+    src.push(9U);
+    src.push(10U);
+    iter.unshift(ZuMv(src));
+    ZuCHECK(drained() && iter.count() == 11 && iter.key() == 7,
+      "unshift leaves the cursor on the original node");
+    iter.push(ZuMv(src));
+    iter.unshift(ZuMv(list));
+    ZuCHECK(iter.key() == 8 && !iter(), "empty and self joins preserve iteration");
+  }
+  static constexpr unsigned order[] = {0, 1, 2, 3, 4, 5, 9, 10, 6, 7, 8};
+  unsigned i = sizeof(order) / sizeof(*order);
+  while (i && list.popVal() == order[i - 1]) --i;
+  ZuCHECK(!i, "reverse links across joins");
+  ZuCHECK(list.empty() && !list.headPtr() && !list.tailPtr(), "all nodes removed");
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(testJoin);
   {
     unsigned destroyed = 0;
     {
