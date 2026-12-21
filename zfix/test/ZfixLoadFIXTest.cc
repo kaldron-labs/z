@@ -16,10 +16,10 @@ static void order(unsigned parties, unsigned subs, unsigned text) {
     ZuDateTime{Zm::now()});
   auto wire = frame<NewOrder>(o); auto parsed = Zfix::Fmt::frame(wire);
   ZuCheck(parsed.state == Zfix::Fmt::FrameState::Complete);
-  Zfix::RxMsg input; input.frame = parsed.view;
+  Zfix::RxMsg input; input = parsed;
   ZuCheck(!Zfix::catalogSession<Dictionary>(input));
   unsigned calls = 0;
-  auto error = Zfix::dispatch<Dictionary>(parsed.view,
+  auto error = Zfix::dispatch<Dictionary>(parsed,
     [&o, &calls, &input, parties, subs](auto *entry, const auto &value) -> Zfix::Fmt::Error {
       using E = ZuDecay<decltype(*entry)>;
       if constexpr (ZuIsSame<E, NewOrder>{}) {
@@ -40,7 +40,7 @@ static void reports() {
   Model model{{0, 0, 20}}; const auto &o = model.next(1001, ZuDateTime{Zm::now()});
   auto ack = report(o, 17, "0"), fill = report(o, 18, "F");
   auto a = frame<Ack>(ack), f = frame<Fill>(fill);
-  Zfix::Fmt::MessageHandler<Report> ad{Zfix::Fmt::frame(a).view}, fd{Zfix::Fmt::frame(f).view};
+  Zfix::Fmt::MessageHandler<Report> ad{Zfix::Fmt::frame(a)}, fd{Zfix::Fmt::frame(f)};
   auto av = ad.ctor(), fv = fd.ctor();
   ZuCheck(ad.valid() && fd.valid() && matches(av, o) && matches(fv, o));
   ZuCheck(av.exec == 17 && fv.exec == 18);
@@ -52,8 +52,8 @@ static void changes() {
   Cancel cancel{1001, o.key, "ZFIX", "1", o.time, o.qty};
   Replace replace{Order{o}, 1001};
   auto c = frame<CancelOrder>(cancel), g = frame<ReplaceOrder>(replace);
-  Zfix::Fmt::MessageHandler<Cancel> cd{Zfix::Fmt::frame(c).view};
-  Zfix::Fmt::MessageHandler<Replace> gd{Zfix::Fmt::frame(g).view};
+  Zfix::Fmt::MessageHandler<Cancel> cd{Zfix::Fmt::frame(c)};
+  Zfix::Fmt::MessageHandler<Replace> gd{Zfix::Fmt::frame(g)};
   auto cv = cd.ctor(); auto gv = gd.ctor();
   ZuCheck(cd.valid() && gd.valid() && cv.key == 1002 && cv.original == 1001 &&
     gv.original == 1001 && gv.order.key == 1002 && gv.order.price == o.price);
@@ -61,9 +61,9 @@ static void changes() {
   auto replaced = report(o, 22, "5", 1001, 1001);
   auto filled = report(o, 23, "F", 1001, 1001);
   auto cw = frame<Canceled>(canceled), rw = frame<Replaced>(replaced), fw = frame<Fill>(filled);
-  Zfix::Fmt::MessageHandler<Report> cr{Zfix::Fmt::frame(cw).view};
-  Zfix::Fmt::MessageHandler<Report> rr{Zfix::Fmt::frame(rw).view};
-  Zfix::Fmt::MessageHandler<Report> fr{Zfix::Fmt::frame(fw).view};
+  Zfix::Fmt::MessageHandler<Report> cr{Zfix::Fmt::frame(cw)};
+  Zfix::Fmt::MessageHandler<Report> rr{Zfix::Fmt::frame(rw)};
+  Zfix::Fmt::MessageHandler<Report> fr{Zfix::Fmt::frame(fw)};
   auto a = cr.ctor(), b = rr.ctor(), d = fr.ctor();
   ZuCheck(cr.valid() && rr.valid() && fr.valid() && matches(a, o) && matches(b, o) &&
     matches(d, o) && a.original == 1001 && b.original == 1001 && d.original == 1001 &&
@@ -75,14 +75,14 @@ static void scalarReport() {
   Model model{{}}; const auto &o = model.next(1001, ZuDateTime{Zm::now()});
   auto wire = frame<Ack>(report(o, 17, "0"));
   auto parsed = Zfix::Fmt::frame(wire);
-  Zfix::RxMsg input; input.frame = parsed.view;
+  Zfix::RxMsg input; input = parsed;
   ZuCheck(parsed.state == Zfix::Fmt::FrameState::Complete &&
     !Zfix::catalogSession<Dictionary>(input));
   unsigned offset = input.sessionBytes, previous = 0, count = 0;
   bool ordered = true, original = false;
-  while (offset < parsed.view.content.length()) {
+  while (offset < parsed.content.length()) {
     Zfix::Fmt::Token token;
-    if (Zfix::Fmt::scan(parsed.view.content, offset, token)) {
+    if (Zfix::Fmt::scan(parsed.content, offset, token)) {
       ordered = false; break;
     }
     ordered &= token.tag > previous;
@@ -90,7 +90,7 @@ static void scalarReport() {
     previous = token.tag; offset = token.next; ++count;
   }
   ZuCheck(ordered && !original && count == 15);
-  Zfix::Fmt::MessageHandler<Report> handler{parsed.view};
+  Zfix::Fmt::MessageHandler<Report> handler{parsed};
   auto value = handler.ctor();
   ZuCheck(handler.valid() && !value.original && !value.avg && !value.cum &&
     !value.lastQty && !value.lastPx && matches(value, o));
@@ -113,7 +113,7 @@ static void absentOriginal() {
   field(38, o.qty); field(44, o.price); field(151, o.qty); field(14, 0);
   field(6, 0); field(32, 0); field(31, 0);
   auto wire = writer.finish(); ZuCheck(!wire.error && wire.data.length());
-  Zfix::Fmt::MessageHandler<Report> handler{Zfix::Fmt::frame(wire.data).view};
+  Zfix::Fmt::MessageHandler<Report> handler{Zfix::Fmt::frame(wire.data)};
   auto r = handler.ctor();
   ZuCheck(handler.valid() && !r.original && r.key == o.key && matches(r, o));
   Calls calls{1}; ZuCheck(calls.add(o, 100, 100));

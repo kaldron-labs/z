@@ -71,7 +71,7 @@ static void unmodelled() {
   unsigned called = 0;
   if (wire) {
     auto parsed = frame(wire->cspan());
-    error = dispatch<MTList<Selected<9000, "A">>>(parsed.view,
+    error = dispatch<MTList<Selected<9000, "A">>>(parsed,
       [&called](auto *, const Order &o) -> Error {
 	++called; ZuCheck(o.id == "id"); return {};
       });
@@ -106,7 +106,7 @@ static void negative() {
   if (!wire) return;
   auto parsed = frame(wire->cspan());
   unsigned called = 0;
-  error = dispatch<MTList<Selected<-9000, "A">>>(parsed.view,
+  error = dispatch<MTList<Selected<-9000, "A">>>(parsed,
     [&called](auto *, const Order &o) -> Error {
       ++called; ZuCheck(o.id == "id"); return {};
     });
@@ -119,7 +119,7 @@ static void negative() {
   ZuCheck(wire && !error);
   if (!wire) return;
   parsed = frame(wire->cspan());
-  error = dispatch<MTList<SignedEntry>>(parsed.view,
+  error = dispatch<MTList<SignedEntry>>(parsed,
     [&called](auto *, const SignedOrder &o) -> Error {
       ++called; ZuCheck(o.kind == "A"); return {};
     });
@@ -214,12 +214,12 @@ static void binaryUnmodelled()
   if (!wire) return;
   unsigned called = 0;
   auto parsed = frame(wire->cspan());
-  error = dispatch<MTList<BinarySelected>>(parsed.view,
+  error = dispatch<MTList<BinarySelected>>(parsed,
     [&called, &parsed, payloadBytes = (sizeof(Payload) - 1)](
 	auto *, const BinaryOrder &value) -> Error {
       ++called; ZuCheck(value.id == "id" && value.data.length() == payloadBytes);
       ZuCheck(value.data.data() == reinterpret_cast<const uint8_t *>(
-	parsed.view.content.data() + unsigned(parsed.view.content.find("213=")) + 4));
+	parsed.content.data() + unsigned(parsed.content.find("213=")) + 4));
       return {};
     });
   ZuCheck(!error && called == 1);
@@ -260,9 +260,9 @@ static void binaryPairKeys()
   if (!raw) return;
   FieldPos selector;
   auto parsed = frame(raw->frame()->cspan());
-  ZuCheck(!inspect<BinaryOrder>(parsed.view.content, 213, selector));
-  ZuCheck(selector.length == 4 && parsed.view.content[selector.offset] == 'A' &&
-    parsed.view.content[selector.offset + 2] == '\0');
+  ZuCheck(!inspect<BinaryOrder>(parsed.content, 213, selector));
+  ZuCheck(selector.length == 4 && parsed.content[selector.offset] == 'A' &&
+    parsed.content[selector.offset + 2] == '\0');
   object.data = ZuBSpan{OtherData};
   auto invalid = TxBody::encode<PayloadSelected>(ZfixTest::sampleBodyAllocator(), object, 1,
       error);

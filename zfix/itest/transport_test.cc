@@ -103,21 +103,21 @@ static ZmRef<ZiIOBuf> makePacket(unsigned payload) {
 static bool checkPacket(const ZiIOBuf &buffer, unsigned expected, Payload &object) {
   auto parsed = Zfix::Fmt::frame(buffer.cspan());
   if (parsed.state != Zfix::Fmt::FrameState::Complete ||
-      Zfix::Fmt::load(object, parsed.view.content)) return false;
+      Zfix::Fmt::load(object, parsed.content)) return false;
   if (!expected) return object.text == ZuBSpan{"ABCD"} && !object.bytes.length();
   if (object.bytes.length() != expected || object.signature.length() != Ztls::HMAC<>::Size)
     return false;
   Zfix::Fmt::FieldPos data, signature, length;
-  if (Zfix::Fmt::inspect<Payload>(parsed.view.content, 213, data) ||
-      Zfix::Fmt::inspect<Payload>(parsed.view.content, 89, signature) ||
-      Zfix::Fmt::inspect<Payload>(parsed.view.content, 93, length) ||
+  if (Zfix::Fmt::inspect<Payload>(parsed.content, 213, data) ||
+      Zfix::Fmt::inspect<Payload>(parsed.content, 89, signature) ||
+      Zfix::Fmt::inspect<Payload>(parsed.content, 93, length) ||
       data.offset == UINT_MAX || signature.offset == UINT_MAX || length.offset == UINT_MAX)
     return false;
-  if (object.bytes.data() != reinterpret_cast<const uint8_t *>(parsed.view.content.data() +
+  if (object.bytes.data() != reinterpret_cast<const uint8_t *>(parsed.content.data() +
         data.offset) || object.signature.data() != reinterpret_cast<const uint8_t *>(
-        parsed.view.content.data() + signature.offset)) return false;
-  auto first = parsed.view.msgType.data() - 3; // fixed 35=
-  auto last = parsed.view.content.data() + length.offset - 3; // application 93=
+        parsed.content.data() + signature.offset)) return false;
+  auto first = parsed.msgType.data() - 3; // fixed 35=
+  auto last = parsed.content.data() + length.offset - 3; // application 93=
   Ztls::HMAC<> mac;
   mac.start(ZuBSpan{"transport test"});
   mac.update(ZuBSpan{ZuCSpan{first, uint64_t(last - first)}});
@@ -209,7 +209,7 @@ struct Output : public Zfix::WireTx<Output<Link>> {
   }
 
   void send_(ZmRef<ZiIOBuf> packet) {
-    auto view = Zfix::Fmt::frame(ZuCSpan{packet->cspan()}).view;
+    auto view = Zfix::Fmt::frame(ZuCSpan{packet->cspan()});
     Zfix::Fmt::Error error;
     Payload object;
     error = Zfix::Fmt::load(object, view.content);

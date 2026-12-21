@@ -50,10 +50,10 @@ template <typename E = Entry> static RequestContext make(ZuCSpan &id) {
   if (parsed.state != Fmt::FrameState::Complete) return {};
   ZmRef<RxQueue::Node> message = new RxQueue::Node;
   auto &data = message->data();
-  data.buffer = ZuMv(buffer); data.frame = parsed.view;
+  data.buffer = ZuMv(buffer); data = parsed;
   data.connection = 7; data.epoch = 3; data.received = ZuTime{123}; data.utc = stamp;
   if (catalogSession<MTList<E>>(data)) return {};
-  Fmt::MessageHandler<Order> input{data.frame}; auto object = input.ctor();
+  Fmt::MessageHandler<Order> input{data}; auto object = input.ctor();
   if (!input.valid()) return {};
   id = object.id;
   return {static_cast<E *>(nullptr), uint128_t{1234}, ZmRef<const RxQueue::Node>{ZuMv(message)}};
@@ -192,22 +192,22 @@ static void binaryRetention()
   if (!buffer) return;
   auto parsed = Fmt::frame(buffer->cspan());
   ZuCheck(parsed.state == Fmt::FrameState::Complete);
-  auto original = parsed.view.wire.data();
+  auto original = parsed.wire.data();
   ZmRef<RxQueue::Node> message = new RxQueue::Node;
   auto &data = message->data();
-  data.buffer = buffer; data.frame = parsed.view;
+  data.buffer = buffer; data = parsed;
   data.epoch = 3; data.connection = 7; data.received = ZuTime{123};
   data.utc = {ZuDateTimeScan::FIX{}, "20261027-12:34:56"};
   ZuCheck(!catalogSession<MTList<BinaryEntry>>(data));
   ZuCheck(data.seqNo == 9 && data.sender == "PEER" && data.target == "LOCAL");
   Fmt::FieldPos xml, replay, signature;
-  ZuCheck(!Fmt::inspect<BinaryRequest>(data.frame.content, 213, xml));
-  ZuCheck(!Fmt::inspect<BinaryRequest>(data.frame.content, 96, replay));
-  ZuCheck(!Fmt::inspect<BinaryRequest>(data.frame.content, 89, signature));
-  unsigned base = data.frame.content.data() - original;
+  ZuCheck(!Fmt::inspect<BinaryRequest>(data.content, 213, xml));
+  ZuCheck(!Fmt::inspect<BinaryRequest>(data.content, 96, replay));
+  ZuCheck(!Fmt::inspect<BinaryRequest>(data.content, 89, signature));
+  unsigned base = data.content.data() - original;
   BinaryRequest borrowed;
   RequestContext context;
-  error = dispatch<MTList<BinaryEntry>>(data.frame,
+  error = dispatch<MTList<BinaryEntry>>(data,
     [&borrowed, &context, &message](auto *type, const BinaryRequest &object) -> Fmt::Error {
       borrowed = object;
       context = RequestContext{type, uint128_t{1234}, ZmRef<const RxQueue::Node>{message}};

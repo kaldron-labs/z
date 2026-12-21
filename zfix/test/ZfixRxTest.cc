@@ -56,7 +56,7 @@ static ZmRef<RxQueue::Node> rawFrame(ZuCSpan content)
   ZmAssert(parsed.state == Fmt::FrameState::Complete);
   ZmRef<RxQueue::Node> result = new RxQueue::Node;
   result->data().buffer = ZuMv(buffer);
-  result->data().frame = parsed.view;
+  result->data() = parsed;
   return result;
 }
 
@@ -90,7 +90,7 @@ static ZmRef<RxQueue::Node> frame(uint64_t seqNo, ZuCSpan type, ZuCSpan body,
   ZmAssert(parsed.state == Fmt::FrameState::Complete);
   ZmRef<RxQueue::Node> result = new RxQueue::Node;
   result->data().buffer = ZuMv(buffer);
-  result->data().frame = parsed.view;
+  result->data() = parsed;
   return result;
 }
 
@@ -143,7 +143,7 @@ struct Receiver : public Rx<Receiver> {
       changeBeforeEvent &= changes.length() && changes[changes.length() - 1].change == e.change;
     events.push(e);
     if (e.actions & A::Admission) admission = e.ticket;
-    if ((e.actions & A::Observe) && msg && msg->data().frame.msgType == "5") ++logouts;
+    if ((e.actions & A::Observe) && msg && msg->data().msgType == "5") ++logouts;
     if (e.actions & A::RequestGap) outputOrder.push(2);
     if (e.actions & A::Echo) {
       ++echoed;
@@ -171,8 +171,8 @@ struct Receiver : public Rx<Receiver> {
   }
 
   Fmt::Error businessRx(Msg *msg, Fmt::Limits limits) {
-    if (msg->data().frame.msgType != "D") return {Fmt::ErrorCode::Unresolved, 35};
-    Fmt::MessageHandler<Order> h{msg->data().frame, limits};
+    if (msg->data().msgType != "D") return {Fmt::ErrorCode::Unresolved, 35};
+    Fmt::MessageHandler<Order> h{msg->data(), limits};
     if (!h.valid()) return h.error();
     auto order = h.ctor();
     if (!h.valid()) return h.error();

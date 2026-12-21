@@ -426,7 +426,7 @@ public:
     ZmAssert(app()->rxInvoked());
     if (!m_live || m_adminFailed) return -1;
     if (m_pending) return 0;
-    ZmRef<ZiIOBuf> bytes; Fmt::FrameView frame;
+    ZmRef<ZiIOBuf> bytes; Fmt::FrameResult frame;
     auto alloc = [this] { return impl()->fixAllocRx(); };
     int n = m_framer.next_(stream, alloc, bytes, &frame);
     if (n < 0) {
@@ -437,14 +437,14 @@ public:
     m_pending = new Msg;
     m_pending->data().charge = rxMemory(*bytes) + ZmHeapAllocSize<sizeof(Msg)>{};
     m_pending->data().nativeMemory = true;
-    m_pending->data().buffer = ZuMv(bytes); m_pending->data().frame = frame;
+    m_pending->data().buffer = ZuMv(bytes); m_pending->data() = frame;
     auto retained = m_traceRx.enabled_() ? m_pending : ZmRef<Msg>{};
     TxContext context{m_rx.session_().epoch_(), m_rx.session_().connection_(), 0};
     receive_();
     if (retained) {
       context.seqNo = retained->data().seqNo;
       m_traceRx.allocator(app()->fixTraceAllocator());
-      auto entry = m_traceRx.capture_(retained->data().frame, context,
+      auto entry = m_traceRx.capture_(retained->data(), context,
 	traceField_, impl());
       if (entry) impl()->fixTraceRx(ZuMv(entry));
     }
@@ -706,7 +706,7 @@ public:
 
   Fmt::Error fixBusinessRx(Msg *message, Fmt::Limits limits) {
     ZmAssert(app()->rxInvoked());
-    return dispatch<typename Impl::MessageCatalog>(message->data().frame,
+    return dispatch<typename Impl::MessageCatalog>(message->data(),
       [this, message]<typename Entry>(Entry *type, const typename Entry::Object &object) {
 	RequestContext context{type, m_rx.session_().instance_(), ZmRef<const Msg>{message}};
 	return Context_::Receive<Impl, Entry>::call(impl(), type, object, context);

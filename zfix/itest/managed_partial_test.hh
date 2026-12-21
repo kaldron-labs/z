@@ -272,8 +272,8 @@ static bool partialLogon(int fd)
   for (;;) {
     auto r = Fmt::frame(input->cspan());
     if (r.state == Fmt::FrameState::Complete) {
-      RxMsg msg; msg.frame = r.view;
-      return !readSession(msg) && msg.seqNo == 1 && r.view.msgType == "A";
+      RxMsg msg; msg = r;
+      return !readSession(msg) && msg.seqNo == 1 && r.msgType == "A";
     }
     if (r.state != Fmt::FrameState::Incomplete || input->length == input->size) return false;
     pollfd p{fd, POLLIN, 0};

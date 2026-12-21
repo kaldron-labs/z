@@ -25,20 +25,20 @@ namespace FrameState {
   enum { Incomplete, Complete, Error };
 }
 
-struct FrameView {
+struct FrameResult {
+  unsigned	state = FrameState::Incomplete;
+  unsigned	consumed = 0;
+  unsigned	expected = 0;
   ZuCSpan	wire;
   ZuCSpan	beginString;
   ZuCSpan	msgType;
   // Bytes after MsgType and before CheckSum; includes remaining header fields.
   ZuCSpan	content;
-};
-
-struct FrameResult {
-  unsigned	state = FrameState::Incomplete;
-  unsigned	consumed = 0;
-  unsigned	expected = 0;
-  FrameView	view;
   Error		error;
+
+  unsigned contentOffset() const {
+    return content.data() ? unsigned(content.data() - wire.data()) : 0;
+  }
 };
 
 // Stateless incremental inspection: append to caller-owned bounded storage and
@@ -53,11 +53,12 @@ template <typename O, typename Facet = ZuFacet::FIX> class IndexedMessage :
     public Indexed<O, Facet> {
   using Base = Indexed<O, Facet>;
 public:
-  explicit IndexedMessage(const FrameView &frame, Limits limits = {}) :
-    Base{frame.content, limits}, m_frame{frame}, m_limits{limits}, m_offset{frame.content.data() ?
-      unsigned(frame.content.data() - frame.wire.data()) : 0} { }
+  explicit IndexedMessage(const FrameResult &frame, Limits limits = {}) :
+    IndexedMessage{frame.content, frame.contentOffset(), limits} { }
+  IndexedMessage(ZuCSpan content, unsigned offset, Limits limits) :
+    Base{content, limits}, m_content{content}, m_limits{limits}, m_offset{offset} { }
   template <int32_t Tag> O selected(FieldPos &selector) {
-    Read input{m_frame.content, m_limits, m_selectedError};
+    Read input{m_content, m_limits, m_selectedError};
     input.selectTag = Tag;
     unsigned offset = 0;
     Scope scope{nullptr, scopeContains<O, Facet, Tag>, 0, 0};
@@ -72,28 +73,28 @@ public:
     return e;
   }
 private:
-  FrameView m_frame;
-  Limits m_limits;
-  Error m_selectedError;
-  unsigned m_offset;
+  ZuCSpan	m_content;
+  Limits	m_limits;
+  Error		m_selectedError;
+  unsigned	m_offset;
 };
 
 template <typename O, typename Facet> class LiveMessage {
 public:
-  explicit LiveMessage(const FrameView &frame, Limits limits = {}) :
-    m_frame{frame}, m_limits{limits} {
+  explicit LiveMessage(const FrameResult &frame, Limits limits = {}) :
+    m_content{frame.content}, m_limits{limits}, m_offset{frame.contentOffset()} {
     if (frame.wire.length() > limits.frameBytes) m_error = {ErrorCode::Size};
   }
   bool valid() const { return !m_error; }
   Error error() const { return m_error; }
   template <typename F> ZuCSpan raw() {
     if (m_error) return {};
-    IndexedMessage<O, Facet> h{m_frame, m_limits};
+    IndexedMessage<O, Facet> h{m_content, m_offset, m_limits};
     auto value = h.template raw<F>(); m_error = h.error(); return value;
   }
   template <typename ...Args> O ctor(Args &&...args) {
     if constexpr (sizeof...(Args)) {
-      IndexedMessage<O, Facet> h{m_frame, m_limits};
+      IndexedMessage<O, Facet> h{m_content, m_offset, m_limits};
       auto o = h.ctor(ZuFwd<Args>(args)...); m_error = h.error(); return o;
     } else {
       O o{}; load_<ZfFieldFilter::Init>(o); return o;
@@ -105,7 +106,7 @@ public:
   template <typename ...Args> O *alloc(Args &&...args) {
     if (m_error) return nullptr;
     if constexpr (sizeof...(Args)) {
-      IndexedMessage<O, Facet> h{m_frame, m_limits};
+      IndexedMessage<O, Facet> h{m_content, m_offset, m_limits};
       auto o = h.alloc(ZuFwd<Args>(args)...); m_error = h.error(); return o;
     } else {
       O *o = new O{};
@@ -116,7 +117,7 @@ public:
   template <typename ...Args> bool new_(void *ptr, Args &&...args) {
     if (m_error) return false;
     if constexpr (sizeof...(Args)) {
-      IndexedMessage<O, Facet> h{m_frame, m_limits};
+      IndexedMessage<O, Facet> h{m_content, m_offset, m_limits};
       bool result = h.new_(ptr, ZuFwd<Args>(args)...); m_error = h.error(); return result;
     } else {
       auto o = new (ptr) O{};
@@ -131,14 +132,15 @@ private:
   bool load_(O &o, FieldPos *selector = nullptr) {
     if (m_error) return false;
     Error error;
-    read<O, Facet, Filter, SelectTag>(o, m_frame.content, error, m_limits, 0, selector);
+    read<O, Facet, Filter, SelectTag>(o, m_content, error, m_limits, 0, selector);
     if (error && error.code != ErrorCode::Required)
-      error.offset += unsigned(m_frame.content.data() - m_frame.wire.data());
+      error.offset += m_offset;
     m_error = error; return !error;
   }
-  FrameView m_frame;
-  Limits m_limits;
-  Error m_error;
+  ZuCSpan	m_content;
+  Limits	m_limits;
+  unsigned	m_offset;
+  Error		m_error;
 };
 
 template <typename O, typename Facet = ZuFacet::FIX> class MessageHandler :

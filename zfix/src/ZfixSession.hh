@@ -207,7 +207,7 @@ using MTs = MTList<MT<Logon, "A">, MT<HeartBt, "0">,
 ZfixExtern unsigned type(ZuCSpan);
 // All returned spans borrow frame backing. Failure never installs a successful
 // control alternative; the caller retains backing for the enclosing context.
-ZfixExtern Fmt::Error read(const Fmt::FrameView &, Msg &, Fmt::Limits = {});
+ZfixExtern Fmt::Error read(const Fmt::FrameResult &, Msg &, Fmt::Limits = {});
 
 // Standard optional emission facets are selected once in the session library.
 ZfixExtern ZuCSpan msgType(const Msg &);

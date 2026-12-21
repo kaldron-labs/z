@@ -386,8 +386,8 @@ static void reconnect()
   ZuCheck(tx.output.length() == 2 && tx.output[0].context.connection == 2 &&
     tx.output[0].context.seqNo == 2 && tx.output[0].body->msgType() == "A");
   Session::Msg fill;
-  RxMsg metadata; metadata.frame = frame(ZuCSpan{tx.output[1].frame->cspan()}).view;
-  ZuCheck(!catalogSession<Session::MTs>(metadata) && !Session::read(metadata.frame, fill));
+  RxMsg metadata; metadata = frame(ZuCSpan{tx.output[1].frame->cspan()});
+  ZuCheck(!catalogSession<Session::MTs>(metadata) && !Session::read(metadata, fill));
   ZuCheck(fill.is<Session::SeqReset>() && fill.p<Session::SeqReset>().gapFill &&
     fill.p<Session::SeqReset>().newSeqNo == 2 && metadata.seqNo == 1 && metadata.possDup);
   unsigned logons = 0;
@@ -1095,9 +1095,9 @@ static PeerReject rejectReport(uint64_t refSeqNo = 2)
       ZuDateTime{ZuDateTimeScan::FIX{}, "20261027-12:00:00"}}, error);
   ZmAssert(wire && !error);
   auto parsed = Fmt::frame(ZuCSpan{wire->cspan()});
-  error = Session::read(parsed.view, c); ZmAssert(!error);
+  error = Session::read(parsed, c); ZmAssert(!error);
   return {.buffer = ZuMv(wire), .context = {1, 1, 9}, .message = c.p<Session::Reject>(),
-    .wire = parsed.view.wire};
+    .wire = parsed.wire};
 }
 static void peerReject()
 {

@@ -50,7 +50,7 @@ int64_t extract(
 // frame is consumed. Reset only after abandoning the old stream on disconnect.
 // Complete input uses RxStream::extract's detach/smaller-side-copy policy.
 // Fragmented input is gathered once directly into its final pooled buffer.
-// An optional view borrows that output buffer and reuses the validated offsets.
+// The optional result borrows that output buffer and reuses the validated offsets.
 class RxFramer {
 public:
   explicit RxFramer(Fmt::Limits limits = {}) : m_framer{limits} { }
@@ -64,20 +64,17 @@ public:
 
   template <typename Stream, typename Alloc>
   int next_(Stream &stream, Alloc &&alloc, ZmRef<ZiIOBuf> &out,
-      Fmt::FrameView *view = nullptr) {
+      Fmt::FrameResult *result = nullptr) {
     out = nullptr;
-    if (view) *view = {};
-    Fmt::FrameView parsed;
+    if (result) *result = {};
+    Fmt::FrameResult parsed;
     if (m_error) return -1;
     if (!stream) return 0;
-    bool validated = false;
     if (!m_prefix && !m_expected) {
       auto span = stream.span();
-      auto r = Fmt::frame(ZuCSpan{span}, m_framer.limits());
-      if (r.error) return fail(r.error);
-      m_expected = r.expected;
-      validated = r.state == Fmt::FrameState::Complete;
-      if (validated) parsed = r.view;
+      parsed = Fmt::frame(ZuCSpan{span}, m_framer.limits());
+      if (parsed.error) return fail(parsed.error);
+      m_expected = parsed.expected;
     }
     if (!m_expected) {
       if (!m_prefix) {
@@ -133,12 +130,10 @@ public:
       if (n < 0) return fail({Fmt::ErrorCode::Output});
       if (!n) return 0;
     }
-    if (!validated) {
-      auto r = Fmt::frame(ZuCSpan{out->cspan()}, m_framer.limits());
-      if (r.error) { out = nullptr; return fail(r.error); }
-      parsed = r.view;
-    }
-    if (view) {
+    if (parsed.state != Fmt::FrameState::Complete) {
+      parsed = Fmt::frame(ZuCSpan{out->cspan()}, m_framer.limits());
+      if (parsed.error) { out = nullptr; return fail(parsed.error); }
+    } else if (result) {
       // Extraction may have copied the validated frame.
       // Rebase validated offsets without repeating the checksum traversal.
       auto bytes = ZuCSpan{out->cspan()};
@@ -147,8 +142,9 @@ public:
       };
       parsed.beginString = rebase(parsed.beginString);
       parsed.msgType = rebase(parsed.msgType); parsed.content = rebase(parsed.content);
-      parsed.wire = bytes; *view = parsed;
+      parsed.wire = bytes;
     }
+    if (result) *result = parsed;
     m_expected = 0; m_framer.reset();
     return 1;
   }
@@ -260,11 +256,11 @@ public:
 
 private:
   int decode(const Fmt::FrameResult &r, RxMsg &msg) const {
-    if (r.error || r.view.msgType != "A") return -1;
-    msg.frame = r.view;
+    if (r.error || r.msgType != "A") return -1;
+    msg = r;
     auto limits = m_framer.limits();
     if (catalogSession<Session::MTs>(msg, limits) ||
-	Session::read(msg.frame, msg.control, limits) || !msg.seqNo) return -1;
+	Session::read(msg, msg.control, limits) || !msg.seqNo) return -1;
     return 1;
   }
 

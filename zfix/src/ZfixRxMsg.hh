@@ -23,9 +23,10 @@
 
 namespace Zfix {
 
-struct RxMsg : public ZmObject {
+struct RxMsg : public ZmObject, public Fmt::FrameResult {
+  using Fmt::FrameResult::operator =;
+
   ZmRef<ZiIOBuf>	buffer;
-  Fmt::FrameView	frame;
   ZuCSpan		sender, target, senderSub, targetSub;
   ZuCSpan		senderLocation, targetLocation, appVerID, encoding;
   uint64_t		seqNo = 0;
@@ -33,7 +34,6 @@ struct RxMsg : public ZmObject {
   bool			possDup = false;
   unsigned		sessionBytes = 0;
   Session::Msg		control;
-  Fmt::Error		error;
   SessionFault		fault;
   ZuTime		received;
   ZuDateTime		utc;

@@ -105,7 +105,7 @@ SessionFault LinkState::validateSession(const RxMsg &h) const
   if (m_config.mode == Transport::Raw) return {};
   if (!h.seqNo || h.seqNo > m_config.sequenceLimit)
     return {SessionError::Sequence, 34, 5, true};
-  if (h.frame.beginString != Version::Wire::v2s(m_config.identity.version))
+  if (h.beginString != Version::Wire::v2s(m_config.identity.version))
     return {SessionError::Version, 8, 5, true};
   if (auto tag = m_config.identity.mismatch(h)) return {SessionError::Identity, tag, 9, true};
   if (h.appVerID.data() && m_config.appVerID < AppVersion::N &&
@@ -209,12 +209,12 @@ SessionEvent LinkState::peerLogon(uint64_t connection, const RxMsg &h,
   if (m_config.mode == Transport::Raw) return event(SessionAction::Bypass);
   if (!current(connection) || (m_state != State::Accepting && m_state != State::Logon))
     return event();
-  if (h.frame.msgType != "A") {
+  if (h.msgType != "A") {
     auto e = close(SessionError::Type);
     e.actions |= SessionAction::Refuse; e.tag = 35;
     return e;
   }
-  if (h.frame.beginString != Version::Wire::v2s(m_config.identity.version))
+  if (h.beginString != Version::Wire::v2s(m_config.identity.version))
     return reject(SessionError::Version, 8, now);
   if (auto tag = m_config.identity.mismatch(h)) {
     auto e = close(SessionError::Identity);

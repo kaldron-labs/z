@@ -81,8 +81,8 @@ static Text signatureFrame(ZuCSpan original)
 {
   auto parsed = Zfix::Fmt::frame(original);
   if (parsed.state != Zfix::Fmt::FrameState::Complete) return {};
-  auto first = parsed.view.msgType.data() - 3; // fixed 35= prefix
-  auto end = parsed.view.content.data() + parsed.view.content.length();
+  auto first = parsed.msgType.data() - 3; // fixed 35= prefix
+  auto end = parsed.content.data() + parsed.content.length();
   Text storage;
   Zfix::Fmt::FrameWriter writer{{}, "FIX.4.4", binaryGrow, &storage};
   writer.body() << ZuCSpan{first, uint64_t(end - first)};
@@ -169,7 +169,7 @@ template <typename Entry, typename Fn> static bool check(ZuCSpan directory, ZuCS
   if (a.state != Zfix::Fmt::FrameState::Complete
     || b.state != Zfix::Fmt::FrameState::Complete) return false;
   using O = typename Entry::Object;
-  Zfix::Fmt::MessageHandler<O> ah{a.view}, bh{b.view};
+  Zfix::Fmt::MessageHandler<O> ah{a}, bh{b};
   auto av = ah.ctor(), bv = bh.ctor();
   if (!ah.valid() || !bh.valid() || !fn(av, bv)) {
     std::cerr << name << ": decoded values differ\n"; return false;
@@ -180,28 +180,28 @@ template <typename Entry, typename Fn> static bool check(ZuCSpan directory, ZuCS
     using F = L::Field;
     if constexpr (Zfix::Fmt::Binary<F>{}) {
       Zfix::Fmt::FieldPos ap, bp;
-      if (Zfix::Fmt::inspect<O, typename Entry::Mapping>(a.view.content,
+      if (Zfix::Fmt::inspect<O, typename Entry::Mapping>(a.content,
 	  Zfix::Fmt::payloadTag<F>(), ap) ||
-	  Zfix::Fmt::inspect<O, typename Entry::Mapping>(b.view.content,
+	  Zfix::Fmt::inspect<O, typename Entry::Mapping>(b.content,
 	  Zfix::Fmt::payloadTag<F>(), bp) || ap.offset == UINT_MAX || bp.offset == UINT_MAX) {
 	borrowed = false; return;
       }
       auto x = ZuCSpan{F::get(Zfix::Fmt::ReadPath<typename L::Path>::get(av))};
       auto y = ZuCSpan{F::get(Zfix::Fmt::ReadPath<typename L::Path>::get(bv))};
-      borrowed &= x.data() == a.view.content.data() + ap.offset && x.length() == ap.length &&
-	y.data() == b.view.content.data() + bp.offset && y.length() == bp.length;
+      borrowed &= x.data() == a.content.data() + ap.offset && x.length() == ap.length &&
+	y.data() == b.content.data() + bp.offset && y.length() == bp.length;
     }
   });
   if (!borrowed) { std::cerr << name << ": borrowed payload range differs\n"; return false; }
   for (int32_t tag : {34, 52}) {
     Zfix::Fmt::FieldPos ap, bp;
-    if (Zfix::Fmt::inspect<O, typename Entry::Mapping>(a.view.content, tag, ap) ||
-	Zfix::Fmt::inspect<O, typename Entry::Mapping>(b.view.content, tag, bp) ||
+    if (Zfix::Fmt::inspect<O, typename Entry::Mapping>(a.content, tag, ap) ||
+	Zfix::Fmt::inspect<O, typename Entry::Mapping>(b.content, tag, bp) ||
 	ap.offset == UINT_MAX || bp.offset == UINT_MAX) {
       std::cerr << name << ": missing session field " << tag << '\n'; return false;
     }
-    if (ZuCSpan{a.view.content.data() + ap.offset, ap.length} !=
-	ZuCSpan{b.view.content.data() + bp.offset, bp.length}) {
+    if (ZuCSpan{a.content.data() + ap.offset, ap.length} !=
+	ZuCSpan{b.content.data() + bp.offset, bp.length}) {
       std::cerr << name << ": session field differs " << tag << '\n'; return false;
     }
   }

@@ -97,7 +97,7 @@ struct FailSign : NoSign {
 };
 
 // Parsing and signature verification are intentionally independent operations.
-static bool verify(const FrameView &frame)
+static bool verify(const FrameResult &frame)
 {
   MessageHandler<Signed> input{frame};
   auto object = input.ctor();
@@ -137,18 +137,18 @@ static void signing()
   if (!wire) return;
   auto parsed = frame(wire->cspan());
   ZuCheck(parsed.state == FrameState::Complete && parsed.consumed == wire->length);
-  ZuCheck(verify(parsed.view));
-  MessageHandler<Signed> input{parsed.view};
+  ZuCheck(verify(parsed));
+  MessageHandler<Signed> input{parsed};
   auto received = input.ctor();
   FieldPos pos;
-  ZuCheck(!inspect<Signed>(parsed.view.content, 89, pos));
+  ZuCheck(!inspect<Signed>(parsed.content, 89, pos));
   ZuCheck(input.valid() && received.signature.data() ==
-    reinterpret_cast<const uint8_t *>(parsed.view.content.data() + pos.offset));
-  IndexedMessage<Signed, ZuFacet::FIX> indexed{parsed.view};
+    reinterpret_cast<const uint8_t *>(parsed.content.data() + pos.offset));
+  IndexedMessage<Signed, ZuFacet::FIX> indexed{parsed};
   auto copy = indexed.ctor();
   ZuCheck(indexed.valid() && copy.signature.data() == received.signature.data());
   auto raw = RawOutput::encode(frameBuf(), body, config(), finalContext, error, {}, signer);
-  ZuCheck(raw && !error && signer.calls == 2 && verify(frame(raw->frame()->cspan()).view));
+  ZuCheck(raw && !error && signer.calls == 2 && verify(frame(raw->frame()->cspan())));
   if (!raw) return;
   auto direct = RawOutput::fromFrame(body, finalContext, raw->frame(), error);
   ZuCheck(direct && signer.calls == 2 && direct->frame().ptr() == raw->frame().ptr());
@@ -198,7 +198,7 @@ static void tampering()
     auto output = writer.finish();
     if (!output) return false;
     auto parsed = frame(output.data);
-    return parsed.state == FrameState::Complete && !verify(parsed.view);
+    return parsed.state == FrameState::Complete && !verify(parsed);
   };
   Text altered{ZuCSpan{Covered}}; altered[altered.length() - 2] ^= 1;
   ZuCheck(check(altered, digest)); // binary payload
@@ -239,7 +239,7 @@ static void policies()
   Disabled disabled;
   auto wire = txFrame(frameBuf(), *body, config(), context(), error, {}, disabled);
   ZuCheck(wire && !error && !disabled.calls && object.signature == ZuBSpan{"stale"});
-  MessageHandler<OptionalSigned> input{frame(wire->cspan()).view};
+  MessageHandler<OptionalSigned> input{frame(wire->cspan())};
   auto received = input.ctor();
   ZuCheck(input.valid() && !received.signature.length());
   for (auto payload : {ZuCSpan{""}, ZuCSpan{"\0\1\xff", 3},
@@ -249,13 +249,13 @@ static void policies()
     ZuCheck(wire && !error);
     if (!wire) continue;
     auto parsed = frame(wire->cspan());
-    MessageHandler<OptionalSigned> signedInput{parsed.view};
+    MessageHandler<OptionalSigned> signedInput{parsed};
     auto value = signedInput.ctor();
     ZuCheck(signedInput.valid() && value.signature == ZuBSpan{payload});
     FieldPos pos;
-    ZuCheck(!inspect<OptionalSigned>(parsed.view.content, 6090, pos));
+    ZuCheck(!inspect<OptionalSigned>(parsed.content, 6090, pos));
     ZuCheck(value.signature.data() == reinterpret_cast<const uint8_t *>(
-      parsed.view.content.data() + pos.offset));
+      parsed.content.data() + pos.offset));
   }
   // A signature larger than the initial pooled output forces sink relocation.
   ZtArray<uint8_t, ZtArrayHeapID<"Zfix.SignGrowth">> large;
@@ -267,13 +267,13 @@ static void policies()
   ZuCheck(wire && !error);
   if (wire) {
     auto parsed = frame(wire->cspan());
-    MessageHandler<OptionalSigned> input{parsed.view};
+    MessageHandler<OptionalSigned> input{parsed};
     auto value = input.ctor();
     FieldPos pos;
     ZuCheck(input.valid() && value.signature == ZuBSpan{large});
-    ZuCheck(!inspect<OptionalSigned>(parsed.view.content, 6090, pos));
+    ZuCheck(!inspect<OptionalSigned>(parsed.content, 6090, pos));
     ZuCheck(value.signature.data() == reinterpret_cast<const uint8_t *>(
-      parsed.view.content.data() + pos.offset));
+      parsed.content.data() + pos.offset));
     Limits limit; limit.frameBytes = wire->length - 1;
     error = {};
     ZuCheck(!txFrame(frameBuf(), *body, config(), context(), error, limit, signer)
@@ -350,14 +350,14 @@ static void managed()
   ZuCheck(body && engine.select_(body) == TxSelect::Accepted);
   engine.drain();
   ZuCheck(engine.output.length() == 1 && engine.calls == 1 && verify(frame(
-    engine.output[0].wire->cspan()).view));
+    engine.output[0].wire->cspan())));
   auto original = engine.output[0].wire;
   engine.now += ZuTime{2};
   ZuCheck(engine.replay_(1, 1)); engine.drain();
   ZuCheck(engine.output.length() == 2 && engine.calls == 2 && engine.context.replay);
   auto replay = engine.output[1].wire;
-  ZuCheck(replay->cspan() != original->cspan() && verify(frame(replay->cspan()).view));
-  MessageHandler<Signed> decoded{frame(replay->cspan()).view};
+  ZuCheck(replay->cspan() != original->cspan() && verify(frame(replay->cspan())));
+  MessageHandler<Signed> decoded{frame(replay->cspan())};
   auto value = decoded.ctor();
   ZuCheck(decoded.valid() && value.id == "abc" && value.possDup &&
     value.sendingTime == engine.now &&
@@ -370,7 +370,7 @@ static void managed()
   auto next = engine.next_();
   engine.fail = false; engine.resume_(); engine.drain();
   ZuCheck(engine.output.length() == 3 && engine.next_() == next &&
-    verify(frame(engine.output[2].wire->cspan()).view));
+    verify(frame(engine.output[2].wire->cspan())));
   Session::Msg control; control.p<Session::HeartBt>(Session::HeartBt{});
   auto admin = TxBody::control(ZfixTest::sampleBodyAllocator(), control, error);
   ZuCheck(admin && admin->administrative() && !admin->body().length());
@@ -378,13 +378,13 @@ static void managed()
   ZuCheck(engine.output.length() == 4);
   auto parsed = frame(engine.output[3].wire->cspan());
   Session::Msg received;
-  ZuCheck(!Session::read(parsed.view, received));
+  ZuCheck(!Session::read(parsed, received));
   auto signature = received.p<Session::HeartBt>().signature;
   ZuCheck(signature.length() == Ztls::HMAC<>::Size);
   FieldPos pos;
-  ZuCheck(!inspect<Session::HeartBt>(parsed.view.content, 89, pos));
+  ZuCheck(!inspect<Session::HeartBt>(parsed.content, 89, pos));
   ZuCheck(signature.data() == reinterpret_cast<const uint8_t *>(
-    parsed.view.content.data() + pos.offset));
+    parsed.content.data() + pos.offset));
 }
 
 struct PostedTask {
@@ -471,7 +471,7 @@ static void rawOwner()
   ZuCheck(link->onTx && link->calls == 1 && !link->posted.count && !link->posted.bytes);
   ZuCheck(link->outputs.length() == 1 && !link->faults);
   auto output = link->outputs[0];
-  ZuCheck(verify(frame(output->frame()->cspan()).view) && link->covered == Covered);
+  ZuCheck(verify(frame(output->frame()->cspan())) && link->covered == Covered);
   owner.rx = false;
   // Transport cursor retries reuse the constructed frame and its signature.
   for (const auto &record : link->records) {
@@ -521,13 +521,13 @@ static void componentSignature()
   ZuCheck(wire && !error);
   if (!wire) return;
   auto parsed = frame(wire->cspan());
-  MessageHandler<ComponentSigned> input{parsed.view};
+  MessageHandler<ComponentSigned> input{parsed};
   auto value = input.ctor();
   ZuCheck(input.valid() && value.part && value.part->signature.length() == Ztls::HMAC<>::Size);
   FieldPos pos;
-  ZuCheck(!inspect<ComponentSigned>(parsed.view.content, 89, pos));
+  ZuCheck(!inspect<ComponentSigned>(parsed.content, 89, pos));
   ZuCheck(value.part->signature.data() == reinterpret_cast<const uint8_t *>(
-    parsed.view.content.data() + pos.offset));
+    parsed.content.data() + pos.offset));
   error = {};
   auto unsignedFrame = txFrame(frameBuf(), *body, config(), context(), error);
   ZuCheck(!unsignedFrame && error.code == ErrorCode::Required);
@@ -580,19 +580,19 @@ static void optionalComponent()
   ZuCheck(wire && !error);
   if (!wire) return;
   auto parsed = frame(wire->cspan());
-  MessageHandler<OptionalPartSigned> input{parsed.view};
+  MessageHandler<OptionalPartSigned> input{parsed};
   auto value = input.ctor();
   FieldPos length, signature;
   ZuCheck(input.valid() && !value.part &&
-    !inspect<OptionalPartSigned>(parsed.view.content, 93, length) &&
-    !inspect<OptionalPartSigned>(parsed.view.content, 89, signature));
+    !inspect<OptionalPartSigned>(parsed.content, 93, length) &&
+    !inspect<OptionalPartSigned>(parsed.content, 89, signature));
   if (!input.valid() || length.offset == UINT_MAX || signature.offset == UINT_MAX) return;
   uint8_t digest[Ztls::HMAC<>::Size];
-  auto first = parsed.view.msgType.data() - 3;
-  auto last = parsed.view.content.data() + length.offset - 3;
+  auto first = parsed.msgType.data() - 3;
+  auto last = parsed.content.data() + length.offset - 3;
   mac({first, uint64_t(last - first)}, digest);
   ZuCheck(value.signature == ZuBSpan{digest} && value.signature.data() ==
-    reinterpret_cast<const uint8_t *>(parsed.view.content.data() + signature.offset));
+    reinterpret_cast<const uint8_t *>(parsed.content.data() + signature.offset));
   auto partial = txFrame(frameBuf(), *body, config(), context(), error, {}, PartialPartSign{});
   ZuCheck(!partial && error.code == ErrorCode::Required && error.tag == 21);
   object.part = new RequiredPart;
@@ -603,7 +603,7 @@ static void optionalComponent()
   wire = txFrame(frameBuf(), *body, config(), context(), error, {}, signer);
   ZuCheck(wire && !error);
   if (!wire) return;
-  MessageHandler<OptionalPartSigned> present{frame(wire->cspan()).view};
+  MessageHandler<OptionalPartSigned> present{frame(wire->cspan())};
   auto part = present.ctor();
   ZuCheck(present.valid() && part.part && part.part->id == "part");
 }
@@ -631,7 +631,7 @@ static void constructorValidation()
   auto wire = txFrame(frameBuf(), *body, config(), context(), error, {}, signer);
   ZuCheck(wire && !error);
   if (!wire) return;
-  MessageHandler<CtorSigned> input{frame(wire->cspan()).view};
+  MessageHandler<CtorSigned> input{frame(wire->cspan())};
   auto value = input.ctor();
   ZuCheck(input.valid() && value.id == "ctor" && value.signature.length() == Ztls::HMAC<>::Size);
   TxFrame missing{frameBuf(), "FIX.4.4"};
@@ -640,12 +640,12 @@ static void constructorValidation()
   ZuCheck(malformed && !error);
   if (!malformed) return;
   auto parsed = frame(malformed->cspan());
-  MessageHandler<CtorSigned> rejected{parsed.view};
+  MessageHandler<CtorSigned> rejected{parsed};
   auto absent = rejected.ctor();
   (void)absent;
   ZuCheck(!rejected.valid() && rejected.error().code == ErrorCode::Required &&
     rejected.error().tag == 21);
-  auto check = body->validate(parsed.view, {});
+  auto check = body->validate(parsed, {});
   ZuCheck(check.code == ErrorCode::Required && check.tag == 21);
   auto output = RawOutput::fromFrame(body, context(), malformed, error);
   ZuCheck(!output && error.code == ErrorCode::Required && error.tag == 21);
@@ -691,19 +691,19 @@ static void configuredGroups()
     {storage.data(), wire->length}, config(), context(), object, {}, signer, body.ptr());
   ZuCheck(direct && direct.data == wire->cspan());
   auto parsed = frame(wire->cspan());
-  MessageHandler<GroupedSigned> input{parsed.view};
+  MessageHandler<GroupedSigned> input{parsed};
   auto value = input.ctor();
   ZuCheck(input.valid() && value.rows.length() == 1 && value.rows[0].sender == "GROUP" &&
     value.rows[0].seqNo == 99 && value.rows[0].data == ZuBSpan{Payload});
   FieldPos length, signature;
-  ZuCheck(!inspect<GroupedSigned>(parsed.view.content, 93, length));
-  ZuCheck(!inspect<GroupedSigned>(parsed.view.content, 89, signature));
+  ZuCheck(!inspect<GroupedSigned>(parsed.content, 93, length));
+  ZuCheck(!inspect<GroupedSigned>(parsed.content, 89, signature));
   uint8_t digest[Ztls::HMAC<>::Size];
-  auto first = parsed.view.msgType.data() - 3;
-  auto last = parsed.view.content.data() + length.offset - 3;
+  auto first = parsed.msgType.data() - 3;
+  auto last = parsed.content.data() + length.offset - 3;
   mac({first, uint64_t(last - first)}, digest);
   ZuCheck(value.signature == ZuBSpan{digest} && value.signature.data() ==
-    reinterpret_cast<const uint8_t *>(parsed.view.content.data() + signature.offset));
+    reinterpret_cast<const uint8_t *>(parsed.content.data() + signature.offset));
 }
 
 int main(int argc, char **argv)

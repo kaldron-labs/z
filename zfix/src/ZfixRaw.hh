@@ -22,11 +22,12 @@
 
 namespace Zfix {
 
-struct RawInput : public ZmHeap<RawInput>, public ZmObject {
+struct RawInput : public ZmHeap<RawInput>, public ZmObject, public Fmt::FrameResult {
 friend inline ZuStringT<"Zfix.RawInput"> ZmHeapID(RawInput *);
+  using Fmt::FrameResult::operator =;
+
   ZmRef<ZiIOBuf>	buffer;
   uint64_t		charge = 0;
-  Fmt::FrameView	frame;
   uint64_t		connection = 0;
   ZuTime		received;
 };
@@ -293,7 +294,7 @@ public:
     ZmAssert(app()->rxInvoked());
     if (!m_live) return -1;
     if (!m_ready || m_pending) return 0;
-    ZmRef<ZiIOBuf> bytes; Fmt::FrameView frame;
+    ZmRef<ZiIOBuf> bytes; Fmt::FrameResult frame;
     int n = m_framer.next_(stream, [this] { return impl()->fixAllocRx(); }, bytes, &frame);
     if (n < 0) {
       ++m_rxStats.framingErrors;
@@ -312,7 +313,7 @@ public:
       Impl::RxBufAlloc::Size, ZiIOBuf_Align>)>{} +
       ZmHeapAllocSize<sizeof(RawInput)>{} +
       (!bytes->builtin() ? Zfix::jumboBytes(bytes->size) : 0);
-    m_pending->buffer = ZuMv(bytes); m_pending->frame = frame;
+    m_pending->buffer = ZuMv(bytes); *m_pending = frame;
     m_pending->connection = m_connection; m_pending->received = Zm::now();
     if (m_traceRx.enabled_()) {
       m_traceRx.allocator(app()->fixTraceAllocator());
@@ -414,7 +415,7 @@ public:
     ZuAssert((ZuTypeIn<Response, typename Dictionary::Messages>{}));
     ZuAssert((ZuTypeIn<Response, typename Request::Responses>{}));
     if (!app()->rxInvoked()) { error = {Fmt::ErrorCode::Output}; return false; }
-    if (!input.buffer || input.frame.msgType != ZuCSpan{Request::MsgType}) {
+    if (!input.buffer || input.msgType != ZuCSpan{Request::MsgType}) {
       error = {Fmt::ErrorCode::Unresolved, 35}; return false;
     }
     error = Context_::Reply<Impl, Request, Response, RawInput>::call(impl(), input);

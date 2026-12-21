@@ -95,7 +95,7 @@ static void primary() {
   auto wire = packet("150=A\1" "11=plain\1" "44=12\1", "D");
   auto parsed = frame(wire); ZuCheck(parsed.state == FrameState::Complete);
   unsigned calls = 0;
-  auto error = dispatch<Dictionary>(parsed.view, [&calls](auto *type, const auto &o) -> Error {
+  auto error = dispatch<Dictionary>(parsed, [&calls](auto *type, const auto &o) -> Error {
     using E = ZuDecay<decltype(*type)>;
     if constexpr (ZuIsSame<E, Plain>{}) {
       ++calls; ZuCheck(o.id == "plain" && o.amount == 12 && o.seqNo == 7);
@@ -105,7 +105,7 @@ static void primary() {
   });
   ZuCheck(!error && calls == 1);
   wire = packet("11=x\1", "UNKNOWN"); parsed = frame(wire);
-  error = dispatch<Dictionary>(parsed.view, [](auto *, const auto &) -> Error {
+  error = dispatch<Dictionary>(parsed, [](auto *, const auto &) -> Error {
     ZuCheck(false); return {};
   });
   ZuCheck(error.code == ErrorCode::Unresolved && error.tag == 35);
@@ -118,7 +118,7 @@ static void selected() {
     "448=p2\1" "452=5\1" "9003=A\1" "150=B\1");
   auto parsed = frame(wire); ZuCheck(parsed.state == FrameState::Complete);
   unsigned calls = 0;
-  auto error = dispatch<Dictionary>(parsed.view, [&calls](auto *type, const auto &o) -> Error {
+  auto error = dispatch<Dictionary>(parsed, [&calls](auto *type, const auto &o) -> Error {
     using E = ZuDecay<decltype(*type)>;
     if constexpr (ZuIsSame<E, BMsg>{}) {
       ++calls; ZuCheck(o.kind == "B" && o.id == "selected" && o.text == "valid");
@@ -139,11 +139,11 @@ static void prepared() {
   for (ZuCSpan type : {ZuCSpan{"D"}, ZuCSpan{"X"}}) {
     auto wire = packet("150=A\1" "11=x\1" "453=2\1"
       "448=p1\1" "452=4\1" "448=p2\1" "452=5\1", type);
-    auto parsed = frame(wire); RxMsg metadata; metadata.frame = parsed.view;
+    auto parsed = frame(wire); RxMsg metadata; metadata = parsed;
     ZuCheck(!catalogSession<Dictionary>(metadata));
     ZuCheck(metadata.seqNo == 7 && metadata.sender == "CLIENT");
     unsigned calls = 0;
-    auto error = dispatch<Dictionary>(parsed.view,
+    auto error = dispatch<Dictionary>(parsed,
       [&calls]<typename E>(E *, const auto &o) -> Error {
 	if constexpr (!ZuIsSame<E, BMsg>{}) {
 	  ++calls;
@@ -157,9 +157,9 @@ static void prepared() {
     ZuCheck(!error && calls == 1);
   }
   auto wire = packet("150=A\1" "11=x\1" "49=LATE\1", "D");
-  auto parsed = frame(wire); RxMsg metadata; metadata.frame = parsed.view;
+  auto parsed = frame(wire); RxMsg metadata; metadata = parsed;
   ZuCheck(!catalogSession<Dictionary>(metadata));
-  auto error = dispatch<Dictionary>(parsed.view,
+  auto error = dispatch<Dictionary>(parsed,
     [](auto *, const auto &) -> Error {
       ZuCheck(false); return {};
     });
@@ -171,7 +171,7 @@ static void failures() {
     auto wire = packet(body); auto parsed = frame(wire);
       ZuCheckRT(parsed.state == FrameState::Complete);
     unsigned calls = 0;
-    auto error = dispatch<Dictionary>(parsed.view,
+    auto error = dispatch<Dictionary>(parsed,
       [&calls](auto *, const auto &) -> Error { ++calls; return {};
 	});
     if (calls || error.code != code || error.tag != tag)
@@ -185,7 +185,7 @@ static void failures() {
   {
     auto wire = packet("11=x\1" "150=A\1" "44=bad\1");
     unsigned calls = 0;
-    auto error = dispatch<Dictionary>(frame(wire).view,
+    auto error = dispatch<Dictionary>(frame(wire),
       [&calls](auto *, const auto &) -> Error {
 	++calls; return {};
       });
@@ -203,27 +203,27 @@ static void limits() {
   auto parsed = frame(wire);
   auto callback = [](auto *, const auto &) -> Error { return {}; };
   Limits cfg; cfg.parseBytes = 1;
-  ZuCheck(dispatch<Dictionary>(parsed.view, callback, cfg).code == ErrorCode::Size);
+  ZuCheck(dispatch<Dictionary>(parsed, callback, cfg).code == ErrorCode::Size);
   cfg = {}; cfg.groupEntries = 0;
-  ZuCheck(dispatch<Dictionary>(parsed.view, callback, cfg).code == ErrorCode::Size);
+  ZuCheck(dispatch<Dictionary>(parsed, callback, cfg).code == ErrorCode::Size);
   cfg = {}; cfg.groupDepth = 0;
-  ZuCheck(dispatch<Dictionary>(parsed.view, callback, cfg).code == ErrorCode::Depth);
+  ZuCheck(dispatch<Dictionary>(parsed, callback, cfg).code == ErrorCode::Depth);
   cfg = {}; cfg.frameBytes = wire.length() - 1;
-  ZuCheck(dispatch<Dictionary>(parsed.view, callback, cfg).code == ErrorCode::Size);
+  ZuCheck(dispatch<Dictionary>(parsed, callback, cfg).code == ErrorCode::Size);
   // Selection stores no tree; only live scope presence words are charged.
   wire = packet("150=A\1" "11=x\1"); parsed = frame(wire);
   cfg = {}; cfg.parseBytes = sizeof(ZuBitmap<Schema<A, ZuFacet::FIX>::Leaves::N>);
-  ZuCheck(!dispatch<Dictionary>(parsed.view, callback, cfg));
+  ZuCheck(!dispatch<Dictionary>(parsed, callback, cfg));
   --cfg.parseBytes;
-  ZuCheck(dispatch<Dictionary>(parsed.view, callback, cfg).code == ErrorCode::Size);
+  ZuCheck(dispatch<Dictionary>(parsed, callback, cfg).code == ErrorCode::Size);
   using LongType = MT<A, "VERY-LONG-MESSAGE-TYPE">;
   wire = packet("150=A\1" "11=x\1", LongType::MsgType); parsed = frame(wire);
   cfg = {}; cfg.fieldBytes = 17; // standard SendingTime fits; MsgType does not
-  auto error = dispatch<MTList<LongType>>(parsed.view, callback, cfg);
+  auto error = dispatch<MTList<LongType>>(parsed, callback, cfg);
   ZuCheck(error.code == ErrorCode::Size && error.tag == 35);
   wire = packet("150=A\1" "11=x\1", "D", "VERY-LONG-BEGINSTRING-VALUE"); parsed = frame(wire);
-  ZuCheck(!dispatch<Dictionary>(parsed.view, callback));
-  error = dispatch<Dictionary>(parsed.view, callback, cfg);
+  ZuCheck(!dispatch<Dictionary>(parsed, callback));
+  error = dispatch<Dictionary>(parsed, callback, cfg);
   ZuCheck(error.code == ErrorCode::Size && error.tag == 8);
 }
 struct One {
@@ -239,7 +239,7 @@ static void opaqueKeys() {
   ZuTestScope(opaqueKeys);
   auto wire = packet("11=key\1" "9000=\1", "K");
   auto parsed = frame(wire); unsigned calls = 0;
-  auto error = dispatch<KeyDictionary>(parsed.view, [&calls](auto *type, const One &o) -> Error {
+  auto error = dispatch<KeyDictionary>(parsed, [&calls](auto *type, const One &o) -> Error {
     if constexpr (ZuIsSame<ZuDecay<decltype(*type)>, Empty>{}) { ++calls;
       ZuCheck(o.id == "key"); }
     else ZuCheck(false);
@@ -253,7 +253,7 @@ static void nested() {
   auto wire = packet("11=nested\1" "58=valid\1" "453=1\1" "448=p\1" "9003=A\1"
     "802=2\1" "523=s1\1" "9004=A\1" "523=s2\1" "9004=B\1" "150=B\1");
   auto parsed = frame(wire); unsigned calls = 0;
-  auto error = dispatch<Dictionary>(parsed.view, [&calls](auto *type, const auto &o) -> Error {
+  auto error = dispatch<Dictionary>(parsed, [&calls](auto *type, const auto &o) -> Error {
     if constexpr (ZuIsSame<ZuDecay<decltype(*type)>, BMsg>{}) {
       ++calls; ZuCheck(o.parties.length() == 1 && o.parties[0].subs.length() == 2);
       if (o.parties.length() == 1 && o.parties[0].subs.length() == 2) {
@@ -281,7 +281,7 @@ static void facets() {
   auto wire = packet("11=alternate\1" "44=bad\1" "58=text 150=A\1"
     "9002=42\1" "150=Q\1");
   auto parsed = frame(wire); unsigned calls = 0;
-  auto error = dispatch<MTList<AMsg, OtherMsg>>(parsed.view,
+  auto error = dispatch<MTList<AMsg, OtherMsg>>(parsed,
     [&calls](auto *type, const auto &o) -> Error {
       if constexpr (ZuIsSame<ZuDecay<decltype(*type)>, OtherMsg>{}) {
 	++calls; ZuCheck(o.value == 42 && o.id == "alternate");
@@ -296,7 +296,7 @@ static void lifetime() {
     ZuCSpan type = i ? "X" : "D";
     auto wire = packet("150=A\1" "11=borrowed\1", type); auto parsed = frame(wire);
     ZuCSpan borrowed; Text owned; unsigned calls = 0;
-    auto error = dispatch<Dictionary>(parsed.view, [&borrowed, &owned, &calls](auto *type,
+    auto error = dispatch<Dictionary>(parsed, [&borrowed, &owned, &calls](auto *type,
 	const auto &o) -> Error {
       using E = ZuDecay<decltype(*type)>;
       if constexpr (ZuIsSame<E, Plain>{} || ZuIsSame<E, AMsg>{}) {
@@ -313,7 +313,7 @@ static void lifetime() {
   }
   unsigned calls = 0;
   auto wire = packet("11=x\1"); auto parsed = frame(wire);
-  auto error = dispatch<MTList<>>(parsed.view,
+  auto error = dispatch<MTList<>>(parsed,
     [&calls](auto *, const auto &) -> Error { ++calls; return {}; });
   ZuCheckRT(!calls && error.code == ErrorCode::Unresolved && error.tag == 35);
 }
@@ -327,7 +327,7 @@ static void sessionPrefix() {
       "150=A\1" "11=body\1";
     auto result = out.finish(); ZuCheckRT(bool(result));
     if (!result) continue;
-    auto parsed = frame(result.data); RxMsg metadata; metadata.frame = parsed.view;
+    auto parsed = frame(result.data); RxMsg metadata; metadata = parsed;
     ZuCheckRT(parsed.state == FrameState::Complete);
     auto error = catalogSession<Dictionary>(metadata);
     if (type == "UNKNOWN") {
@@ -336,7 +336,7 @@ static void sessionPrefix() {
       ZuCheckRT(!error && metadata.sender == "CLIENT" && metadata.target == "SERVER"
 	&& metadata.seqNo == 7);
     }
-    Limits small; small.frameBytes = parsed.view.wire.length() - 1;
+    Limits small; small.frameBytes = parsed.wire.length() - 1;
     error = catalogSession<Dictionary>(metadata, small);
     ZuCheckRT(error.code == ErrorCode::Size);
   }
@@ -365,14 +365,14 @@ static void sameSource()
       o.seqNo == 7 && party.kind == "nested" && sub.kind == "inner";
     return {};
   };
-  ZuCheck(!dispatch<Same>(parsed.view, callback, cfg) && called);
+  ZuCheck(!dispatch<Same>(parsed, callback, cfg) && called);
   --cfg.parseBytes; called = false;
-  ZuCheck(dispatch<Same>(parsed.view, callback, cfg).code == ErrorCode::Size && !called);
+  ZuCheck(dispatch<Same>(parsed, callback, cfg).code == ErrorCode::Size && !called);
   wire = packet("150=B\1" "11=x\1" "453=1\1" "452=7\1" "448=p\1");
   parsed = frame(wire);
-  ZuCheck(dispatch<Same>(parsed.view, callback).code == ErrorCode::Group && !called);
+  ZuCheck(dispatch<Same>(parsed, callback).code == ErrorCode::Group && !called);
   wire = packet("150=B\1" "11=x\1" "150=A\1"); parsed = frame(wire);
-  auto error = dispatch<Same>(parsed.view, callback);
+  auto error = dispatch<Same>(parsed, callback);
   ZuCheck(error.code == ErrorCode::Duplicate && error.tag == 150 && !called);
 }
 
@@ -384,17 +384,17 @@ static void inspection()
   };
   auto wire = packet("11=text 150=A\1" "150=Z\1");
   auto parsed = frame(wire);
-  auto error = dispatch<Dictionary>(parsed.view, callback);
+  auto error = dispatch<Dictionary>(parsed, callback);
   auto value = static_cast<const char *>(memchr(wire.data(), 'Z', wire.length()));
   ZuCheck(error.code == ErrorCode::Unresolved && error.tag == 150 &&
     error.offset == unsigned(value - wire.data()));
   wire = packet("11=x\1" "150=A\1" "150=A\1"); parsed = frame(wire);
-  error = dispatch<Dictionary>(parsed.view, callback);
+  error = dispatch<Dictionary>(parsed, callback);
   ZuCheck(error.code == ErrorCode::Duplicate && error.tag == 150 &&
-    error.offset == unsigned(parsed.view.content.data() - wire.data()) +
-      parsed.view.content.length() - 2);
+    error.offset == unsigned(parsed.content.data() - wire.data()) +
+      parsed.content.length() - 2);
   wire = packet("11=x\1"); parsed = frame(wire);
-  error = dispatch<Dictionary>(parsed.view, callback);
+  error = dispatch<Dictionary>(parsed, callback);
   ZuCheck(error.code == ErrorCode::Required && error.tag == 150 && !error.offset);
 
   FieldPos pos;
@@ -452,15 +452,15 @@ static void binarySame()
       if constexpr (ZuIsSame<ZuDecay<decltype(*entry)>, BinarySameB>{}) {
 	++calls; ZuCheckRT(object.kind == "B" && object.id == "real" && object.amount == 7);
 	ZuCheckRT(object.data.data() == reinterpret_cast<const uint8_t *>(
-	  parsed.view.content.data() + unsigned(parsed.view.content.find("213=")) + 4));
+	  parsed.content.data() + unsigned(parsed.content.find("213=")) + 4));
 	ZuCheckRT(object.data == payload);
       } else ZuCheckRT(false);
       return {};
     };
-    auto error = dispatch<Same>(parsed.view, callback, limits);
+    auto error = dispatch<Same>(parsed, callback, limits);
     ZuCheckRT(!error && calls == 1);
     --limits.parseBytes; calls = 0;
-    ZuCheckRT(dispatch<Same>(parsed.view, callback, limits).code == ErrorCode::Size && !calls);
+    ZuCheckRT(dispatch<Same>(parsed, callback, limits).code == ErrorCode::Size && !calls);
   }
 }
 static void binaryCandidates()
@@ -470,13 +470,13 @@ static void binaryCandidates()
   auto wire = packet("212=8\1" "213=150=A\1XX\1" "44=not-an-int\1"
     "11=real\1" "58=selected-B\1" "150=B\1", "J");
   auto parsed = frame(wire); unsigned calls = 0;
-  auto error = dispatch<MTList<BinaryAMsg, BinaryBMsg>>(parsed.view,
+  auto error = dispatch<MTList<BinaryAMsg, BinaryBMsg>>(parsed,
     [&calls, &parsed](auto *entry, const auto &object) -> Error {
       if constexpr (ZuIsSame<ZuDecay<decltype(*entry)>, BinaryBMsg>{}) {
 	++calls;
 	ZuCheck(object.id == "real" && object.text == "selected-B" && object.kind == "B");
 	ZuCheck(object.data.data() == reinterpret_cast<const uint8_t *>(
-	  parsed.view.content.data() + unsigned(parsed.view.content.find("213=")) + 4));
+	  parsed.content.data() + unsigned(parsed.content.find("213=")) + 4));
 	ZuCheck(object.data == ZuBSpan{"150=A\1XX"});
       } else ZuCheck(false);
       return {};
@@ -487,8 +487,8 @@ static void binaryCandidates()
   using Sources = ZuTypeList<Dispatch_::Source<BinaryA, ZuFacet::FIX>,
     Dispatch_::Source<BinaryB, ZuFacet::FIX>>;
   using Inspect = InspectFields<typename Dispatch_::CandidateFields<Sources>::T>;
-  error = Inspect::inspect(parsed.view.content, 150, selector, limits);
-  ZuCheck(!error && selector.length == 1 && parsed.view.content[selector.offset] == 'B');
+  error = Inspect::inspect(parsed.content, 150, selector, limits);
+  ZuCheck(!error && selector.length == 1 && parsed.content[selector.offset] == 'B');
 }
 static void binaryPairSelectors()
 {
@@ -497,7 +497,7 @@ static void binaryPairSelectors()
   using LengthB = MT<BinaryA, "L", ZuFacet::FIX, Discrim<212, "0008">>;
   auto wire = packet("150=B\1" "212=0008\1" "213=150=A\1XX\1" "11=real\1" "44=7\1", "L");
   auto parsed = frame(wire); unsigned calls = 0;
-  auto error = dispatch<MTList<LengthA, LengthB>>(parsed.view,
+  auto error = dispatch<MTList<LengthA, LengthB>>(parsed,
     [&calls](auto *entry, const BinaryA &object) -> Error {
       if constexpr (ZuIsSame<ZuDecay<decltype(*entry)>, LengthB>{}) {
 	++calls; ZuCheck(object.data.length() == 8 && object.id == "real");
@@ -509,12 +509,12 @@ static void binaryPairSelectors()
   using PayloadB = MT<BinaryB, "P", ZuFacet::FIX, Discrim<213, "Z\1\0Q">>;
   wire = packet("150=B\1" "212=4\1" "213=Z\1\0Q\1" "11=real\1" "58=bytes\1", "P");
   parsed = frame(wire); calls = 0;
-  error = dispatch<MTList<PayloadA, PayloadB>>(parsed.view,
+  error = dispatch<MTList<PayloadA, PayloadB>>(parsed,
     [&calls, &parsed](auto *entry, const auto &object) -> Error {
       if constexpr (ZuIsSame<ZuDecay<decltype(*entry)>, PayloadB>{}) {
 	++calls; ZuCheck(object.data == ZuBSpan{"Z\1\0Q"});
 	ZuCheck(object.data.data() == reinterpret_cast<const uint8_t *>(
-	  parsed.view.content.data() + unsigned(parsed.view.content.find("213=")) + 4));
+	  parsed.content.data() + unsigned(parsed.content.find("213=")) + 4));
       } else ZuCheck(false);
       return {};
     });
@@ -548,17 +548,17 @@ static void binaryRootScope()
     "9000=B\1" "452=7\1" "11=end\1", "G");
   auto parsed = frame(wire); unsigned calls = 0;
   auto callback = [&calls](auto *, const auto &) -> Error { ++calls; return {}; };
-  auto error = dispatch<MTList<A, SameB>>(parsed.view, callback);
+  auto error = dispatch<MTList<A, SameB>>(parsed, callback);
   ZuCheck(bool(error) && !calls);
-  error = dispatch<MTList<A, OtherB>>(parsed.view, callback);
+  error = dispatch<MTList<A, OtherB>>(parsed, callback);
   ZuCheck(bool(error) && !calls);
   // A genuine root key after the completed group is accepted by both paths.
   wire = packet("453=1\1" "448=p\1" "212=8\1" "213=9000=A\1X\1"
     "452=7\1" "11=end\1" "9000=B\1", "G");
   parsed = frame(wire);
-  error = dispatch<MTList<A, SameB>>(parsed.view, callback);
+  error = dispatch<MTList<A, SameB>>(parsed, callback);
   ZuCheck(!error && calls == 1);
-  error = dispatch<MTList<A, OtherB>>(parsed.view, callback);
+  error = dispatch<MTList<A, OtherB>>(parsed, callback);
   ZuCheck(!error && calls == 2);
 }
 

@@ -51,7 +51,7 @@ unsigned type(ZuCSpan type)
   }
 }
 
-Fmt::Error read(const Fmt::FrameView &frame, Msg &control, Fmt::Limits limits)
+Fmt::Error read(const Fmt::FrameResult &frame, Msg &control, Fmt::Limits limits)
 {
   control = Msg{};
   Fmt::Error error;

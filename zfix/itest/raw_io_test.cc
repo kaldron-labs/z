@@ -111,7 +111,7 @@ struct Peer : Base {
     void operator ()() {
       if (peer->app()->rxInvoked() || peer->app()->txInvoked() ||
 	data != peer->state()->text->cspan() ||
-	Fmt::frame(work->input()->frame.wire).state != Fmt::FrameState::Complete)
+	Fmt::frame(work->input()->wire).state != Fmt::FrameState::Complete)
 	ZfixTest_FAIL(*peer->state());
       peer->app()->rxRun(WorkReply{peer, work, data, index});
     }
@@ -179,11 +179,11 @@ struct Peer : Base {
     }
     if (pausedInput && !retried) { if (msg.ptr() != pausedInput) ZfixTest_FAIL(*state());
       retried = true; }
-    Fmt::MessageHandler<Packet> h{msg->frame, l}; auto p = h.ctor();
+    Fmt::MessageHandler<Packet> h{*msg, l}; auto p = h.ctor();
     if (!h.valid()) { ZfixTest_FAIL(*state()); return true; }
-    if (msg->frame.msgType != (Client ? "8" : "A")) ZfixTest_FAIL(*state());
+    if (msg->msgType != (Client ? "8" : "A")) ZfixTest_FAIL(*state());
     if (p.value != (Client ? "res" : "req") || p.data != state()->text->cspan() ||
-	p.seqNo != seq(received) || msg->frame.beginString != "FIX.9.9" ||
+	p.seqNo != seq(received) || msg->beginString != "FIX.9.9" ||
 	p.possDup != (received == 3)) ZfixTest_FAIL(*state());
     ++state()->received;
     if constexpr (!Client) {
@@ -483,7 +483,7 @@ struct SwapPeer : Base {
   }
 
   bool fixRawRx(ZmRef<RawInput> msg, Fmt::Limits limits) {
-    Fmt::MessageHandler<Packet> handler{msg->frame, limits}; auto p = handler.ctor();
+    Fmt::MessageHandler<Packet> handler{*msg, limits}; auto p = handler.ctor();
     if (!this->app()->rxInvoked() || !handler.valid() ||
 	msg->connection != this->rawConnection() || p.data != "ABCD" ||
 	p.value != (Client ? "res" : "req") || p.seqNo != 17) {

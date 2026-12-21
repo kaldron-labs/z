@@ -95,8 +95,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
   if (prefix.state != r.state || prefix.consumed != r.consumed) abort();
   Body body;
   if (r.state == FrameState::Complete) {
-    if (!r.consumed || r.consumed > size || r.view.wire.length() != r.consumed) abort();
-    MessageHandler<Body> h{r.view, cfg};
+    if (!r.consumed || r.consumed > size || r.wire.length() != r.consumed) abort();
+    MessageHandler<Body> h{r, cfg};
     if (!h.valid() || !h.load(body)) return 0;
   } else {
     if (r.consumed) abort();
@@ -124,7 +124,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
   }
   auto check = frame(encoded.data, cfg);
   if (check.state != FrameState::Complete || check.consumed != encoded.data.length()) abort();
-  MessageHandler<Body> verify{check.view, cfg};
+  MessageHandler<Body> verify{check, cfg};
   if (!verify.valid()) abort();
   auto reconstructed = verify.ctor();
   if (!verify.valid()) abort();

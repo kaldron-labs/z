@@ -30,7 +30,7 @@ static ZmRef<RxQueue::Node> header(uint64_t seqNo = 1, ZuCSpan version = "FIX.4.
 {
   ZmRef<RxQueue::Node> node = new RxQueue::Node;
   auto &h = node->data();
-  h.frame.beginString = version; h.frame.msgType = "A";
+  h.beginString = version; h.msgType = "A";
   h.sender = "PEER"; h.target = "LOCAL"; h.seqNo = seqNo;
   return node;
 }
@@ -186,7 +186,7 @@ static void invalidLogon()
     return e;
   };
   Session::Logon peer;
-  auto wrongType = header(); wrongType->data().frame.msgType = "D";
+  auto wrongType = header(); wrongType->data().msgType = "D";
   auto e = invalid(Transport::FIX4, wrongType->data(), peer);
   ZuCheck(e.error == E::Type && (e.actions & A::Refuse) &&
     !(e.actions & (A::Admission | A::SendLogout)));

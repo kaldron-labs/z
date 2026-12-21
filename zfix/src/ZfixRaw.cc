@@ -18,8 +18,8 @@ RawOutput::Ref RawOutput::fromFrame(TxBody::Ref body, TxContext context,
     error = r.error ? r.error : Fmt::Error{r.state == Fmt::FrameState::Incomplete ?
       Fmt::ErrorCode::Truncated : Fmt::ErrorCode::Envelope}; return {};
   }
-  if (r.view.msgType != body->msgType()) { error = {Fmt::ErrorCode::Value, 35}; return {}; }
-  error = body->validate(r.view, limits);
+  if (r.msgType != body->msgType()) { error = {Fmt::ErrorCode::Value, 35}; return {}; }
+  error = body->validate(r, limits);
   if (error) return {};
   return new RawOutput{ZuMv(body), context, ZuMv(bytes), original};
 }

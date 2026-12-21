@@ -88,9 +88,10 @@ FrameResult frame(ZuCSpan input, Limits limits)
   r.state = FrameState::Complete;
   r.consumed = total;
   r.expected = total;
-  r.view = {{input.data(), total}, {input.data() + begin.offset, begin.length},
-    {input.data() + type.offset, type.length},
-    {input.data() + type.next, end - type.next}};
+  r.wire = {input.data(), total};
+  r.beginString = {input.data() + begin.offset, begin.length};
+  r.msgType = {input.data() + type.offset, type.length};
+  r.content = {input.data() + type.next, end - type.next};
   return r;
 }
 

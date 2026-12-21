@@ -41,14 +41,14 @@ public:
     m_context = {.session = session, .connection = input.connection,
       .epoch = input.epoch, .seqNo = input.seqNo,
       .replay = input.possDup, .possDup = input.possDup,
-      .version = input.frame.beginString};
+      .version = input.beginString};
   }
 
   explicit operator bool() const { return m_message.ptr(); }
 
   template <typename Entry> bool is() const {
     using Key = typename Entry::Discrim;
-    return m_message && m_message->data().frame.msgType == ZuCSpan{Entry::MsgType} &&
+    return m_message && m_message->data().msgType == ZuCSpan{Entry::MsgType} &&
       m_tag == Key::Tag && m_key == ZuCSpan{Key::Value};
   }
 
@@ -62,7 +62,7 @@ public:
     ZmAssert(m_message);
     return m_message->data().origSendingTime;
   }
-  const Fmt::FrameView &frame() const { ZmAssert(m_message); return m_message->data().frame; }
+  const Fmt::FrameResult &frame() const { ZmAssert(m_message); return m_message->data(); }
 
   uint64_t memory() const {
     if (!m_message) return 0;

@@ -47,11 +47,11 @@ static SessionConfig config()
   return c;
 }
 static Fmt::Error readControl(
-  const Fmt::FrameView &frame, Session::Msg &message, ZmRef<RxQueue::Node> &node)
+  const Fmt::FrameResult &frame, Session::Msg &message, ZmRef<RxQueue::Node> &node)
 {
   node = new RxQueue::Node;
   auto &input = node->data();
-  input.frame = frame;
+  input = frame;
   if (auto error = readSession(input)) return error;
   return Session::read(frame, message);
 }
@@ -254,9 +254,9 @@ struct Engine : Zfix::Tx<Engine> {
   }
 };
 
-static Fmt::FrameView view(const Published &output)
+static Fmt::FrameResult view(const Published &output)
 {
-  return frame(ZuCSpan{output.wire->cspan()}).view;
+  return frame(ZuCSpan{output.wire->cspan()});
 }
 
 static void assignment()

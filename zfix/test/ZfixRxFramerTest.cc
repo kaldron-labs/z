@@ -95,10 +95,11 @@ static void coalesced() {
   Stream stream; RxFramer frame;
   auto buf = alloc(); buf->append(Wire); buf->append(Wire);
   stream.push(ZuMv(buf));
-  ZmRef<ZiIOBuf> first, second; Fmt::FrameView view;
-  ZuCheck(frame.next_(stream, alloc, first, &view) == 1);
-  ZuCheck(view.wire.data() == ZuCSpan{first->cspan()}.data() &&
-    view.msgType == "D" && view.beginString == "FIX.4.4");
+  ZmRef<ZiIOBuf> first, second; RxMsg msg;
+  ZuCheck(frame.next_(stream, alloc, first, &msg) == 1);
+  ZuCheck(msg.state == Fmt::FrameState::Complete && msg.consumed == sizeof(Wire) - 1);
+  ZuCheck(msg.wire.data() == ZuCSpan{first->cspan()}.data() &&
+    msg.msgType == "D" && msg.beginString == "FIX.4.4");
   ZuCheck(stream.length() == (sizeof(Wire) - 1));
   // Retained application input survives subsequent extraction and cleanup.
   ZuCheck(frame.next_(stream, alloc, second) == 1);
@@ -214,18 +215,19 @@ static void binarySplits() {
   for (unsigned split = 0; split <= (sizeof(BinaryWire) - 1); ++split) {
     Stream stream; RxFramer parser;
     push(stream, {BinaryWire, split});
-    ZmRef<ZiIOBuf> first, second; Fmt::FrameView view;
-    int n = parser.next_(stream, alloc, first, &view);
+    ZmRef<ZiIOBuf> first, second; RxMsg msg;
+    int n = parser.next_(stream, alloc, first, &msg);
     ZuCheck(n == (split == (sizeof(BinaryWire) - 1) ? 1 : 0));
     auto tail = alloc();
     tail->append({BinaryWire + split, (sizeof(BinaryWire) - 1) - split});
     tail->append(Wire); stream.push(ZuMv(tail));
-    if (!n) ZuCheck(parser.next_(stream, alloc, first, &view) == 1);
+    if (!n) ZuCheck(parser.next_(stream, alloc, first, &msg) == 1);
+    ZuCheck(msg.state == Fmt::FrameState::Complete && msg.expected == sizeof(BinaryWire) - 1);
     ZuCheck(first && first->cspan() == BinaryWire &&
-      view.wire.data() == ZuCSpan{first->cspan()}.data());
+      msg.wire.data() == ZuCSpan{first->cspan()}.data());
     if (!first) continue;
     BinaryMessage value;
-    ZuCheck(!Fmt::load(value, view.content));
+    ZuCheck(!Fmt::load(value, msg.content));
     auto original = ZuCSpan{first->cspan()}.data();
     auto xml = reinterpret_cast<const uint8_t *>(original + ZuCSpan{BinaryWire}.find(XML));
     auto replay = original + ZuCSpan{BinaryWire}.find(Replay);

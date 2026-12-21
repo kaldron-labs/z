@@ -149,14 +149,14 @@ public:
 
   TraceRef capture_(ZuCSpan, TxContext, Resolve = nullptr, void * = nullptr);
   // Reuse a successful framing result; never checksum an admitted frame again.
-  TraceRef capture_(const Fmt::FrameView &, TxContext, Resolve = nullptr, void * = nullptr);
+  TraceRef capture_(const Fmt::FrameResult &, TxContext, Resolve = nullptr, void * = nullptr);
 
   TraceRef head_() const { return m_queue.headNode(); }
 
   TraceRef pop_();
   void clear_();
 private:
-  TraceRef capture_(ZuCSpan, const Fmt::FrameView *, TxContext, Resolve, void *);
+  TraceRef capture_(ZuCSpan, const Fmt::FrameResult *, TxContext, Resolve, void *);
 
   const TraceLimits	m_limits;
   Zi::IOBufAllocator	*m_allocator = nullptr;

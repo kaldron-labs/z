@@ -263,7 +263,7 @@ public:
   unsigned receive_(uint64_t connection, ZmRef<Msg> &msg, ZuTime now, ZuDateTime utc) {
     auto &observed = msg->data();
     if (!observed.observed) {
-      observed.observed = true; ++m_stats.frames; m_stats.bytes += observed.frame.wire.length();
+      observed.observed = true; ++m_stats.frames; m_stats.bytes += observed.wire.length();
     }
     if (m_session.config_().mode != Transport::Raw) {
       if (connection == m_session.connection_() &&
@@ -324,14 +324,14 @@ private:
 	cap = input.buffer->allocator()->size;
     }
     if (!input.buffer || input.buffer->size > cap ||
-	input.frame.wire.length() > m_limits.codec.frameBytes) {
+	input.wire.length() > m_limits.codec.frameBytes) {
       apply(m_session.fault_(connection, SessionError::Overload, 0, now, false));
       return RxResult::Overload;
     }
     if (!input.nativeMemory) input.charge = uint64_t(input.buffer->size) + sizeof(Msg);
-    if (Session::type(input.frame.msgType)) {
+    if (Session::type(input.msgType)) {
       input.error = catalogSession<Session::MTs>(input, m_limits.codec);
-      if (!input.error) input.error = Session::read(input.frame, input.control, m_limits.codec);
+      if (!input.error) input.error = Session::read(input, input.control, m_limits.codec);
     } else input.error = impl()->sessionRx(input, m_limits.codec);
     if (input.error) ++m_stats.decodeErrors;
     input.fault = m_session.validateSession(input);
@@ -348,7 +348,7 @@ private:
     if (state == State::Accepting || state == State::Logon) {
       if (!m_first) {
 	if (!input.control.template is<Session::Logon>() || input.error || input.fault) {
-	  bool logout = input.frame.msgType == "A" &&
+	  bool logout = input.msgType == "A" &&
 	    input.fault.error != SessionError::Identity;
 	  apply(m_session.fault_(connection, input.fault ? input.fault.error :
 	    SessionError::Type, input.fault ? input.fault.tag : input.error.tag,
@@ -551,7 +551,7 @@ private:
 	impl()->sessionRx(ZmRef<Msg>{msg});
 	impl()->peerRejectRx(PeerReject{.buffer = input.buffer,
 	  .context = {input.epoch, input.connection, input.seqNo},
-	  .message = control.template p<Session::Reject>(), .wire = input.frame.wire,
+	  .message = control.template p<Session::Reject>(), .wire = input.wire,
 	  .possDup = input.possDup});
 	break;
       default:

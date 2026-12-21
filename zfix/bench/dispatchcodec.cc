@@ -48,7 +48,7 @@ static bool run(ZuCSpan mode, unsigned parties, unsigned count, unsigned warmup,
   if (!wire) return false;
   auto parsed = frame(wire.data);
   if (parsed.state != FrameState::Complete) return false;
-  RxMsg input; input.frame = parsed.view;
+  RxMsg input; input = parsed;
   Samples decode{count}, clock{count};
   DispatchResult result{mode, parties, unsigned(wire.data.length()), count, 0, {}, {}};
   for (unsigned i = 0; i < count + warmup; ++i) {
@@ -56,7 +56,7 @@ static bool run(ZuCSpan mode, unsigned parties, unsigned count, unsigned warmup,
     if (i >= warmup && !clock.add(end - begin)) return false;
     begin = monotonic();
     if (managed && catalogSession<Dictionary>(input)) return false;
-    auto error = dispatch<Dictionary>(parsed.view,
+    auto error = dispatch<Dictionary>(parsed,
       [&result, parties](auto *, const auto &o) -> Error {
 	if constexpr (ZuIsSame<ZuDecay<decltype(o)>, Example::Execution>{}) {
 	  if (o.key != 2 || o.parties.length() != parties) return {ErrorCode::Value};

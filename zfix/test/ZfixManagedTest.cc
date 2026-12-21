@@ -335,7 +335,7 @@ void RxSide::resendRx(uint64_t begin, uint64_t end, ZmRef<Msg>)
 Error RxSide::businessRx(Msg *msg, Limits limits)
 {
   ZmAssert(endpoint->loop->owner == 1);
-  MessageHandler<Order> h{msg->data().frame, limits};
+  MessageHandler<Order> h{msg->data(), limits};
   auto value = h.ctor();
   if (!h.valid()) return h.error();
   if (endpoint->rejectBusiness) return {ErrorCode::Value, 11};
@@ -490,7 +490,7 @@ void TxSide::flushTx()
   auto loop = endpoint->loop;
   auto context = pendingContext;
   auto parsed = Fmt::frame(ZuCSpan{pendingFrame->cspan()});
-  RxMsg metadata; metadata.frame = parsed.view;
+  RxMsg metadata; metadata = parsed;
   ZmAssert_(parsed.state == FrameState::Complete &&
     !catalogSession<MTList<OrderMsg>>(metadata));
   loop->wire.push(Wire{pendingBody, context, endpoint->client,
@@ -619,7 +619,7 @@ void Loop::drain(unsigned limit)
 	ZmAssert(parsed.state == FrameState::Complete);
 	// Each simulated receive transfers its frame into a distinct pooled node.
 	ZmRef<RxQueue::Node> msg = new RxQueue::Node; // @z{suppress: allocation_in_loop}
-	msg->data().buffer = ZuMv(w.frame); msg->data().frame = parsed.view;
+	msg->data().buffer = ZuMv(w.frame); msg->data() = parsed;
 	auto connection = w.context.connection ? w.context.connection :
 	  ep->rx.session_().connection_();
 	if (ep->rx.receive_(connection, msg, now, utc) == RxResult::Blocked) {
@@ -1214,7 +1214,7 @@ static void peerReject()
       report.message.reason == 5 && report.message.text == "bad value" && !report.possDup &&
       client.tx.acknowledged_() == ackd);
     auto parsed = Fmt::frame(report.wire);
-    ZuCheck(parsed.state == FrameState::Complete && parsed.view.msgType == "3" &&
+    ZuCheck(parsed.state == FrameState::Complete && parsed.msgType == "3" &&
       !server.orders.length());
     loop.post(Work{.endpoint = &server, .kind = WorkKind::Resend,
       .context = {1, 1, 0}, .begin = report.context.seqNo, .end = report.context.seqNo});
@@ -1287,7 +1287,7 @@ static void simultaneousRecovery()
 static ZuDateTime frameTime(const ZiIOBuf *buffer)
 {
   auto parsed = Fmt::frame(ZuCSpan{buffer->cspan()});
-  RxMsg metadata; metadata.frame = parsed.view;
+  RxMsg metadata; metadata = parsed;
   ZmAssert_(parsed.state == FrameState::Complete &&
     !catalogSession<MTList<OrderMsg>>(metadata));
   return metadata.sendingTime;

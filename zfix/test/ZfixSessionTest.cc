@@ -165,15 +165,15 @@ static void dispatch()
     "52=20261026-12:34:56\1" "112=opaque/001 abc\1" "10=029\1";
   auto framed = frame(Wire);
   Session::Msg message;
-  RxMsg input; input.frame = framed.view;
+  RxMsg input; input = framed;
   ZuCheck(!readSession(input));
 
   ZuCheck(framed.state == FrameState::Complete);
-  auto error = Session::read(framed.view, message);
+  auto error = Session::read(framed, message);
   ZuCheck(!error && message.is<Session::TestReq>());
   ZuCheck(message.p<Session::TestReq>().testReqID == "opaque/001 abc");
   ZuCheck(input.seqNo == 7 && input.sender == "S");
-  auto invalid = framed.view;
+  auto invalid = framed;
   invalid.msgType = "D";
   error = Session::read(invalid, message);
   ZuCheck(error.code == ErrorCode::Unresolved && message.is<void>());
@@ -188,7 +188,7 @@ static void dispatch()
   bad.body().field(112); bad.body() << 'b'; bad.body().end();
   auto duplicate = bad.finish();
   ZuCheck(bool(duplicate));
-  error = Session::read(frame(duplicate.data).view, message);
+  error = Session::read(frame(duplicate.data), message);
   ZuCheck(error.code == ErrorCode::Duplicate && error.tag == 112 && message.is<void>());
   ZuCheck(input.seqNo == 7 && input.sender == "S");
 
@@ -214,11 +214,11 @@ static void writing()
   auto empty = Session::write({bytes.data(), bytes.length()}, config, context, message);
   ZuCheck(bool(empty));
   auto framed = frame(empty.data);
-  ZuCheck(framed.state == FrameState::Complete && framed.view.msgType == "0");
-  ZuCheck(framed.view.content.find("112=") < 0);
+  ZuCheck(framed.state == FrameState::Complete && framed.msgType == "0");
+  ZuCheck(framed.content.find("112=") < 0);
   message.p<Session::HeartBt>().testReqID = "";
   auto explicitEmpty = Session::write({bytes.data(), bytes.length()}, config, context, message);
-  ZuCheck(explicitEmpty && frame(explicitEmpty.data).view.content.find("112=\1") >= 0);
+  ZuCheck(explicitEmpty && frame(explicitEmpty.data).content.find("112=\1") >= 0);
   message.p<Session::Logon>(Session::Logon{});
   auto syncMissing = Session::write(
     {bytes.data(), bytes.length()}, config, context, message, Transport::FIX44A);
@@ -226,20 +226,20 @@ static void writing()
   message.p<Session::Logon>().nextExpected = 17;
   auto sync = Session::write(
     {bytes.data(), bytes.length()}, config, context, message, Transport::FIX44A);
-  ZuCheck(sync && frame(sync.data).view.content.find("789=17\1") >= 0);
+  ZuCheck(sync && frame(sync.data).content.find("789=17\1") >= 0);
   auto appMissing = Session::write(
     {bytes.data(), bytes.length()}, config, context, message, Transport::FIXT11);
   ZuCheck(!appMissing && appMissing.error.tag == 1137);
   message.p<Session::Logon>().defaultAppVerID = "9";
   auto app = Session::write(
     {bytes.data(), bytes.length()}, config, context, message, Transport::FIXT11);
-  ZuCheck(app && frame(app.data).view.content.find("1137=9\1") >= 0);
+  ZuCheck(app && frame(app.data).content.find("1137=9\1") >= 0);
   Session::Reject reject;
   reject.refSeqNo = 7;
   message.p<Session::Reject>(reject);
   auto reference = Session::write({bytes.data(), bytes.length()}, config, context, message);
   ZuCheck(bool(reference));
-  auto body = frame(reference.data).view.content;
+  auto body = frame(reference.data).content;
   ZuCheck(body.find("45=7\1") >= 0 && body.find("371=") < 0 &&
     body.find("373=") < 0 && body.find("58=") < 0);
   message = Session::Msg{};

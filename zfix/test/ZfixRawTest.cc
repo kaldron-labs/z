@@ -68,11 +68,11 @@ static void routingFields() {
   auto out = RawOutput::encode(frameBuf(), body, cfg, ctx, error);
   ZuCheck(out && !error && out->context().epoch == 0 && out->context().seqNo == 17);
   auto parsed = Fmt::frame(ZuCSpan{out->frame()->cspan()});
-  RxMsg got; got.frame = parsed.view;
+  RxMsg got; got = parsed;
   ZuCheck(!catalogSession<MTList<RoutingLogon>>(got) && got.seqNo == 17 &&
-    parsed.view.beginString == "FIX.9.9");
+    parsed.beginString == "FIX.9.9");
   ZuCheck(got.sender == "EXTERNAL" && got.sendingTime == ctx.sendingTime
-    && parsed.view.msgType == "A");
+    && parsed.msgType == "A");
   ctx.seqNo = 2; ctx.replay = true; ctx.possDup = true; ctx.origSendingTime = ctx.sendingTime;
   auto low = RawOutput::encode(frameBuf(), body, cfg, ctx, error);
   ZuCheck(low && !error && low->originalTime() == ctx.origSendingTime && low->context().replay);

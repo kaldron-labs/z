@@ -1048,8 +1048,8 @@ static void resetCloseOutcome(bool committed, unsigned stage)
   Session::Msg logon;
   if (link->records.length() == 1) {
     auto parsed = Fmt::frame(ZuCSpan{link->records[0]->cspan()});
-    RxMsg metadata; metadata.frame = parsed.view;
-    ZuCheck(!catalogSession<Session::MTs>(metadata) && !Session::read(parsed.view, logon) &&
+    RxMsg metadata; metadata = parsed;
+    ZuCheck(!catalogSession<Session::MTs>(metadata) && !Session::read(parsed, logon) &&
       logon.is<Session::Logon>() && metadata.seqNo == unsigned(committed ? 1 : 3) &&
       logon.p<Session::Logon>().resetSeqNum == bool(committed && stage));
     link->finish(0, true); app.drain();

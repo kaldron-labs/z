@@ -113,10 +113,10 @@ static TxContext context() {
   return {.seqNo = 7,
     .sendingTime = ZuDateTime{ZuDateTimeScan::FIX{}, "20261027-12:34:56"}};
 }
-static ZmRef<RxQueue::Node> metadata(const FrameView &frame) {
+static ZmRef<RxQueue::Node> metadata(const FrameResult &frame) {
   ZmRef<RxQueue::Node> node = new RxQueue::Node;
   auto &input = node->data();
-  input.frame = frame;
+  input = frame;
   readSession(input);
   return node;
 }
@@ -134,10 +134,10 @@ static void retained()
   auto wire = txFrame(frameBuf(), *payload, config(), h, error);
   ZuCheck(wire && !error);
   auto parsed = frame(ZuCSpan{wire->cspan()});
-  MessageHandler<Order> decoded{parsed.view};
+  MessageHandler<Order> decoded{parsed};
   auto order = decoded.ctor();
   ZuCheck(decoded.valid() && order.id == "abc" && order.data == ZuCSpan{"ABCD"});
-  auto original = metadata(parsed.view);
+  auto original = metadata(parsed);
   ZuCheck(original->data().seqNo == 7 && original->data().sendingTime == h.sendingTime);
 
   // Transport mutation and partial-send cursor changes cannot touch history.
@@ -149,10 +149,10 @@ static void retained()
   h.sendingTime = ZuDateTime{ZuDateTimeScan::FIX{}, "20261027-13:00:00"};
   auto replay = txFrame(frameBuf(), *payload, config(), h, error);
   ZuCheck(replay && !error);
-  MessageHandler<Order> restored{frame(ZuCSpan{replay->cspan()}).view};
+  MessageHandler<Order> restored{frame(ZuCSpan{replay->cspan()})};
   auto got = restored.ctor();
   ZuCheck(restored.valid() && got.id == "abc" && got.data == ZuCSpan{"ABCD"});
-  auto replayNode = metadata(frame(replay->cspan()).view);
+  auto replayNode = metadata(frame(replay->cspan()));
   auto &replayHeader = replayNode->data();
   ZuCheck(replayHeader.seqNo == 7 && replayHeader.possDup &&
     replayHeader.origSendingTime == h.origSendingTime &&
@@ -171,9 +171,9 @@ static void controls()
   auto encoded = txFrame(frameBuf(), *heartbeat, config(), context(), error);
   ZuCheck(encoded && !error);
   Session::Msg got;
-  auto input = metadata(frame(encoded->cspan()).view);
+  auto input = metadata(frame(encoded->cspan()));
 
-  ZuCheck(!Session::read(frame(ZuCSpan{encoded->cspan()}).view, got));
+  ZuCheck(!Session::read(frame(ZuCSpan{encoded->cspan()}), got));
   ZuCheck(got.type() == Session::Msg::Index<Session::HeartBt>{} && input->data().seqNo == 7);
   value.p<Session::Reject>(Session::Reject{});
   auto &reject = value.p<Session::Reject>();
@@ -206,7 +206,7 @@ static void jumbo()
   if (!body) return;
   auto output = txFrame(frameBuf(), *body, config(), context(), error);
   ZuCheck(output && !error && output->size > ZiIOBuf_DefltSize);
-  MessageHandler<Order> decoder{frame(ZuCSpan{output->cspan()}).view};
+  MessageHandler<Order> decoder{frame(ZuCSpan{output->cspan()})};
   auto restored = decoder.ctor();
   ZuCheck(decoder.valid() && restored.data == order.data && restored.id == order.id);
   Limits limits;
@@ -252,7 +252,7 @@ static void failures()
   auto longVersion = txFrame(frameBuf(), *valid, longConfig, h, error);
   ZuCheck(longVersion && !error);
   auto parsed = frame(ZuCSpan{longVersion->cspan()});
-  ZuCheck(parsed.state == FrameState::Complete && parsed.view.beginString == version);
+  ZuCheck(parsed.state == FrameState::Complete && parsed.beginString == version);
 }
 
 static void archive()
@@ -286,7 +286,7 @@ static void archive()
   auto data = TxBody::restore<OrderMsg>(ZfixTest::sampleBodyAllocator(), Text, 85, error);
   ZuCheck(data && !error && data->body() == Text);
   auto output = txFrame(frameBuf(), *data, config(), context(), error);
-  MessageHandler<Order> decoded{frame(ZuCSpan{output->cspan()}).view};
+  MessageHandler<Order> decoded{frame(ZuCSpan{output->cspan()})};
   auto got = decoded.ctor();
   ZuCheck(decoded.valid() && got.id == "abc" && got.data == ZuCSpan{"ABCD"});
   Limits limits;

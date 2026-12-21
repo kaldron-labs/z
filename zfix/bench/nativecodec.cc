@@ -34,7 +34,7 @@ struct NativeCodec {
   uint64_t decode(ZuCSpan bytes, unsigned qty) {
     auto parsed = Zfix::Fmt::frame(bytes);
     if (parsed.state != Zfix::Fmt::FrameState::Complete) return 0;
-    Zfix::Fmt::MessageHandler<ZfixLoad::Order> handler{parsed.view};
+    Zfix::Fmt::MessageHandler<ZfixLoad::Order> handler{parsed};
     auto value = handler.ctor();
     return handler.valid() && value.qty == qty ? value.key : 0;
   }

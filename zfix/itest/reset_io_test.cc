@@ -234,7 +234,7 @@ struct Peer : Base {
   }
 
   Fmt::Error fixBusinessRx(Msg *msg, Fmt::Limits limits) {
-    Fmt::MessageHandler<Order> handler{msg->data().frame, limits}; auto o = handler.ctor();
+    Fmt::MessageHandler<Order> handler{msg->data(), limits}; auto o = handler.ctor();
     if (!handler.valid()) return handler.error();
     if (!app()->rxInvoked() || o.phase != this->session_().epoch_() ||
 	msg->data().seqNo < 2) ZfixTest_FAIL(*side());

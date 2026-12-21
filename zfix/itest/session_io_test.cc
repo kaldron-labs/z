@@ -93,7 +93,7 @@ static constexpr char SignedPayload[] =
   "8=FIX.4.4\1" "9=13\1" "35=8\1" "58=ABCD\1" "10=143\1";
 
 template <typename O>
-static bool verifySignature(const Fmt::FrameView &frame, ZuBSpan signature) {
+static bool verifySignature(const Fmt::FrameResult &frame, ZuBSpan signature) {
   if (signature.length() != Ztls::HMAC<>::Size) return false;
   Fmt::FieldPos length, payload;
   if (Fmt::inspect<O>(frame.content, 93, length) ||
@@ -411,14 +411,14 @@ template <typename Impl> struct Peer {
     if (state()->signing || state()->trace) {
       const auto &auth = msg->data().control.template p<Session::Logon>().rawAuth;
       Fmt::FieldPos pos;
-      if (Fmt::inspect<Session::Logon>(msg->data().frame.content, 96, pos) ||
+      if (Fmt::inspect<Session::Logon>(msg->data().content, 96, pos) ||
 	  pos.offset == UINT_MAX || auth != ZuBSpan{SignedPayload} ||
 	  auth.data() != reinterpret_cast<const uint8_t *>(
-	    msg->data().frame.content.data() + pos.offset)) ZfixTest_FAIL(*state());
+	    msg->data().content.data() + pos.offset)) ZfixTest_FAIL(*state());
     }
     if (state()->signing) {
       const auto &logon = msg->data().control.template p<Session::Logon>();
-      if (!verifySignature<Session::Logon>(msg->data().frame, logon.signature))
+      if (!verifySignature<Session::Logon>(msg->data(), logon.signature))
         ZfixTest_FAIL(*state());
       ++state()->verifiedAdmin;
     }
@@ -446,7 +446,7 @@ template <typename Impl> struct Peer {
 	[&verified, &msg]<typename I>(I) {
 	  using O = Session::Msg::Type<I{}>;
 	  if constexpr (!ZuIsSame<O, void>{}) verified = verifySignature<O>(
-	    msg->data().frame, msg->data().control.template p<O>().signature);
+	    msg->data(), msg->data().control.template p<O>().signature);
 	});
       if (!verified) ZfixTest_FAIL(*state());
       ++state()->verifiedAdmin;
@@ -1074,7 +1074,7 @@ static void loopback(unsigned mode, bool async = false, unsigned heartbeat = 30,
       ZuCheck(copy.sender() == "CLIENT" && copy.target() == "SERVER");
       ZuCheck(state.retainedID == "req" && copy.frame().wire.length());
       auto parsed = Fmt::frame(copy.frame().wire);
-      ZuCheck(parsed.state == Fmt::FrameState::Complete && parsed.view.msgType == "D");
+      ZuCheck(parsed.state == Fmt::FrameState::Complete && parsed.msgType == "D");
       if (signing) {
 	ZuCheck(copy.frame().wire.data() == state.retainedWire);
 	ZuCheck(state.retainedData == ZuBSpan{SignedPayload} &&

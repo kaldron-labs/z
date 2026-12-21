@@ -14,3 +14,4 @@
 - [011 · failure diagnostics](011_failure_diagnostics/index.md) · 2026-12-10
 - [012 · session lifecycle checks](012_session_lifecycle_checks/index.md) · 2026-12-11
 - [013 · FIXP receive buffers](013_fixp_receive_buffers/index.md) · 2026-12-21
+- [014 · FIX receive message fields](014_rx_message/index.md) · 2026-12-21

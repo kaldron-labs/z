@@ -45,7 +45,7 @@ ZuInline constexpr int find(ZuCSpan type) {
 }
 
 template <typename E, typename Fn>
-Fmt::Error decode(const Fmt::FrameView &frame, Fn &fn, Fmt::Limits limits) {
+Fmt::Error decode(const Fmt::FrameResult &frame, Fn &fn, Fmt::Limits limits) {
   Fmt::MessageHandler<typename E::Object, typename E::Mapping> handler{frame, limits};
   if (!handler.valid()) return handler.error();
   Fmt::FieldPos selector{UINT_MAX, 0};
@@ -62,7 +62,7 @@ Fmt::Error decode(const Fmt::FrameView &frame, Fn &fn, Fmt::Limits limits) {
     if (key.length() != E::Discrim::Value.length() ||
 	!key.template match<E::Discrim::Value>())
       return Fmt::Error{Fmt::ErrorCode::Unresolved, E::Discrim::Tag,
-	unsigned(frame.content.data() - frame.wire.data()) + selector.offset};
+	frame.contentOffset() + selector.offset};
   }
   return fn(static_cast<E *>(nullptr), object);
 }
@@ -72,9 +72,9 @@ template <typename Representative, typename Messages> struct Candidates {
   using T = ZuTypeGrep<Same, Messages>;
 };
 
-inline Fmt::Error wireError(Fmt::Error error, const Fmt::FrameView &frame) {
+inline Fmt::Error wireError(Fmt::Error error, const Fmt::FrameResult &frame) {
   if (error && error.code != Fmt::ErrorCode::Required)
-    error.offset += unsigned(frame.content.data() - frame.wire.data());
+    error.offset += frame.contentOffset();
   return error;
 }
 
@@ -85,7 +85,7 @@ template <typename ...S> struct CandidateFields<ZuTypeList<S...>> {
 };
 
 template <typename Representative, typename Messages, typename Fn>
-Fmt::Error select(const Fmt::FrameView &frame, Fn &fn, Fmt::Limits limits) {
+Fmt::Error select(const Fmt::FrameResult &frame, Fn &fn, Fmt::Limits limits) {
   using Entries = typename Candidates<Representative, Messages>::T;
   enum { Tag = Representative::Discrim::Tag };
   using Sources = ZuTypeUnique<ZuTypeMap<EntrySource, Entries>>;
@@ -171,7 +171,7 @@ template <typename Input, typename Sources> struct Prefix {
   template <typename F> struct Handler {
     static unsigned read(Prefix &p, Fmt::Token &token) {
       unsigned value = token.offset;
-      unsigned n = F::read(p.input.frame.content, token, p.limits, p.error);
+      unsigned n = F::read(p.input.content, token, p.limits, p.error);
       if (!n) return 0;
       if constexpr (F::Payload) {
 	if (!p.template observe<F::Tag>(value, token.countLength) ||
@@ -202,18 +202,18 @@ template <typename Input, typename Sources> struct Prefix {
       seen.set(I);
       Fmt::Error converted;
       auto value = Fmt::scalar<F::Type::Code, typename F::Props, typename F::T, ZuFacet::FIX>(
-	{input.frame.content.data() + offset, length}, converted);
+	{input.content.data() + offset, length}, converted);
       if (converted) { error = {converted.code, Tag, offset}; return false; }
       F::set(input, ZuMv(value));
     }
     return true;
   }
   Fmt::Error read() {
-    if (input.frame.wire.length() > limits.frameBytes) return {Fmt::ErrorCode::Size};
+    if (input.wire.length() > limits.frameBytes) return {Fmt::ErrorCode::Size};
     unsigned offset = 0;
-    while (offset < input.frame.content.length()) {
+    while (offset < input.content.length()) {
       Fmt::Token token;
-      if (error = Fmt::prefix(input.frame.content, offset, token)) break;
+      if (error = Fmt::prefix(input.content, offset, token)) break;
       unsigned value = token.offset;
       auto handler = index.findVal(token.tag);
       if (handler && !handler->prefix) break;
@@ -225,7 +225,7 @@ template <typename Input, typename Sources> struct Prefix {
 	}
       }
       unsigned consumed = handler ? handler->read(*this, token) :
-	Fmt::consume(input.frame.content, token, limits, error);
+	Fmt::consume(input.content, token, limits, error);
       if (!consumed) break;
       offset = value + consumed;
     }
@@ -238,7 +238,7 @@ template <typename Input, typename Sources> struct Prefix {
       });
     }
     if (error && error.code != Fmt::ErrorCode::Required)
-      error.offset += unsigned(input.frame.content.data() - input.frame.wire.data());
+      error.offset += input.contentOffset();
     return error;
   }
 };
@@ -256,7 +256,7 @@ Fmt::Error catalogSession(Input &input, Fmt::Limits limits = {}) {
   using Messages = typename Dictionary::Messages;
   if constexpr (!Messages::N) return readSession(input, limits);
   else {
-    int i = Dispatch_::find<Messages>(input.frame.msgType);
+    int i = Dispatch_::find<Messages>(input.msgType);
     if (i < 0) return readSession(input, limits);
     return ZuSwitch::dispatch<Messages::N>(i, [&input, limits]<typename I>(I) {
       using E = ZuType<I{}, Messages>;
@@ -267,11 +267,11 @@ Fmt::Error catalogSession(Input &input, Fmt::Limits limits = {}) {
   }
 }
 
-// FrameView must come from a successful frame()/Framer result. The callback
+// FrameResult must come from a successful frame()/Framer result. The callback
 // receives borrowed decoded values only after complete selected-type validation.
 // It returns Error for application refusal; dispatch retains no input bytes.
 template <typename Dictionary, typename Fn>
-Fmt::Error dispatch(const Fmt::FrameView &frame, Fn &&fn, Fmt::Limits limits = {}) {
+Fmt::Error dispatch(const Fmt::FrameResult &frame, Fn &&fn, Fmt::Limits limits = {}) {
   using Messages = typename Dictionary::Messages;
   if (frame.wire.length() > limits.frameBytes) return {Fmt::ErrorCode::Size};
   if (frame.beginString.length() > limits.fieldBytes)

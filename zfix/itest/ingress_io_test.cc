@@ -74,7 +74,7 @@ struct Peer : Base {
   }
 
   bool fixRawRx(ZmRef<RawInput> input, Fmt::Limits limits) {
-    Fmt::MessageHandler<Packet> handler{input->frame, limits}; auto packet = handler.ctor();
+    Fmt::MessageHandler<Packet> handler{*input, limits}; auto packet = handler.ctor();
     if (!app()->rxInvoked() || !handler.valid() || packet.value != 1) ZfixTest_FAIL(*state);
     ++state->receives; state->received.post(); return !state->pause;
   }

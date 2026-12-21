@@ -156,7 +156,7 @@ Fmt::Error bodySelector(ZuCSpan bytes, Fmt::Limits limits, Fmt::Sink *out = null
   }
 }
 template <typename Entry>
-Fmt::Error signedFrame(const Fmt::FrameView &frame, Fmt::Limits limits) {
+Fmt::Error signedFrame(const Fmt::FrameResult &frame, Fmt::Limits limits) {
   using O = Entry::Object;
   using Facet = Entry::Mapping;
   Fmt::Error error;
@@ -209,7 +209,7 @@ public:
   bool administrative() const { return m_admin; }
   bool validates() const { return m_validate; }
 
-  Fmt::Error validate(const Fmt::FrameView &frame, Fmt::Limits limits) const {
+  Fmt::Error validate(const Fmt::FrameResult &frame, Fmt::Limits limits) const {
     return m_validate ? m_validate(frame, limits) : Fmt::Error{};
   }
 
@@ -402,7 +402,7 @@ private:
 
   void (*m_emit)(Fmt::Sink &, const TxBody &, const TxConfig &, TxContext) = nullptr;
   unsigned m_slots = 0, m_bodyOffset = 0;
-  Fmt::Error	(*m_validate)(const Fmt::FrameView &, Fmt::Limits) = nullptr;
+  Fmt::Error	(*m_validate)(const Fmt::FrameResult &, Fmt::Limits) = nullptr;
   uint64_t	m_id = 0;
   unsigned	m_typeLen = 0;
   bool		m_admin = false;
@@ -446,7 +446,7 @@ ZmRef<ZiIOBuf> txFrame(
   if (!body.validates()) return buffer;
   auto parsed = Fmt::frame(buffer->cspan(), limits);
   if (parsed.state != Fmt::FrameState::Complete) { error = parsed.error; return {}; }
-  error = body.validate(parsed.view, limits);
+  error = body.validate(parsed, limits);
   return error ? ZmRef<ZiIOBuf>{} : ZuMv(buffer);
 }
 

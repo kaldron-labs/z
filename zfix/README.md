@@ -145,7 +145,7 @@ values the application keeps. Moving owning fields out of the callback is an
 application choice.
 
 Framing requires leading fields 8, 9 and 35, in that order, and exposes
-MsgType directly in `FrameView::msgType`. Numeric tag IDs are `int32_t`, including
+MsgType directly in `FrameResult::msgType`. Numeric tag IDs are `int32_t`, including
 negative IDs. Each schema has a
 `ZmLHashStatic`/`ZmLHashLocal` map populated at program initialization from its
 compile-time field IDs; the streaming map value is a stateless loader function
@@ -315,16 +315,17 @@ framing and sessions have separate acceptance gates.
 
 ## Complete frames
 
-`frame(input, limits)` returns `Incomplete`, `Complete` with one frame's consumed
-length and borrowed `FrameView`, or `Error`. Append bytes and retry incomplete
-input; on completion advance by `consumed` to inspect coalesced frames. The caller
+`frame(input, limits)` returns a `FrameResult` with state `Incomplete`, `Complete`
+or `Error`. On completion, `wire`, `beginString`, `msgType` and `content` borrow
+the input. Append bytes and retry incomplete input. Advance by `consumed` after
+each complete frame to inspect coalesced frames. The caller
 owns retention through the existing stream and transport facilities. `Framer::scan` keeps
 progress across append-only input, including storage relocation; `reset()` starts
 the next frame. Once known, `expected` reports the bounded total frame length.
 Only offsets and fixed metadata are retained. The stateless `frame` facade uses
 the same validation parser. The parser allocates
 nothing, validates leading 8/9/35, derives the checksum boundary from BodyLength,
-and checks the modulo-256 checksum over original octets. `FrameView::content`
+and checks the modulo-256 checksum over original octets. `FrameResult::content`
 starts after MsgType and includes all remaining ordinary fields, including session
 metadata and any declared signature. `MessageHandler<O, Facet>(frame, limits)`
 and `IndexedMessage<O, Facet>(frame, limits)` load one ordinary object. They expose
@@ -403,8 +404,8 @@ this authentication payload secret. The same 95/96 mapping in a replay or other
 application message follows that message's sensitivity policy; tag 96 is not
 redacted globally merely because it is used for authentication elsewhere.
 
-`RxMsg` in `ZfixRxMsg.hh` retains one received backing buffer and its frame,
-session, control and receive metadata. `RxFramer` extracts one pooled
+`RxMsg` in `ZfixRxMsg.hh` inherits the wire spans from `Fmt::FrameResult`.
+It retains the backing buffer, session, control and receive metadata. `RxFramer` extracts one pooled
 complete frame from a native stream; it is not the message representation.
 `SeqRx` uses `ZmPQRx` and the queue's first gap. Restore records a known logical
 tail without inventing payload nodes. Input/queue/work bounds and retry tickets

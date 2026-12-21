@@ -32,7 +32,7 @@ TraceField traceBuiltin(ZuCSpan type, int32_t tag)
     case 8: case 9: case 35: case 10:
     case 553: case 554: case 925: return {.known = true};
   }
-  using Fields = TraceFields<ZuTypeMap<SessionWire, SessionFields<Fmt::FrameView>>>;
+  using Fields = TraceFields<ZuTypeMap<SessionWire, SessionFields<Fmt::FrameResult>>>;
   auto standard = Fields::index.findVal(tag);
   TraceField f = standard ? *standard : TraceField{};
   if (type.length() == 1) switch (type[0]) {
@@ -75,11 +75,11 @@ TraceRef WireTrace::capture_(ZuCSpan wire, TxContext context, Resolve resolve, v
   return capture_(wire, nullptr, context, resolve, owner);
 }
 TraceRef WireTrace::capture_(
-  const Fmt::FrameView &frame, TxContext context, Resolve resolve, void *owner)
+  const Fmt::FrameResult &frame, TxContext context, Resolve resolve, void *owner)
 {
   return capture_(frame.wire, &frame, context, resolve, owner);
 }
-TraceRef WireTrace::capture_(ZuCSpan wire, const Fmt::FrameView *known,
+TraceRef WireTrace::capture_(ZuCSpan wire, const Fmt::FrameResult *known,
   TxContext context, Resolve resolve, void *owner)
 {
   if (!enabled_()) return {};
@@ -100,7 +100,7 @@ TraceRef WireTrace::capture_(ZuCSpan wire, const Fmt::FrameView *known,
     Fmt::Limits limits; limits.frameBytes = wire.length(); limits.fieldBytes = wire.length();
     parsed = Fmt::frame(wire, limits);
     if (parsed.state == Fmt::FrameState::Complete && parsed.consumed == wire.length())
-      known = &parsed.view;
+      known = &parsed;
   }
   Fmt::Limits outputLimits; outputLimits.frameBytes = m_limits.recordBytes;
   Fmt::Sink out{{buffer->data(), m_limits.recordBytes}, outputLimits};

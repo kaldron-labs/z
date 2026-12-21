@@ -89,7 +89,7 @@ static void typed()
   auto result = writeFrame<OrderMsg>({bytes, sizeof(bytes)}, "FIX.4.4", value);
   ZuCheck(result && result.data == Wire);
   auto parsed = frame(result.data);
-  MessageHandler<Order> received{parsed.view};
+  MessageHandler<Order> received{parsed};
   ZuCheck(received.raw<ZfField(Order, id)>() == "abc");
   auto got = received.ctor();
   ZuCheck(received.valid() && got.id == "abc" && got.sender == "CLIENT" &&
@@ -100,14 +100,14 @@ static void typed()
   value.sender = {};
   auto empty = writeFrame<OrderMsg>({bytes, sizeof(bytes)}, "FIX.4.4", value);
   ZuCheck(bool(empty));
-  MessageHandler<Order> emptyInput{frame(empty.data).view};
+  MessageHandler<Order> emptyInput{frame(empty.data)};
   auto emptyValue = emptyInput.ctor();
   ZuCheck(emptyInput.valid() && emptyValue.sender.length() == 0);
   FrameWriter missing{{bytes, sizeof(bytes)}, "FIX.4.4"};
   missing.body() << "35=D\1" "56=SERVER\1" "34=7\1" "11=abc\1";
   auto omitted = missing.finish();
   ZuCheck(bool(omitted));
-  MessageHandler<Order> absent{frame(omitted.data).view};
+  MessageHandler<Order> absent{frame(omitted.data)};
   absent.ctor();
   ZuCheck(!absent.valid() && absent.error().code == ErrorCode::Required &&
     absent.error().tag == 49);
@@ -125,7 +125,7 @@ static void typed()
   value.sendingTime = ZuDateTime{ZuDateTimeScan::FIX{}, "20261026-12:34:56.123456789"};
   auto precision = writeFrame<SecondsMsg>({bytes, sizeof(bytes)}, "FIX.4.4", value);
   ZuCheck(precision && precision.data == Wire);
-  MessageHandler<Order, ZuFacet::Seconds> rounded{frame(precision.data).view};
+  MessageHandler<Order, ZuFacet::Seconds> rounded{frame(precision.data)};
   auto seconds = rounded.ctor();
   ZuCheck(rounded.valid() && seconds.sendingTime.nsec() == 0);
 }
@@ -144,7 +144,7 @@ static void subIds()
   ZuCheck(out && out.data == Wire);
   auto input = frame(Wire);
   ZuCheck(input.state == FrameState::Complete);
-  MessageHandler<Order> decoded{input.view};
+  MessageHandler<Order> decoded{input};
   auto got = decoded.ctor();
   ZuCheck(decoded.valid() && got.senderSub == "CS" && got.targetSub == "SS");
   ZuCheck(got.senderLocation == "CL" && got.targetLocation == "SL" && got.appVerID == "9");
@@ -162,16 +162,16 @@ static void fields()
   auto encoded = writeFrame<OrderMsg>({bytes.data(), bytes.length()}, "FIX.4.4", value);
   ZuCheck(bool(encoded));
   auto parsed = frame(encoded.data);
-  MessageHandler<Order> received{parsed.view};
+  MessageHandler<Order> received{parsed};
   auto direct = received.ctor();
-  IndexedMessage<Order, ZuFacet::FIX> indexed{parsed.view};
+  IndexedMessage<Order, ZuFacet::FIX> indexed{parsed};
   auto cached = indexed.ctor();
   ZuCheck(received.valid() && indexed.valid() && cached.id == "abc" &&
     cached.sender == "CLIENT" && cached.sender.data() == direct.sender.data());
   DataOrder source{"abc", "text"};
   auto dataFrame = writeFrame<DataMsg>({bytes.data(), bytes.length()}, "FIX.4.4", source);
   ZuCheck(dataFrame && frame(dataFrame.data).state == FrameState::Complete);
-  MessageHandler<ReadOrder> skipped{frame(dataFrame.data).view};
+  MessageHandler<ReadOrder> skipped{frame(dataFrame.data)};
   ReadOrder destination{"old", {}};
   ZuCheck(skipped.load(destination) && destination.data == "old" && destination.id == "abc");
   FrameWriter wrong{{bytes.data(), bytes.length()}, "FIX.4.4"};
@@ -180,7 +180,7 @@ static void fields()
   wrong.body().field(49); wrong.body() << "LATE"; wrong.body().end();
   auto invalid = wrong.finish();
   ZuCheck(bool(invalid));
-  MessageHandler<Order> duplicate{frame(invalid.data).view};
+  MessageHandler<Order> duplicate{frame(invalid.data)};
   duplicate.ctor();
   ZuCheck(!duplicate.valid() && duplicate.error().code == ErrorCode::Duplicate &&
     duplicate.error().tag == 49);
@@ -204,13 +204,13 @@ static void splits()
     ZuCheck(parser.scan(wire).state == FrameState::Complete);
     auto r = frame(wire);
     ZuCheck(r.state == FrameState::Complete && r.consumed == wire.length());
-    ZuCheck(r.view.wire.data() == wire.data() && r.view.wire == wire);
-    ZuCheck(r.view.beginString == "FIX.4.4" && r.view.msgType == "D");
+    ZuCheck(r.wire.data() == wire.data() && r.wire == wire);
+    ZuCheck(r.beginString == "FIX.4.4" && r.msgType == "D");
   };
   check(ScalarWire);
   check(TextWire);
   auto r = frame(TextWire);
-  ZuCheck(r.view.content == "58=ABCD\1");
+  ZuCheck(r.content == "58=ABCD\1");
   ZuCheck((ZuCSpan{TextWire + (sizeof(TextWire) - 1) - 7, 7} == "10=155\1"));
 }
 
@@ -223,7 +223,7 @@ static void progress()
     input << ScalarWire[i];
     auto r = parser.scan(input);
     if (i + 1 < (sizeof(ScalarWire) - 1)) ZuCheck(r.state == FrameState::Incomplete);
-    else ZuCheck(r.state == FrameState::Complete && r.view.wire.data() == input.data());
+    else ZuCheck(r.state == FrameState::Complete && r.wire.data() == input.data());
   }
   parser.reset();
   Limits cfg;
@@ -274,7 +274,7 @@ static void coalesced()
   auto second = frame(rest, cfg);
   ZuCheck(second.state == FrameState::Complete && second.consumed == (sizeof(TextWire) - 1));
   auto third = frame({rest.data() + second.consumed, rest.length() - second.consumed}, cfg);
-  ZuCheck(third.state == FrameState::Complete && third.view.wire == ScalarWire);
+  ZuCheck(third.state == FrameState::Complete && third.wire == ScalarWire);
 }
 
 static void corrupt()
@@ -375,7 +375,7 @@ static void capacity()
       ZuCheck(r && r.data.length() == size);
       auto parsed = frame(r.data);
       ZuCheck(parsed.state == FrameState::Complete && parsed.consumed == size);
-      ZuCheck(parsed.view.msgType.data() == body + (sizeof("35=") - 1));
+      ZuCheck(parsed.msgType.data() == body + (sizeof("35=") - 1));
     }
     Bytes shortBytes;
     shortBytes.length(size - 1, false);
@@ -489,9 +489,9 @@ static void binaryEnvelope()
     (sizeof(XML) - 1) == 35 && (sizeof(Replay) - 1) == 52);
   auto parsed = frame(BinaryWire);
   ZuCheck(parsed.state == FrameState::Complete && parsed.consumed == (sizeof(BinaryWire) - 1));
-  ZuCheck(parsed.view.msgType == "n");
+  ZuCheck(parsed.msgType == "n");
   BinaryMessage value;
-  ZuCheck(!load(value, parsed.view.content));
+  ZuCheck(!load(value, parsed.content));
   ZuCheck(value.xml == ZuBSpan{XML} && value.replay == Replay && value.id == "outer" &&
     value.signature == ZuBSpan{SigPayload});
   ZuCheck(value.xml.data() == reinterpret_cast<const uint8_t *>(
@@ -499,7 +499,7 @@ static void binaryEnvelope()
   ZuCheck(value.replay.data() == BinaryWire + ZuCSpan{BinaryWire}.find(Replay));
   ZuCheck(value.signature.data() == reinterpret_cast<const uint8_t *>(
     BinaryWire + ZuCSpan{BinaryWire}.find("89=") + 3));
-  Indexed<BinaryMessage, ZuFacet::FIX> indexed{parsed.view.content};
+  Indexed<BinaryMessage, ZuFacet::FIX> indexed{parsed.content};
   BinaryMessage copy;
   ZuCheck(indexed.load(copy) && copy.xml.data() == value.xml.data() &&
     copy.replay.data() == value.replay.data() && copy.signature.data() == value.signature.data());
@@ -522,7 +522,7 @@ static void binaryEnvelope()
   auto first = frame(coalesced);
   ZuCheck(first.state == FrameState::Complete && first.consumed == (sizeof(BinaryWire) - 1));
   auto second = frame(ZuCSpan{coalesced}.offset(first.consumed));
-  ZuCheck(second.state == FrameState::Complete && second.view.wire == TextWire);
+  ZuCheck(second.state == FrameState::Complete && second.wire == TextWire);
   Limits limit; limit.frameBytes = (sizeof(BinaryWire) - 1);
   ZuCheck(frame(coalesced, limit).state == FrameState::Complete);
   --limit.frameBytes;
@@ -551,18 +551,18 @@ static void signatureBoundary()
     if (parsed.state != FrameState::Complete || parsed.consumed != encoded.data.length())
       return false;
     SignatureMessage message;
-    auto error = load(message, parsed.view.content);
-    Indexed<SignatureMessage, ZuFacet::FIX> indexed{parsed.view.content};
+    auto error = load(message, parsed.content);
+    Indexed<SignatureMessage, ZuFacet::FIX> indexed{parsed.content};
     FieldPos pos;
-    auto inspected = inspect<SignatureMessage>(parsed.view.content, 89, pos);
+    auto inspected = inspect<SignatureMessage>(parsed.content, 89, pos);
     auto next = frame(ZuCSpan{coalesced}.offset(parsed.consumed));
     return error.code == ErrorCode::Length && error.tag == 89 && error.offset == offset &&
       indexed.error().code == error.code && indexed.error().tag == error.tag &&
       indexed.error().offset == error.offset && inspected.code == error.code &&
       inspected.tag == error.tag && inspected.offset == error.offset &&
-      next.state == FrameState::Complete && next.view.wire == BinaryWire;
+      next.state == FrameState::Complete && next.wire == BinaryWire;
   };
-  // Offsets are relative to FrameView::content (after MsgType), not twice
+  // Offsets are relative to FrameResult::content (after MsgType), not twice
   // adjusted into the enclosing frame. Each payload prefix is three bytes.
   ZuCheck(check("35=n\1" "93=8\1" "89=A\1", 8));
   ZuCheck(check("35=n\1" "93=18\1" "89=A\1", 9));

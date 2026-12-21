@@ -241,7 +241,7 @@ public:
       Zfix::AdmitRequest &) {
     ZmAssert(app()->rxInvoked());
     if (options().token.length()) {
-      Zfix::Fmt::MessageHandler<Login> decoded{input->data().frame}; auto login = decoded.ctor();
+      Zfix::Fmt::MessageHandler<Login> decoded{input->data()}; auto login = decoded.ctor();
       if (!decoded.valid() || login.user != "demo" || login.password != options().token) {
 	++state()->summary.authRefused; state()->done.post(); return Zfix::Admission::Refused;
       }

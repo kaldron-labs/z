@@ -150,10 +150,10 @@ static void wireReplay() {
     auto output = Zfix::txFrame(frameBuf(), *body, replayConfig(), replayContext(), error);
     ZuCheck(output && !error);
     auto parsed = Zfix::Fmt::frame(output->cspan());
-    Zfix::RxMsg input; input.frame = parsed.view;
+    Zfix::RxMsg input; input = parsed;
     ZuCheck(!Zfix::catalogSession<Dictionary>(input));
     unsigned seen = 0;
-    error = Zfix::dispatch<Dictionary>(parsed.view,
+    error = Zfix::dispatch<Dictionary>(parsed,
       [&results, &seen, &input, key](auto *entry, const auto &object) -> Zfix::Fmt::Error {
 	using E = ZuDecay<decltype(*entry)>;
 	if constexpr (ZuIsSame<E, Req>{}) {
@@ -177,7 +177,7 @@ static void authCodec() {
   auto h = replayContext(); h.possDup = false; h.origSendingTime = ZuDateTime{};
   auto output = Zfix::txFrame(frameBuf(), *body, replayConfig(), h, error);
   ZuCheck(output && !error);
-  Zfix::Fmt::MessageHandler<Login> decoded{Zfix::Fmt::frame(output->cspan()).view};
+  Zfix::Fmt::MessageHandler<Login> decoded{Zfix::Fmt::frame(output->cspan())};
   auto login = decoded.ctor();
   ZuCheck(decoded.valid() && login.user == "demo" && login.password == "example" &&
     login.common.heartBtInt == 30);
