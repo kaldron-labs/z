@@ -64,7 +64,7 @@ struct ReplayPeer::Link : Native::SrvLink<ReplayPeer, Link> {
   int process(Native::RxStream &stream) {
     ZmRef<ZiIOBuf> frame;
     ZfixSBE::FrameInfo info;
-    int n = framer.next_(stream, [this] { return txAllocator()->allocBuf(); }, frame, &info);
+    int n = framer.next_(stream, [this] { return rxAllocator()->allocBuf(); }, frame, &info);
     if (n <= 0) return n;
     bool accepted = false;
     auto parsed = Framing::dispatch<Inputs>(frame->cspan(), info,

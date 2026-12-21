@@ -24,3 +24,5 @@ scenarios. Rebuilding that fixture against the pre-change headers with
 the same compiler and libraries reproduced the post-reconnect delivery
 and initiator replay-completion failures. The source verifier reported
 zero findings on edited lines, and `git diff --check` passed.
+The [FIXP fixture investigation](../../zfix/013_fixp_receive_buffers/index.md)
+traced the failures to the two test peers' buffer allocators.

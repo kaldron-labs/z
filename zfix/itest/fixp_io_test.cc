@@ -388,7 +388,7 @@ friend inline ZuStringT<"Zfix.Test.FIXP.TLS.Peer"> ZmHeapID(Peer *);
   int process(Native::RxStream &stream) {
     ZmRef<ZiIOBuf> frame;
     ZfixSBE::FrameInfo info;
-    int result = framer.next_(stream, [this] { return app()->output->allocBuf(); }, frame, &info);
+    int result = framer.next_(stream, [this] { return rxAllocator()->allocBuf(); }, frame, &info);
     if (result <= 0) return result;
     bool accepted = false;
     auto read = Framing::dispatch<PeerMessages>(frame->cspan(), info,
