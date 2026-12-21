@@ -35,3 +35,4 @@
 - [032 · unit test logging](032_unit_test_logging/index.md) · 2026-12-08
 - [033 · ZiTest and test log capture](033_zitest/index.md) · 2026-12-10
 - [034 · remove receive slices](034_remove_rx_slice/index.md) · 2026-12-21
+- [035 · type-erased transmit stream](035_vtx_stream/index.md) · 2026-12-21

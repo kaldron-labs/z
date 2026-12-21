@@ -62,39 +62,52 @@ struct StreamHarness {
     return buf;
   }
 
-  void send(ZmRef<ZiIOBuf> buf, Zi::SendFlags::T flags) {
+  bool send(ZmRef<ZiIOBuf> buf, Zi::SendFlags::T flags) {
     sent.push(Sent{
       .buf = buf,
       .length = buf ? buf->length : 0,
       .skip = buf ? buf->skip : 0,
       .flags = flags
     });
+    return sendOK;
   }
 };
 
-struct TestTxStream : public Zi::TxStream<TestTxStream> {
-  using Base = Zi::TxStream<TestTxStream>;
-
-  StreamHarness	*h;
-
+struct TestTxStream : public ZiVTxStream {
   TestTxStream(
-      StreamHarness &h_, unsigned maxSize, unsigned headRoom,
-      unsigned tailRoom) :
-    Base(maxSize, headRoom, tailRoom), h{&h_} { }
-  TestTxStream(TestTxStream &&) = default;
-  TestTxStream &operator =(TestTxStream &&) = default;
-
-  ~TestTxStream() { this->flush(); }
-
-  ZmRef<ZiIOBuf> allocBuf_(unsigned headRoom) {
-    return h->alloc(headRoom);
-  }
-
-  bool sendBuf_(ZmRef<ZiIOBuf> buf, Zi::SendFlags::T flags) {
-    h->send(ZuMv(buf), flags);
-    return h->sendOK;
+    StreamHarness &h,
+    unsigned maxSize, unsigned headRoom, unsigned tailRoom)
+  :
+    ZiVTxStream{
+      maxSize, headRoom, tailRoom,
+      {&h, ZmFnPtr<&StreamHarness::alloc>{}},
+      {&h, ZmFnPtr<&StreamHarness::send>{}}}
+  {
   }
 };
+
+void testCapturedSend()
+{
+  ZuTestScope(testCapturedSend);
+
+  StreamHarness h;
+  unsigned finishes = 0;
+  {
+    ZiVTxStream stream{
+      12, 2, 1,
+      {&h, ZmFnPtr<&StreamHarness::alloc>{}},
+      [&h, &finishes](ZmRef<ZiIOBuf> buf, Zi::SendFlags::T flags) {
+	if (flags & Zi::SendFlags::Finish()) ++finishes;
+	return h.send(ZuMv(buf), flags);
+      }};
+    stream << "last";
+    ZiVTxStream moved{ZuMv(stream)};
+    ZuCheck(moved.flush(true));
+  }
+  ZuCheck(finishes == 1 && h.sent.length() == 1);
+  ZuCheck(h.sent[0].buf->cspan() == "last");
+  ZuCheck(h.sent[0].flags == (Zi::SendFlags::Flush() | Zi::SendFlags::Finish()));
+}
 
 void testSplitAndFlush()
 {
@@ -269,8 +282,7 @@ void testOversizePrintableFails()
     TestTxStream prefix{d, 12, 2, 1};
     prefix << "prefix" << BigPrint{32};
   }
-  ZuCheck(d.sent.length() == 1);
-  ZuCheck(d.sent[0].buf->cspan() == "prefix");
+  ZuCheck(!d.sent);
 }
 
 void testDelegateAndAdmission()
@@ -328,9 +340,9 @@ void testMoveFailure()
   ZuCheck(h.sent.length() == 1 && h.sent[0].buf->cspan() == "abc");
 }
 
-void testCapacityDestruction()
+void testDiscardOnDestruction()
 {
-  ZuTestScope(testCapacityDestruction);
+  ZuTestScope(testDiscardOnDestruction);
 
   StreamHarness h;
   {
@@ -338,9 +350,7 @@ void testCapacityDestruction()
     stream << "abcd";
     ZuCheck(!h.sent);
   }
-  ZuCheck(h.sent.length() == 1);
-  ZuCheck(h.sent[0].length == 4);
-  ZuCheck(h.sent[0].flags == Zi::SendFlags::Flush());
+  ZuCheck(!h.sent);
 }
 
 void testMove()
@@ -353,6 +363,7 @@ void testMove()
     stream1 << "one";
     TestTxStream stream2{ZuMv(stream1)};
     ZuCheck(!h1.sent);
+    ZuCheck(stream2.flush());
   }
   ZuCheck(h1.sent.length() == 1);
   ZuCheck(h1.sent[0].flags == Zi::SendFlags::Flush());
@@ -368,6 +379,7 @@ void testMove()
     ZuCheck(h3.sent.length() == 1);
     ZuCheck(h3.sent[0].flags == Zi::SendFlags::Flush());
     ZuCheck(h3.sent[0].buf->cspan() == "three");
+    ZuCheck(stream3.flush());
   }
   ZuCheck(h2.sent.length() == 1);
   ZuCheck(h2.sent[0].flags == Zi::SendFlags::Flush());
@@ -501,6 +513,7 @@ int main(int argc, char **argv)
 
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(testCapturedSend);
   ZuTestCall(testSplitAndFlush);
   ZuTestCall(testAdoptedBuffers);
   ZuTestCall(testPrimitiveAppend);
@@ -510,7 +523,7 @@ int main(int argc, char **argv)
   ZuTestCall(testDelegateAndAdmission);
   ZuTestCall(testMoveFailure);
   ZuTestCall(testLayerFailure);
-  ZuTestCall(testCapacityDestruction);
+  ZuTestCall(testDiscardOnDestruction);
   ZuTestCall(testMove);
   ZuTestCall(testFailureState);
   ZuTestCall(testLayerComposition);

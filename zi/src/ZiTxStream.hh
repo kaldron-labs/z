@@ -18,13 +18,14 @@
 //   - how buffers are sent - the sendBuf_ callback
 //     - bool sendBuf_(ZmRef<IOBuf> buf, SendFlags::T flags)
 //     - send buf (via lower-level protocol)
-//     - rollover sets no flags, flush/destruction sets Flush
+//     - rollover sets no flags, flush sets Flush
 //     - a finishing flush also sets Finish, including with a null buf
 //     - return false on failure
 // - failed() is sticky; flush() returns false after failure
 // - oversized printables retain an earlier prefix for one final flush
-// - concrete implementations must flush in their destructor, while their
-//   callback state is alive; this base only releases any remaining buffer
+// - TxStream and VTxStream release pending output without sending it on
+//   destruction. Implementations that flush on destruction must do so
+//   while their callback state is alive.
 
 #ifndef ZiTxStream_HH
 #define ZiTxStream_HH
@@ -304,6 +305,38 @@ private:
   bool			m_failed = false;
 };
 
+// TxStream with type-erased allocation and send callbacks
+class VTxStream : public TxStream<VTxStream> {
+  using Base = TxStream<VTxStream>;
+  ZuDerive(FnParams, (ZmFnHeapID<"ZiVTxStream.Fn">));
+
+public:
+  using AllocFn = ZmFn<ZmRef<ZiIOBuf>(unsigned), FnParams>;
+  using SendFn = ZmFn<bool(ZmRef<ZiIOBuf>, SendFlags::T), FnParams>;
+
+  VTxStream(
+    unsigned maxSize, unsigned headRoom, unsigned tailRoom,
+    AllocFn allocFn, SendFn sendFn)
+  :
+    Base{maxSize, headRoom, tailRoom},
+    m_allocFn{ZuMv(allocFn)}, m_sendFn{ZuMv(sendFn)}
+  {
+  }
+  VTxStream(VTxStream &&) = default;
+  VTxStream &operator =(VTxStream &&) = default;
+
+  ZmRef<ZiIOBuf> allocBuf_(unsigned headRoom) {
+    return m_allocFn(headRoom);
+  }
+  bool sendBuf_(ZmRef<ZiIOBuf> buf, SendFlags::T flags) {
+    return m_sendFn(ZuMv(buf), flags);
+  }
+
+private:
+  AllocFn		m_allocFn;
+  SendFn		m_sendFn;
+};
+
 // CRTP - implementation must conform to the following interface:
 #if 0
 struct Impl : public TxLayer<Impl, ...> {
@@ -371,6 +404,7 @@ private:
 template <typename Impl>
 using ZiTxStream = Zi::TxStream<Impl>;
 
+using ZiVTxStream = Zi::VTxStream;
 using ZiTxErrorFn = Zi::TxErrorFn;
 
 template <typename Impl, typename Lower>

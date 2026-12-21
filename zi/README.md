@@ -214,6 +214,14 @@ storage is still valid.
 parsers must handle fragmented input, while writers should flush at deliberate
 message boundaries. A span into a buffer is only a view, not an ownership token.
 
+`ZiVTxStream{maxSize, headRoom, tailRoom, allocFn, sendFn}` binds the
+`ZiTxStream` callbacks at run time. The allocator receives the required
+headroom. The sender takes ownership of the buffer and receives
+`Zi::SendFlags`. Rollover passes zero flags. A finishing flush passes
+`Flush | Finish` and can have a null buffer. Check `flush()` or `flush(true)`
+for success. Destruction discards any pending output without calling the
+sender.
+
 `ZiRx` provisions connection receive contexts exclusively from
 `ZiCxnInfo::rxAllocator` (`Rx`). Its CRTP `rxAllocator()` hook
 supplies App storage for framing and the memory-only receive entry points.
