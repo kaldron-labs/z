@@ -17,7 +17,6 @@
 #include <string.h>
 
 #include <zof/ZuPrint.hh>
-#include <zof/ZuDerive.hh>
 #include <zof/ZuSpan.hh>
 
 #include <zof/ZmPolymorph.hh>
@@ -74,9 +73,8 @@ struct ZiAPI IOBufPool_ : public ZmPolymorph {
   virtual void free(uint8_t *) = 0;
 };
 
-using IOBufPoolList = ZmList<IOBufPool_,
-  ZmListNode<IOBufPool_, ZmListHeapID<"">>>;
-ZuDerive(IOBufPool, (IOBufPoolList::Node));
+ZmListDerive(IOBufPoolList, IOBufPool_, ZmListNode<IOBufPool_, ZmListHeapID<"">>);
+using IOBufPool = IOBufPoolList::Node;
 
 struct IOBufAllocator__ {
   ZiMultiplex	*mx = nullptr;
@@ -102,8 +100,8 @@ struct IOBufAllocator__ {
   IOBufAllocator__(IOBufAllocator__ &&) = delete;
   IOBufAllocator__ &operator =(IOBufAllocator__ &&) = delete;
 };
-using IOBufAllocatorList = ZmList<IOBufAllocator__,
-  ZmListNode<IOBufAllocator__, ZmListHeapID<"Zi.IOBufAllocator">>>;
+ZmListDerive(IOBufAllocatorList, IOBufAllocator__,
+  ZmListNode<IOBufAllocator__, ZmListHeapID<"Zi.IOBufAllocator">>);
 using IOBufAllocator_ = IOBufAllocatorList::Node;
 
 struct IOBufAllocator;

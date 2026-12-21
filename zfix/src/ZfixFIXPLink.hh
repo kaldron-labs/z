@@ -7,12 +7,15 @@
 #ifndef ZfixFIXPLink_HH
 #define ZfixFIXPLink_HH
 
+#include <zof/ZmObject.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmScratch.hh>
+
 #include <zof/ZfixClient.hh>
 #include <zof/ZfixServer.hh>
 #include <zof/ZfixFIXPContext.hh>
 #include <zof/ZfixFIXPRx.hh>
 #include <zof/ZfixFIXPState.hh>
-#include <zof/ZmScratch.hh>
 
 namespace Zfix::FIXP {
 
@@ -22,16 +25,21 @@ friend Rx<Link>;
   using Body = ZmRef<ZiIOBuf>;
   using SequencedMessages = ZfixSBE::MTList<Entry<Applied>, Entry<NotApplied>>;
 
-  struct HistoricalFrame {
+  struct HistoricalFrame : public ZmObject {
     uint64_t	sequence;
     uint64_t	memory;
     Body	frame;
 
+    HistoricalFrame(uint64_t sequence_, uint64_t memory_, Body frame_) :
+      sequence{sequence_}, memory{memory_}, frame{ZuMv(frame_)} { }
+
     uint64_t key() const { return sequence; }
     uint64_t length() const { return 1; }
   };
-  using History = ZmPQueue<HistoricalFrame, ZmPQueueHeapID<"Zfix.FIXP.History",
-    ZmPQueueNode<ZmObject, ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>>;
+  ZmPQueueDerive(History, HistoricalFrame,
+    ZmPQueueHeapID<"Zfix.FIXP.History",
+      ZmPQueueNode<HistoricalFrame,
+        ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>);
 
   struct WorkBinding {
     uint64_t	generation;
@@ -140,7 +148,7 @@ friend Rx<Link>;
 	historyBytes -= item.memory;
 	link->impl()->fixArchiveTx(link->sessionID(), item.sequence, item.frame->cspan());
       }
-      history.add(new typename History::Node{HistoricalFrame{sequence, charge, frame}});
+      history.add(new typename History::Node{sequence, charge, frame});
       historyBytes += charge;
     }
 

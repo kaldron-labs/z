@@ -128,7 +128,7 @@ struct TraceRecord : public ZiIOBuf {
   ZuCSpan text() const { return cspan(); }
 };
 
-using TraceQueue = ZmList<TraceRecord, ZmListNode<ZiIOBuf, ZmListHeapID<"">>>;
+ZmListDerive(TraceQueue, TraceRecord, ZmListNode<ZiIOBuf, ZmListHeapID<"">>);
 using TraceRef = ZmRef<const TraceQueue::Node>;
 class ZfixAPI WireTrace {
 public:

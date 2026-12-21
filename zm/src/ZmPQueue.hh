@@ -1849,6 +1849,13 @@ private:
     ZmPQueueDeriveT_5(__VA_ARGS__), \
     ZmPQueueDeriveT_4(__VA_ARGS__))
 
+// For an existing intrusive node with its own queue links and allocation.
+#define ZmPQueueDeriveNodeT(Args, Name, T_, NTP, Node) \
+  ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
+  ZuPP_PfxTypename(Args) ZuDerive(Name, \
+    (ZmPQueue<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+      ZuPP_Strip(Node), Name<ZuPP_Strip(Args)>>));
+
 // template resend-requesting receiver using ZmPQueue
 //
 // The CRTP hook names are inherited from retransmission-oriented protocols.

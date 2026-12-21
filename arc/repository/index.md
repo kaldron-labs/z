@@ -69,3 +69,4 @@
 - [079 · Trailing underscores on functions](079_function_suffixes/index.md) · 2026-12-12
 - [080 · Native schemas and embedded time series](080_schemas_and_series/index.md) · 2026-12-16
 - [081 · Z’s verification layer](081_verification_layer/index.md) · 2026-12-17
+- [082 · container symbol compression](082_container_symbol_compression/index.md) · 2026-12-21

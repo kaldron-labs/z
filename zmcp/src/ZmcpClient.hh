@@ -1290,8 +1290,7 @@ template <typename Impl, typename Catalog, typename Selection> class Client;
 // The serial queue owns the same request allocation later used by RequestQ.
 // Its inner node has no allocator; two links avoid a separate wrapper/ref node
 // for queued legacy/discovery requests. Both memberships share one refcount.
-using SerialQ = ZmList<ZmObject,
-  ZmListNode<ZmObject, ZmListHeapID<"">>>;
+ZmListDerive(SerialQ, ZmObject, ZmListNode<ZmObject, ZmListHeapID<"">>);
 
 // Stack the active-ID hash on the serial link, sharing the request's refcount.
 // The message owns its ID; this inner node and its allocator never own a copy.
@@ -1452,11 +1451,10 @@ private:
 template <typename Impl, typename Catalog, typename Selection> class Pool;
 template <typename Impl, typename Catalog, typename Selection> class Pool;
 
-template <typename Impl, typename Catalog, typename Selection>
-using RequestQ = ZmPQueue<Request_<Impl, Catalog, Selection>,
-  ZmPQueueOverlap<false,
+ZmPQueueDeriveT((Impl, Catalog, Selection), RequestQ, (Request_<Impl, Catalog, Selection>),
+  (ZmPQueueOverlap<false,
     ZmPQueueNode<Request_<Impl, Catalog, Selection>,
-      ZmPQueueHeapID<"Zmcp.HTTP.Request">>>>;
+      ZmPQueueHeapID<"Zmcp.HTTP.Request">>>));
 
 template <typename Impl, typename Catalog, typename Selection>
 using Request = RequestQ<Impl, Catalog, Selection>::Node;

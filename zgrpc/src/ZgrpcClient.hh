@@ -79,10 +79,9 @@ struct ClientRequest : ZmObject, MReqBuilder<ClientRequest<App, Catalog>, Catalo
   void retired() { work->retiredFn(work.ptr()); work = nullptr; }
 };
 
-template <typename App, typename Catalog>
-using ClientReqQ = ZmPQueue<ClientRequest<App, Catalog>,
-  ZmPQueueOverlap<false, ZmPQueueNode<ClientRequest<App, Catalog>,
-    ZmPQueueHeapID<"Zgrpc.Client.Request">>>>;
+ZmPQueueDeriveT((App, Catalog), ClientReqQ, (ClientRequest<App, Catalog>),
+  (ZmPQueueOverlap<false,
+    ZmPQueueNode<ClientRequest<App, Catalog>, ZmPQueueHeapID<"Zgrpc.Client.Request">>>));
 
 template <typename App, typename Catalog>
 struct ClientParser : MResParser<ClientParser<App, Catalog>, Catalog> {

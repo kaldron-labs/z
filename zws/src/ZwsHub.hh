@@ -13,6 +13,8 @@
 #include <zof/ZwsLib.hh>
 #endif
 
+#include <zof/ZmPQueue.hh>
+
 #include <zof/ZhttpClient.hh>
 #include <zof/ZhttpServer.hh>
 #include <zof/ZtlsRandom.hh>
@@ -393,10 +395,9 @@ private:
 };
 
 template <typename App, typename Profile> class Pool;
-template <typename App, typename Profile>
-using RequestQ = ZmPQueue<ClientLink<App, Profile>,
-  ZmPQueueOverlap<false, ZmPQueueNode<ClientLink<App, Profile>>>,
-  ClientLink<App, Profile>>;
+ZmPQueueDeriveNodeT((App, Profile), RequestQ, (ClientLink<App, Profile>),
+  (ZmPQueueOverlap<false, ZmPQueueNode<ClientLink<App, Profile>>>),
+  (ClientLink<App, Profile>));
 template <typename App, typename Profile>
 using TxQ = ZmPQTx<Pool<App, Profile>, RequestQ<App, Profile>, ZmPQTxOrdered<false>>;
 template <typename App, typename Profile>

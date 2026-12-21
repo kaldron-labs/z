@@ -1021,10 +1021,11 @@ private:
 
 template <typename Impl, typename Catalog, typename Selection>
 class HTTPPool;
-template <typename Impl, typename Catalog, typename Selection>
-using HTTPRequestQ = ZmPQueue<HTTPRequestData<Impl, Catalog, Selection>,
-  ZmPQueueOverlap<false, ZmPQueueNode<HTTPRequestData<Impl, Catalog, Selection>,
-    ZmPQueueHeapID<"Zjrpc.HTTP.Request">>>>;
+ZmPQueueDeriveT((Impl, Catalog, Selection), HTTPRequestQ,
+  (HTTPRequestData<Impl, Catalog, Selection>),
+  (ZmPQueueOverlap<false,
+    ZmPQueueNode<HTTPRequestData<Impl, Catalog, Selection>,
+      ZmPQueueHeapID<"Zjrpc.HTTP.Request">>>));
 template <typename Impl, typename Catalog, typename Selection>
 using HTTPTxQ = ZmPQTx<HTTPPool<Impl, Catalog, Selection>, HTTPRequestQ<Impl, Catalog, Selection>,
   ZmPQTxOrdered<false>>;

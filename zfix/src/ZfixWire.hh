@@ -15,6 +15,7 @@
 
 #include <zof/ZmHeap.hh>
 #include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
 #include <zof/ZiTx.hh>
 #include <zof/ZfixTx.hh>
 #include <zof/ZfixStats.hh>
@@ -74,14 +75,17 @@ struct WireFlags {
 // Terminal close follows I/O Tx shutdown; drain posted completions before owner
 // destruction. Each transmission attempt uses distinct output buffers.
 template <typename Impl, typename Body = TxBody::Ref> class WireTx {
-  struct WireFrame {
+  struct WireFrame : public ZmObject {
     Body		body;
     TxContext		context;
     ZmRef<ZiIOBuf>	frame;
     uint64_t		charge = 0;
+
+    WireFrame(Body body_, TxContext context_, ZmRef<ZiIOBuf> frame_, uint64_t charge_) :
+      body{ZuMv(body_)}, context{context_}, frame{ZuMv(frame_)}, charge{charge_} { }
   };
-  using WireQueue = ZmList<WireFrame, ZmListHeapID<"Zfix.WireQueue",
-    ZmListNode<ZmObject>>>;
+  ZmListDerive(WireQueue, WireFrame,
+    ZmListHeapID<"Zfix.WireQueue", ZmListNode<WireFrame>>);
 
 public:
   explicit WireTx(WireLimits limits = {}) : m_limits{limits} {
@@ -127,7 +131,8 @@ public:
 	context.connection != m_connection) return refuse_();
     uint64_t charge = charge_(*frame);
     if (!charge || charge > available_(flags.administrative)) return refuse_();
-    auto node = m_queue.push(WireFrame{ZuMv(body), context, ZuMv(frame), charge});
+    auto node = new typename WireQueue::Node{ZuMv(body), context, ZuMv(frame), charge};
+    m_queue.pushNode(node);
     m_bytes += charge; m_staged = node; ++m_stats.admitted;
     m_stagedReject = flags.reject;
     if (m_bytes > m_stats.peakBytes) m_stats.peakBytes = m_bytes;

@@ -792,10 +792,9 @@ struct ClientReq : public ZmObject, public MReqBuilder<Catalog> {
   }
 };
 
-template <typename App, typename Catalog, typename Selection>
-using ClientReqQ = ZmPQueue<ClientReq<App, Catalog, Selection>,
-  ZmPQueueOverlap<false, ZmPQueueNode<ClientReq<App, Catalog, Selection>,
-    ZmPQueueHeapID<"Zrest.Client.Request">>>>;
+ZmPQueueDeriveT((App, Catalog, Selection), ClientReqQ, (ClientReq<App, Catalog, Selection>),
+  (ZmPQueueOverlap<false,
+    ZmPQueueNode<ClientReq<App, Catalog, Selection>, ZmPQueueHeapID<"Zrest.Client.Request">>>));
 template <typename App, typename Catalog, typename Selection>
 using ClientTxQ = ZmPQTx<ClientPool<App, Catalog, Selection>, ClientReqQ<App, Catalog, Selection>,
   ZmPQTxOrdered<false>>;

@@ -24,8 +24,10 @@ struct Input {
   uint64_t retainedBytes() const { return context.memory(); }
 };
 
-using Queue = ZmPQueue<Input, ZmPQueueHeapID<"Zfix.FIXP.Rx",
-  ZmPQueueNode<ZuObject, ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>>;
+ZmPQueueDerive(Queue, Input,
+  ZmPQueueHeapID<"Zfix.FIXP.Rx",
+    ZmPQueueNode<ZuObject,
+      ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>);
 
 } // Rx_
 

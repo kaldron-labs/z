@@ -14,20 +14,24 @@
 #endif
 
 #include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
 
 #include <zof/ZfixHooks.hh>
 #include <zof/ZfixTx.hh>
 
 namespace Zfix {
 
-struct ControlItem {
+struct ControlItem : public ZmObject {
   TxBody::Ref	body;
   uint64_t	connection = 0;
   uint64_t	charge = 0;
+
+  ControlItem(TxBody::Ref body_, uint64_t connection_, uint64_t charge_) :
+    body{ZuMv(body_)}, connection{connection_}, charge{charge_} { }
 };
 
-using ControlQueue = ZmList<ControlItem, ZmListHeapID<"Zfix.LinkTx",
-  ZmListNode<ZmObject>>>;
+ZmListDerive(ControlQueue, ControlItem,
+  ZmListHeapID<"Zfix.LinkTx", ZmListNode<ControlItem>>);
 namespace ControlTask {
 
   enum { Pump = TxTask::Reset + 1 };
@@ -290,7 +294,7 @@ public:
     uint64_t charge = body->memory() + ZmHeapAllocSize<sizeof(ControlQueue::Node)>{};
     if (charge > m_limits.queuedBytes || m_bytes > m_limits.queuedBytes - charge)
       return TxSelect::Overload;
-    m_commands.push(ControlItem{ZuMv(body), connection, charge});
+    m_commands.pushNode(new ControlQueue::Node{ZuMv(body), connection, charge});
     m_bytes += charge;
     postPump();
     return TxSelect::Accepted;

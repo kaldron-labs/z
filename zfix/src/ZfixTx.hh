@@ -13,6 +13,8 @@
 #include <zof/ZfixLib.hh>
 #endif
 
+#include <zof/ZmObject.hh>
+#include <zof/ZmPQueue.hh>
 #include <zof/ZtEnum.hh>
 
 #include <zof/ZfixNotice.hh>
@@ -47,19 +49,24 @@ struct TxHistory {
 };
 
 using TxReload = SeqReload<TxHistory>;
-struct TxOutput {
+struct TxOutput : public ZmObject {
   TxHistory	history;
   uint64_t	charge = 0;
   // Zero for restored records whose original process/connection no longer exists.
   uint64_t	connection = 0;
+
+  TxOutput(TxHistory history_, uint64_t charge_, uint64_t connection_) :
+    history{ZuMv(history_)}, charge{charge_}, connection{connection_} { }
 
   uint64_t key() const { return history.seqNo; }
   uint64_t length() const { return 1; }
   uint64_t wireBytes() const { return charge; }
 };
 
-using TxQueue = ZmPQueue<TxOutput, ZmPQueueHeapID<"Zfix.Tx",
-  ZmPQueueNode<ZmObject, ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>>;
+ZmPQueueDerive(TxQueue, TxOutput,
+  ZmPQueueHeapID<"Zfix.Tx",
+    ZmPQueueNode<TxOutput,
+      ZmPQueueOverlap<false, ZmPQueueOverwrite<false>>>>);
 struct TxLimits {
   Fmt::Limits	codec;
   uint64_t	queuedOutputBytes = uint64_t(Fmt::Limits::FrameBytes)<<4;
@@ -281,7 +288,7 @@ public:
 	next > m_config.sequenceLimit - m_limits.controlHeadroom)) return TxSelect::Limit;
     uint64_t charge = body->size + sizeof(Msg);
     if (!room(body, charge)) return TxSelect::Overload;
-    m_pending = new Msg{TxOutput{TxHistory{ZuMv(body), {}, m_epoch, next}, charge, m_connection}};
+    m_pending = new Msg{TxHistory{ZuMv(body), {}, m_epoch, next}, charge, m_connection};
     auto context = pendingContext();
     auto token = m_loadTicket = ++m_ticket;
     m_unloading = false;
@@ -401,7 +408,7 @@ private:
       return nullptr;
     }
     history.originalTime.null();
-    return new Msg{TxOutput{ZuMv(history), charge, m_connection}};
+    return new Msg{ZuMv(history), charge, m_connection};
   }
 
   bool room(const TxBody::Ref &body, uint64_t charge) const {

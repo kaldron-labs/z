@@ -82,8 +82,7 @@ struct WorkData : ZmPolymorph {
   bool terminal = false;
   bool registered = false;
 };
-using WorkList = ZmList<WorkData,
-  ZmListNode<ZmPolymorph, ZmListHeapID<"">>>;
+ZmListDerive(WorkList, WorkData, ZmListNode<WorkData, ZmListHeapID<"">>);
 using WorkEntry = WorkList::Node;
 
 // Shared bounded admission and event-driven endpoint drain. Retained public
