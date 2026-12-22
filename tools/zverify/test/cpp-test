@@ -476,6 +476,32 @@ test('requires mixed-case module prefixes on authored macro tokens', t => {
   ], report.stderr);
 });
 
+test('reports raw string prefixes and ignores comments and escaped quotes', t => {
+  const f = fixture(t);
+  const file = 'za/test/ZaStrings.cc';
+  f.write(file, [
+    'auto a = R"(plain)";',
+    '#define TEXT u8R"tag(first',
+    '/* @z{disable: raw_string_literal} */ last)tag"',
+    '#if 0',
+    'auto b = LR"(wide)";',
+    '#endif',
+    'auto c = uR"(a)" uR"(b)";',
+    'auto d = UR"delim(quoted "text")delim";',
+    'auto e = R"(skip)"; // @z{suppress: raw_string_literal}',
+    'auto s = "R\\"(ordinary)\\"";',
+    '// R"(comment)"',
+    '/* R"tag(comment)tag" */',
+    '#define JOIN OTHER"(ordinary)"'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(({ rule }) => rule === 'raw_string_literal')
+    .map(({ location }) => [location.line, location.column]), [
+    [1, 10], [2, 14], [5, 10], [7, 10], [7, 18], [8, 10]
+  ], report.stderr);
+});
+
 test('requires standard alignment declarations and queries', t => {
   const f = fixture(t);
   const file = 'za/src/ZaAlignment.hh';

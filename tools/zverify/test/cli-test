@@ -108,6 +108,7 @@ test('source directives compose and restore state across nested comments', t => 
   assert.equal(report.status, 1, report.stderr);
   assert.deepEqual(report.findings.map(f => [f.rule, f.location.file, f.location.line]), [
     ['identifier_length', 'za/src/ZaDirectives.cc', 6],
+    ['raw_string_literal', 'za/src/ZaDirectives.cc', 11],
     ['identifier_length', 'za/src/ZaDirectives.cc', 14],
     ['identifier_length', 'za/src/ZaHeader.hh', 3],
     ['identifier_length', 'za/src/ZaOther.cc', 1]

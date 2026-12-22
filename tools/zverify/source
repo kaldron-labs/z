@@ -31,8 +31,10 @@ export function isCpp(path) {
 // Consume literals before comments. Mask tokens without changing source offsets.
 export function cppText(text) {
   const comments = [];
-  const masked = text.replace(/(?:u8|u|U|L)?R"([^\s()\\]{0,16})\([\s\S]*?\)\1"|(?:u8|u|U|L)?"(?:\\[\s\S]|[^"\\])*"|(?<![\w])(?:u8|u|U|L)?'(?:\\[\s\S]|[^'\\\n])*'|\/\*(?:[\s\S]*?\*\/|[\s\S]*$)|\/\/(?:\\\r?\n|[^\r\n])*/g,
+  const rawStrings = [];
+  const masked = text.replace(/(?<![\p{ID_Continue}$])(?:u8|u|U|L)?R"([^\s()\\]{0,16})\([\s\S]*?\)\1"|(?:u8|u|U|L)?"(?:\\[\s\S]|[^"\\])*"|(?<![\w])(?:u8|u|U|L)?'(?:\\[\s\S]|[^'\\\n])*'|\/\*(?:[\s\S]*?\*\/|[\s\S]*$)|\/\/(?:\\\r?\n|[^\r\n])*/gu,
     (token, delimiter, offset) => {
+      if (delimiter !== undefined) rawStrings.push(offset);
       if (token.startsWith('//') || token.startsWith('/*')) {
         comments.push({
           body: token.startsWith('//') ? token.slice(2) : token.slice(2, -2),
@@ -41,7 +43,7 @@ export function cppText(text) {
       }
       return token.replace(/[^\r\n]/g, ' ');
     });
-  return { masked, comments };
+  return { masked, comments, rawStrings };
 }
 
 const spelling = 'docs/style.md#casing-and-member-prefixes';

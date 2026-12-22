@@ -13,3 +13,4 @@
 - [010 String template arguments](010_string_arguments/index.md)
 - [011 Component export annotations](011_export_annotations/index.md)
 - [012 Standard alignment syntax](012_gnu_alignment/index.md)
+- [013 Raw string literals](013_raw_strings/index.md)

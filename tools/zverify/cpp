@@ -25,7 +25,10 @@ function suffixAdvice(name) {
 }
 
 function syntax(context, file) {
-  const { masked } = context.read(file).cpp;
+  const { masked, rawStrings } = context.read(file).cpp;
+  for (const offset of rawStrings)
+    context.find('raw_string_literal', file, offset, 'docs/cpp.md#constant-literals',
+      'Use a regular string literal with escapes instead of a raw string literal');
   const patterns = [
     ['integer_constant_macro', /\b(?:U?INT(?:8|16|32|64|MAX)_C)\s*(?=\()/g],
     ['named_or_scoped_enum', /\benum(?:\s*:(?!:)|\s+(?:class\b|struct\b|[A-Za-z_]\w*\s*(?=[{;:](?!:))))/g],
