@@ -240,10 +240,12 @@ the software fixture. Use physical NICs for hardware comparisons.
 
 ## OpenPGM multicast tests
 
-The Linux messaging fixture uses UDP-encapsulated multicast and a standalone
-OpenPGM peer to check interoperability, repair and interruption. See the
-[OpenPGM integration fixture](../zmq_pgm/itest/README.md) for interface
-selection and the loss fixture.
+The Linux messaging fixture uses native PGM and UDP-encapsulated multicast
+with a standalone canonical OpenPGM peer. It checks interoperability,
+repair, interruption and the fragmentation setting. The fixture helper
+supports distinct namespace addresses, a shared-port UDP regression and
+a Zutcp/AF_PACKET provider fixture.
+[OpenPGM integration fixture](../zmq_pgm/itest/README.md)
 
 ## Logs and cleanup
 

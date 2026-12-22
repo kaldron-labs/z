@@ -13,13 +13,10 @@
 #include <zof/ZmqLib.hh>
 #endif
 
-#define restrict __restrict__
-#include <pgm/pgm.h>
-#undef restrict
+#include <impl/ZmqPGMSocket_.hh>
+#undef ZmqPGM_TR
 
-#include <zof/ZiEventLoop.hh>
 #include <zof/Zmq.hh>
-#include "ZmqPGM.hh"
 
 namespace Zmq {
 
@@ -28,47 +25,56 @@ friend inline ZuStringT<"Zmq.PGM"> ZmHeapID(PGM *);
 
 public:
   ~PGM() override;
-  bool init(Hub *, const ProtocolCf *, ZiMultiplex *) override;
+  bool init(Hub *, const ZfCf::AnyNode *, ZiMultiplex *) override;
   bool start() override;
   void activate() override;
   void stop(Done) override;
   unsigned limit() const override { return m_limit; }
+  unsigned mps() override { return m_mps; }
   Outcome::T send(Batch_ &) override;
   void cancel() override;
 
 private:
-  template <typename T> bool set(int option, const T &value) {
-    return pgm_setsockopt(m_socket, IPPROTO_PGM, option, &value, sizeof(value));
-  }
-  template <typename T> bool get(int option, T &value) {
-    socklen_t size = sizeof(value);
-    return pgm_getsockopt(m_socket, IPPROTO_PGM, option, &value, &size);
-  }
-  bool watch();
+  class DatagramRx;
+  bool startDatagram(bool alert);
+  void datagramReady(bool);
+  void datagram(ZiRxContext &);
+  void datagramClosed(bool alert);
+  ssize_t output(const sockaddr *, socklen_t, bool alert, ZmRef<ZiIOBuf>);
+  void scheduleReceive();
+  void stopRx();
   void receive();
   void retry();
-  void stopTx();
-  ZuTime deadline(int);
+  ZuTime deadline(int status, bool receive);
 
-  Hub				*m_hub = nullptr;
-  ZiMultiplex			*m_mx = nullptr;
-  pgm_sock_t			*m_socket = nullptr;
-  pgm_addrinfo_t		*m_addr = nullptr;
-  int				m_limit = 0;
-  bool				m_init = false;
+  Hub					*m_hub = nullptr;
+  ZiMultiplex				*m_mx = nullptr;
+  PGMImpl::Socket			*m_socket = nullptr;
+  PGMImpl::AddrInfo			*m_addr = nullptr;
+  int					m_limit = 0;
+  int					m_mps = 0;
+  bool					m_fragment = true;
+  bool					m_init = false;
+  uint16_t				m_udpPort = 0;
+  Zi::IOBufAllocator			*m_datagramAllocator = nullptr;
+  ZmRef<ZiConnection>			m_datagrams[2];
+  ZmFn<void(bool)>			m_datagramReady;
 
-  alignas(64) ZiEventLoop	m_rx;
-  ZmScheduler::Timer		m_rxTimer;
-  bool				m_receiving = false;
-  bool				m_rxUp = false;
+  alignas(Zm::CacheLineSize)
+  ZmAtomic<unsigned>			m_postedDatagrams;
+  ZmAtomic<unsigned>			m_receiveScheduled;
 
-  alignas(64) ZiEventLoop	m_tx;
-  ZmScheduler::Timer		m_txTimer;
-  pgm_iovec			m_vector[PGM_MAX_FRAGMENTS];
-  Done				m_done;
-  unsigned			m_count = 0;
-  bool				m_txUp = false;
-  bool				m_writable = false;
+  alignas(Zm::CacheLineSize)
+  ZmScheduler::Timer			m_rxTimer;
+  bool					m_datagramClosed[2]{};
+  bool					m_stoppingRx = false;
+  bool					m_receiving = false;
+
+  alignas(Zm::CacheLineSize)
+  ZmScheduler::Timer			m_txTimer;
+  Done					m_done;
+  bool					m_sending = false;
+  int					m_originalResult = 0;
 };
 
 } // Zmq

@@ -5,7 +5,8 @@ Tx workers for the Hub. Initialize the Hub while allocator registration is
 open. Pass `HubCf`, the multiplexer, a `HubHandler`, and optionally an
 injected `Protocol`. For dynamic loading, assign
 `HubCf::module = getenv("ZMQ_MODULE")` and pass the backend configuration
-through `HubCf::config`. See the [OpenPGM backend](../zmq_pgm/README.md).
+as a borrowed `ZfCf::AnyNode` through `HubCf::protocolCf`. Keep the node
+alive through `Hub::init()`. See the [OpenPGM backend](../zmq_pgm/README.md).
 
 On the application's control thread, add feeds, add topics to each feed,
 call `publish(feed)` for outgoing feeds, and register each local subscriber
@@ -46,6 +47,12 @@ pending handoffs to Tx and is bounded by `HubCf::capacity`. A false flush
 rejects the batch synchronously. Destroying an unfinished stream or
 overwriting it by move assignment discards staged bytes. The same
 successful stream can publish again.
+
+When the backend reports a positive maximum payload size, each flush uses
+one buffer. A write or reservation that would require rollover fails the
+stream and discards the unsent publication. A failed stream stays failed.
+Create another stream to publish again. The backend's total byte limit
+also applies.
 
 Tx calls the completion once per admitted batch. `Accepted` means local
 transport acceptance. `NotSent` means the batch was never submitted or the

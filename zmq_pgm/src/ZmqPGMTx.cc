@@ -10,31 +10,26 @@ namespace Zmq {
 
 Outcome::T PGM::send(Batch_ &batch)
 {
-  ZmAssert(m_tx.invoked());
-  if (!m_count) {
-    if (batch.bytes > unsigned(m_limit)) return Outcome::NotSent;
-    if (batch.bufs.count_() > PGM_MAX_FRAGMENTS) {
-      auto storage = m_hub->alloc();
-      storage->alloc(batch.bytes);
-      while (auto buf = batch.bufs.shift()) storage->append(buf->span());
-      batch.bufs.pushNode(ZuMv(storage));
-    }
-    auto i = batch.bufs.citer();
-    while (auto buf = i())
-      m_vector[m_count++] = {buf->span().data(), buf->length};
-  }
+  ZmAssert(m_mx->invoked(m_hub->tx()));
+  if (m_originalResult < 0) return Outcome::Unknown;
+  if (!m_sending && (batch.bytes > unsigned(m_limit) ||
+      (!m_fragment && (batch.bytes > unsigned(m_mps) || batch.bufs.count_() != 1))))
+    return Outcome::NotSent;
+  m_sending = true;
   size_t bytes = 0;
-  int status = pgm_sendv(m_socket, m_vector, m_count, true, &bytes);
+  int status = m_fragment ?
+    m_socket->sendPublication(batch.bufs, batch.bytes, &bytes) :
+    m_socket->send(batch.bufs.headPtr()->span().data(), batch.bytes, &bytes);
+  if (m_originalResult < 0) return Outcome::Unknown;
   switch (status) {
-    case PGM_IO_STATUS_NORMAL:
-      m_count = 0;
+    case PGMImpl::IOStatus::Normal:
+      m_sending = false;
       return bytes == batch.bytes ? Outcome::Accepted : Outcome::Unknown;
-    case PGM_IO_STATUS_WOULD_BLOCK:
-      m_writable = true;
+    case PGMImpl::IOStatus::WouldBlock:
       return Outcome::Pending;
-    case PGM_IO_STATUS_RATE_LIMITED:
-    case PGM_IO_STATUS_TIMER_PENDING:
-      m_mx->add(&m_txTimer, deadline(status), ZmScheduler::Update,
+    case PGMImpl::IOStatus::RateLimited:
+    case PGMImpl::IOStatus::TimerPending:
+      m_mx->add(&m_txTimer, deadline(status, false), ZmScheduler::Update,
 	[this](auto &&arm) { return arm([this] { retry(); }); }, m_hub->tx());
       return Outcome::Pending;
     default:
@@ -44,14 +39,12 @@ Outcome::T PGM::send(Batch_ &batch)
 
 void PGM::retry()
 {
-  m_writable = false;
-  if (m_count) m_hub->resume();
+  if (m_sending) m_hub->resume();
 }
 
 void PGM::cancel()
 {
-  m_writable = false;
-  m_count = 0;
+  m_sending = false;
   m_mx->del(&m_txTimer);
 }
 

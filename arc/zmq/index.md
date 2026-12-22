@@ -19,3 +19,4 @@ for reliable multicast transport.
 - [002 · Messaging data model](002_data_model/index.md) · 2026-12-21
   · [Decided Hub initialization and message buffers](002_data_model/index.md#decided-hub-initialization-and-message-buffers)
 - [003 · Initial OpenPGM implementation plan](003_initial_pgm/index.md) · 2026-12-21
+- [004 · OpenPGM integration](004_zmq_pgm/index.md) · 2026-12-21

@@ -34,7 +34,7 @@ bool Hub::init(
   if (!valid(m_rx) || !valid(m_tx) || m_rx == m_tx) return false;
   if (!(m_allocator = mx->allocator<>())) return false;
   m_mx = mx;
-  if (!protocol->init(this, cf.config, mx)) return false;
+  if (!protocol->init(this, cf.protocolCf, mx)) return false;
   m_capacity = cf.capacity < Closed ? cf.capacity : Closed - 1;
   m_maxFrame = cf.maxFrame;
   m_maxSessions = cf.maxSessions;
@@ -54,6 +54,7 @@ bool Hub::start()
     return false;
   }
   m_limit = m_protocol->limit();
+  m_mps = m_protocol->mps();
   ZmBlock<>{}([this](auto done) {
     m_mx->run([this, done]() mutable {
       auto i = m_subs.citer();
@@ -176,22 +177,22 @@ Pub *Hub::publish(Feed *feed, void *owner)
 ZiVTxStream Hub::send(Feed *feed, Topic *topic, SendFn done)
 {
   auto pub = static_cast<Pub *>(feed->pub);
-  return {ZiIOBuf_DefltSize, sizeof(Fragment), 0,
-    {this, [](Hub *hub, unsigned headRoom) {
-      auto buf = hub->alloc();
-      buf->skip += headRoom;
-      return buf;
-    }},
+  unsigned maxSize = m_mps ? m_mps : ZiIOBuf_DefltSize;
+  return {maxSize, 0, 0,
+    {this, [](Hub *hub, unsigned) { return hub->alloc(); }},
     [this, pub, topic, done = ZuMv(done), batch = ZmRef<Batch>{}](
 	ZmRef<ZiIOBuf> buf, Zi::SendFlags::T flags) mutable {
+      bool flush = flags & Zi::SendFlags::Flush();
+      if (m_mps && !flush) return false;
       if (buf && buf->length) {
 	if (!pub || pub->closed || buf->allocator() != m_allocator) return false;
+	if (m_mps && buf->length > m_mps) return false;
+	if (buf->length > m_limit - (batch ? batch->bytes : 0U)) return false;
 	if (!batch) batch = new Batch;
-	if (buf->length > m_limit - batch->bytes) return false;
 	batch->bytes += buf->length;
 	batch->bufs.pushNode(ZuMv(buf));
       }
-      if (!(flags & Zi::SendFlags::Flush()) || !batch) return true;
+      if (!flush || !batch) return true;
       batch->pub = pub;
       batch->topic = topic;
       batch->done = done;
@@ -214,15 +215,6 @@ bool Hub::reserve(unsigned limit, unsigned flags)
 bool Hub::submit(ZmRef<Batch> batch)
 {
   if (batch->pub->closed || !reserve(m_capacity)) return false;
-  unsigned offset = 0;
-  {
-    auto i = batch->bufs.citer();
-    while (auto buf = i()) {
-      Fragment fragment{offset, batch->bytes};
-      memcpy(buf->span().data() - sizeof(fragment), &fragment, sizeof(fragment));
-      offset += buf->length;
-    }
-  }
   m_mx->run([this, batch = ZuMv(batch)]() mutable {
     if (m_failed || batch->pub->expired) {
       settle(batch, Outcome::NotSent);

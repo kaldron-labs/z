@@ -1,32 +1,48 @@
 # OpenPGM multicast integration fixture
 
-Build and run from the repository root:
+Build the fixture from the repository root. The
+[canonical C peer](../interop/README.md) is a fixture dependency.
 
 ```sh
 cmake --build build/mq --target zmq_pgm-integration-tests
-ctest --test-dir build/mq -L '^zmq_pgm-integration$' --no-tests=error --output-on-failure
+zmq_pgm/itest/pgmnet.sh build/mq
+zmq_pgm/itest/pgmnet.sh --native build/mq
+zmq_pgm/itest/pgmnet.sh --shared build/mq
 ```
 
-Use your configured build directory in place of `build/mq`. CTest
-supplies `ZMQ_MODULE` and `ZMQ_PEER`. Set `ZMQ_NETWORK` to select the IPv4
-interface and group, for example `eth0;239.192.42.2`. The default uses
-the host's multicast route to `239.192.42.2`. The fixture uses PGM
-destination port 21200 and UDP encapsulation port 21201. It runs serially.
+Use your configured build directory in place of `build/mq`. The helper
+uses `sudo` and `ip` to create and clean up a private veth network.
+The default puts the Hub and peer on distinct IPv4 addresses. The native
+run grants raw socket permission inside the fixture namespaces. The
+fixture uses PGM destination port 21200 and UDP encapsulation port 21201.
+It runs serially. Set `ZMQ_CAPTURE` to an output path to keep a
+`tcpdump` capture on the Hub's interface. The AF_PACKET fixture captures on
+the peer interface so it can observe output sent with queue bypass.
 
 The standalone C peer echoes marked updates in the other direction.
-To exercise loss, it temporarily turns off local copies of original
-multicast data. The originals still enter the sender's repair window.
-The fixture drops one update for the repair case and forty updates for
-the interruption case with a 32-packet transmit window. The peer binds
-last so it receives local UDP unicast repair requests. Run on an
-isolated test network when possible because suppressed local copies may
-still leave the interface. Native PGM requires raw socket permissions
-and is outside the UDP fixture.
+The fixture exercises omitted and explicit `fragment: true` with a
+multi-buffer publication and a second-fragment retry. For
+`fragment: false`, it checks the exact single-packet payload boundary, successive
+flushes, and rejection before any packet or completion. The send hook
+counts data packets and inspects the fragment option separately from
+the echo. To inspect the emitted packets on an isolated veth interface,
+capture `udp port 21201` with `tcpdump` on that interface.
 
-For isolated Linux testing, run the fixture in a private network namespace
-with a veth pair and an IPv4 address on the selected endpoint. Bring both
-links up, route the fixture group through that endpoint, and map the
-namespace hostname to the selected interface address for OpenPGM's
-interface lookup. Set `ZMQ_NETWORK` to that IPv4 address followed by the
-group. Keep the standalone peer in the same namespace to exercise local
-multicast loss and unicast repair.
+The peer suppresses multicast delivery of selected originals while keeping
+them in its repair window. The fixture drops one update for the repair
+case and forty updates for interruption with a 32-packet peer window.
+In the distinct-address topology the fixture also suppresses one Hub
+original and verifies that the standalone peer sees the Hub's repair.
+The shared-port case puts both implementations on one address and
+selects matching socket sharing options. The last bind receives local
+UDP unicast repair requests in that case.
+
+Configure `mq_pgm,utcp,pkt_afp` with the `mq_pgm` integration module to
+include the Zutcp/AF_PACKET fixture. It uses a namespace-local nftables
+rule to suppress one original while allowing its repair through.
+
+```sh
+cmake --build build/mq-provider --target zmq_pgm-integration-tests
+zmq_pgm/itest/pgmnet.sh --afp build/mq-provider
+zmq_pgm/itest/pgmnet.sh --afp --native build/mq-provider
+```

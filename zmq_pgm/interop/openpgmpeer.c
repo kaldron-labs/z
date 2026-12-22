@@ -4,6 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <dlfcn.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,13 +13,31 @@
 #include <pgm/pgm.h>
 
 static pgm_sock_t *sock;
+static int shared_port;
+
+static void log_message(int level, const char *message, void *context)
+{
+  (void)level;
+  (void)context;
+  fprintf(stderr, "%s\n", message);
+}
+
+// Exercise the same-host UDP unicast demux with matching socket options.
+int setsockopt(int fd, int level, int name, const void *value, socklen_t size)
+{
+  typedef int (*SetOpt)(int, int, int, const void *, socklen_t);
+  static SetOpt set;
+  if (!set) set = (SetOpt)dlsym(RTLD_NEXT, "setsockopt");
+  if (shared_port && level == SOL_SOCKET && name == SO_REUSEPORT) name = SO_REUSEADDR;
+  return set(fd, level, name, value, size);
+}
 
 static int option(int name, int value)
 {
   return pgm_setsockopt(sock, IPPROTO_PGM, name, &value, sizeof(value));
 }
 
-static int connect_peer(struct pgm_addrinfo_t *info)
+static int connect_peer(struct pgm_addrinfo_t *info, int udp)
 {
   struct pgm_sockaddr_t addr = { .sa_port = 21200 };
   struct pgm_interface_req_t nic = {
@@ -26,9 +45,8 @@ static int connect_peer(struct pgm_addrinfo_t *info)
     .ir_address = info->ai_send_addrs->gsr_addr
   };
   int heartbeat[] = {100000, 200000, 400000};
-  return pgm_socket(&sock, AF_INET, SOCK_SEQPACKET, IPPROTO_UDP, NULL) &&
-    option(PGM_UDP_ENCAP_UCAST_PORT, 21201) &&
-    option(PGM_UDP_ENCAP_MCAST_PORT, 21201) &&
+  return pgm_socket(&sock, AF_INET, SOCK_SEQPACKET, udp ? IPPROTO_UDP : IPPROTO_PGM, NULL) &&
+    (!udp || (option(PGM_UDP_ENCAP_UCAST_PORT, udp) && option(PGM_UDP_ENCAP_MCAST_PORT, udp))) &&
     option(PGM_MTU, 1500) && option(PGM_TXW_SQNS, 32) &&
     option(PGM_RXW_SQNS, 1024) && option(PGM_AMBIENT_SPM, pgm_secs(10)) &&
     pgm_setsockopt(sock, IPPROTO_PGM, PGM_HEARTBEAT_SPM, heartbeat, sizeof(heartbeat)) &&
@@ -54,17 +72,20 @@ static int publish(const void *data, size_t size)
   return pgm_send(sock, data, size, &sent) == PGM_IO_STATUS_NORMAL && sent == size;
 }
 
-// Suppress local multicast copies while retaining originals in the Tx window.
+// Suppress multicast delivery while retaining originals in the Tx window.
 static int loss(unsigned count)
 {
   int fd;
   socklen_t size = sizeof(fd);
   if (!pgm_getsockopt(sock, IPPROTO_PGM, PGM_SEND_SOCK, &fd, &size)) return 0;
   unsigned char loop = 0;
-  if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop))) return 0;
+  unsigned char hops = 0;
+  if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) ||
+      setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &hops, sizeof(hops))) return 0;
   while (count--) if (!publish("repair", 6)) return 0;
-  loop = 1;
-  return !setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) &&
+  loop = hops = 1;
+  return !setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &hops, sizeof(hops)) &&
+    !setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop)) &&
     publish("after", 5);
 }
 
@@ -78,7 +99,7 @@ static int serve(void)
     int status = pgm_recv(sock, data, sizeof(data), 0, &bytes, NULL);
     if (status == PGM_IO_STATUS_NORMAL) {
       // Only echo marked publications. Avoid feeding our own multicast back.
-      if (bytes && data[0] == 'Q') {
+      if (bytes && (data[0] == 'Q' || data[0] == 'L')) {
 	data[0] = 'R';
 	if (!publish(data, bytes)) return 1;
       }
@@ -109,9 +130,12 @@ static int serve(void)
 int main(int argc, char **argv)
 {
   struct pgm_addrinfo_t *info = NULL;
-  if (argc != 2 || !pgm_init(NULL)) return 1;
+  if (argc != 4) return 1;
+  shared_port = !strcmp(argv[3], "shared");
+  pgm_log_set_handler(log_message, NULL);
+  if (!pgm_init(NULL)) return 1;
   int result = 1;
-  if (pgm_getaddrinfo(argv[1], NULL, &info, NULL) && connect_peer(info))
+  if (pgm_getaddrinfo(argv[1], NULL, &info, NULL) && connect_peer(info, atoi(argv[2])))
     result = serve();
   if (sock) pgm_close(sock, false);
   if (info) pgm_freeaddrinfo(info);

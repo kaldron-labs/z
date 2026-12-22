@@ -17,6 +17,7 @@ Configure Z in a separate Ninja build directory.
   --test-modules LIST         Unit test modules
   --integration-modules LIST  Integration test modules
   --interop-modules LIST       Interoperability modules
+                              mq_pgm integration / interop builds the canonical OpenPGM peer
   --example-modules LIST       Example modules
   --benchmark-modules LIST     Benchmark modules
   --sqlite                     Enable SQLite; -S disables it

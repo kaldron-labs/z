@@ -15,6 +15,7 @@
 
 #include <zof/ZmPolymorph.hh>
 #include <zof/ZmFn.hh>
+#include <zof/ZfCf.hh>
 #include <zof/ZiMultiplex.hh>
 
 namespace Zmq {
@@ -22,17 +23,17 @@ namespace Zmq {
 class Hub;
 struct Batch_;
 ZtEnumNS(ZmqAPI, Outcome, uint8_t, Pending, Accepted, NotSent, Unknown);
-struct ProtocolCf { virtual ~ProtocolCf() = default; };
 using Done = ZmFn<void(), ZmFnHeapID<"Zmq.Done">>;
 
 class Protocol : public ZmPolymorph {
 public:
-  virtual bool init(Hub *, const ProtocolCf *, ZiMultiplex *) = 0;
+  virtual bool init(Hub *, const ZfCf::AnyNode *, ZiMultiplex *) = 0;
   virtual void addFeed(ZuCSpan) { }
   virtual void addTopic(ZuCSpan, ZuCSpan) { }
   virtual bool start() = 0;
   virtual void activate() { }
   virtual unsigned limit() const { return UINT32_MAX; }
+  virtual unsigned mps() { return 0; }
   virtual Outcome::T send(Batch_ &) { return Outcome::NotSent; }
   virtual void cancel() { }
   virtual void stop(Done) = 0;

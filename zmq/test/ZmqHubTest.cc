@@ -12,17 +12,23 @@ using namespace Zmq;
 struct TestProtocol : public ZmHeap<TestProtocol>, public Protocol {
   friend inline ZuStringT<"Zmq.Test"> ZmHeapID(TestProtocol *);
 
-  bool		blocked = true, cancelled = false, ordered = true;
-  unsigned	attempts = 0;
+  ZuSpan<const unsigned>	sizes;
+  unsigned			attempts = 0;
+  unsigned			packet = 0;
+  unsigned			maxPublication = UINT32_MAX;
+  bool				blocked = true, cancelled = false, ordered = true;
+
   Outcome::T send(Batch_ &batch) override {
-    const unsigned sizes[] = {1400, 1400, 1, 5};
-    ordered = ordered && attempts < 4 && batch.bytes == sizes[attempts];
+    ordered = ordered && attempts < sizes.length() && batch.bytes == sizes[attempts];
+    if (packet) ordered = ordered && batch.bufs.count_() == 1;
     ++attempts;
     return blocked ? Outcome::Pending : Outcome::Accepted;
   }
   void cancel() override { cancelled = true; }
-  bool init(Hub *, const ProtocolCf *, ZiMultiplex *) override { return true; }
+  bool init(Hub *, const ZfCf::AnyNode *, ZiMultiplex *) override { return true; }
   bool start() override { return true; }
+  unsigned mps() override { return packet; }
+  unsigned limit() const override { return maxPublication; }
   void stop(Done done) override { done(); }
 };
 
@@ -108,6 +114,8 @@ static void publications(bool timeout)
   ZiMultiplex mx{ZmqTest::params()};
   Hub hub;
   ZmRef<TestProtocol> protocol = new TestProtocol;
+  const unsigned sizes[] = {1400, 1400, 1, 5};
+  protocol->sizes = sizes;
   HubCf cf{.capacity = 2, .drain = ZuTime{ZuTime::Nano{50000000}}};
   ZuCheck(hub.init(cf, &mx, {}, protocol));
   auto feed = hub.addFeed("prices");
@@ -153,11 +161,117 @@ static void publications(bool timeout)
       protocol->attempts == 4 && protocol->ordered));
 }
 
+static void singleBuffer()
+{
+  ZuTestScope(singleBuffer);
+  ZiMultiplex mx{ZmqTest::params()};
+  Hub hub;
+  ZmRef<TestProtocol> protocol = new TestProtocol;
+  constexpr unsigned MPS = 1200;
+  const unsigned sizes[] = {MPS - 1, MPS};
+  protocol->sizes = sizes;
+  protocol->packet = MPS;
+  protocol->blocked = false;
+  ZuCheck(hub.init({.capacity = 2}, &mx, {}, protocol));
+  auto feed = hub.addFeed("prices");
+  auto topic = feed->addTopic("IBM");
+  hub.publish(feed);
+  ZuCheck(mx.start() && hub.start());
+  unsigned completions = 0, accepted = 0;
+  auto send = [&hub, feed, topic, &completions, &accepted] {
+    return hub.send(feed, topic, [&completions, &accepted](Pub *, Topic *, Outcome::T r) {
+      ++completions;
+      accepted += r == Outcome::Accepted;
+    });
+  };
+  const char payload[MPS + 1]{};
+  {
+    auto s = send();
+    s << ZuCSpan{payload, MPS + 1};
+    ZuCheck(s.failed());
+    s << 'x';
+    ZuCheck(!s.flush() && s.failed());
+  }
+  {
+    auto s = send();
+    s << ZuCSpan{payload, MPS - 1} << 'x';
+    ZuCheck(!s.failed());
+    s << 'x';
+    ZuCheck(s.failed() && !s.flush());
+  }
+  {
+    auto s = send();
+    s << 'x';
+    ZuCheck(!s.reserve(MPS + 1) && s.failed() && !s.flush());
+  }
+  {
+    auto s = send();
+    s << 'x';
+    ZuCheck(!s.reserve(MPS) && s.failed() && !s.flush());
+  }
+  {
+    auto s = send();
+    auto buf = s.allocBuf(s.headRoom());
+    buf->append(ZuBSpan{payload, MPS + 1});
+    s << ZuMv(buf);
+    ZuCheck(s.failed() && !s.flush());
+  }
+  {
+    auto s = send();
+    auto buf = s.allocBuf(s.headRoom());
+    buf->append(ZuBSpan{payload, 1});
+    s << 'x' << ZuMv(buf);
+    ZuCheck(s.failed() && !s.flush());
+  }
+  auto s = send();
+  s << ZuCSpan{payload, MPS - 1};
+  ZuCheck(s.flush());
+  auto buf = s.allocBuf(s.headRoom());
+  buf->append(ZuBSpan{payload, MPS});
+  s << ZuMv(buf);
+  ZuCheck(s.flush());
+  ZmqTest::close(hub);
+  mx.stop();
+  ZuCheck(completions == 2 && accepted == 2 && protocol->attempts == 2 && protocol->ordered);
+}
+
+static void publicationLimit(unsigned mps)
+{
+  ZuTestScope(publicationLimit);
+  ZiMultiplex mx{ZmqTest::params()};
+  Hub hub;
+  ZmRef<TestProtocol> protocol = new TestProtocol;
+  constexpr unsigned Limit = 1200;
+  const unsigned sizes[] = {Limit};
+  protocol->sizes = sizes;
+  protocol->packet = mps;
+  protocol->maxPublication = Limit;
+  protocol->blocked = false;
+  ZuCheck(hub.init({.capacity = 1}, &mx, {}, protocol));
+  auto feed = hub.addFeed("prices");
+  auto topic = feed->addTopic("IBM");
+  hub.publish(feed);
+  ZuCheck(mx.start() && hub.start());
+  char payload[Limit + 1]{};
+  auto rejected = hub.send(feed, topic, [](Pub *, Topic *, Outcome::T) { ZuCheck(false); });
+  rejected << ZuCSpan{payload, Limit} << 'x';
+  ZuCheck(!rejected.flush() && rejected.failed());
+  auto valid = hub.send(feed, topic);
+  valid << ZuCSpan{payload, Limit};
+  ZuCheck(valid.flush());
+  ZmqTest::close(hub);
+  mx.stop();
+  ZuCheck(protocol->attempts == 1 && protocol->ordered);
+}
+
 static void tx()
 {
   ZuTestScope(tx);
   ZuTestCall(publications, false);
   ZuTestCall(publications, true);
+  ZuTestCall(singleBuffer);
+  ZuTestCall(publicationLimit, 0);
+  ZuTestCall(publicationLimit, 1300);
 }
 
 int main(int argc, char **argv)

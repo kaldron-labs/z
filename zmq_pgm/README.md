@@ -1,21 +1,31 @@
 # OpenPGM backend
 
-On Linux install the OpenPGM build prerequisites and initialize the pinned
-submodule. The build stages and patches OpenPGM inside its binary tree and
-installs its SONAME and LGPL notices alongside the SDK. See
-[Dependencies](../docs/dependencies.md#linux-messaging).
+The Linux module builds its private OpenPGM sources with the Z C++
+toolchain and installs their license and provenance files.
 
 ```sh
-git submodule update --init -- zmq_pgm/ext/openpgm
-./zconfig.sh --components mq_pgm --profile contributor
+./zconfig.sh --components mq_pgm --profile consumer
 make
-make test
-make itest
 ```
 
-Configure the [Zmq Hub](../zmq/README.md) with `PGMCf{"interface;group",
-port, udpPort}` from `<zof/ZmqPGM.hh>` and a module filename in
-`ZMQ_MODULE`. The module is `libZmqPGM.so`. Set the Hub's `rx` and `tx`
+Select the integration or interoperability role to build the independent
+canonical peer. [Peer build](interop/README.md)
+
+Set `Zmq::HubCf::protocolCf` to the PGM configuration node and
+`Zmq::HubCf::module` to the path to `libZmqPGM.so`. For example, pass the
+resulting node from `ZfCf::scan()` on this configuration to the
+[Zmq Hub](../zmq/README.md).
+
+```text
+network: "eth0;239.192.42.2",
+port: 21200,
+udp: 21201,
+fragment: false
+```
+
+`network` and `port` are required. Omit `udp` or set it to zero for native
+PGM. The `window` defaults to 1,024 packets, and a zero `rate` leaves the
+sender uncapped. Set the Hub's `rx` and `tx`
 to two isolated worker names on the supplied multiplexer. Each OpenPGM
 Hub needs its own pair, separate from Zi's reserved threads. This backend
 maps a Hub to one multicast group. Application framing supplies the
@@ -23,17 +33,36 @@ feed and topic for each publication.
 
 Use an interface and multicast group reachable by all participants.
 Choose the same PGM destination port and UDP encapsulation port on each
-participant. A zero UDP port selects native PGM, which requires raw socket
-permission on Linux. Local UDP multicast reaches all joined Hubs.
+participant. Native PGM on the epoll provider requires raw socket permission
+on Linux. With Zutcp, configure the packet device before initializing the Hub.
+Local UDP multicast reaches all joined Hubs.
 OpenPGM's UDP repair requests are unicast to the sender's host and
 encapsulation port. For deployments that rely on repair, put UDP senders
 on distinct IP addresses or use distinct port assignments and compatible
 receivers. Multiple local sockets sharing a unicast port cannot each
 receive every repair request.
 
-The local send limit is the socket's `PGM_PDU`. OpenPGM controls its
-retransmit window and owns the transport buffers. The adapter holds one
-APDU at the head across would-block or rate limiting. If its send becomes
-ambiguous, closing admission on that transport prevents reuse of stale
-OpenPGM retry state. Pending publications then settle before the watches
-and socket are retired.
+The publication limit depends on the configured window and packet size.
+Fragmentation defaults to enabled. With `fragment: false` each nonempty
+flush sends one packet. At a 1,500-byte IPv4 MTU, the payload limit is 1,448
+bytes for UDP encapsulation and 1,452 bytes for native PGM. Native PGM
+reserves enough space to repair the packet with IP Router Alert. A write
+that crosses the bound discards the current publication and fails the
+stream immediately. Flush each publication separately to reuse the full
+payload allowance.
+
+The Hub uses the selected Zi provider for receive, original sends and repair.
+UDP binds the encapsulation port. Native PGM uses IP protocol 113 and opens
+an additional transmit endpoint for packets that carry Router Alert.
+The receive window retains provider backing. The Hub passes an eligible
+single-packet publication to application framing in that backing and
+gathers multi-packet publications into one application buffer. Parity can
+require the receive window to retain its own bytes.
+
+The PGM transmit window retains each original in provider Tx backing. An
+outstanding provider submission holds a separate reference. Repairs use
+their own backing so they can update the header while leaving the original
+available. If the Tx pool is full, the publication waits at its current
+fragment. A publication completes after its final original packet receives
+a provider send result. A local refusal keeps the pending packet in place.
+Hub close drains publication callbacks and closes the provider endpoints.

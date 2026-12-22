@@ -440,8 +440,11 @@ from the input checkout.
 
 ## Linux messaging
 
-The standalone `mq` component needs only Zi. For `mq_pgm` install Autoconf,
-Automake, Libtool, GNU Make, Perl and pkg-config, then run
-`git submodule update --init -- zmq_pgm/ext/openpgm`. The backend builds
-steve-o/openpgm release-5-3-128 at
-`cd3456a5c437bb542d9af2a37778ec7941dc05a5` privately with the selected C compiler.
+The standalone `mq` component needs only Zi. The `mq_pgm` production
+module builds its private OpenPGM sources with Z's C++ toolchain.
+For the Linux `mq_pgm` integration and interoperability roles, install
+Autoconf, Automake, Libtool, GNU Make, Perl, Python and pkg-config and run
+`git submodule update --init -- zmq_pgm/ext/openpgm`. Those roles build
+OpenPGM release-5-3-128 at `cd3456a5c437bb542d9af2a37778ec7941dc05a5` for
+the standalone peer. The namespace fixture also uses iproute2 and
+`setpriv`. [Peer and build instructions](../zmq_pgm/interop/README.md)

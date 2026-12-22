@@ -33,11 +33,6 @@ using Pub = Pubs::Node;
 using SendFn = ZmFn<void(Pub *, Topic *, Outcome::T),
   ZmFnHeapID<"Zmq.Send">>;
 
-struct Fragment {
-  unsigned	offset;
-  unsigned	total;
-};
-
 struct Batch_ : public ZmObject {
   Zi::IOQueue	bufs;
   SendFn	done;

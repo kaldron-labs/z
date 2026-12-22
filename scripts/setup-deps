@@ -305,7 +305,11 @@ packages_for() {
     linux-headers|linux-xdp) packages='linux-libc-dev|kernel-headers|linux-api-headers|linux-glibc-devel' ;;
     iconv|threads) packages='libc6-dev|glibc-devel|glibc|glibc-devel' ;;
     iproute2) packages='iproute2|iproute|iproute2|iproute2' ;;
-    flock) packages='util-linux|util-linux|util-linux|util-linux' ;;
+    flock|setpriv) packages='util-linux|util-linux|util-linux|util-linux' ;;
+    autoreconf) packages='autoconf|autoconf|autoconf|autoconf' ;;
+    automake) packages='automake|automake|automake|automake' ;;
+    libtoolize) packages='libtool|libtool|libtool|libtool' ;;
+    perl) packages='perl|perl|perl|perl' ;;
     python3) packages='python3|python3|python|python3' ;;
     timeout) printf '%s\n' coreutils; return ;;
     time) packages='time|time|time|time' ;;

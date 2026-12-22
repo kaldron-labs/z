@@ -14,13 +14,14 @@
 #endif
 
 #include <zof/ZmAtomic.hh>
+#include <zof/ZfCf.hh>
 #include <zof/ZmqTx.hh>
 
 namespace Zmq {
 
 struct HubCf {
   const char		*module = nullptr;
-  const ProtocolCf	*config = nullptr;
+  const ZfCf::AnyNode	*protocolCf = nullptr;
   ZuCSpan		rx = "mqRx";
   ZuCSpan		tx = "mqTx";
   unsigned		capacity = 1024;
@@ -92,6 +93,7 @@ private:
   unsigned				m_maxSessions = 0;
   unsigned				m_maxFrame = 0;
   unsigned				m_limit = 0;
+  unsigned				m_mps = 0;
   bool					m_started = false;
 
   // Incomplete frames on Rx, admitted publications and deadlines on Tx
