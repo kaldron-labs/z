@@ -393,6 +393,21 @@ void ZiMxEpoll::datagram(
     Warning("setsockopt(PKTINFO)", Zi::IOError, e);
   }
 
+  if (rawProtocol && options.routerAlert()) {
+    constexpr uint8_t v4Alert[] = {0x94, 4, 0, 0};
+    const uint8_t v6Alert[] = {rawProtocol, 0, 5, 2, 0, 0, 1, 0};
+    bool v6 = ipType == ZiIPType::V6;
+    if (setsockopt(s, v6 ? IPPROTO_IPV6 : IPPROTO_IP,
+	v6 ? IPV6_HOPOPTS : IP_OPTIONS,
+	v6 ? v6Alert : v4Alert, v6 ? sizeof(v6Alert) : sizeof(v4Alert)) < 0) {
+      auto e = ZeLastSockError;
+      ::close(s);
+      Error("setsockopt(Router Alert)", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+  }
+
   if (rawProtocol && options.ttl()) {
     int hops = options.ttl();
     bool v6 = ipType == ZiIPType::V6;
