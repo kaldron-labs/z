@@ -7,8 +7,8 @@
 
 #include <atomic>
 
-#include <zof/ZuHash.hh>
 #include <zof/ZuLib.hh>
+#include <zof/ZuSpan.hh>
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZuUnroll.hh>
 
@@ -1250,8 +1250,8 @@ static void componentNames()
     ZuCheck(b->key().ns == "n" && b->key().name == "a:b/c");
     ZuCheck(x && x->name() == "@df/3:n:a3:b/c/0");
     ZuCheck(y && y->name() == "@df/1:n5:a:b/c/0");
-    constexpr char canonical[] = "@df/3:n:a3:b/c";
-    ZuCheck(a->shard() == (ZuCharSpanHash::hash(canonical, sizeof(canonical) - 1) & 1));
+    constexpr ZuCSpan canonical{"@df/3:n:a3:b/c"};
+    ZuCheck(a->shard() == (canonical.hash() & 1));
   }
   TableKey longKey{"n", "123456789012345678901234567890123456"};
   ZuCheck(open<Tick>(longKey, {1, 0, 0}));

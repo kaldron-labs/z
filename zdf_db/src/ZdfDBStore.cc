@@ -326,7 +326,7 @@ static TableString canonical(const TableKey &key)
 
 static Shard route(const Zdb *db, ZuCSpan name)
 {
-  return ZuCharSpanHash::hash(name.data(), name.length()) & (db->nShards() - 1);
+  return name.hash() & (db->nShards() - 1);
 }
 
 Shard Store::shard(const TableKey &key) const { return route(m_db, canonical(key)); }
