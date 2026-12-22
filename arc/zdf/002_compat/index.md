@@ -1,10 +1,10 @@
-# Time-series server API compatibility
+# Time-series server compatibility roadmap
 
 `codex resume 01a26576-7f4d-7400-86c0-d251b8be757e`
 
-The [feasibility comparison](research.md) evaluates six client-facing APIs against the Z framework and Zdf. It compares prototype feasibility, customer-facing feeds, pull and push queries, and migration tooling. Each report identifies the work and interoperability checks needed for a customer cutover.
+The [roadmap and comparison table](research.md) sequence the first feed and query, storage recovery, historical migration and client cutover for six databases. Each report names the reusable Z components and the client behavior that qualifies each milestone.
 
-[Feed input matrix and Zdf implementation priorities](feed_inputs.md) compares recurring formats, connectors and server protocols.
+The [feed input matrix](feed_inputs.md) identifies which producers can keep their connectors, which endpoints share a decoder, and where Arrow IPC and Parquet fit.
 
 - [InfluxDB](influxdb.md)
 - [TimescaleDB](timescaledb.md)
