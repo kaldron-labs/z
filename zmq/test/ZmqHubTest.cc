@@ -37,7 +37,12 @@ static void lifecycle()
   ZuTestScope(lifecycle);
   ZiMultiplex mx{ZmqTest::params()};
   Hub hub;
-  ZuCheck(!hub.init({.module = "/missing"}, &mx, {}));
+  char path[] = "/missing";
+  const char *module = path;
+  HubCf cf{.module = module};
+  path[0] = 0;
+  ZuCheck(cf.module == "/missing");
+  ZuCheck(!hub.init(cf, &mx, {}));
   ZuCheck(!hub.init({.module = "libc.so.6"}, &mx, {}));
   ZuCheck(hub.init({}, &mx, {}, new TestProtocol));
   ZuCheck(mx.start());

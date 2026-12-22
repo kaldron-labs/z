@@ -13,14 +13,18 @@
 #include <zof/ZmqLib.hh>
 #endif
 
+#include <zof/ZuDerive.hh>
 #include <zof/ZmAtomic.hh>
+#include <zof/ZtString.hh>
 #include <zof/ZfCf.hh>
 #include <zof/ZmqTx.hh>
 
 namespace Zmq {
 
+ZuDerive(CfString, (ZtString<ZtStringHeapID<"Zmq.CfString">>));
+
 struct HubCf {
-  const char		*module = nullptr;
+  CfString		module;
   const ZfCf::AnyNode	*protocolCf = nullptr;
   ZuCSpan		rx = "mqRx";
   ZuCSpan		tx = "mqTx";
