@@ -46,16 +46,22 @@ public:
   bool sent() { return !m_sent.timedwait(Zm::now(3)); }
   bool waitDisconnected() { return !m_disconnected.timedwait(Zm::now(3)); }
   bool valid(unsigned count = 2) const {
-    unsigned header = info().ipType == ZiIPType::V6 ? 40 : 20;
+    unsigned header = info().ipType() == ZiIPType::V6 ? 40 : 20;
     return m_rxOK && m_txOK && m_count == count && m_disconnects == 1 &&
       m_retained && m_retained->data_() == m_backing && m_retained->data()[header] == PeerMark;
   }
 
-  void sendPacket(Zi::IOBufAllocator *tx, ZiSockAddr dst) {
+  void sendPacket(Zi::IOBufAllocator *tx, ZiSockAddr dst, bool hold = false) {
     auto buf = tx->allocBuf(nullptr, 5);
     memset(buf->data(), ZiMark, buf->length);
-    send(ZiTxFn{[this, buf = ZuMv(buf), dst](ZiTxContext &io) mutable {
+    send(ZiTxFn{[this, buf = ZuMv(buf), dst, hold](ZiTxContext &io) mutable {
       io.init(ZiTxFn{this, ZmFnPtr<&RawCxn::txDone>{}}, ZuMv(buf), dst, uint8_t(0x28));
+      if (hold) {
+	// Hold Tx setup until the independent Rx owner has delivered a different packet.
+	m_ready.post();
+	m_txOK &= received();
+      }
+      if (io.src != info().local || io.dst != dst) m_txOK = false;
       return true;
     }});
   }
@@ -81,7 +87,7 @@ private:
   bool rxDone(ZiRxContext &io) {
     auto &buf = *io.buf;
     auto packet = buf.data();
-    bool v6 = info().ipType == ZiIPType::V6;
+    bool v6 = info().ipType() == ZiIPType::V6;
     unsigned header = v6 ? 40 : (packet[0] & 0xf) << 2;
     if (buf.length <= header || packet[header] != PeerMark) {
       buf.clear();
@@ -155,16 +161,32 @@ static bool configPeer(int fd, const ZiMReq &member, unsigned index)
     !setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &req, sizeof(req));
 }
 
-static bool peerReceived(int fd, bool v6)
+static bool peerReceived(int fd, ZiIP expected)
 {
   uint8_t packet[128];
   for (unsigned i = 0; i != 8; ++i) {
-    int n = ::recv(fd, packet, sizeof(packet), 0);
+    iovec data{packet, sizeof(packet)};
+    alignas(cmsghdr) uint8_t control[CMSG_SPACE(sizeof(in6_pktinfo))];
+    msghdr msg{};
+    msg.msg_iov = &data;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof(control);
+    int n = ::recvmsg(fd, &msg, 0);
+    bool v6 = expected.v6();
     if (n < 0) return false;
     unsigned header = v6 ? 0 : (packet[0] & 0xf) << 2;
     if (unsigned(n) <= header || packet[header] != ZiMark) continue;
-    return unsigned(n) == header + 5 &&
-      (v6 || header == 20);
+    if (unsigned(n) != header + 5) return false;
+    if (!v6) {
+      auto ip = expected.inAddr();
+      return header == 20 && !memcmp(packet + 16, &ip, sizeof(ip));
+    }
+    for (auto c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c))
+      if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_PKTINFO &&
+	  c->cmsg_len >= CMSG_LEN(sizeof(in6_pktinfo)))
+	return ZiIP{reinterpret_cast<in6_pktinfo *>(CMSG_DATA(c))->ipi6_addr} == expected;
+    return false;
   }
   return false;
 }
@@ -184,7 +206,9 @@ static void testExchange(bool v6)
   if (fd < 0) return;
   timeval timeout{3, 0};
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-  bool configured = configPeer(fd, member, index);
+  int enabled = 1;
+  bool configured = configPeer(fd, member, index) && (!v6 ||
+    !setsockopt(fd, IPPROTO_IPV6, IPV6_RECVPKTINFO, &enabled, sizeof(enabled)));
   ZuCheckRT(configured);
 
   ZiMultiplex mx;
@@ -216,18 +240,18 @@ static void testExchange(bool v6)
       if (v6) multicast.sin6().sin6_scope_id = index;
       ZuCheckRT(::sendto(fd, payload, sizeof(payload), 0, unicast.sa(), unicast.len()) ==
 	sizeof(payload)); // deliberately exceeds receive capacity
+      cxn->sendPacket(tx, multicast, true);
+      ZuCheckRT(cxn->ready());
       ZuCheckRT(::sendto(fd, payload, 5, 0, unicast.sa(), unicast.len()) == 5);
-      ZuCheckRT(cxn->received());
-      cxn->sendPacket(tx, {});
-      ZuCheckRT(cxn->sent() && peerReceived(fd, v6));
+      ZuCheckRT(cxn->sent() && peerReceived(fd, group));
       if (!v6) {
 	const uint8_t options[] = {1, 1, 0, 0};
 	ZuCheckRT(!setsockopt(fd, IPPROTO_IP, IP_OPTIONS, options, sizeof(options)));
       }
+      cxn->sendPacket(tx, {}, true);
+      ZuCheckRT(cxn->ready());
       ZuCheckRT(::sendto(fd, payload, 9, 0, multicast.sa(), multicast.len()) == 9);
-      ZuCheckRT(cxn->received());
-      cxn->sendPacket(tx, multicast);
-      ZuCheckRT(cxn->sent() && peerReceived(fd, v6));
+      ZuCheckRT(cxn->sent() && peerReceived(fd, loop));
       cxn->sendQueued(tx, udp);
       ZuCheckRT(cxn->sent() && cxn->waitDisconnected());
     }

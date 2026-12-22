@@ -173,6 +173,11 @@ ZiConnection::ZiConnection(ZiMultiplex *mx, const ZiCxnInfo &info) :
   m_mx(mx), m_info(info), m_rxUp(1), m_txUp(1)
 {
   m_rxContext.cxn = m_txContext.cxn = this;
+  m_txContext.src = info.local;
+  if (info.tcp()) {
+    m_rxContext.src = m_txContext.dst = info.remote;
+    m_rxContext.dst = info.local;
+  }
 }
 
 ZiConnection::~ZiConnection()
@@ -298,6 +303,22 @@ void ZiMultiplex::raw_(
 
   m_plugin->raw(ZuMv(fn), ZuMv(failFn), ipType, protocol,
     localIP, remoteIP, rxAllocator, ZuMv(options));
+}
+
+void ZiRxContext::resetMetadata()
+{
+  if (cxn && cxn->info().tcp())
+    clearAncillary();
+  else
+    clearDatagram();
+}
+
+void ZiTxContext::resetMetadata(const ZiSockAddr &dst_, ZiTOS tos_)
+{
+  if (!cxn) src.null();
+  if (!cxn || !cxn->info().tcp())
+    dst = dst_;
+  tos = tos_;
 }
 
 bool ZiRxContext::synthIP6(uint8_t protocol, uint8_t hops, unsigned length)
@@ -562,12 +583,12 @@ bool ZiConnection::validateRawSend()
 {
   const auto &io = m_txContext;
   auto allocator = io.buf->allocator();
-  const auto &addr = io.addr ? io.addr : m_info.remote;
+  const auto &addr = io.dst ? io.dst : m_info.remote;
   auto ip = addr.ip();
   if (ZuUnlikely(!allocator || allocator->mx != m_mx ||
       allocator->type != Zi::IOBufType::TxRaw ||
       (allocator->pool && !io.buf->registered()) ||
-      ip.type() != m_info.ipType || ip.mappedV4() || addr.port() ||
+      ip.type() != m_info.ipType() || ip.mappedV4() || addr.port() ||
       io.offset > io.buf->length)) {
     errorSend("raw send", Zi::IOError, ZeError(ZiEINVAL));
     return false;

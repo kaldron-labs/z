@@ -107,7 +107,7 @@ public:
 
   void sending(ZiTxContext &io) {
     auto pkt = static_cast<Packet *>(io.buf.ptr());
-    io.addr = pkt->addr;
+    io.dst = pkt->addr;
     io.tos = pkt->tos;
   }
   void sent(ZmRef<ZiIOBuf>, bool);

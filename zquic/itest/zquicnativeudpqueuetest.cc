@@ -21,8 +21,8 @@ public:
   void udp(ZiConnectFn fn, ZiFailFn fail, ZiIPType::T, ZiIP local, uint16_t port,
       ZiIP remote, uint16_t peerPort, Zi::IOBufAllocator *rx, ZiCxnOptions opts) override {
     Zutcp::IPPath path{local, remote, {2, 0, 0, 0, 0, 1}, {2, 0, 0, 0, 0, 2}, 1500};
-    ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(), .options = ZuMv(opts),
-      .local = {local, port}, .remote = {remote, peerPort}, .mps = 1472, .rxAllocator = rx};
+    ZiCxnInfo info{.options = ZuMv(opts), .local = {local, port}, .remote = {remote, peerPort},
+      .rxAllocator = rx, .type = ZiCxnType::UDP, .mps = 1472};
     if (!ZutcpTest::MxPlugin::publishUDP(*this, ZuMv(fn), ZuMv(info), path)) fail(false);
   }
 };

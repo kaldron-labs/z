@@ -107,7 +107,7 @@ multiplexer before allocation. Call
 `mx.raw(connected, failed, localIP, remoteIP, protocol, rxAllocator, options)`
 or use `raw_` from the Rx owner. Use `0.0.0.0` or `::` to bind a wildcard
 explicitly. The optional remote IP is the default Tx destination.
-`ZiTxContext::addr` selects a destination for the current send. Raw endpoint
+`ZiTxContext::dst` selects a destination for the current send. Raw endpoint
 addresses use port zero. Configure multicast groups, interface, hop limit,
 and loopback through `ZiCxnOptions`. The selected provider handles setup and
 reports unsupported protocols, missing privileges, or failed membership
@@ -273,6 +273,22 @@ callbacks, respectively. Both are defined in `ZiIOContext.hh`.
 Transport-specific buffer allocators in Ztcp/Ztls reuse this infrastructure.
 Avoid copying whole payloads into queued lambdas; pass buffer references and
 small fixed metadata instead.
+
+### Context addresses
+
+Use `io.src` and `io.dst` in both directions. TCP sets the addresses once
+before the connected callback. Rx sees peer to local and Tx sees local to
+peer. Both pairs survive buffer replacement.
+
+UDP and raw Rx report each packet's sender and destination when available.
+On Tx, `src` describes the configured local endpoint, which can be absent or
+wildcard. Use `dst` in place of the former Tx `addr` field for a per-send
+override. A null destination selects the configured peer if one exists.
+Set an explicit destination for an unconnected endpoint without a peer.
+
+`info().local` and `info().remote` remain stable across receives and sends.
+Use `info().ipType()` for the endpoint family. Rebuild all consumers after
+the context and connection information layout changes.
 
 ## Addresses and asynchronous DNS
 

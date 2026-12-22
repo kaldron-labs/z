@@ -427,23 +427,23 @@ struct ZiListenInfo {
 ZtEnumNS(ZiAPI, ZiCxnType, int8_t, TCPIn, TCPOut, UDP, Raw);
 
 struct ZiCxnInfo { // pure aggregate, no ctor
-  int			type = -1;	// ZiCxnType
-  Zi::Socket		socket;
   ZiCxnOptions		options;
   ZiSockAddr		local;
   ZiSockAddr		remote;
-  uint32_t		mps = ~uint32_t(0);
-
-  // mps is max payload size:
-  // - TCP: MSS
-  // - UDP: MTU - overhead
-  // - ~uint32_t(0): unknown (including unconnected UDP sockets)
-
   Zi::IOBufAllocator	*rxAllocator = nullptr;
-
-  ZiIPType::T		ipType = ZiIPType::V4;
+  Zi::Socket		socket = Zi::nullSocket();
+  int			type = -1;	// ZiCxnType
+  uint32_t		mps = ~uint32_t(0); // payload limit, all ones if unknown
   uint8_t		ipProtocol = 0;
 
+  ZiIPType::T ipType() const {
+    if (type == -1) return ZiIPType::Null;
+    if (auto family = local.type()) return family;
+    if (auto family = remote.type()) return family;
+    return ZiIPType::V4;
+  }
+
+  bool tcp() const { return type == ZiCxnType::TCPIn || type == ZiCxnType::TCPOut; }
   bool datagram() const { return type == ZiCxnType::UDP || type == ZiCxnType::Raw; }
 
   bool operator !() const { return type == -1; }

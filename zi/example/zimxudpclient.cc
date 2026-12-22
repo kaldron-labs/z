@@ -140,7 +140,7 @@ public:
     out << ZuCSpan{Messages[index()]};
     if (!out.flush()) disconnect();
   }
-  void sending(ZiTxContext &io) { io.addr = m_dest; }
+  void sending(ZiTxContext &io) { io.dst = m_dest; }
 
   unsigned index() {
     return m_counter % (sizeof(Messages) / sizeof(Messages[0]));

@@ -120,7 +120,7 @@ struct ZiTx {
 	  io.buf = queue.headNode();
 	  io.fn.object(io.buf.ptr());
 	  io.offset = 0;
-	  io.addr.null();
+	  io.resetMetadata();
 	  if (impl_->ZiTx::txFinal && queue.count_() == 1) io.disconnect();
 	  impl_->sending(io);
 	} else {

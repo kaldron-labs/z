@@ -164,7 +164,7 @@ void MxPlugin::DatagramCxn::receiveCopy(
 
 ZiSockAddr MxPlugin::DatagramCxn::destination(const ZiTxContext &io) const
 {
-  return io.addr ? io.addr : m_info.remote;
+  return io.dst ? io.dst : m_info.remote;
 }
 
 void MxPlugin::DatagramCxn::send(ZiConnection *cxn)
@@ -535,9 +535,9 @@ void MxPlugin::udp(
 
   unsigned head = udpHead(family) - 14;
   unsigned mps = remote ? (path.mtu > head ? path.mtu - head : 0) : ~uint32_t(0);
-  ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(), .options = ZuMv(options),
-    .local = ZiSockAddr{local, localPort}, .remote = remote ? ZiSockAddr{remote, remotePort} :
-      ZiSockAddr{}, .mps = mps, .rxAllocator = allocator};
+  ZiCxnInfo info{.options = ZuMv(options), .local = ZiSockAddr{local, localPort},
+    .remote = remote ? ZiSockAddr{remote, remotePort} : ZiSockAddr{},
+    .rxAllocator = allocator, .type = ZiCxnType::UDP, .mps = mps};
   openDatagram(ZuMv(connected), ZuMv(fail), ZuMv(info), ZuMv(path));
 }
 
@@ -554,10 +554,8 @@ void MxPlugin::raw(
   }
   if (!local) local = udpWildcard(family);
   auto mps = m_mtu - (ipHead(family, options.routerAlert()) - 14);
-  ZiCxnInfo info{
-    .type = ZiCxnType::Raw, .socket = Zi::nullSocket(), .options = ZuMv(options),
-    .local = {local, 0}, .remote = {remote, 0}, .mps = mps,
-    .rxAllocator = allocator, .ipType = family, .ipProtocol = protocol};
+  ZiCxnInfo info{.options = ZuMv(options), .local = {local, 0}, .remote = {remote, 0},
+    .rxAllocator = allocator, .type = ZiCxnType::Raw, .mps = mps, .ipProtocol = protocol};
   openDatagram(ZuMv(connected), ZuMv(fail), ZuMv(info), {});
 }
 

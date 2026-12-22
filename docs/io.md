@@ -41,6 +41,17 @@ that backing. Initialization and `connected()` may have no buffer. Native messag
 `flags` remain separate from the packed disconnect `state`; receive errors belong
 to connection error/teardown handling.
 
+Each owner has its own `src` and `dst`. TCP initializes both pairs at connect
+or accept. Rx sees the peer as source and the local endpoint as destination.
+Tx sees the reverse. Rearming either direction leaves the addresses intact.
+
+For UDP and raw IP, copy received addresses before rearming or posting a
+handoff. Tx `src` reflects the configured bind, which may be wildcard or
+absent. Tx `dst` replaces the former `addr` field and applies to one send.
+A null override leaves the default peer in effect. Queue promotion clears
+the override and traffic class. Partial writes and retries retain both.
+Never update the connection defaults from a received packet.
+
 A packet provider may set `ZiRxContext::burst` while delivering datagrams already
 available in one bounded receive turn. The pointer borrows the provider's stack
 and is valid only inside the callback. A receiver can move the original buffer

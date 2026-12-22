@@ -37,3 +37,4 @@
 - [034 · remove receive slices](034_remove_rx_slice/index.md) · 2026-12-21
 - [035 · type-erased transmit stream](035_vtx_stream/index.md) · 2026-12-21
 - [036 · raw IP through ZiMultiplex](036_raw_ip/index.md) · 2026-12-21
+- [037 · context consolidation](037_context_consolidation/index.md) · 2026-12-22

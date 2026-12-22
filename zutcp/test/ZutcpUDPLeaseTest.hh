@@ -62,7 +62,7 @@ public:
     });
   }
   void sending(ZiTxContext &io) {
-    io.addr = info().remote;
+    io.dst = info().remote;
     io.tos = ZiTOS{uint8_t(0xab)};
   }
   void sent(ZmRef<ZiIOBuf> buf, bool ok) {
@@ -128,9 +128,8 @@ struct Fixture {
   ZmRef<Cxn> open(Zutcp::IPPath route, bool cached = true) {
     return ZmBlock<ZmRef<Cxn>>{}([this, &route, &cached](auto done) {
       mx.rxRun([this, &route, &cached, done = ZuMv(done)]() mutable {
-        ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(),
-          .options = ZiCxnOptions{}.udp(true), .local = {route.local, 2381},
-          .remote = {route.remote, 49252}};
+        ZiCxnInfo info{.options = ZiCxnOptions{}.udp(true), .local = {route.local, 2381},
+          .remote = {route.remote, 49252}, .type = ZiCxnType::UDP};
         ZmRef<Cxn> cxn = new Cxn{&mx, info};
         bool ok = ZutcpTest::MxPlugin::publishUDP(*stack,
           ZiConnectFn{[&cxn](const ZiCxnInfo &) { return cxn.ptr(); }},

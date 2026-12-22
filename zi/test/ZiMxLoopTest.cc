@@ -99,6 +99,11 @@ public:
   ZiConnection *connected(const ZiCxnInfo &ci)
   {
     if (!ci.mps || ci.mps == ~uint32_t(0)) m_mpsOK = 0;
+    if (ci.ipType() != m_loopIP.type() || ci.local.ip() != m_loopIP ||
+	ci.remote.ip() != m_loopIP || !ci.local.port() || !ci.remote.port() ||
+	ci.rxAllocator != m_rx || Zi::nullSocket(ci.socket) ||
+	(ci.type == ZiCxnType::TCPIn ? ci.local : ci.remote).port() != m_listenPort)
+      markIOFailure();
     if (ci.type == ZiCxnType::TCPIn) {
       // Exercise extrema retirement with asymmetric measured socket sizes.
       int bytes = 4096;
@@ -112,6 +117,10 @@ public:
       m_clientCxn = cxn;
     else
       m_serverCxn = cxn;
+    if (m_clientCxn && m_serverCxn &&
+	(m_clientCxn->info().local != m_serverCxn->info().remote ||
+	 m_clientCxn->info().remote != m_serverCxn->info().local))
+      markIOFailure();
     return cxn;
   }
 
@@ -146,7 +155,8 @@ public:
       ZiListenFn{this, ZmFnPtr<&LoopMx::listening>{}},
       ZiFailFn{this, ZmFnPtr<&LoopMx::failed>{}},
       ZiConnectFn{this, ZmFnPtr<&LoopMx::connected>{}},
-      m_loopIP, m_listenPort, 1,
+      m_listenPort ? m_loopIP : m_loopIP.v6() ? ZiIP{"::"} : ZiIP{"0.0.0.0"},
+      m_listenPort, 1,
       m_rx, ZiCxnOptions());
   }
 
@@ -431,6 +441,9 @@ LoopCxn::LoopCxn(LoopMx *mx, const ZiCxnInfo &ci) :
 
 void LoopCxn::connected(ZiRxContext &io)
 {
+  if (!io.src || !io.dst || io.src != info().remote || io.dst != info().local) {
+    m_owner->markIOFailure(); io.disconnect(); return;
+  }
   m_owner->verifySockBuf_(m_client, info().socket);
   auto buf = m_owner->rxAllocator()->allocBuf(
     this, 0, info().mps);
@@ -474,7 +487,7 @@ bool LoopCxn::sendClient(ZiTxContext &io)
 
 bool LoopCxn::sendClientDone(ZiTxContext &io)
 {
-  if (io.length < 0) {
+  if (io.src != info().local || io.dst != info().remote || io.length < 0) {
     m_owner->markIOFailure();
     io.close();
     return true;
@@ -488,7 +501,8 @@ bool LoopCxn::recvClient(ZiRxContext &io)
 {
   if (io.buf->length < sizeof(Msg)) return true;
 
-  m_owner->markClientEcho(!::memcmp(io.buf->data(), Msg, sizeof(Msg)));
+  m_owner->markClientEcho(io.src == info().remote && io.dst == info().local &&
+    !::memcmp(io.buf->data(), Msg, sizeof(Msg)));
   io.disconnect();
   return true;
 }
@@ -497,7 +511,8 @@ bool LoopCxn::recvServer(ZiRxContext &io)
 {
   if (io.buf->length < sizeof(Msg)) return true;
 
-  if (::memcmp(io.buf->data(), Msg, sizeof(Msg))) {
+  if (io.src != info().remote || io.dst != info().local ||
+      ::memcmp(io.buf->data(), Msg, sizeof(Msg))) {
     m_owner->markIOFailure();
     io.disconnect();
     return true;
@@ -524,7 +539,7 @@ bool LoopCxn::sendServer(ZiTxContext &io)
 
 bool LoopCxn::sendServerDone(ZiTxContext &io)
 {
-  if (io.length < 0) {
+  if (io.src != info().local || io.dst != info().remote || io.length < 0) {
     m_owner->markIOFailure();
     io.close();
     return true;
@@ -581,7 +596,7 @@ bool UdpTOSCxn::send_(ZiTxContext &io)
 
 bool UdpTOSCxn::sendDone_(ZiTxContext &io)
 {
-  if (io.length < 0) {
+  if (io.src != info().local || io.dst || io.length < 0) {
     m_owner->ioFailure();
     io.close();
     return true;
@@ -759,6 +774,8 @@ static void testTcpLoopbackIPv4()
   auto result = runTcpLoopbackAndTelemetry(
     ZiIP{"127.0.0.1"}, ZiTestPort::MxLoopTCP4);
   CheckTcpLoopback(result);
+  result = runTcpLoopbackAndTelemetry(ZiIP{"127.0.0.1"}, 0);
+  CheckTcpLoopback(result);
 }
 
 static void testTcpLoopbackIPv6()
@@ -767,6 +784,8 @@ static void testTcpLoopbackIPv6()
 
   auto result = runTcpLoopbackAndTelemetry(
     ZiIP{"::1"}, ZiTestPort::MxLoopTCP6);
+  CheckTcpLoopback(result);
+  result = runTcpLoopbackAndTelemetry(ZiIP{"::1"}, 0);
   CheckTcpLoopback(result);
 }
 
@@ -1039,7 +1058,8 @@ struct DrainCxn : public ZiConnection {
   bool sent(ZiTxContext &io) {
     ++callbacks;
     if (io.length < 0) { ++errors; io.close(); return true; }
-    ordered &= io.offset == accepted && io.disconnected();
+    ordered &= io.offset == accepted && io.disconnected() &&
+      io.src == info().local && io.dst == info().remote;
     io.offset += unsigned(io.length);
     accepted = io.offset;
     io.init(ZiTxFn{[this](ZiTxContext &) { replaced = true; return true; }}, io.buf);

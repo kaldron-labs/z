@@ -148,9 +148,8 @@ public:
   ZiSockAddr localBind() const { return m_local; }
   bool deferCxnRelease() const { return true; }
   void connected(Connected) {
-    ZiCxnInfo info{.type = ZiCxnType::TCPOut, .socket = Zi::nullSocket(),
-      .options = m_options, .local = local(), .remote = remote(),
-      .mps = dataMPS(), .rxAllocator = m_allocator};
+    ZiCxnInfo info{.options = m_options, .local = local(), .remote = remote(),
+      .rxAllocator = m_allocator, .type = ZiCxnType::TCPOut, .mps = dataMPS()};
     if (!app()->publish(this, m_connected, ZuMv(info))) abort();
     m_connected = {};
     m_fail = {};
@@ -340,8 +339,8 @@ ZmRef<Zutcp_::SrvCxn> Listener::acceptInitial(
   const InitialInfo &info, const Zutcp_::PendingInitial &claim)
 {
   ZmRef<SrvCxn> cxn = new SrvCxn{m_owner, this,
-    {.type = ZiCxnType::TCPIn, .socket = Zi::nullSocket(), .options = m_options,
-     .local = info.local, .remote = info.peer, .rxAllocator = m_allocator}};
+    {.options = m_options, .local = info.local, .remote = info.peer, .rxAllocator = m_allocator,
+      .type = ZiCxnType::TCPIn}};
   ++m_objects;
   if (claim.evidenceID && !cxn->stageReuseISNRx(claim.localISN, claim.evidenceID)) {
     m_owner->cxnAdded();

@@ -205,6 +205,8 @@ void Connection::write(ZuBSpan payload, ZiSockAddr peer, bool expectRefusal)
       return true;
     }};
     io.init(ZuMv(complete), ZuMv(buf), peer, ZiTOS{uint8_t(0x28)});
+    if (io.src != info().local || io.dst != (state->datagram ? peer : info().remote))
+      ++state->errors;
     return true;
   }});
 }

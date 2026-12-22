@@ -326,8 +326,8 @@ struct CxnHarness : ZiConnection, ZiRx<CxnHarness, 64> {
   ZiSockAddr source{ZiIP{"127.0.0.1"}, 4321};
 
   CxnHarness(ZiMultiplex *mx, FrameAllocator *app, NetworkAllocator *net, bool udp) :
-    ZiConnection(mx, ZiCxnInfo{.type = udp ? ZiCxnType::UDP : ZiCxnType::TCPIn,
-      .socket = Zi::nullSocket(), .mps = 1, .rxAllocator = net}),
+    ZiConnection(mx, ZiCxnInfo{.rxAllocator = net,
+      .type = udp ? ZiCxnType::UDP : ZiCxnType::TCPIn, .mps = 1}),
     frameAllocator{app}, network{net} { }
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override { }

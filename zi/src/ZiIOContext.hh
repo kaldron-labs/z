@@ -67,23 +67,21 @@ private:
 };
 
 struct ZiRxContext {
-  ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
+  ZiSockAddr		src;		// TCP peer or datagram source
+  ZiSockAddr		dst;		// TCP local endpoint or datagram destination
   ZmAnyFn		fn;		// callback - set by app
+  ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
   ZmRef<Zi::IOBuf>	buf;		// original backing, moved through the I/O path
   ZiRxBurst		*burst = nullptr; // UDP burst - valid only during callback
-  ZiSockAddr		src;		// datagram source
-  ZiSockAddr		dst;		// datagram destination
   unsigned		ifIndex = 0;	// ingress interface
   unsigned		flags = 0;	// platform-native receive message flags
-  uint8_t		state = 0;	// ZiIOState
   ZiTOS			tos;		// TOS raw byte
+  ZiIOState::T		state = 0;	// ZiIOState
 
   void clearDatagram() {
     src.null();
     dst.null();
-    ifIndex = 0;
-    flags = 0;
-    tos = {};
+    clearAncillary();
   }
 
   enum { IP6HdrLen = 40 };
@@ -92,12 +90,19 @@ struct ZiRxContext {
 
 private:
 friend ZiConnection;
+  void clearAncillary() {
+    ifIndex = 0;
+    flags = 0;
+    tos = {};
+  }
+  ZiAPI void resetMetadata();
+
   // initialize (called from within recv)
   template <typename L>
   void init_(L &&l) {
     fn = ZuFwd<L>(l);
     buf = nullptr;
-    clearDatagram();
+    resetMetadata();
     state = 0;
     (*this)();
   }
@@ -110,7 +115,7 @@ public:
     ZmAssert(buf_);
     fn = ZuFwd<L>(l);
     buf = ZuMv(buf_);
-    clearDatagram();
+    resetMetadata();
     state = 0;
   }
 
@@ -127,32 +132,27 @@ using ZiRxFn = ZmFn<bool(ZiRxContext &), ZmFnHeapID<"ZiRxFn">>;
 inline bool ZiRxContext::operator ()() { return fn.as<ZiRxFn>()(*this); }
 
 struct ZiTxContext {
-  ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
+  ZiSockAddr		src;		// local endpoint, possibly wildcard
+  ZiSockAddr		dst;		// TCP peer or datagram destination override
   ZmAnyFn		fn;		// callback - set by app
+  ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
   ZmRef<Zi::IOBuf>	buf;		// backing for the current send
-  ZiSockAddr		addr;		// per-operation datagram destination
   unsigned		offset = 0;	// partial-send cursor
   int			length = 0;	// latest send result (-1 on error)
-  uint8_t		state = 0;	// ZiIOState
   ZiTOS			tos;		// TOS raw byte
+  ZiIOState::T		state = 0;	// ZiIOState
+
+  ZiAPI void resetMetadata(const ZiSockAddr &dst_ = {}, ZiTOS tos_ = {});
 
   template <typename L>
-  void init(L &&l, ZmRef<Zi::IOBuf> buf_) {
+  void init(L &&l, ZmRef<Zi::IOBuf> buf_, ZiSockAddr dst_ = {}, ZiTOS tos_ = {}) {
     if (ZuUnlikely(state)) return; // the final send cannot be replaced
     ZmAssert(buf_);
     fn = ZuFwd<L>(l);
     buf = ZuMv(buf_);
-    addr.null();
     offset = 0;
     length = 0;
-    tos = {};
-  }
-  template <typename L>
-  void init(L &&l, ZmRef<Zi::IOBuf> buf_, ZiSockAddr addr_, ZiTOS tos_ = {}) {
-    if (ZuUnlikely(state)) return;
-    init(ZuFwd<L>(l), ZuMv(buf_));
-    addr = addr_;
-    tos = tos_;
+    resetMetadata(dst_, tos_);
   }
 
   bool initialized() const { return bool(buf); }

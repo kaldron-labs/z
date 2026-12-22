@@ -638,7 +638,7 @@ public:
 
   void sending(ZiTxContext &io) {
     auto pkt = io.buf.template ptr<TxPkt>();
-    io.addr = pkt->addr;
+    io.dst = pkt->addr;
     io.tos = ecnTOS(pkt->ecn);
   }
 

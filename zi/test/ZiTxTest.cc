@@ -16,10 +16,12 @@ using namespace ZuTestUtil;
 
 
 struct FakeConnection : ZiConnection {
-  ZiTxContext	io;
+  ZiTxContext	&io;
   unsigned	sendCalls = 0;
 
-  FakeConnection() : ZiConnection{nullptr, {}} { io.cxn = this; }
+  explicit FakeConnection(int type = ZiCxnType::UDP) :
+    ZiConnection{nullptr, {.local = {ZiIP{"127.0.0.1"}, 1234},
+      .remote = {ZiIP{"127.0.0.2"}, 4321}, .type = type}}, io{txContext()} { }
 
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override { }
@@ -41,6 +43,7 @@ struct FakeConnection : ZiConnection {
 
 struct TxHarness : public FakeConnection, public ZiTx<TxHarness> {
   using ZiConnection = FakeConnection;
+  using FakeConnection::FakeConnection;
 
   unsigned	sentCount = 0;
   unsigned	abortedCount = 0;
@@ -104,7 +107,8 @@ static void testFifoPartialSend()
 
   tx.queue(a);
   auto dst = ZiSockAddr{ZiIP{"127.0.0.1"}, 1234};
-  tx.io.addr = dst;
+  tx.io.dst = dst;
+  tx.io.tos = uint8_t(3);
   tx.queue(b);
   tx.queue(c);
 
@@ -114,18 +118,20 @@ static void testFifoPartialSend()
   tx.step(1);
   ZuCheck(tx.sentCount == 0);
   ZuCheck(tx.io.offset == 1);
-  ZuCheck(tx.io.addr == dst);
+  ZuCheck(tx.io.dst == dst);
 
   tx.step(int(tx.io.buf->length - tx.io.offset));
   ZuCheck(tx.sentCount == 1);
   ZuCheck(tx.sentOrder[0] == 'A');
   ZuCheck(tx.sentOK[0]);
   ZuCheck(tx.io.buf->length == 3);
-  ZuCheck(!tx.io.addr);
+  ZuCheck(tx.io.src == tx.info().local && !tx.io.dst && tx.io.tos.is<void>());
+  tx.io.dst = ZiSockAddr{ZiIP{"127.0.0.2"}, 4321};
 
   tx.step(int(tx.io.buf->length - tx.io.offset));
   ZuCheck(tx.sentCount == 2);
   ZuCheck(tx.sentOrder[1] == 'B');
+  ZuCheck(!tx.io.dst);
   ZuCheck(tx.sentOK[1]);
   ZuCheck(tx.io.buf->length == 3);
 
@@ -165,7 +171,7 @@ static void testFinish()
   ZuTestScope(testFinish);
 
   for (bool empty : {false, true}) {
-    TxHarness tx;
+    TxHarness tx{ZiCxnType::TCPOut};
     tx.queue(mkBuf('A', 3));
     tx.queue(mkBuf('B', 2), !empty);
     if (empty) tx.queue({}, true);
@@ -176,6 +182,7 @@ static void testFinish()
     ZuCheck(!tx.io.disconnected() && tx.io.offset == 1);
     tx.step(2);
     ZuCheck(tx.io.disconnected() && !tx.io.offset && tx.io.buf->length == 2);
+    ZuCheck(tx.io.src == tx.info().local && tx.io.dst == tx.info().remote);
     tx.step(1);
     ZuCheck(tx.io.disconnected() && !tx.io.completed() && tx.io.offset == 1);
     tx.step(1);

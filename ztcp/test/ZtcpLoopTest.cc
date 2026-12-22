@@ -853,7 +853,7 @@ void testBinding()
   // A failed native registration can discard a factory result before connected().
   mx.rxRun([&server] {
     ZmRef<BindServer::Link> initial = new BindServer::Link(&server);
-    ZiCxnInfo info{.type = ZiCxnType::TCPIn, .socket = Zi::nullSocket()};
+    ZiCxnInfo info{.type = ZiCxnType::TCPIn};
     ZmRef<BindServer::Native> discarded = new BindServer::Native(&server, info, initial.ptr());
     server.ownLink(ZuMv(initial));
   });

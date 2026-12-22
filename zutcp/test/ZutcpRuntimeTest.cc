@@ -541,8 +541,7 @@ bool ZutcpTest::MxPlugin::multicast(
   auto pool = static_cast<Pool *>(allocator->pool.ptr());
   ZiIP group{v6 ? "ff02::1234" : "239.18.0.1"};
   ZiIP peer{v6 ? "2001:db8::1" : "198.18.0.1"};
-  ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(),
-    .local = {group, 18191}, .rxAllocator = allocator};
+  ZiCxnInfo info{.local = {group, 18191}, .rxAllocator = allocator, .type = ZiCxnType::UDP};
   info.options.udp(true).multicast(true);
   if (v6) info.options.mreq(ZiMReq{group, 1U});
   else info.options.mreq(ZiMReq{group, ZiIP{in_addr{}}});
@@ -558,7 +557,6 @@ bool ZutcpTest::MxPlugin::multicast(
     if (rawUDP && i < 2) {
       config.type = ZiCxnType::Raw;
       config.local = {group, 0};
-      config.ipType = group.type();
       config.ipProtocol = IPPROTO_UDP;
       config.options.udp(false);
     }
@@ -826,10 +824,10 @@ static void testLoopCopies()
 	Zutcp::IPPath path{.local = ZiIP{v6 ? "2001:db8::1" : "198.18.0.1"},
 	  .remote = ZiIP{v6 ? (mode ? "ff02::1234" : "2001:db8::2") :
 	    (mode ? "239.146.0.1" : "198.18.0.2")}, .mtu = 1500};
-	ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(),
+	ZiCxnInfo info{
 	  .options = ZiCxnOptions{}.udp(true).multicast(mode != 0).loopBack(mode >= 2),
 	  .local = {path.local, 18192},
-	  .remote = mode ? ZiSockAddr{} : ZiSockAddr{path.remote, 18191}};
+	  .remote = mode ? ZiSockAddr{} : ZiSockAddr{path.remote, 18191}, .type = ZiCxnType::UDP};
 	ZmRef<MulticastCxn> cxn = new MulticastCxn{&mx, info};
 	auto packet = tx->allocBuf(cxn.ptr());
 	bool valid = packet && packet->append("data");

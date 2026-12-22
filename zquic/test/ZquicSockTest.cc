@@ -102,9 +102,8 @@ friend inline ZuStringT<"Zquic.HeldUDP"> ZmHeapID(HeldUDP *);
   void udp(ZiConnectFn fn, ZiFailFn fail, ZiIPType::T, ZiIP localIP,
     uint16_t localPort, ZiIP remoteIP, uint16_t remotePort,
     Zi::IOBufAllocator *allocator_, ZiCxnOptions options) override {
-    ZiCxnInfo ci{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(),
-      .options = options, .local = {localIP, localPort},
-      .remote = {remoteIP, remotePort}, .rxAllocator = allocator_};
+    ZiCxnInfo ci{.options = options, .local = {localIP, localPort},
+      .remote = {remoteIP, remotePort}, .rxAllocator = allocator_, .type = ZiCxnType::UDP};
     if (!ci.local && remoteIP)
       ci.local.init(ZiIP{"127.0.0.1"}, ZquicTestPort::Original4);
     ZmFn<> before = ZuMv(beforeBind);
@@ -189,7 +188,7 @@ struct QueuedEndpoint {
     ZuCheckRT(started, log_("synthetic UDP dispatcher start failed"));
     if (!started) return;
     mxPtr = &mx;
-    ZiCxnInfo ci{.type = ZiCxnType::UDP, .socket = Zi::nullSocket()};
+    ZiCxnInfo ci{.type = ZiCxnType::UDP};
     ZmRef<Cxn> cxn = new Cxn{this, ci, 1};
     struct Result {
       bool admitted = true, order = true, metadata = true, bounded = true;
@@ -233,7 +232,7 @@ struct QueuedEndpoint {
 	io.length = 1;
 	io();
 	r.shortResult &= io.offset == 1 && io.buf == head && !io.completed();
-	r.held &= io.addr == address(0) && !io.tos.template is<uint8_t>();
+	r.held &= io.dst == address(0) && !io.tos.template is<uint8_t>();
 	io.length = fail ? -1 : 1;
 	io();
 	if (fail) {
@@ -243,7 +242,7 @@ struct QueuedEndpoint {
 	  unsigned expected[] = {4, 3, 1, 2};
 	  for (auto value : expected) {
 	    r.order &= io.buf && io.buf->data()[0] == value;
-	    r.metadata &= io.addr == address(value) &&
+	    r.metadata &= io.dst == address(value) &&
 	      (value % 2 ? io.tos.template is<uint8_t>() &&
 		io.tos.template p<uint8_t>() == 2 :
 		!io.tos.template is<uint8_t>());

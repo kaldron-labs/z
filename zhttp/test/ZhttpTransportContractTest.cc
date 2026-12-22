@@ -144,8 +144,7 @@ struct CleanupCxn : ZmHeap<CleanupCxn>, ZiConnection {
   ZmRef<CleanupLink> link;
 
   CleanupCxn(ZiMultiplex *mx, ZmRef<CleanupLink> link_) :
-    ZiConnection{mx, ZiCxnInfo{
-      .type = ZiCxnType::TCPOut, .socket = Zi::nullSocket()}},
+    ZiConnection{mx, ZiCxnInfo{.type = ZiCxnType::TCPOut}},
     link{ZuMv(link_)} { }
   ~CleanupCxn() {
     link->app()->closedTx = txContext().closed();

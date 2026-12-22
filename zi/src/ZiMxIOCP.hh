@@ -98,7 +98,7 @@ friend inline ZuStringT<"ZiMxIOCP"> ZmHeapID(ZiMxIOCP *);
 
     Accept(Listener *listener) :
       m_listener(listener), m_info{
-	ZiCxnType::TCPIn, Zi::nullSocket(), listener->info().options}
+	.options = listener->info().options, .type = ZiCxnType::TCPIn}
     {
       m_overlapped.init(
 	Overlapped::Executed{this, ZmFnPtr<&Accept::executed>{}});

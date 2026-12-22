@@ -700,8 +700,9 @@ void ZiMxIOCP::datagram(
   }
 
   ZmRef<ZiConnection> cxn = fn(ZiCxnInfo{
-    rawProtocol ? ZiCxnType::Raw : ZiCxnType::UDP, s, ZuMv(options), local, remote,
-    !rawProtocol && remote ? udpMPS(s, ipType) : ~uint32_t(0), rxAllocator, ipType, rawProtocol});
+    ZuMv(options), local, remote, rxAllocator, s,
+    rawProtocol ? ZiCxnType::Raw : ZiCxnType::UDP,
+    !rawProtocol && remote ? udpMPS(s, ipType) : ~uint32_t(0), rawProtocol});
 
   if (!cxn) {
     Zi::closeSocket(s);
@@ -753,8 +754,7 @@ void ZiMxIOCP::connect(ZiConnectFn fn, ZiFailFn failFn,
 
   ZmRef<Connect> request = new Connect(
       this, fn, failFn,
-      ZiCxnType::TCPOut, s, options,
-      ZiSockAddr{localIP, localPort}, remote, ~uint32_t(0), rxAllocator);
+      options, ZiSockAddr{localIP, localPort}, remote, rxAllocator, s, ZiCxnType::TCPOut);
   m_connects->addNode(request);
   Overlapped &overlapped = request->overlapped();
   ZeError e;
@@ -1206,7 +1206,7 @@ void ZiMxIOCP::Cxn::recv()
 
   auto &io = m_cxn->rxContext();
   bool raw = m_cxn->info().type == ZiCxnType::Raw;
-  auto type = m_cxn->info().ipType;
+  auto type = m_cxn->info().ipType();
   unsigned hdrLen = raw && type == ZiIPType::V6 ? ZiRxContext::IP6HdrLen : 0;
   if (raw && (io.buf->length || io.buf->avail() < hdrLen)) {
     io.complete();
@@ -1334,7 +1334,7 @@ void ZiMxIOCP::Cxn::overlappedRecv(int status, unsigned n, ZeError e)
       if (io.flags & (MSG_TRUNC | MSG_CTRUNC | MSG_PARTIAL) ||
 	  !io.src || !io.dst) { recv(); return; }
       io.buf->synthIP(false);
-      if (m_cxn->info().ipType == ZiIPType::V6) {
+      if (m_cxn->info().ipType() == ZiIPType::V6) {
 	io.buf->skip += ZiRxContext::IP6HdrLen;
 	if (!io.synthIP6(m_cxn->info().ipProtocol, uint8_t(hops), n)) {
 	  io.buf->skip -= ZiRxContext::IP6HdrLen;
@@ -1404,15 +1404,15 @@ retry:
     control.len = sizeof(controlBuf);
     WSAMSG msg;
     memset(&msg, 0, sizeof(msg));
-    if (!!m_cxn->txContext().addr) {
-      msg.name = m_cxn->txContext().addr.sa();
-      msg.namelen = m_cxn->txContext().addr.len();
+    if (!!m_cxn->txContext().dst) {
+      msg.name = m_cxn->txContext().dst.sa();
+      msg.namelen = m_cxn->txContext().dst.len();
     }
     msg.lpBuffers = &wsaBuf;
     msg.dwBufferCount = 1;
     msg.dwFlags = 0;
     ZiIPType::T type = txTOSType(
-      m_cxn->txContext().addr, m_cxn->info().local.ip(), m_cxn->info().remote.ip());
+      m_cxn->txContext().dst, m_cxn->info().local.ip(), m_cxn->info().remote.ip());
     // Winsock exposes per-datagram ECN. QoS policy controls DSCP.
     if (type == ZiIPType::V6)
       putECN(msg, control, m_cxn->txContext().tos, IPPROTO_IPV6, IPV6_ECN);
@@ -1547,7 +1547,7 @@ void ZiMxIOCP::Cxn::sendRaw()
   auto &tx = *m_rawTx;
   auto &io = m_cxn->txContext();
   const auto &info = m_cxn->info();
-  tx.addr = io.addr ? io.addr : info.remote;
+  tx.addr = io.dst ? io.dst : info.remote;
   if (tx.addr.ip().v6() && tx.addr.ip().multicast() && !tx.addr.sin6().sin6_scope_id)
     tx.addr.sin6().sin6_scope_id = info.options.mifIndex();
   tx.bufs[1] = {io.buf->length - io.offset,
@@ -1558,7 +1558,7 @@ void ZiMxIOCP::Cxn::sendRaw()
   tx.msg.lpBuffers = &tx.bufs[1];
   tx.msg.dwBufferCount = 1;
   WSABUF control{sizeof(tx.control), reinterpret_cast<char *>(tx.control)};
-  bool v6 = info.ipType == ZiIPType::V6;
+  bool v6 = info.ipType() == ZiIPType::V6;
   if (v6 && info.options.routerAlert()) {
     ZeError e;
     if (int status = tx.putIP6Alert(info, io.tos, &e); status != Zi::OK) {

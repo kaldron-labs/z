@@ -514,9 +514,9 @@ void ZiMxEpoll::datagram(
   }
 
   ZmRef<ZiConnection> cxn = fn(ZiCxnInfo{
-    rawProtocol ? ZiCxnType::Raw : ZiCxnType::UDP, s, ZuMv(options),
-    local, remote, !rawProtocol && remote ? udpMPS(s, ipType) : ~uint32_t(0),
-    rxAllocator, ipType, rawProtocol});
+    ZuMv(options), local, remote, rxAllocator, s,
+    rawProtocol ? ZiCxnType::Raw : ZiCxnType::UDP,
+    !rawProtocol && remote ? udpMPS(s, ipType) : ~uint32_t(0), rawProtocol});
   if (!cxn) {
     Zi::closeSocket(s);
     return;
@@ -572,8 +572,7 @@ void ZiMxEpoll::connect(ZiConnectFn fn, ZiFailFn failFn,
   ZiSockAddr remote(remoteIP, remotePort);
 
   ZmRef<Connect> request = new Connect(fn, failFn,
-      ZiCxnType::TCPOut, s, options,
-      ZiSockAddr{localIP, localPort}, remote, ~uint32_t(0), rxAllocator);
+      options, ZiSockAddr{localIP, localPort}, remote, rxAllocator, s, ZiCxnType::TCPOut);
 
   if (!connectAdd(request, s)) {
     Zi::closeSocket(s);
@@ -828,10 +827,19 @@ retry:
       << " ACCEPTING from " << ip << ':' << port;
   }));
 
-  ZiCxnInfo ci{
-      ZiCxnType::TCPIn, s, listener->info().options,
-      {listener->info().ip, listener->info().port},
-      remote, ~uint32_t(0), listener->info().rxAllocator };
+  const auto &bound = listener->info();
+  ZiSockAddr local{bound.ip, bound.port};
+  if (bound.ip.wildcard()) {
+    len = local.len();
+    if (getsockname(s, local.sa(), &len) < 0) {
+      e = errno;
+      ::close(s);
+      Error("getsockname", Zi::IOError, e);
+      goto retry;
+    }
+    local.sync();
+  }
+  ZiCxnInfo ci{bound.options, local, remote, bound.rxAllocator, s, ZiCxnType::TCPIn};
   executedConnect(listener->acceptFn(), ci);
 
   goto retry;
@@ -1013,7 +1021,7 @@ bool ZiMxEpoll::pumpRx(ZiConnection *cxn)
 
   auto &io = cxn->rxContext();
   bool raw = cxn->info().type == ZiCxnType::Raw;
-  auto type = cxn->info().ipType;
+  auto type = cxn->info().ipType();
   unsigned hdrLen = raw && type == ZiIPType::V6 ? ZiRxContext::IP6HdrLen : 0;
   unsigned len = cxn->rxContext().buf->avail();
   auto buf = cxn->rxContext().buf->end();
@@ -1193,7 +1201,7 @@ retry:
     struct msghdr msg;
     memset(&msg, 0, sizeof(msg));
     const auto &info = cxn->info();
-    auto addr = cxn->txContext().addr;
+    auto addr = cxn->txContext().dst;
     if (info.type == ZiCxnType::Raw) {
       if (!addr) addr = info.remote;
       if (addr.ip().multicast() && addr.ip().v6() && !addr.sin6().sin6_scope_id)
@@ -1206,7 +1214,7 @@ retry:
     msg.msg_iov = &iov;
     msg.msg_iovlen = 1;
     ZiIPType::T type = txTOSType(
-      cxn->txContext().addr, cxn->info().local.ip(), cxn->info().remote.ip());
+      cxn->txContext().dst, cxn->info().local.ip(), cxn->info().remote.ip());
     if (type == ZiIPType::V6) {
 #ifdef IPV6_TCLASS
       putTOS(msg, control, sizeof(control), cxn->txContext().tos,

@@ -330,9 +330,7 @@ friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmHeapID(MxPlugin *);
   void rx() override { event.wait(); }
 
   void incoming(ZiConnectFn fn, int type, Zi::IOBufAllocator *allocator, ZiCxnOptions options) {
-    ZiCxnInfo info{
-      .type = type, .socket = Zi::nullSocket(), .options = ZuMv(options),
-      .rxAllocator = allocator};
+    ZiCxnInfo info{.options = ZuMv(options), .rxAllocator = allocator, .type = type};
     ZmRef<ZiConnection> cxn = fn(info);
     if (!cxn) return;
     auto &io = cxn->rxContext();
@@ -378,9 +376,8 @@ friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmHeapID(MxPlugin *);
     }
     rawSetup = mx()->invoked(mx()->rxThread()) && type == ZiIPType::V6 &&
       protocol == 253 && allocator->pool == pools[0];
-    fn(ZiCxnInfo{.type = ZiCxnType::Raw, .socket = Zi::nullSocket(), .options = ZuMv(options),
-      .local = {local, 0}, .remote = {remote, 0}, .rxAllocator = allocator,
-      .ipType = type, .ipProtocol = protocol});
+    fn(ZiCxnInfo{.options = ZuMv(options), .local = {local, 0}, .remote = {remote, 0},
+      .rxAllocator = allocator, .type = ZiCxnType::Raw, .ipProtocol = protocol});
   }
   void recv(ZiConnection *) override { }
   void send(ZiConnection *cxn) override {
@@ -416,7 +413,7 @@ class SyncCxn : public ZmHeap<SyncCxn>, public ZiConnection {
 friend inline ZuStringT<"ZiIOBufTest.SyncCxn"> ZmHeapID(SyncCxn *);
 public:
   explicit SyncCxn(ZiMultiplex *mx) : ZiConnection{mx,
-    {.type = ZiCxnType::TCPOut, .socket = Zi::nullSocket()}} { }
+    {.type = ZiCxnType::TCPOut}} { }
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override { }
 };

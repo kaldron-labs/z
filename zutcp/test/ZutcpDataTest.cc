@@ -2802,7 +2802,7 @@ public:
   using ZmHeap<MxRxCxn>::operator new;
   using ZmHeap<MxRxCxn>::operator delete;
   MxRxCxn(ZiMultiplex *mx) :
-    ZiConnection{mx, {.type = ZiCxnType::TCPOut, .socket = Zi::nullSocket()}} { }
+    ZiConnection{mx, {.type = ZiCxnType::TCPOut}} { }
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override { }
 };
