@@ -89,3 +89,27 @@ Linux kernel and software packet-provider checks have passed. The physical
 DPDK hardware check remains open. Windows IOCP, ef_vi, and mlx5 are
 source-only for this phase by user direction. PGM protocol policy and
 interoperability belong to the Zmq consumer stage.
+
+## Review repairs
+
+- IOCP routes disconnect during an ordinary pending raw send through the
+  existing cancellation and completion drain.
+- Zutcp preserves TCP and UDP delivery when a raw observer matches. Raw
+  multicast uses the same bounded recipient snapshot as UDP. Additional
+  recipients receive independent ingress backing.
+- The transmit context and queue clear the destination when starting the
+  next operation. Epoll applies the raw send validation to the next
+  datagram installed by a completion callback.
+
+The regressions cover destination reset on context initialization and queue
+promotion, a queued raw send rejected for incompatible backing, and IPv4 and
+IPv6 multicast delivery to two raw observers and one UDP endpoint. The Windows
+test requests disconnect on the Tx owner immediately after posting a raw
+send. The Windows source and fixture passed a MinGW-targeted Clang syntax
+check. Native Windows execution remains pending.
+
+The Clang Debug run passed the `zi-unit`, `zi-integration`, and
+`zutcp-unit` CTest labels. The isolated `zirawip` exchange also passed
+under Memcheck with zero errors. The `zutcpudptest` fixture passed all
+eight IPv4 and IPv6 UDP, mixed, AF_XDP raw, and AF_PACKET raw cases.
+The `zutcpdpdktest` software-port fixture passed.

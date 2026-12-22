@@ -130,7 +130,7 @@ struct ZiTxContext {
   ZiConnection		*cxn = nullptr;	// connection - set by ZiMultiplex
   ZmAnyFn		fn;		// callback - set by app
   ZmRef<Zi::IOBuf>	buf;		// backing for the current send
-  ZiSockAddr		addr;		// destination address for UDP
+  ZiSockAddr		addr;		// per-operation datagram destination
   unsigned		offset = 0;	// partial-send cursor
   int			length = 0;	// latest send result (-1 on error)
   uint8_t		state = 0;	// ZiIOState
@@ -142,15 +142,16 @@ struct ZiTxContext {
     ZmAssert(buf_);
     fn = ZuFwd<L>(l);
     buf = ZuMv(buf_);
+    addr.null();
     offset = 0;
     length = 0;
     tos = {};
   }
-  template <typename L, typename Addr>
-  void init(L &&l, ZmRef<Zi::IOBuf> buf_, Addr &&addr_, ZiTOS tos_ = {}) {
+  template <typename L>
+  void init(L &&l, ZmRef<Zi::IOBuf> buf_, ZiSockAddr addr_, ZiTOS tos_ = {}) {
     if (ZuUnlikely(state)) return;
     init(ZuFwd<L>(l), ZuMv(buf_));
-    addr = ZuFwd<Addr>(addr_);
+    addr = addr_;
     tos = tos_;
   }
 

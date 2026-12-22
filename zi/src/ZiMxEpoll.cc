@@ -1267,6 +1267,7 @@ retry:
 executed:
 #endif
   if (!cxn->executedSend(n)) return;
+  if (cxn->info().type == ZiCxnType::Raw && !cxn->validateRawSend()) return;
 
   buf = cxn->txContext().buf->data() + cxn->txContext().offset;
   len = cxn->txContext().buf->length - cxn->txContext().offset;

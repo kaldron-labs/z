@@ -36,11 +36,15 @@ public:
     io.init(ZiRxFn{this, ZmFnPtr<&RawCxn::rxDone>{}}, ZuMv(buf));
     m_ready.post();
   }
-  void disconnected(bool) override { ++m_disconnects; }
+  void disconnected(bool) override {
+    ++m_disconnects;
+    m_disconnected.post();
+  }
 
   bool ready() { return !m_ready.timedwait(Zm::now(3)); }
   bool received() { return !m_received.timedwait(Zm::now(3)); }
   bool sent() { return !m_sent.timedwait(Zm::now(3)); }
+  bool waitDisconnected() { return !m_disconnected.timedwait(Zm::now(3)); }
   bool valid(unsigned count = 2) const {
     unsigned header = info().ipType == ZiIPType::V6 ? 40 : 20;
     return m_rxOK && m_txOK && m_count == count && m_disconnects == 1 &&
@@ -55,6 +59,23 @@ public:
       return true;
     }});
   }
+
+#ifndef _WIN32
+  void sendQueued(Zi::IOBufAllocator *tx, Zi::IOBufAllocator *udp) {
+    auto first = tx->allocBuf(nullptr, 5);
+    auto next = udp->allocBuf(nullptr, 5);
+    memset(first->data(), ZiMark, first->length);
+    memset(next->data(), ZiMark, next->length);
+    send(ZiTxFn{[this, first = ZuMv(first), next = ZuMv(next)](ZiTxContext &io) mutable {
+      io.init(ZiTxFn{[this, next = ZuMv(next)](ZiTxContext &io) mutable {
+	m_txOK &= io.length == 5;
+	io.init(ZiTxFn{this, ZmFnPtr<&RawCxn::txRejected>{}}, ZuMv(next));
+	return true;
+      }}, ZuMv(first));
+      return true;
+    }});
+  }
+#endif
 
 private:
   bool rxDone(ZiRxContext &io) {
@@ -94,6 +115,14 @@ private:
     m_sent.post();
     return true;
   }
+#ifndef _WIN32
+  bool txRejected(ZiTxContext &io) {
+    m_txOK &= io.length == -1;
+    io.complete();
+    m_sent.post();
+    return true;
+  }
+#endif
 
 private:
   using RxBuf = ZmRef<ZiIOBuf>;
@@ -103,6 +132,7 @@ private:
   ZmSemaphore		m_ready;
   ZmSemaphore		m_received;
   ZmSemaphore		m_sent;
+  ZmSemaphore		m_disconnected;
   unsigned		m_ifIndex;
   unsigned		m_loopIndex;
   unsigned		m_count = 0;
@@ -160,6 +190,7 @@ static void testExchange(bool v6)
   ZiMultiplex mx;
   auto rx = mx.allocator<Zi::IOBufType::Rx, ZiIOBuf, 128>();
   auto tx = mx.allocator<Zi::IOBufType::TxRaw>();
+  auto udp = mx.allocator<Zi::IOBufType::TxUDP>();
   ZmSemaphore opened;
   ZmRef<RawCxn> cxn;
   bool started = mx.start();
@@ -197,6 +228,8 @@ static void testExchange(bool v6)
       ZuCheckRT(cxn->received());
       cxn->sendPacket(tx, multicast);
       ZuCheckRT(cxn->sent() && peerReceived(fd, v6));
+      cxn->sendQueued(tx, udp);
+      ZuCheckRT(cxn->sent() && cxn->waitDisconnected());
     }
   }
   if (started) ZuCheckRT(mx.stop());
@@ -253,6 +286,11 @@ static void testExchange(bool v6)
 	observed = unsigned(n) == head + sizeof(message) && bytes[head] == ZiMark;
       }
       ZuCheckRT(observed);
+      mx.txRun([cxn, tx] {
+	cxn->sendPacket(tx, {});
+	cxn->disconnect();
+      });
+      ZuCheckRT(cxn->waitDisconnected());
     }
     // The endpoint has rearmed Rx and still retains its first buffer.
     ZuCheckRT(mx.stop());

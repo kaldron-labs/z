@@ -530,7 +530,7 @@ public:
   const unsigned *raw = nullptr;
 };
 
-enum { McastAtLimit = 7, McastOverLimit = 8 };
+enum { McastAtLimit = 7, McastOverLimit = 8, McastRawUDP = 9 };
 
 bool ZutcpTest::MxPlugin::multicast(
   MxPlugin &stack, unsigned mode, bool v6, unsigned &raw)
@@ -549,15 +549,25 @@ bool ZutcpTest::MxPlugin::multicast(
   unsigned key = (unsigned(group.type())<<16) | info.local.port();
   ZtArray<ZmRef<DatagramCxn>, ZtArrayHeapID<"Zutcp.Test.Datagrams">> endpoints;
   ZtArray<ZmRef<MulticastCxn>> connections;
+  bool rawUDP = mode == McastRawUDP;
   unsigned count = mode < 2 ? mode : 2;
-  if (mode >= McastAtLimit) count = ZutcpUDPMcastMatchMax + (mode == McastOverLimit);
+  if (rawUDP) count = 3;
+  else if (mode >= McastAtLimit) count = ZutcpUDPMcastMatchMax + (mode == McastOverLimit);
   for (unsigned i = 0; i < count; ++i) {
+    auto config = info;
+    if (rawUDP && i < 2) {
+      config.type = ZiCxnType::Raw;
+      config.local = {group, 0};
+      config.ipType = group.type();
+      config.ipProtocol = IPPROTO_UDP;
+      config.options.udp(false);
+    }
     // The fixture keeps a distinct connection and endpoint for each recipient.
     auto cxn = connections.push(
-      ZmRef{new MulticastCxn{mx, info}})->ptr(); // @z{suppress: allocation_in_loop}
+      ZmRef{new MulticastCxn{mx, config}})->ptr(); // @z{suppress: allocation_in_loop}
     cxn->rxUp() = 1;
     auto endpoint = endpoints.push(
-      ZmRef{new DatagramCxn{&stack, info, {}}})->ptr(); // @z{suppress: allocation_in_loop}
+      ZmRef{new DatagramCxn{&stack, config, {}}})->ptr(); // @z{suppress: allocation_in_loop}
     if (mode == 4) {
       if (!stack.reserveCxn()) return false;
       ZiConnectFn connected{[cxn](const ZiCxnInfo &) { return cxn; }};
@@ -565,14 +575,17 @@ bool ZutcpTest::MxPlugin::multicast(
     } else {
       endpoint->mxCxn = cxn;
       stack.m_datagramBindings.addNode(endpoint);
+      if (config.type == ZiCxnType::Raw) ++stack.m_rawCount;
     }
   }
   ZtArray<MulticastCxn *> order;
-  {
-    auto i = stack.m_datagramBindings.citer(key);
+  auto appendOrder = [&stack, &order](unsigned binding) {
+    auto i = stack.m_datagramBindings.citer(binding);
     while (auto node = i())
       order.push(static_cast<MulticastCxn *>(static_cast<DatagramCxn *>(node)->mxCxn));
-  }
+  };
+  if (rawUDP) appendOrder(endpoints[0]->bindKey);
+  appendOrder(key);
   auto cleanup = [&stack, &endpoints, &connections, mode] {
     for (const auto &cxn : connections) cxn->rxContext().complete();
     if (mode == 4) {
@@ -585,24 +598,29 @@ bool ZutcpTest::MxPlugin::multicast(
     }
   };
   if (order.length() != count) { cleanup(); return false; }
-  unsigned captured = count <= ZutcpUDPMcastMatchMax ? count : ZutcpUDPMcastMatchMax;
+  unsigned captured = rawUDP || count <= ZutcpUDPMcastMatchMax ? count : ZutcpUDPMcastMatchMax;
   ZtArray<ZmRef<ZiIOBuf>> held;
   held.length(count);
   ZtArray<MulticastCxn *> delivered;
   unsigned calls = 0, copies = 0, copyBytes = 0, wireLength = 0;
+  unsigned ipFrameLength = Zutcp::udpHead(group.type()) + 4;
   uint8_t *origin = nullptr;
   uint8_t expectedFrame[14 + 40 + 8 + 4];
   bool exact = true;
   ZiRxBurst burst;
   auto expectedBurst = mode == 1 ? nullptr : &burst;
   auto inspect = [
-    expectedBurst, &exact, &copies, &copyBytes, &wireLength, &origin, &expectedFrame
+    expectedBurst, ipFrameLength, &exact, &copies, &copyBytes,
+    &wireLength, &origin, &expectedFrame
   ](
       ZiRxContext &io) {
-    exact &= io.burst == expectedBurst && io.buf->length == 4 &&
-      !memcmp(io.buf->data(), "data", 4) &&
-      !memcmp(io.buf->data_(), expectedFrame, wireLength);
-    if (io.buf->data_() != origin) { ++copies; copyBytes += wireLength; }
+    bool rawEndpoint = io.cxn->info().type == ZiCxnType::Raw;
+    auto length = rawEndpoint ? ipFrameLength : wireLength;
+    exact &= io.burst == expectedBurst &&
+      io.buf->skip == (rawEndpoint ? 14 : ipFrameLength - 4) &&
+      io.buf->length == (rawEndpoint ? ipFrameLength - 14 : 4) &&
+      !memcmp(io.buf->data_(), expectedFrame, length);
+    if (io.buf->data_() != origin) { ++copies; copyBytes += length; }
   };
   auto arm = [allocator, &held, &delivered, &calls, &inspect](
       MulticastCxn *cxn, unsigned slot) {
@@ -655,7 +673,7 @@ bool ZutcpTest::MxPlugin::multicast(
     << " mode=" << mode << " deliveries=" << calls << " copies=" << copies
     << " copyBytes=" << copyBytes));
   bool passed = length && calls == expected && exact &&
-    copies == expectedCopies && copyBytes == expectedCopies * length &&
+    copies == expectedCopies && copyBytes == expectedCopies * (rawUDP ? ipFrameLength : length) &&
     raw == unsigned(mode == 0 || mode == 4) &&
     pool->allocCalls - allocations == expectedAllocs;
   if (passed) {
@@ -725,8 +743,8 @@ static void checkMulticast(unsigned mode, bool v6)
 static void testMulticast()
 {
   ZuTestScopeRT(testMulticast);
-  for (unsigned mode = 0; mode <= McastOverLimit; ++mode) {
-    if (ZutcpUDPMcastMatchMax == 1 && mode >= 2 && mode <= 6) continue;
+  for (unsigned mode = 0; mode <= McastRawUDP; ++mode) {
+    if (ZutcpUDPMcastMatchMax == 1 && ((mode >= 2 && mode <= 6) || mode == McastRawUDP)) continue;
     checkMulticast(mode, false);
     checkMulticast(mode, true);
   }

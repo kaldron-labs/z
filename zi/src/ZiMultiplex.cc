@@ -554,21 +554,25 @@ void ZiConnection::send()
     return;
   }
 
-  if (m_info.type == ZiCxnType::Raw) {
-    auto &io = m_txContext;
-    auto allocator = io.buf->allocator();
-    const auto &addr = io.addr ? io.addr : m_info.remote;
-    if (ZuUnlikely(!allocator || allocator->mx != m_mx ||
-	allocator->type != Zi::IOBufType::TxRaw ||
-	(allocator->pool && !io.buf->registered()) ||
-	addr.ip().type() != m_info.ipType || addr.ip().mappedV4() || addr.port() ||
-	io.offset > io.buf->length)) {
-      errorSend("raw send", Zi::IOError, ZeError(ZiEINVAL));
-      return;
-    }
-  }
-
+  if (m_info.type == ZiCxnType::Raw && !validateRawSend()) return;
   m_mx->plugin()->send(this);
+}
+
+bool ZiConnection::validateRawSend()
+{
+  const auto &io = m_txContext;
+  auto allocator = io.buf->allocator();
+  const auto &addr = io.addr ? io.addr : m_info.remote;
+  auto ip = addr.ip();
+  if (ZuUnlikely(!allocator || allocator->mx != m_mx ||
+      allocator->type != Zi::IOBufType::TxRaw ||
+      (allocator->pool && !io.buf->registered()) ||
+      ip.type() != m_info.ipType || ip.mappedV4() || addr.port() ||
+      io.offset > io.buf->length)) {
+    errorSend("raw send", Zi::IOError, ZeError(ZiEINVAL));
+    return false;
+  }
+  return true;
 }
 
 void ZiConnection::errorSend(const char *op, int status, ZeError e)

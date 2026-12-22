@@ -103,6 +103,8 @@ static void testFifoPartialSend()
   auto c = mkBuf('C', 3);
 
   tx.queue(a);
+  auto dst = ZiSockAddr{ZiIP{"127.0.0.1"}, 1234};
+  tx.io.addr = dst;
   tx.queue(b);
   tx.queue(c);
 
@@ -112,12 +114,14 @@ static void testFifoPartialSend()
   tx.step(1);
   ZuCheck(tx.sentCount == 0);
   ZuCheck(tx.io.offset == 1);
+  ZuCheck(tx.io.addr == dst);
 
   tx.step(int(tx.io.buf->length - tx.io.offset));
   ZuCheck(tx.sentCount == 1);
   ZuCheck(tx.sentOrder[0] == 'A');
   ZuCheck(tx.sentOK[0]);
   ZuCheck(tx.io.buf->length == 3);
+  ZuCheck(!tx.io.addr);
 
   tx.step(int(tx.io.buf->length - tx.io.offset));
   ZuCheck(tx.sentCount == 2);

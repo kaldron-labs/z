@@ -16,7 +16,7 @@
 #endif
 
 #ifndef ZutcpUDPMcastMatchMax
-// Inline snapshot of endpoint references on the UDP Rx stack.
+// Inline snapshot of multicast recipients on the Rx stack.
 #define ZutcpUDPMcastMatchMax 64
 #endif
 
@@ -52,6 +52,9 @@ public:
   bool receive(
     uint8_t *, unsigned, unsigned,
     const ZiSockAddr &src, const ZiSockAddr &dst, uint8_t, ZiRxBurst *);
+  void receiveCopy(
+    ZuBSpan frame, ZuBSpan data,
+    const ZiSockAddr &src, const ZiSockAddr &dst, uint8_t tos, ZiRxBurst *burst);
   void send(ZiConnection *);
   void close(bool);
   void cancelTx();

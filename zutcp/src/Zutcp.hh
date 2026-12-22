@@ -556,6 +556,10 @@ private:
   bool receivedRaw(uint8_t *, const IPView &, ZiRxBurst *);
   void openDatagram(ZiConnectFn, ZiFailFn, ZiCxnInfo, IPPath);
   void receivedUDP(uint8_t *, unsigned, const IPView &, ZiRxBurst *);
+  bool receivedMulticast(
+    unsigned key, uint8_t *frame, unsigned length, ZuBSpan data,
+    const ZiSockAddr &src, const ZiSockAddr &dst, uint8_t tos,
+    ZiRxBurst *burst, bool keepFrame = false);
   void sendDatagram(ZiConnection *);
   void closeDatagram(ZiConnection *, bool);
   void unbindDatagram(DatagramCxn *);

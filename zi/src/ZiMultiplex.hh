@@ -528,7 +528,7 @@ private:
   void executedRecv(unsigned n);
 
   void send();
-  bool allocatorOK();
+  bool validateRawSend();
   void errorSend(const char *op, int status, ZeError e);
   void syncDone();
 

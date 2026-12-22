@@ -1541,7 +1541,10 @@ void ZiMxIOCP::Cxn::disconnect(bool peer)
     if (peer) m_cxn->send();
     return;
   }
-  if (m_txPending) return; // TF_DISCONNECT is already in flight
+  if (m_txPending) {
+    if (m_rawTx) close_1(peer);
+    return; // close_1 or the pending TF_DISCONNECT owns retirement
+  }
   if (m_txNativeDisconnected) { close_1(peer); return; }
   if (!m_cxn->txUp().load_()) return;
   m_cxn->txUp() = false;

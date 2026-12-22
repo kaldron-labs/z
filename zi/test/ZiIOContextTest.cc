@@ -129,6 +129,23 @@ static void testTxTerminal()
   ZuCheck(idle.closed() && idle.completed());
 }
 
+static void testTxDestination()
+{
+  ZuTestScope(testTxDestination);
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::TxRaw, ZiIOBuf, 8> storage;
+  auto buf = storage.allocBuf();
+  auto sent = ZiTxFn{[](ZiTxContext &) { return true; }};
+  ZiTxContext io;
+  ZiSockAddr dst{ZiIP{"127.0.0.2"}, 0};
+  io.init(sent, buf, dst);
+  ZuCheck(io.addr == dst);
+  io.init(sent, buf, io.addr);
+  ZuCheck(io.addr == dst);
+  io.complete();
+  io.init(sent, buf);
+  ZuCheck(!io.addr);
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -136,6 +153,7 @@ int main(int argc, char **argv)
   ZuTestCall(testInitAndCallback);
   ZuTestCall(testCompleteAndDisconnect);
   ZuTestCall(testTxTerminal);
+  ZuTestCall(testTxDestination);
   ZuTestCall(testRawRxContext);
   return 0;
 }
