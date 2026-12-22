@@ -415,7 +415,7 @@ static int nativeTxPool(
 int BufPool::prepare(Prepared &dest, int socket, unsigned minDataSize, TxReturns *returns)
 {
   if (native() || dest.native()) return -EBUSY;
-  if (type != Zi::IOBufType::Rx && type != Zi::IOBufType::TxTCP && type != Zi::IOBufType::TxUDP)
+  if (type != Zi::IOBufType::Rx && !Zi::IOBufType::transportTx(type))
     return -EINVAL;
   if ((type != Zi::IOBufType::Rx) != bool(returns)) return -EINVAL;
   constexpr unsigned mask = Zm::CacheLineSize - 1;

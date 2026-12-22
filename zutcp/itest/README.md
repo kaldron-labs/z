@@ -297,3 +297,10 @@ requires a usable ef_vi device, locked memory, the necessary provider queue
 and hugepage resources, `CAP_NET_ADMIN`, `CAP_NET_RAW` and access to the
 namespace. With all three fixture selectors empty it reports a TAP skip.
 Configured physical results are recorded separately from software acceptance.
+
+### Raw IP coverage
+
+`ZutcpIPTest` exercises the public raw endpoint with held and refused slots.
+The Zpkt packet suites cover raw pool admission beside the TCP and UDP pools,
+wire bytes, and device retirement. The Zi integration fixture covers isolated
+kernel unicast and multicast exchanges independently of the packet providers.

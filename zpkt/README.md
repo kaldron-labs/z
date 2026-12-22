@@ -113,6 +113,11 @@ plain function pointer of type `ZuUnion<NifInfo, ZeException> (*)(ZuCSpan)` duri
 serialized setup. It defaults to the real core query and survives init. A hit
 calls neither query nor plugin. A query error propagates without backend creation.
 
+`TxRaw` pools supply registered backing for caller-framed raw output.
+They may be provisioned alongside `TxUDP` and `TxTCP` with independent
+geometry. Raw slots bypass transport checksum offload. Caller return and
+device completion follow the same lease rules as the other transmit pools.
+
 ## AF_PACKET
 
 ```text

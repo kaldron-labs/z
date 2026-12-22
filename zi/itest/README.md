@@ -70,6 +70,32 @@ Those are explicit results rather than test residue and are retained until
 the caller removes them. Tests do not delete a caller-provided database path,
 QIR output path, or runner-owned `/logs` mount.
 
+## Raw IP
+
+`zirawip` uses a separate kernel raw socket on an isolated Linux network
+to exchange protocol 253 unicast and multicast datagrams. It checks IPv4
+options, synthesized IPv6 headers, truncation handling, address metadata,
+retained receive storage, and membership failure. The routine integration
+suite skips the live exchange unless `ZI_RAW_IP_TEST` is set.
+
+```sh
+sudo unshare -n sh -c '
+  set -eu
+  ip link set lo up
+  ip link add zraw0 type veth peer name zraw1
+  ip addr add 192.0.2.1/24 dev zraw0
+  ip -6 addr add fe80::1/64 dev zraw0 nodad
+  ip link set zraw0 up
+  ip link set zraw1 up
+  ip route add 239.192.0.0/16 dev zraw0
+  ip -6 route add ff00::/8 dev zraw0
+  ZI_RAW_IP_TEST=exchange exec "$1"
+' sh "$PWD/build/mq/bin/zirawip"
+```
+
+Run `ZI_RAW_IP_TEST=permission build/mq/bin/zirawip` as a user without
+`CAP_NET_RAW` to check the setup failure independently.
+
 ## Heap tuning
 
 Run `zprove -- ./bin/zheaptune` from the configured build to focus on heap tuning. The `zheapwork`

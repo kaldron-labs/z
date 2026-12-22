@@ -73,7 +73,7 @@ friend inline ZuStringT<"Zutcp.UDPTest.Device"> ZmHeapID(Device *);
   ZmRef<Zi::IOBufPool> bufPool(Zi::IOBufType::T type, unsigned count, unsigned size,
     unsigned head, unsigned tail, unsigned align) override
   {
-    if (type != Zi::IOBufType::TxUDP)
+    if (type != Zi::IOBufType::TxUDP && type != Zi::IOBufType::TxRaw)
       return Xdp::bufPool(type, count, size, head, tail, align);
     pool = new Pool{type, count, size, head, tail, align};
     return pool;

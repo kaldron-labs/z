@@ -246,7 +246,7 @@ PoolSet::Result PoolSet::alloc(
   size_t capacity = 0;
   auto add = [&tx, &capacity](BufPool *pool) {
     if (!pool || !pool->count ||
-	(pool->type != Zi::IOBufType::TxTCP && pool->type != Zi::IOBufType::TxUDP))
+	!Zi::IOBufType::transportTx(pool->type))
       return false;
     for (const auto &seen : tx) if (seen.ptr() == pool) return false;
     if (__builtin_add_overflow(capacity, pool->count, &capacity) || capacity > UINT_MAX)

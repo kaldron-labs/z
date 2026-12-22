@@ -89,6 +89,22 @@ static void routeAttr(nlmsghdr *request, unsigned type, const void *data, unsign
   request->nlmsg_len = NLMSG_ALIGN(request->nlmsg_len) + RTA_SPACE(size);
 }
 
+void multicastMAC(ZiIP group, uint8_t (&mac)[6])
+{
+  if (group.v6()) {
+    mac[0] = mac[1] = 0x33;
+    memcpy(mac + 2, group.in6Addr().s6_addr + 12, 4);
+  } else {
+    uint32_t ip = ZuBE(group.inAddr().s_addr);
+    mac[0] = 0x01;
+    mac[1] = 0;
+    mac[2] = 0x5e;
+    mac[3] = (ip >> 16) & 0x7f;
+    mac[4] = uint8_t(ip >> 8);
+    mac[5] = uint8_t(ip);
+  }
+}
+
 static ZuUnion<IPPath, ZeException> resolvePath(
   int fd, unsigned interface, IPPath path)
 {
@@ -116,7 +132,9 @@ static ZuUnion<IPPath, ZeException> resolvePath(
     return ZeEXCEPT(Error, "Zutcp", "missing route result");
   }
   route = reinterpret_cast<rtmsg *>(NLMSG_DATA(answer));
-  if (route->rtm_family != family || route->rtm_type != RTN_UNICAST) {
+  bool multicast = path.remote.multicast();
+  if (route->rtm_family != family ||
+      (route->rtm_type != RTN_UNICAST && !(multicast && route->rtm_type == RTN_MULTICAST))) {
     return ZeEXCEPT(Error, "Zutcp", "unusable route on configured interface");
   }
   uint8_t nextHop[16];
@@ -162,6 +180,10 @@ static ZuUnion<IPPath, ZeException> resolvePath(
       return ZeEXCEPT(Error, "Zutcp", "route has no usable source address");
     }
     path.local = source;
+  }
+  if (multicast) {
+    multicastMAC(path.remote, path.remoteMAC);
+    return path;
   }
   memset(request, 0, sizeof(request));
   header->nlmsg_len = NLMSG_LENGTH(sizeof(ndmsg));
@@ -310,7 +332,7 @@ bool readTCP(const IPView &ip, TCPView &view)
   return true;
 }
 
-static unsigned writeIP(
+unsigned writeIP(
   uint8_t *frame, unsigned capacity, const IPPath &path, unsigned protocol,
   unsigned payload, uint8_t tos, uint8_t hops)
 {
@@ -418,6 +440,7 @@ bool readIP(ZuBSpan frame, IPView &view)
   view.protocol = protocol;
   view.ecn = tos & 3;
   view.tos = tos;
+  view.ipLength = length;
   return true;
 }
 

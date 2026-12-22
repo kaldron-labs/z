@@ -243,6 +243,85 @@ void ZiMultiplex::udp_(ZiConnectFn fn, ZiFailFn failFn,
     localIP, localPort, remoteIP, remotePort, rxAllocator, ZuMv(options));
 }
 
+void ZiMxPlugin::raw(
+  ZiConnectFn, ZiFailFn failFn, ZiIPType::T, uint8_t, ZiIP, ZiIP,
+  Zi::IOBufAllocator *, ZiCxnOptions)
+{
+  Error("raw", Zi::IOError, ZeError(ZiEOPNOTSUPP));
+  failFn(false);
+}
+
+void ZiMultiplex::raw(
+  ZiConnectFn fn, ZiFailFn failFn,
+  ZiIP localIP, ZiIP remoteIP, uint8_t protocol,
+  Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
+{
+  if (ZuUnlikely(!running())) {
+    Error("raw", Zi::NotReady, ZeOK);
+    failFn(false);
+    return;
+  }
+  rxInvoke([this, fn = ZuMv(fn), failFn = ZuMv(failFn),
+      localIP, remoteIP, protocol, rxAllocator, options = ZuMv(options)]() mutable {
+    raw_(ZuMv(fn), ZuMv(failFn),
+      localIP, remoteIP, protocol, rxAllocator, ZuMv(options));
+  });
+}
+
+void ZiMultiplex::raw_(
+  ZiConnectFn fn, ZiFailFn failFn,
+  ZiIP localIP, ZiIP remoteIP, uint8_t protocol,
+  Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
+{
+  ZiAssert(invoked(rxThread()), "ZiMultiplex", (), "Rx exclusive", return);
+  if (ZuUnlikely(!running())) {
+    Error("raw", Zi::NotReady, ZeOK);
+    failFn(false);
+    return;
+  }
+
+  ZiIPType::T ipType;
+  bool registered = false;
+  if (rxAllocator && rxAllocator->type == Zi::IOBufType::Rx) {
+    auto i = m_allocators.citer();
+    while (auto allocator = i())
+      if (allocator == rxAllocator) { registered = true; break; }
+  }
+  if (ZuUnlikely(!registered || !protocol || options.udp() ||
+      !cxnType(localIP, remoteIP, ipType) ||
+      localIP.mappedV4() || remoteIP.mappedV4() ||
+      (options.multicast() && !options.multicastValid(ipType)))) {
+    Error("raw", Zi::IOError, ZeError(ZiEINVAL));
+    failFn(false);
+    return;
+  }
+
+  m_plugin->raw(ZuMv(fn), ZuMv(failFn), ipType, protocol,
+    localIP, remoteIP, rxAllocator, ZuMv(options));
+}
+
+bool ZiRxContext::synthIP6(uint8_t protocol, uint8_t hops, unsigned length)
+{
+  if (ZuUnlikely(src.type() != ZiIPType::V6 || dst.type() != ZiIPType::V6 ||
+      buf->skip < IP6HdrLen || length > 0xffff || length > buf->avail() || buf->length))
+    return false;
+  buf->skip -= IP6HdrLen;
+  buf->length = IP6HdrLen + length;
+  auto header = buf->data();
+  unsigned traffic = tos.is<uint8_t>() ? tos.p<uint8_t>() : 0;
+  header[0] = uint8_t(0x60 | (traffic >> 4));
+  header[1] = uint8_t(traffic << 4); // flow label is unavailable
+  header[2] = header[3] = 0;
+  header[4] = uint8_t(length >> 8);
+  header[5] = uint8_t(length);
+  header[6] = protocol;
+  header[7] = hops;
+  memcpy(header + 8, src.sin6().sin6_addr.s6_addr, 16);
+  memcpy(header + 24, dst.sin6().sin6_addr.s6_addr, 16);
+  buf->synthIP(true);
+  return true;
+}
+
 void ZiMultiplex::connect(
   ZiConnectFn fn, ZiFailFn failFn, ZiIP localIP, uint16_t localPort,
   ZiIP remoteIP, uint16_t remotePort,
@@ -382,6 +461,19 @@ void ZiConnection::executedRecv(unsigned n)
 
   ZmAssert(!m_rxContext.completed());
 
+  if (m_info.type == ZiCxnType::Raw) {
+    auto &io = m_rxContext;
+    io.buf->length += n;
+#if ZiMultiplex_FILTER
+    if (ZuUnlikely(m_mx->filterRx(this, io.buf->data(), io.buf->length))) {
+      io.buf->clear();
+      return;
+    }
+#endif
+    io();
+    return;
+  }
+
 #if ZiMultiplex_FILTER
   if (ZuUnlikely(m_mx->filterRx(
 	  this, m_rxContext.buf->end(), n)))
@@ -462,12 +554,26 @@ void ZiConnection::send()
     return;
   }
 
+  if (m_info.type == ZiCxnType::Raw) {
+    auto &io = m_txContext;
+    auto allocator = io.buf->allocator();
+    const auto &addr = io.addr ? io.addr : m_info.remote;
+    if (ZuUnlikely(!allocator || allocator->mx != m_mx ||
+	allocator->type != Zi::IOBufType::TxRaw ||
+	(allocator->pool && !io.buf->registered()) ||
+	addr.ip().type() != m_info.ipType || addr.ip().mappedV4() || addr.port() ||
+	io.offset > io.buf->length)) {
+      errorSend("raw send", Zi::IOError, ZeError(ZiEINVAL));
+      return;
+    }
+  }
+
   m_mx->plugin()->send(this);
 }
 
 void ZiConnection::errorSend(const char *op, int status, ZeError e)
 {
-  bool datagramError = m_info.options.udp() && status == Zi::IOError &&
+  bool datagramError = m_info.datagram() && status == Zi::IOError &&
     (e.errNo() == ZiECONNREFUSED || e.errNo() == ZiECONNRESET) && !m_txContext.state;
   if (!datagramError) m_txContext.state = ZiIOState::Close();
   m_txContext.length = -1;
@@ -517,6 +623,8 @@ bool ZiConnection::executedSend(unsigned n)
     disconnect_1(false);
     return false;
   }
+  if (m_info.type == ZiCxnType::Raw && io.buf.ptr() == original && io.offset < accepted)
+    io.offset = accepted;
   if (ZuUnlikely(io.disconnected()) && io.buf.ptr() == original && io.length == int(n))
     io.offset = accepted;
   if (!io.completed() && io.buf && io.offset < io.buf->length) return true;

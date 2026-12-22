@@ -418,7 +418,7 @@ struct ZiListenInfo {
 };
 
 // cxn information (direction, socket, local & remote endpoints, options)
-ZtEnumNS(ZiAPI, ZiCxnType, int8_t, TCPIn, TCPOut, UDP);
+ZtEnumNS(ZiAPI, ZiCxnType, int8_t, TCPIn, TCPOut, UDP, Raw);
 
 struct ZiCxnInfo { // pure aggregate, no ctor
   int			type = -1;	// ZiCxnType
@@ -434,6 +434,11 @@ struct ZiCxnInfo { // pure aggregate, no ctor
   // - ~uint32_t(0): unknown (including unconnected UDP sockets)
 
   Zi::IOBufAllocator	*rxAllocator = nullptr;
+
+  ZiIPType::T		ipType = ZiIPType::V4;
+  uint8_t		ipProtocol = 0;
+
+  bool datagram() const { return type == ZiCxnType::UDP || type == ZiCxnType::Raw; }
 
   bool operator !() const { return type == -1; }
   ZuOpBool
@@ -560,7 +565,7 @@ private:
 };
 
 // ZiMultiplex transport plugin
-class ZiMxPlugin : public ZmPolymorph {
+class ZiAPI ZiMxPlugin : public ZmPolymorph {
 friend ZiMultiplex;
 
 public:
@@ -577,7 +582,7 @@ protected:
   virtual bool kernel() const { return false; }
 
   // The multiplexer alone drives allocator registration and the plugin lifecycle.
-  // type will be one of Rx, TxUDP, TxTCP
+  // type will be one of Rx, TxUDP, TxTCP, TxRaw
   virtual Zi::IOBufPool *allocator(
     Zi::IOBufType::T type,
     unsigned size, unsigned align, unsigned count) = 0;
@@ -623,6 +628,12 @@ public:
       ZiIP localIP, uint16_t localPort,
       ZiIP remoteIP, uint16_t remotePort,
       Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options) = 0;
+
+  virtual void raw(
+      ZiConnectFn fn, ZiFailFn failFn,
+      ZiIPType::T ipType, uint8_t protocol,
+      ZiIP localIP, ZiIP remoteIP,
+      Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options);
 
   virtual void recv(ZiConnection *) = 0;	// called from ZiConnection::recv()
 
@@ -694,6 +705,15 @@ public:
       ZiIP remoteIP, uint16_t remotePort,
       Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options = ZiCxnOptions());
 
+  void raw(
+      ZiConnectFn fn, ZiFailFn failFn,
+      ZiIP localIP, ZiIP remoteIP, uint8_t protocol,
+      Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options = {});
+  void raw_(
+      ZiConnectFn fn, ZiFailFn failFn,
+      ZiIP localIP, ZiIP remoteIP, uint8_t protocol,
+      Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options = {});
+
   ZuUnion<void, ZeException> alloc();
   bool start();
   template <typename Fn = decltype(nullptr)>
@@ -716,10 +736,7 @@ public:
     if (m_registration == AllocatorsClosed) return nullptr;
     ZmAssert(state() == ZmEngineState::Stopped);
     Zi::IOBufAllocator *a = nullptr;
-    if constexpr (
-	Type == Zi::IOBufType::Rx ||
-	Type == Zi::IOBufType::TxUDP ||
-	Type == Zi::IOBufType::TxTCP) {
+    if constexpr (Type == Zi::IOBufType::Rx || Zi::IOBufType::transportTx(Type)) {
       if (!m_kernel) {
 	auto pool = bufPool(Type, Size, Align, count);
 	if (!pool) return nullptr;

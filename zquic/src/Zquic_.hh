@@ -722,7 +722,7 @@ private:
     if (io.buf && io.buf->length) {
 	// Snapshot recvmsg metadata before transferring the provided slot.
 	ZmRef<RxPkt> pkt{ZuMv(io.buf)};
-	pkt->addr = io.addr;
+	pkt->addr = io.src;
 	pkt->ecn = ecnMarkFromTOS(io.tos);
 	pkt->local = m_config.local;
 	m_config.endpoint->received_(this, ZuMv(pkt), io.burst);

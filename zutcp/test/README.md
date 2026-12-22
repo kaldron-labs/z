@@ -300,3 +300,7 @@ delay for diagnostics; acceptance checks ordering rather than a timing cutoff.
 `ZutcpDataTest` emits named-heap allocation/free deltas around its whole-original
 send/ACK/refusal cases, separating the removed temporary unacknowledged-range
 node from retained source, sent-packet and recovery metadata.
+
+`ZutcpIPTest` opens the public raw endpoint with a packet-device fixture.
+It checks protocol selection, the original receive stub and backing, and
+send refusal and retirement. The live peer fixtures cover the native paths.

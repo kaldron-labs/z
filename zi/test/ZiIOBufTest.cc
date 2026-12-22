@@ -267,6 +267,7 @@ friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmHeapID(MxPlugin *);
   BufPool *pools[MaxPools]{};
   unsigned nPools = 0, requests = 0;
   bool deferred = false, failPool = false, failAlloc = false, failStart = false;
+  bool			rawEnabled = false, rawSetup = false;
   bool sawPools = false, allocatedBeforeWorker = true, startedAllocated = false;
   Lifecycle *lifecycle = nullptr;
   Zi::IOBufAllocator *finalAllocator = nullptr;
@@ -365,6 +366,21 @@ friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmHeapID(MxPlugin *);
     Zi::IOBufAllocator *allocator, ZiCxnOptions options) override
   {
     incoming(ZuMv(fn), ZiCxnType::UDP, allocator, ZuMv(options));
+  }
+  void raw(
+    ZiConnectFn fn, ZiFailFn failFn, ZiIPType::T type, uint8_t protocol,
+    ZiIP local, ZiIP remote, Zi::IOBufAllocator *allocator, ZiCxnOptions options) override
+  {
+    if (!rawEnabled) {
+      ZiMxPlugin::raw(ZuMv(fn), ZuMv(failFn), type, protocol,
+	local, remote, allocator, ZuMv(options));
+      return;
+    }
+    rawSetup = mx()->invoked(mx()->rxThread()) && type == ZiIPType::V6 &&
+      protocol == 253 && allocator->pool == pools[0];
+    fn(ZiCxnInfo{.type = ZiCxnType::Raw, .socket = Zi::nullSocket(), .options = ZuMv(options),
+      .local = {local, 0}, .remote = {remote, 0}, .rxAllocator = allocator,
+      .ipType = type, .ipProtocol = protocol});
   }
   void recv(ZiConnection *) override { }
   void send(ZiConnection *cxn) override {
@@ -467,6 +483,62 @@ void testPoolBacking(bool grow)
   }
   buf = nullptr;
   ZuCheckRT(plugin->valid && plugin->registeredAllocs == 1 && plugin->registeredFrees == 1);
+}
+
+// The multiplexer is stopped before the callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
+static void testRawDispatch()
+{
+  ZuTestScope(testRawDispatch);
+  ZmRef<MxPlugin> transport = new MxPlugin{nullptr};
+  auto provider = transport.ptr();
+  ZiMultiplex mx{{}, ZuMv(transport)};
+  auto rx = mx.allocator<Zi::IOBufType::Rx>();
+  unsigned failures = 0, connections = 0;
+  bool valid = true;
+  ZmSemaphore done;
+  auto failed = [&failures, &valid, &done, &mx](bool transient) {
+    valid &= !transient && mx.invoked(mx.rxThread());
+    ++failures;
+    done.post();
+  };
+  auto connected = [&connections, &valid, &done, rx](const ZiCxnInfo &info) -> ZiConnection * {
+    valid &= info.datagram() && info.ipProtocol == 253 && info.rxAllocator == rx &&
+      info.local.ip().v6() && !info.local.port() && !info.remote;
+    ++connections;
+    done.post();
+    return nullptr;
+  };
+  bool started = mx.start();
+  ZuCheck(started);
+  if (!started) return;
+  ZiIP local{"::1"};
+  mx.raw(connected, failed, local, {}, 253, rx);
+  auto deadline = Zm::now(5);
+  ZuCheck(!done.timedwait(deadline));
+  mx.rxRun([provider] { provider->rawEnabled = true; });
+  mx.raw(connected, failed, local, {}, 253, rx);
+  ZuCheck(!done.timedwait(deadline));
+  mx.raw(connected, failed, local, ZiIP{"127.0.0.1"}, 253, rx);
+  ZuCheck(!done.timedwait(deadline));
+  ZuCheck(mx.stop());
+  ZuCheck(valid && provider->rawSetup && connections == 1 && failures == 2);
+}
+// @z{pop}
+
+static void testRawPool()
+{
+  ZuTestScope(testRawPool);
+  ZmRef<MxPlugin> transport = new MxPlugin{nullptr};
+  auto provider = transport.ptr();
+  ZiMultiplex mx{{}, ZuMv(transport)};
+  auto udp = mx.allocator<Zi::IOBufType::TxUDP>(3);
+  auto raw = mx.allocator<Zi::IOBufType::TxRaw>(7);
+  ZuCheck(udp && raw && raw->pool != udp->pool && raw->pool->count == 7);
+  auto buf = raw->allocBuf(nullptr, 16);
+  ZuCheck(buf && buf->registered() && buf->allocator() == raw);
+  provider->failPool = true;
+  ZuCheck(!mx.allocator<Zi::IOBufType::TxRaw>());
 }
 
 void testPoolAllocation()
@@ -856,6 +928,8 @@ int main(int argc, char **argv)
   ZuTestCall(testOutputFailure);
   ZuTestCall(testPoolList);
   ZuTestCall(testPoolAllocation);
+  ZuTestCall(testRawPool);
+  ZuTestCall(testRawDispatch);
   ZuTestCall(testAllocatorPolicy);
   ZuTestCall(testSyncOwnerProgress);
   ZuTestCall(testPoolBacking, false);

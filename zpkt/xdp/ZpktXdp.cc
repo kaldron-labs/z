@@ -239,8 +239,8 @@ public:
 
 private:
   BufPool *txPool(const uint8_t *, unsigned &id) const;
-  int admitTx(uint8_t *, unsigned, uint8_t *&, TxSlot *&) const;
-  void prepareTx(TxRing &, unsigned, uint8_t *, unsigned, uint8_t *, TxSlot &);
+  int admitTx(uint8_t *, unsigned, uint8_t *&, TxSlot *&, bool &raw) const;
+  void prepareTx(TxRing &, unsigned, uint8_t *, unsigned, uint8_t *, TxSlot &, bool raw);
   void publishTx(TxRing &, unsigned);
   void start_() override {
 
@@ -686,11 +686,12 @@ int Nif::txReady(uint8_t *packet) const
 }
 
 ZuInline int Nif::admitTx(
-  uint8_t *packet, unsigned length, uint8_t *&canonical, TxSlot *&slot) const
+  uint8_t *packet, unsigned length, uint8_t *&canonical, TxSlot *&slot, bool &raw) const
 {
   if (!ready()) return Zi::IOError;
   unsigned id;
   auto pool = txPool(packet, id);
+  raw = pool->type == Zi::IOBufType::TxRaw;
   canonical = pool->backing(id);
   auto wire = unsigned(packet - canonical);
   if (!length || length > pool->size - wire) return Zi::IOError;
@@ -700,7 +701,8 @@ ZuInline int Nif::admitTx(
 }
 
 ZuInline void Nif::prepareTx(
-  TxRing &ring, unsigned i, uint8_t *packet, unsigned length, uint8_t *canonical, TxSlot &slot)
+  TxRing &ring, unsigned i, uint8_t *packet, unsigned length,
+  uint8_t *canonical, TxSlot &slot, bool raw)
 {
   slot.wire = unsigned(packet - canonical);
   slot.active = m_txHeld;
@@ -709,7 +711,7 @@ ZuInline void Nif::prepareTx(
   ++slot.refs;
   auto address = uint64_t(packet - m_arena->data());
   unsigned options = 0;
-  if (configuredTCPChksumOffload()) {
+  if (!raw && configuredTCPChksumOffload()) {
     TxTCP tcp;
     if (tcp.init(packet, length)) {
       tcp.metadata(packet);
@@ -717,7 +719,7 @@ ZuInline void Nif::prepareTx(
       options = XDP_TX_METADATA;
     }
   }
-  if (!options && configuredUDPChksumOffload()) {
+  if (!raw && !options && configuredUDPChksumOffload()) {
     UdpTx udp;
     if (udp.init(packet, length)) {
       txChksumMetadata(packet, uint16_t(udp.udp), 6);
@@ -748,11 +750,12 @@ int Nif::send(uint8_t *packet, unsigned length)
 {
   uint8_t *canonical;
   TxSlot *slot;
-  auto result = admitTx(packet, length, canonical, slot);
+  bool raw;
+  auto result = admitTx(packet, length, canonical, slot, raw);
   if (result != Zi::OK) return result;
   auto &ring = m_queues[0]->service.tx();
   if (m_txHeld == ring.count() || !ring.reserve(1)) return Zi::NotReady;
-  prepareTx(ring, 0, packet, length, canonical, *slot);
+  prepareTx(ring, 0, packet, length, canonical, *slot, raw);
   publishTx(ring, 1);
   return Zi::OK;
 }
@@ -778,8 +781,9 @@ unsigned Nif::send(ZuSpan<const TxPacket> packets)
       const auto &packet = packets[accepted + n];
       uint8_t *canonical;
       TxSlot *slot;
-      if (admitTx(packet.data, packet.length, canonical, slot) != Zi::OK) break;
-      prepareTx(ring, n, packet.data, packet.length, canonical, *slot);
+      bool raw;
+      if (admitTx(packet.data, packet.length, canonical, slot, raw) != Zi::OK) break;
+      prepareTx(ring, n, packet.data, packet.length, canonical, *slot, raw);
     }
     if (n) publishTx(ring, n);
     else ring.commit(0);

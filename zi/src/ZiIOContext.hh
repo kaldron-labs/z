@@ -71,10 +71,24 @@ struct ZiRxContext {
   ZmAnyFn		fn;		// callback - set by app
   ZmRef<Zi::IOBuf>	buf;		// original backing, moved through the I/O path
   ZiRxBurst		*burst = nullptr; // UDP burst - valid only during callback
-  ZiSockAddr		addr;		// source address for UDP
+  ZiSockAddr		src;		// datagram source
+  ZiSockAddr		dst;		// datagram destination
+  unsigned		ifIndex = 0;	// ingress interface
   unsigned		flags = 0;	// platform-native receive message flags
   uint8_t		state = 0;	// ZiIOState
   ZiTOS			tos;		// TOS raw byte
+
+  void clearDatagram() {
+    src.null();
+    dst.null();
+    ifIndex = 0;
+    flags = 0;
+    tos = {};
+  }
+
+  enum { IP6HdrLen = 40 };
+  // Payload is already in the receive buffer, after the reserved header area.
+  ZiAPI bool synthIP6(uint8_t protocol, uint8_t hops, unsigned length);
 
 private:
 friend ZiConnection;
@@ -83,9 +97,8 @@ friend ZiConnection;
   void init_(L &&l) {
     fn = ZuFwd<L>(l);
     buf = nullptr;
-    flags = 0;
+    clearDatagram();
     state = 0;
-    tos = {};
     (*this)();
   }
 
@@ -97,9 +110,8 @@ public:
     ZmAssert(buf_);
     fn = ZuFwd<L>(l);
     buf = ZuMv(buf_);
-    flags = 0;
+    clearDatagram();
     state = 0;
-    tos = {};
   }
 
   bool initialized() const { return bool(buf); }

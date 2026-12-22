@@ -15,7 +15,7 @@ fi
 family=${1:-4}
 mode=${2:-mixed}
 [[ $family == 4 || $family == 6 ]]
-[[ $mode == udp || $mode == mixed ]]
+[[ $mode == udp || $mode == mixed || $mode == raw || $mode == raw-afp ]]
 
 root=$(cd "$(dirname "$0")" && pwd)
 client=zutcp-udp-client-$$

@@ -12,6 +12,12 @@ endforeach()
 add_dependencies(zheaptune zheapwork)
 add_dependencies(zhashtune zhashwork)
 
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  z_add_tap_test(zirawip)
+  target_link_libraries(zirawip PRIVATE ZiTest)
+  z_set_tap_properties(zirawip PROPERTIES RUN_SERIAL TRUE)
+endif()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_program(zi_test_shell sh REQUIRED)
   find_program(zi_test_timeout timeout REQUIRED)

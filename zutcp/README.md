@@ -189,6 +189,20 @@ netlink work runs on mx Rx during connection setup. Wire paths use the packet
 device's MAC and the smaller of its MTU and the resolved path MTU. A destination
 mask configured on XDP leaves unmatched traffic to the host stack.
 
+### Raw IP with Zpkt
+
+Open a raw endpoint through its workload's `ZiMultiplex` with registered
+`Rx` and `TxRaw` allocators. Zutcp selects the family and protocol after
+validating IP framing. It delivers the original IP byte range without
+the Ethernet header or link padding. The IP parser rejects incomplete
+fragments. Source and destination ports are zero.
+
+Zutcp shares route selection, multicast membership, and send retry with
+UDP. It writes the IP and Ethernet headers into registered Tx headroom
+for a whole-range send. A nonzero Tx cursor uses a second registered
+slot so framing leaves the retained prefix intact. The caller and device
+each hold their own lease.
+
 ### Using kernel TCP
 
 Construct a new multiplexer with the regular kernel transport. Initialize

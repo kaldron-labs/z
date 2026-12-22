@@ -200,8 +200,7 @@ void Nif::reserveTxPools(ZuSpan<Zi::IOBufPool *const> pools)
   m_reserves.null();
   for (auto pool : pools) {
     auto native = dynamic_cast<BufPool *>(pool);
-    ZmAssert_(native && (native->type == Zi::IOBufType::TxTCP ||
-      native->type == Zi::IOBufType::TxUDP));
+    ZmAssert_(native && Zi::IOBufType::transportTx(native->type));
     m_reserves.push(ZmRef<BufPool>{native});
   }
 }
@@ -231,8 +230,7 @@ Nif::Result Nif::alloc(Zi::IOBufPool *rxPool, const Zi::IOBufPoolList &txPools)
   Pools tx;
   uint64_t capacity = 0;
   auto add = [&tx, &capacity](BufPool *pool) {
-    if (!pool || !pool->count || (pool->type != Zi::IOBufType::TxTCP &&
-	pool->type != Zi::IOBufType::TxUDP)) return false;
+    if (!pool || !pool->count || !Zi::IOBufType::transportTx(pool->type)) return false;
     for (const auto &seen : tx) if (seen.ptr() == pool) return false;
     capacity += pool->count;
     tx.push(ZmRef<BufPool>{pool});
@@ -628,6 +626,7 @@ ZuInline int Nif::prepareTx(uint8_t *packet, unsigned length, Slot *&slot)
   BufPool::resetTx(mbuf);
   mbuf->data_off = packet - static_cast<uint8_t *>(mbuf->buf_addr);
   mbuf->data_len = mbuf->pkt_len = length;
+  if (slot->pool->type == Zi::IOBufType::TxRaw) return Zi::OK;
   if (configuredTCPChksumOffload()) {
     // The caller supplies the pseudo-header seed. Only native mbuf metadata
     // belongs here; no checksum traversal or modification of caller bytes.

@@ -32,24 +32,26 @@ ZuAssert(ZutcpUDPMcastMatchMax > 0 && ZutcpUDPMcastMatchMax < 65535);
 
 namespace Zutcp {
 
-class MxPlugin::UdpCxn :
-  public ZmHeap<UdpCxn>, public Cxn, public UdpBindings::Node {
+class MxPlugin::DatagramCxn :
+  public ZmHeap<DatagramCxn>, public Cxn, public DatagramBindings::Node {
 friend class ZutcpTest::MxPlugin;
-friend inline ZuStringT<"Zutcp.UDP.Cxn"> ZmHeapID(UdpCxn *);
+friend inline ZuStringT<"Zutcp.UDP.Cxn"> ZmHeapID(DatagramCxn *);
 
 public:
-  using ZmHeap<UdpCxn>::operator new;
-  using ZmHeap<UdpCxn>::operator delete;
-  using State = UdpCxn;
+  using ZmHeap<DatagramCxn>::operator new;
+  using ZmHeap<DatagramCxn>::operator delete;
+  using State = DatagramCxn;
 
-  UdpCxn(MxPlugin *, const ZiCxnInfo &, IPPath);
-  ~UdpCxn() override;
+  DatagramCxn(MxPlugin *, const ZiCxnInfo &, IPPath);
+  ~DatagramCxn() override;
 
   const ZiCxnInfo &info() const { return m_info; }
   ZuUnion<void, ZeException> join();
   bool accepts(ZiIP, const ZiSockAddr &) const;
   ZiIOBuf *rxBuf() const;
-  bool receive(uint8_t *, unsigned, unsigned, const ZiSockAddr &, uint8_t, ZiRxBurst *);
+  bool receive(
+    uint8_t *, unsigned, unsigned,
+    const ZiSockAddr &src, const ZiSockAddr &dst, uint8_t, ZiRxBurst *);
   void send(ZiConnection *);
   void close(bool);
   void cancelTx();
@@ -58,7 +60,7 @@ public:
   void abortRx() override { close(false); }
   ClosedTupleKey closedKeyRx() const override { return {}; }
   bool established() const override { return mxCxn && !retiring; }
-  void recvMx() { } // UDP delivers directly into the currently armed context
+  void recvMx() { } // Datagram input delivers directly into the currently armed context
   void releaseCxnRx();
 
 private:
@@ -86,6 +88,7 @@ private:
   alignas(Zm::CacheLineSize)
   uint64_t	m_generation = 0;
   unsigned	m_pathIndex = 0, m_pathCount = 0, m_nextPath = 0;
+  ZmRef<ZiIOBuf>	m_txCopy; // offset ranges without usable in-place header space
   bool		m_sending = false;
   ZiIOBuf	*m_parked = nullptr; // borrowed from the active Tx context
   Timer		m_retryTimer;

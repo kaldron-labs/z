@@ -352,7 +352,7 @@ struct CxnHarness : ZiConnection, ZiRx<CxnHarness, 64> {
     if (n > io.buf->avail() - network->tailRoom) return;
     memcpy(io.buf->data(), data, n);
     io.buf->length = n;
-    io.addr = source;
+    io.src = source;
     io.tos = uint8_t(2);
     original = io.buf;
     valid &= io();
@@ -368,7 +368,7 @@ struct CxnHarness : ZiConnection, ZiRx<CxnHarness, 64> {
   }
   int done(const ZiRxContext &io_, ZiIOBuf *buf, unsigned framed) {
     auto &io = const_cast<ZiRxContext &>(io_);
-    valid &= slot() && io.addr == source && io.tos.is<uint8_t>() &&
+    valid &= slot() && io.src == source && io.tos.is<uint8_t>() &&
       io.tos.p<uint8_t>() == 2;
     prefixes[bodies] = buf->data()[0];
     sizes[bodies] = framed;

@@ -45,6 +45,11 @@ transmit cursors leave the backing descriptor unchanged; ordinary single-owner
 buffers retain their existing advancement semantics. Transport results remain
 independent of buffer construction failure and other sends of the same backing.
 
+`ZiIOBufTest` also covers raw pool registration, provider dispatch, and
+unsupported endpoint rejection. `ZiIOContextTest` checks source and
+destination reset and move behavior, IPv6 synthesis, and provenance on
+retained storage. `ZiMxLoopTest` checks UDP source and destination ports.
+
 `ZiResolverTest` covers resolver lifecycle and DNS fixtures. Startup and stop
 cases hold callbacks open and verify that continuation-based lifecycle calls
 return before those callbacks drain. It also covers reentrant start callbacks,

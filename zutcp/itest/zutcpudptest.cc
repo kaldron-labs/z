@@ -19,6 +19,7 @@
 #include "ZutcpTestMxPlugin.hh"
 
 enum { ServerUDP = 18172, ClientUDP = 18173, ServerTCP = 18174 };
+enum { RawProtocol = 253 };
 static constexpr char TCPData[] = "tcp fixture bytes";
 static const ZuBSpan UDPData[] = {"first datagram", "", "a longer final datagram"};
 
@@ -33,19 +34,22 @@ int socket(int domain, int type, int protocol) noexcept
 
 // The transmitted IP/UDP frame must surround the caller's own payload backing.
 // Completion leaves its descriptor and payload intact through the Zi callback.
-static bool framedUDP(const ZiIOBuf *buf, ZuBSpan payload)
+static bool framedDatagram(const ZiIOBuf *buf, ZuBSpan payload, bool raw)
 {
   if (!buf || !buf->registered() || buf->cspan() != payload) return false;
   for (auto family : {ZiIPType::V4, ZiIPType::V6}) {
-    unsigned head = Zutcp::udpHead(family);
+    unsigned head = raw ? Zutcp::ipHead(family) : Zutcp::udpHead(family);
     if (buf->skip < head) continue;
     unsigned wire = head + buf->length;
     if (wire < 60) wire = 60; // Ethernet minimum, excluding FCS
     if (wire > buf->size - buf->skip + head) continue;
     Zutcp::IPView ip;
     Zutcp::UDPView udp;
-    if (Zutcp::readIP({buf->data() - head, wire}, ip) &&
-	Zutcp::readUDP(ip, udp) && udp.payload.data() == buf->data() &&
+    if (!Zutcp::readIP({buf->data() - head, wire}, ip)) continue;
+    if (raw) {
+      if (ip.protocol == RawProtocol && ip.payload.data() == buf->data() &&
+	  ip.payload == payload) return true;
+    } else if (Zutcp::readUDP(ip, udp) && udp.payload.data() == buf->data() &&
 	udp.payload == payload) return true;
   }
   return false;
@@ -73,7 +77,7 @@ private:
 struct Exchange {
   Zi::IOBufAllocator *rx, *tx;
   ZiIP local, peer;
-  bool server, udp;
+  bool			server, datagram, raw = false;
   ZmRef<Connection> connection;
   ZmRef<ZiIOBuf> retained;
   ZmAtomic<unsigned> errors = 0, datagrams = 0;
@@ -90,11 +94,22 @@ struct Exchange {
   }
 };
 
+static ZiIP rawGroup(const ZiIP &local)
+{
+  return ZiIP{local.v6() ? "ff12::1234" : "239.192.0.123"};
+}
+
+static ZiIP ipFor(const Exchange &state, unsigned index)
+{
+  return state.raw && state.server && index == 1 ? rawGroup(state.local) : state.local;
+}
+
 void Connection::connected(ZiRxContext &io)
 {
   auto input = info().rxAllocator->allocBuf(this);
   if (!input || input->data_() || info().rxAllocator != m_exchange->rx ||
-      !info().rxAllocator->pool || (info().type == ZiCxnType::UDP) != m_exchange->udp)
+      !info().rxAllocator->pool || info().datagram() != m_exchange->datagram ||
+      (info().type == ZiCxnType::Raw) != m_exchange->raw)
     ++m_exchange->errors;
   if (input) {
     m_prepared = input.ptr();
@@ -113,19 +128,31 @@ void Connection::disconnected(bool)
 bool Connection::received(ZiRxContext &io)
 {
   auto state = m_exchange;
-  if (state->udp) {
+  if (state->datagram) {
     auto index = state->datagrams++;
     if (!io.buf || index >= sizeof(UDPData)/sizeof(UDPData[0])) {
       ++state->errors;
     } else {
       auto expected = UDPData[index];
+      auto payload = io.buf->cspan();
+      if (state->raw) {
+	Zutcp::IPView ip;
+	if (io.buf->synthIP() || io.src.port() || io.dst.port() ||
+	    !Zutcp::readIP({io.buf->data() - 14, io.buf->length + 14}, ip) ||
+	    ip.protocol != RawProtocol || ip.ipLength != io.buf->length)
+	  ++state->errors;
+	else payload = ip.payload;
+      } else if (io.src.port() != (state->server ? ClientUDP : ServerUDP) ||
+	  io.dst.port() != (state->server ? ServerUDP : ClientUDP)) {
+	++state->errors;
+      }
       if (io.buf.ptr() != m_prepared || !dynamic_cast<Input<true> *>(io.buf.ptr()) ||
 	  io.buf->allocator() != state->rx || io.buf->owner != this || !io.buf->registered() ||
-	  io.buf->cspan() != expected || io.addr.ip() != state->peer ||
-	  io.addr.port() != (state->server ? ClientUDP : ServerUDP) ||
+	  payload != expected || io.src.ip() != state->peer ||
+	  io.dst.ip() != ipFor(*state, index) ||
 	  !io.tos.is<uint8_t>() || io.tos.p<uint8_t>() != 0x28) ++state->errors;
       if (!index) state->retained = io.buf;
-      if (state->server) write(expected, io.addr);
+      if (state->server) write(expected, io.src);
     }
   } else {
     if (!io.buf || !io.buf->length) return true;
@@ -164,13 +191,14 @@ void Connection::write(ZuBSpan payload, ZiSockAddr peer, bool expectRefusal)
     auto complete = ZiTxFn{[state, payload, expectRefusal, original = buf.ptr(),
 	backing = buf->data_(), skip = buf->skip, size = buf->size,
 	owner = buf->owner](ZiTxContext &io) {
-      if (state->udp && (!io.buf || io.buf.ptr() != original ||
+      if (state->datagram && (!io.buf || io.buf.ptr() != original ||
 	  io.buf->data_() != backing || io.buf->skip != skip || io.buf->size != size ||
 	  io.buf->owner != owner)) ++state->errors;
       if (expectRefusal) {
 	if (io.length >= 0) ++state->errors;
       } else if (io.length < 0 || unsigned(io.length) != payload.length() ||
-	  (state->udp && !framedUDP(io.buf.ptr(), payload))) ++state->errors;
+	  (state->datagram && !framedDatagram(io.buf.ptr(), payload, state->raw)))
+	++state->errors;
       auto output = &state->output;
       io.complete();
       output->post();
@@ -188,9 +216,20 @@ static bool wait(ZmSemaphore &sem)
 
 static bool run(ZiMultiplex &mx, Exchange &udp, Exchange *tcp, unsigned cycle, ZiIP alternate)
 {
-  auto options = ZiCxnOptions{}.udp(true);
-  mx.udp(udp.callback(&mx), udp.failed(), udp.local, udp.server ? ServerUDP : ClientUDP,
-    udp.server ? ZiIP{} : udp.peer, udp.server ? 0 : ServerUDP, udp.rx, options);
+  if (udp.raw) {
+    ZiCxnOptions options;
+    auto group = rawGroup(udp.local);
+    options.multicast(true).ttl(4);
+    if (udp.server)
+      options.mreq(group.v6() ? ZiMReq{group, 0U} : ZiMReq{group, udp.local});
+    ZiIP local = udp.server ? ZiIP{udp.local.v6() ? "::" : "0.0.0.0"} : udp.local;
+    mx.raw(udp.callback(&mx), udp.failed(), local, udp.server ? ZiIP{} : udp.peer,
+      RawProtocol, udp.rx, options);
+  } else {
+    auto options = ZiCxnOptions{}.udp(true);
+    mx.udp(udp.callback(&mx), udp.failed(), udp.local, udp.server ? ServerUDP : ClientUDP,
+      udp.server ? ZiIP{} : udp.peer, udp.server ? 0 : ServerUDP, udp.rx, options);
+  }
   if (!wait(udp.opened) || !udp.connection || udp.errors.load_()) return false;
   if (tcp && udp.server) {
     ZmSemaphore listening;
@@ -213,9 +252,11 @@ static bool run(ZiMultiplex &mx, Exchange &udp, Exchange *tcp, unsigned cycle, Z
     return false;
   unsigned n = 0;
   for (auto payload : UDPData) {
-    if (!udp.server) udp.connection->write(payload);
+    if (!udp.server)
+      udp.connection->write(payload, udp.raw && n == 1 ? ZiSockAddr{rawGroup(udp.local), 0} :
+	ZiSockAddr{});
     if (!wait(udp.input) || !wait(udp.output) || udp.errors.load_()) return false;
-    if (!tcp && !cycle && n < 2) {
+    if (!udp.raw && !tcp && !cycle && n < 2) {
       // Both sockets have a cached path. The fixture removes the client's
       // permanent neighbor, then changes its next hop, restoring each after refusal.
       std::cout << (n ? "route " : "neighbor ") << cycle << std::endl;
@@ -229,7 +270,7 @@ static bool run(ZiMultiplex &mx, Exchange &udp, Exchange *tcp, unsigned cycle, Z
     }
     ++n;
   }
-  if (alternate && !tcp && !cycle && !udp.server) {
+  if (!udp.raw && alternate && !tcp && !cycle && !udp.server) {
     // Use an unbound port so these sends only exercise the client's Tx path.
     auto probe = [&udp](const ZiIP &dest) {
       udp.connection->write(UDPData[0], ZiSockAddr{dest, ServerUDP + 3});
@@ -244,7 +285,12 @@ static bool run(ZiMultiplex &mx, Exchange &udp, Exchange *tcp, unsigned cycle, Z
     if (unsigned(routeSockets) != before) return false;
   }
   if (tcp && (!wait(tcp->input) || !wait(tcp->output) || tcp->errors.load_())) return false;
-  if (!udp.retained || udp.retained->cspan() != UDPData[0]) return false;
+  if (!udp.retained) return false;
+  if (udp.raw) {
+    Zutcp::IPView ip;
+    if (!Zutcp::readIP({udp.retained->data() - 14, udp.retained->length + 14}, ip) ||
+	ip.payload != UDPData[0]) return false;
+  } else if (udp.retained->cspan() != UDPData[0]) return false;
   udp.retained = nullptr;
   udp.connection->close();
   if (!wait(udp.retired) || udp.errors.load_()) return false;
@@ -256,25 +302,46 @@ static bool run(ZiMultiplex &mx, Exchange &udp, Exchange *tcp, unsigned cycle, Z
 int main(int argc, char **argv)
 {
   if (argc != 6 && argc != 7) {
-    std::cerr << "usage: zutcpudptest interface local peer server|client udp|mixed [alternate]\n";
+    std::cerr << "usage: zutcpudptest interface local peer server|client "
+      "udp|mixed|raw|raw-afp [alternate]\n";
     return 2;
   }
   auto ifindex = if_nametoindex(argv[1]);
   ZiIP local{argv[2]}, peer{argv[3]};
   bool server = !strcmp(argv[4], "server"), mixed = !strcmp(argv[5], "mixed");
+  bool afp = !strcmp(argv[5], "raw-afp");
+  bool raw = afp || !strcmp(argv[5], "raw");
+#ifndef Zutcp_AFP_MODULE
+  if (afp) return 2;
+#endif
   if (!ifindex || !local || !peer || local.type() != peer.type()) return 2;
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
   ZmRef<Zutcp::MxPlugin> transport = new Zutcp::MxPlugin;
   ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &s) {
     s.nThreads(4).thread(4, [](auto &t) { t.isolated(true); });
   }), transport};
-  auto xdp = ZutcpTest::openXdp(env, &mx, ifindex, 4);
-  try { transport->init(&mx, env, ZuMv(xdp), {}); }
-  catch (ZeException &e) {
+  try {
+    ZmRef<Zpkt::Nif> device;
+#ifdef Zutcp_AFP_MODULE
+    if (afp) {
+      using namespace ZpktTest;
+      auto cf = object();
+      value(cf.ptr(), "module", Zutcp_AFP_MODULE);
+      object(object(cf.ptr(), "interfaces"), argv[1]);
+      env->init(cf.ptr());
+      auto opened = env->nif(&mx, argv[1]);
+      if (opened.is<ZeException>()) throw ZuMv(opened.p<ZeException>());
+      device = opened.p<Zpkt::Nif *>();
+    } else
+#endif
+      device = ZutcpTest::openXdp(env, &mx, ifindex, 4);
+    transport->init(&mx, env, ZuMv(device), {});
+  } catch (ZeException &e) {
     ZiLogEvent(ZuMv(e)); return 1;
   }
   auto udpRx = mx.allocator<Zi::IOBufType::Rx, Input<true>>();
-  auto udpTx = mx.allocator<Zi::IOBufType::TxUDP>(16);
+  auto udpTx = raw ? mx.allocator<Zi::IOBufType::TxRaw>(7) :
+    mx.allocator<Zi::IOBufType::TxUDP>(16);
   auto tcpRx = mixed ? mx.allocator<Zi::IOBufType::Rx, Input<false>>() : nullptr;
   auto tcpTx = mixed ? mx.allocator<Zi::IOBufType::TxTCP>(16) : nullptr;
   if (!udpRx || !udpTx || (mixed && (!tcpRx || !tcpTx || tcpRx->pool != udpRx->pool)))
@@ -283,7 +350,7 @@ int main(int argc, char **argv)
   if (allocated.is<ZeException>()) { ZiLogEvent(ZuMv(allocated.p<ZeException>())); return 1; }
   for (unsigned cycle = 0; cycle < 2; ++cycle) {
     if (!mx.start()) return 1;
-    Exchange udp{udpRx, udpTx, local, peer, server, true};
+    Exchange udp{udpRx, udpTx, local, peer, server, true, raw};
     Exchange tcp{tcpRx, tcpTx, local, peer, server, false};
     bool passed = run(mx, udp, mixed ? &tcp : nullptr, cycle, argc == 7 ? ZiIP{argv[6]} : ZiIP{});
     bool stopped = mx.stop();

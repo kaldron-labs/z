@@ -385,6 +385,8 @@ public:
     Zi::IOBufAllocator *, ZiCxnOptions) override;
   void udp(ZiConnectFn, ZiFailFn, ZiIPType::T, ZiIP, uint16_t, ZiIP, uint16_t,
     Zi::IOBufAllocator *, ZiCxnOptions) override;
+  void raw(ZiConnectFn, ZiFailFn, ZiIPType::T, uint8_t, ZiIP, ZiIP,
+    Zi::IOBufAllocator *, ZiCxnOptions) override;
 
   void recv(ZiConnection *) override;
   void send(ZiConnection *) override;
@@ -495,7 +497,7 @@ public:
 private:
   enum { Down, Up, Closing }; // physical I/O publication, not the control FSM
   enum { DrainIdle, DrainQueued, DrainActive };
-  class UdpCxn;
+  class DatagramCxn;
 
   void start() override;
   void stop() override;
@@ -551,21 +553,23 @@ private:
   void scheduleTxResume();
   void resumeTx();
 
+  bool receivedRaw(uint8_t *, const IPView &, ZiRxBurst *);
+  void openDatagram(ZiConnectFn, ZiFailFn, ZiCxnInfo, IPPath);
   void receivedUDP(uint8_t *, unsigned, const IPView &, ZiRxBurst *);
-  void sendUDP(ZiConnection *);
-  void closeUDP(ZiConnection *, bool);
-  void unbindUDP(UdpCxn *);
-  bool publishUDP(UdpCxn *, ZiConnectFn &, ZiCxnInfo);
-  void retireUDP(UdpCxn *, bool);
+  void sendDatagram(ZiConnection *);
+  void closeDatagram(ZiConnection *, bool);
+  void unbindDatagram(DatagramCxn *);
+  bool publishDatagram(DatagramCxn *, ZiConnectFn &, ZiCxnInfo);
+  void retireDatagram(DatagramCxn *, bool);
 
   IPPath multicastPath(ZiIP local, ZiIP group, const ZiCxnOptions &) const;
   void openUDPRouteMonitor();
   uint64_t udpRouteGeneration();
 
-  struct UdpBinding { unsigned portKey = 0; };
-  static unsigned udpPortKey(const UdpBinding &binding) { return binding.portKey; }
-  ZmHashDerive(UdpBindings, UdpBinding,
-    (ZmHashNode<UdpBinding, ZmHashKey<udpPortKey,
+  struct DatagramBinding { unsigned bindKey = 0; };
+  static unsigned datagramKey(const DatagramBinding &binding) { return binding.bindKey; }
+  ZmHashDerive(DatagramBindings, DatagramBinding,
+    (ZmHashNode<DatagramBinding, ZmHashKey<datagramKey,
       ZmHashShadow<ZmHashID<"Zutcp.UDP.Bindings", ZmHashHeapID<"">>>>>));
 
   struct Allocators {
@@ -627,7 +631,8 @@ private:
   alignas(Zm::CacheLineSize)
   PassiveRoute				m_passive[PassiveCacheSize];
   EndpointIndex				m_endpoints;
-  UdpBindings				m_udpBindings;
+  DatagramBindings			m_datagramBindings;
+  unsigned				m_rawCount = 0;
   unsigned				m_nextPort = ClientPorts::First;
   unsigned				m_nextUdpPort = ClientPorts::First;
   unsigned				m_rxPackets = 0;

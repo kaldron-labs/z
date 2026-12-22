@@ -403,7 +403,7 @@ int Connection::recvComplete(
   }
 
   std::cout << ZtHexDump(
-      ZtString<>{} << io.addr.ip() << ':' << ZuBoxed(io.addr.port()) << ' ' <<
+      ZtString<>{} << io.src.ip() << ':' << ZuBoxed(io.src.port()) << ' ' <<
       ZuCSpan(buf->data(), length), buf->data(), length);
 
   std::cout << std::flush;

@@ -69,6 +69,38 @@ void testCompleteAndDisconnect()
   ZuCheck(io.completed());
 }
 
+static void testRawRxContext()
+{
+  ZuTestScope(testRawRxContext);
+  ZiRxContext io;
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::Rx, ZiIOBuf, 64> storage;
+  auto buf = storage.allocBuf();
+  auto backing = buf->data_();
+  auto receive = ZiRxFn{[](ZiRxContext &) { return true; }};
+  io.init(receive, buf);
+  io.src = {ZiIP{"2001:db8::1"}, 0};
+  io.dst = {ZiIP{"ff02::1"}, 0};
+  io.ifIndex = 7;
+  io.flags = 1;
+  io.tos = uint8_t(0xab);
+  buf->skip = ZiRxContext::IP6HdrLen;
+  buf->data()[0] = 0xda;
+  auto moved = ZuMv(io);
+  ZuCheck(moved.src.ip() == ZiIP{"2001:db8::1"} && moved.dst.ip() == ZiIP{"ff02::1"});
+  ZuCheck(moved.ifIndex == 7 && moved.flags == 1 && moved.tos.p<uint8_t>() == 0xab);
+  ZuCheck(moved.synthIP6(253, 5, 1));
+  auto retained = ZuMv(moved.buf);
+  moved.init(ZuMv(receive), storage.allocBuf());
+  ZuCheck(!moved.src && !moved.dst && !moved.ifIndex && !moved.flags);
+  ZuCheck(moved.tos.is<void>() && !moved.buf->synthIP());
+  ZuCheck(retained == buf && retained->data() == backing && retained->synthIP());
+  ZuCheck(retained->length == ZiRxContext::IP6HdrLen + 1);
+  ZuCheck(backing[0] == 0x6a && backing[1] == 0xb0 && !backing[2] && !backing[3]);
+  ZuCheck(!backing[4] && backing[5] == 1 && backing[6] == 253 && backing[7] == 5);
+  ZuCheck(backing[8] == 0x20 && backing[23] == 1 && backing[24] == 0xff);
+  ZuCheck(backing[40] == 0xda);
+}
+
 static void testTxTerminal()
 {
   ZuTestScope(testTxTerminal);
@@ -104,5 +136,6 @@ int main(int argc, char **argv)
   ZuTestCall(testInitAndCallback);
   ZuTestCall(testCompleteAndDisconnect);
   ZuTestCall(testTxTerminal);
+  ZuTestCall(testRawRxContext);
   return 0;
 }

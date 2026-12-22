@@ -35,7 +35,7 @@ struct Endpoint {
   ZiMultiplex mx;
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
   ZmRef<Zpkt::Nif> nif;
-  ZmRef<Zi::IOBufPool> ingress, tx, control;
+  ZmRef<Zi::IOBufPool>	ingress, tx, control, raw;
   Zi::IOBufPoolList txPools;
   Frame input[4];
   unsigned received = 0;
@@ -80,7 +80,9 @@ struct Endpoint {
     ingress = nif->bufPool(Zi::IOBufType::Rx, rxCount, FullFrame, 32);
     tx = nif->bufPool(Zi::IOBufType::TxTCP, 8, FullFrame);
     control = nif->bufPool(Zi::IOBufType::TxUDP, 1, ShortFrame, ShortFrame);
+    raw = nif->bufPool(Zi::IOBufType::TxRaw, 2, ShortFrame + 8, 8);
     txPools.pushNode(tx.ptr());
+    txPools.pushNode(raw.ptr());
     Zi::IOBufPool *reserves[] = {control.ptr()};
     nif->reserveTxPools(reserves);
     auto allocated = nif->alloc(ingress.ptr(), txPools);
@@ -103,10 +105,11 @@ struct Endpoint {
     return ok && !nif->tcpChksumOffload();
   }
 
-  bool send(const Frame &frame) {
-    auto pool = frame.length == ShortFrame ? control.ptr() : tx.ptr();
-    auto packet = pool->alloc();
-    if (!packet) return false;
+  bool send(const Frame &frame, bool rawPool = false) {
+    auto pool = rawPool ? raw.ptr() : frame.length == ShortFrame ? control.ptr() : tx.ptr();
+    auto backing = pool->alloc();
+    if (!backing) return false;
+    auto packet = backing + (rawPool ? pool->headRoom : 0);
     memcpy(packet, frame.bytes, frame.length);
     bool ok = ZmBlock<bool>{}([this, packet, length = frame.length](auto done) {
       mx.txRun([this, packet, length, done]() mutable {
@@ -114,7 +117,7 @@ struct Endpoint {
 	done(accepted && nif->pollTx() == 1 && nif->pollTx() == 0);
       });
     });
-    pool->free(packet);
+    pool->free(backing);
     return ok;
   }
 
@@ -253,6 +256,9 @@ static void testWire()
     posted = a.send(aShort) && b.send(bShort);
     ZuCheckRT(posted && a.receive(bShort) && b.receive(aShort),
       log_("both peers transmit exact-fit control frames and count each retirement once"));
+    posted = a.send(aShort, true) && b.send(bShort, true);
+    ZuCheckRT(posted && a.receive(bShort) && b.receive(aShort),
+      log_("raw pools preserve wire bytes at an interior slot offset"));
     bool dormant = a.nif->stop() && b.send(bFull) && a.start();
     ZuCheckRT(dormant && b.send(bShort) && a.receive(bShort),
       log_("restart excludes traffic from the stopped run"));

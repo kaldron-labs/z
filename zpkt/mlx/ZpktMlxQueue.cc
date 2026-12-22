@@ -274,7 +274,7 @@ void Queue::emitTx(bool signalled)
   m_txQP->wr_id = m_txPosted + m_txStaged;
   m_txQP->wr_flags = signalled ? IBV_SEND_SIGNALED : 0;
   unsigned wire = frame.length;
-  if (m_udpChksumOffload) {
+  if (m_udpChksumOffload && frame.slot->pool->type != Zi::IOBufType::TxRaw) {
     UdpTx udp;
     if (udp.init(m_txData, frame.length)) {
       m_txQP->wr_flags |= IBV_SEND_IP_CSUM;

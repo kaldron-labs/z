@@ -57,7 +57,13 @@ class ZiMultiplex;
 
 namespace Zi {
 
-ZtEnumNS(ZiAPI, IOBufType, int8_t, App, Rx, TxUDP, TxTCP, RxTLS, TxTLS);
+ZtEnumNS(ZiAPI, IOBufType, int8_t, App, Rx, TxUDP, TxTCP, RxTLS, TxTLS, TxRaw);
+
+namespace IOBufType {
+  constexpr bool transportTx(T type) {
+    return type == TxTCP || type == TxUDP || type == TxRaw;
+  }
+}
 
 struct ZiAPI IOBufPool_ : public ZmPolymorph {
   uint32_t	count = 0;	// - configured buffer count
@@ -114,11 +120,12 @@ struct IOBuf_ : public ZmPolymorph {
   uint32_t		length = 0;
   uint32_t		skip = 0;
 
-  // 64bit pointer-packing - uses bits 63 and 62
+  // 64bit pointer-packing
   ZuAssert(sizeof(uintptr_t) == 8);
   static constexpr uintptr_t Builtin = (uintptr_t(1)<<63);
   static constexpr uintptr_t Registered = (uintptr_t(1)<<62);
   static constexpr uintptr_t Failed = (uintptr_t(1)<<61);
+  static constexpr uintptr_t SynthIP = (uintptr_t(1)<<60);
 
 protected:
   void free_() {
@@ -151,7 +158,7 @@ public:
   IOBufAllocator *allocator() const;
 
   uint8_t *data_() {
-    return reinterpret_cast<uint8_t *>(data__ & ~(Builtin | Registered | Failed));
+    return reinterpret_cast<uint8_t *>(data__ & ~(Builtin | Registered | Failed | SynthIP));
   }
   const uint8_t *data_() const {
     return const_cast<IOBuf_ *>(this)->data_();
@@ -159,6 +166,12 @@ public:
 
   bool builtin() const { return data__ & Builtin; }
   bool registered() const { return data__ & Registered; }
+
+  bool synthIP() const { return data__ & SynthIP; }
+  void synthIP(bool value) {
+    if (value) data__ |= SynthIP;
+    else data__ &= ~SynthIP;
+  }
 
   // Boolean conversion describes readable bytes; output status is separate.
   bool failed() const { return data__ & Failed; }
@@ -181,13 +194,14 @@ public:
     auto ptr = allocator_->alloc(newSize);
     free_();
     size = newSize;
-    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & Failed); // clears Registered
+    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & (Failed | SynthIP));
     return ptr;
   }
 
   void clear() {
     length = 0;
     skip = 0;
+    synthIP(false);
     failed(false); // begin a new output operation
   }
 
@@ -247,7 +261,7 @@ public:
       memcpy(ptr + newSize_ - tail, old + oldSize - tail, tail);
     free_();
     size = newSize_;
-    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & Failed);
+    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & (Failed | SynthIP));
     return ptr + skip;
   }
 
@@ -270,7 +284,7 @@ public:
     if (length) memcpy(ptr + skip, old + skip, length);
     free_();
     size = newSize;
-    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & Failed);
+    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & (Failed | SynthIP));
     return ptr + skip;
   }
 
@@ -306,7 +320,7 @@ public:
     size = newSize;
     skip = newSkip - length_;
     length += length_;
-    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & Failed);
+    data__ = reinterpret_cast<uintptr_t>(ptr) | (data__ & (Failed | SynthIP));
     return data();
   }
 
@@ -546,10 +560,7 @@ struct IOBufPoolAllocator :
   public IOBufAllocator {
 friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
   using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
-  ZuAssert(
-    Type == IOBufType::Rx ||
-    Type == IOBufType::TxUDP ||
-    Type == IOBufType::TxTCP);
+  ZuAssert(Type == IOBufType::Rx || IOBufType::transportTx(Type));
 
   using Buf = Buf_;
   enum { Size = BuiltinSize<Buf, Align>(Size_) };
@@ -579,9 +590,7 @@ friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
   ZmRef<IOBuf> allocBuf(
     void *owner = nullptr, uint32_t length = 0, uint32_t mps = ~uint32_t(0)) override
   {
-    if constexpr (
-	Type == IOBufType::TxUDP ||
-	Type == IOBufType::TxTCP) {
+    if constexpr (IOBufType::transportTx(Type)) {
       // registered tx buffer
       uint32_t ps = capacity();
       if (ps > mps) ps = mps;

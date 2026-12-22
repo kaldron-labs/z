@@ -100,6 +100,41 @@ than the socket-only IOCP path. Follow its asynchronous start/stop result
 callbacks. [ZiEventLoopTest](test/ZiEventLoopTest.cc) and
 [ZiMxLoopTest](test/ZiMxLoopTest.cc) exercise the two interfaces.
 
+### Raw IP endpoints
+
+Register an `Rx` allocator and a `TxRaw` allocator on the workload's
+multiplexer before allocation. Call
+`mx.raw(connected, failed, localIP, remoteIP, protocol, rxAllocator, options)`
+or use `raw_` from the Rx owner. Use `0.0.0.0` or `::` to bind a wildcard
+explicitly. The optional remote IP is the default Tx destination.
+`ZiTxContext::addr` selects a destination for the current send. Raw endpoint
+addresses use port zero. Configure multicast groups, interface, hop limit,
+and loopback through `ZiCxnOptions`. The selected provider handles setup and
+reports unsupported protocols, missing privileges, or failed membership
+through the ordinary failure callback.
+
+Each successful raw receive delivers one IP datagram starting at
+`io.buf->data()`. Linux epoll and Windows IOCP preserve kernel IPv4 headers.
+For IPv6 they synthesize a fixed header from the delivered payload and
+ancillary data. The synthesized flow label is zero. The Linux backend
+requires IPv6 packet info and hop limit. IOCP uses zero for unavailable
+hop limit or traffic class. Zutcp exposes the original IPv4 or IPv6
+packet range from the ingress frame. Inspect `io.buf->synthIP()` for header
+provenance after retaining the buffer.
+
+`ZiRxContext::src` and `dst` hold the source and destination socket addresses.
+On UDP these carry distinct ports. `ifIndex`, `flags`, and `tos` describe
+the current receive and must be snapshotted before the next one. Kernel
+providers get the local destination IP from packet info. On raw sockets
+they drop datagrams with truncated payload or missing required metadata.
+Keep retained receive storage alive only while its allocator and owning
+multiplexer are alive.
+
+Send the upper-layer payload in a buffer from the workload's `TxRaw`
+allocator. The provider adds the IP header. Linux requires `CAP_NET_RAW`,
+and Winsock requires administrator privileges and a raw-capable provider.
+See the [isolated Linux fixture](itest/README.md#raw-ip).
+
 ## Common I/O object model
 
 Zi provides the foundational I/O framework. Protocol implementations built on

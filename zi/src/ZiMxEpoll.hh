@@ -112,6 +112,8 @@ private:
 
   void udp(ZiConnectFn, ZiFailFn, ZiIPType::T,
     ZiIP, uint16_t, ZiIP, uint16_t, Zi::IOBufAllocator *, ZiCxnOptions) override;
+  void raw(ZiConnectFn, ZiFailFn, ZiIPType::T, uint8_t,
+    ZiIP, ZiIP, Zi::IOBufAllocator *, ZiCxnOptions) override;
   void connect(ZiConnectFn, ZiFailFn, ZiIPType::T,
     ZiIP, uint16_t, ZiIP, uint16_t, Zi::IOBufAllocator *, ZiCxnOptions) override;
   void listen(ZiListenFn, ZiFailFn, ZiConnectFn,
@@ -139,6 +141,9 @@ private:
   void connectDel(Socket);
   bool epollRecv(ZiConnection *, int, uint32_t);
   bool pumpRx(ZiConnection *);
+  void datagram(
+    ZiConnectFn, ZiFailFn, ZiIPType::T, uint8_t rawProtocol,
+    ZiSockAddr local, ZiSockAddr remote, Zi::IOBufAllocator *, ZiCxnOptions);
   void disconnectRx(ZiConnection *, bool);
   void closeRx(ZiConnection *, bool);
   void finishStop();

@@ -27,6 +27,11 @@ static unsigned udpKey(ZiIPType::T family, uint16_t port)
   return (unsigned(family)<<16) | port;
 }
 
+static unsigned rawKey(ZiIPType::T family, uint8_t protocol)
+{
+  return (1U<<24) | udpKey(family, protocol);
+}
+
 IPPath MxPlugin::multicastPath(ZiIP local, ZiIP group, const ZiCxnOptions &options) const
 {
   if (options.multicast() && !options.mif().wildcard()) local = options.mif();
@@ -34,17 +39,7 @@ IPPath MxPlugin::multicastPath(ZiIP local, ZiIP group, const ZiCxnOptions &optio
 
   IPPath path{.local = local, .remote = group, .mtu = m_mtu};
   memcpy(path.localMAC, m_xdp->mac().data(), sizeof(path.localMAC));
-  if (group.v6()) {
-    path.remoteMAC[0] = path.remoteMAC[1] = 0x33;
-    memcpy(path.remoteMAC + 2, group.in6Addr().s6_addr + 12, 4);
-  } else {
-    uint32_t ip = ZuBE(group.inAddr().s_addr);
-    path.remoteMAC[0] = 0x01;
-    path.remoteMAC[2] = 0x5e;
-    path.remoteMAC[3] = (ip >> 16) & 0x7f;
-    path.remoteMAC[4] = uint8_t(ip >> 8);
-    path.remoteMAC[5] = uint8_t(ip);
-  }
+  multicastMAC(group, path.remoteMAC);
   return path;
 }
 
@@ -55,22 +50,24 @@ static ZeException membershipError(int error)
   }));
 }
 
-MxPlugin::UdpCxn::UdpCxn(MxPlugin *owner, const ZiCxnInfo &info, IPPath path) :
+MxPlugin::DatagramCxn::DatagramCxn(MxPlugin *owner, const ZiCxnInfo &info, IPPath path) :
   m_owner{owner}, m_info{info}
 {
-  portKey = udpKey(info.local.ip().type(), info.local.port());
+  auto family = info.local.ip().type();
+  bindKey = info.type == ZiCxnType::Raw ?
+    rawKey(family, info.ipProtocol) : udpKey(family, info.local.port());
   if (path.remote && !path.remote.multicast()) {
     m_paths[0] = ZuMv(path);
     m_pathCount = m_nextPath = 1;
   }
 }
 
-MxPlugin::UdpCxn::~UdpCxn()
+MxPlugin::DatagramCxn::~DatagramCxn()
 {
   if (m_membershipFD >= 0) ::close(m_membershipFD);
 }
 
-ZuUnion<void, ZeException> MxPlugin::UdpCxn::join()
+ZuUnion<void, ZeException> MxPlugin::DatagramCxn::join()
 {
   if (!m_info.options.multicast() || !m_info.options.mreqs().length()) return {};
   auto v6 = m_info.local.ip().v6();
@@ -94,11 +91,11 @@ ZuUnion<void, ZeException> MxPlugin::UdpCxn::join()
   return {};
 }
 
-bool MxPlugin::UdpCxn::accepts(ZiIP local, const ZiSockAddr &peer) const
+bool MxPlugin::DatagramCxn::accepts(ZiIP local, const ZiSockAddr &peer) const
 {
   if (retiring || !mxCxn || !mxCxn->rxUp() ||
       (!m_info.local.ip().wildcard() && m_info.local.ip() != local) ||
-      (m_info.remote && m_info.remote != peer)) return false;
+      (m_info.type == ZiCxnType::UDP && m_info.remote && m_info.remote != peer)) return false;
   if (!local.multicast()) return true;
   if (!m_info.options.multicast()) return false;
   for (const auto &membership : m_info.options.mreqs())
@@ -106,7 +103,7 @@ bool MxPlugin::UdpCxn::accepts(ZiIP local, const ZiSockAddr &peer) const
   return false;
 }
 
-ZiIOBuf *MxPlugin::UdpCxn::rxBuf() const
+ZiIOBuf *MxPlugin::DatagramCxn::rxBuf() const
 {
   auto cxn = mxCxn;
   if (!cxn || !cxn->rxUp()) return nullptr;
@@ -117,9 +114,9 @@ ZiIOBuf *MxPlugin::UdpCxn::rxBuf() const
   return stub;
 }
 
-bool MxPlugin::UdpCxn::receive(
-  uint8_t *frame, unsigned offset, unsigned length, const ZiSockAddr &peer,
-  uint8_t tos, ZiRxBurst *burst)
+bool MxPlugin::DatagramCxn::receive(
+  uint8_t *frame, unsigned offset, unsigned length,
+  const ZiSockAddr &src, const ZiSockAddr &dst, uint8_t tos, ZiRxBurst *burst)
 {
   auto cxn = mxCxn;
   if (burst) burst->boundary(cxn);
@@ -131,11 +128,14 @@ bool MxPlugin::UdpCxn::receive(
   stub->size = offset + length;
   stub->skip = offset;
   stub->length = length;
-  io.addr = peer;
+  io.src = src;
+  io.dst = dst;
+  io.ifIndex = m_owner->m_xdp->ifindex();
   io.tos = tos;
   io.flags = 0;
   io.burst = burst;
-  while (!io.completed() && !io()) { }
+  if (m_info.type == ZiCxnType::Raw) io();
+  else while (!io.completed() && !io()) { }
   io.burst = nullptr;
   if (io.completed()) {
     if (burst) burst->flush();
@@ -149,12 +149,12 @@ bool MxPlugin::UdpCxn::receive(
   return true;
 }
 
-ZiSockAddr MxPlugin::UdpCxn::destination(const ZiTxContext &io) const
+ZiSockAddr MxPlugin::DatagramCxn::destination(const ZiTxContext &io) const
 {
   return io.addr ? io.addr : m_info.remote;
 }
 
-void MxPlugin::UdpCxn::send(ZiConnection *cxn)
+void MxPlugin::DatagramCxn::send(ZiConnection *cxn)
 {
   if (cxn->txContext().closed()) { cxn->close(); return; }
   if (sendingTx()) return;
@@ -162,7 +162,7 @@ void MxPlugin::UdpCxn::send(ZiConnection *cxn)
   sendNext(cxn);
 }
 
-const IPPath *MxPlugin::UdpCxn::findPath(const ZiIP &peer, uint64_t generation)
+const IPPath *MxPlugin::DatagramCxn::findPath(const ZiIP &peer, uint64_t generation)
 {
   if (m_generation != generation) {
     m_generation = generation;
@@ -179,21 +179,24 @@ const IPPath *MxPlugin::UdpCxn::findPath(const ZiIP &peer, uint64_t generation)
   return nullptr;
 }
 
-void MxPlugin::UdpCxn::sendNext(ZiConnection *cxn)
+void MxPlugin::DatagramCxn::sendNext(ZiConnection *cxn)
 {
   auto &io = cxn->txContext();
   while (cxn->txUp() && !io.completed()) {
     auto dest = destination(io);
-    if (!dest || !dest.port() || dest.ip().wildcard() ||
+    if (!dest || (m_info.type == ZiCxnType::Raw ? dest.port() : !dest.port()) ||
+	dest.ip().wildcard() ||
 	dest.ip().type() != m_info.local.ip().type()) {
       sent(cxn, -1);
       continue;
     }
     if (dest.ip().multicast()) {
       auto path = m_owner->multicastPath(m_info.local.ip(), dest.ip(), m_info.options);
-      if (!path.local) sent(cxn, -1);
-      else if (!sendPath(cxn, dest, path)) return;
-      continue;
+      if (path.local) {
+	if (!sendPath(cxn, dest, path)) return;
+	continue;
+      }
+      if (m_info.type == ZiCxnType::UDP) { sent(cxn, -1); continue; }
     }
     auto generation = m_owner->udpRouteGeneration();
     if (auto path = findPath(dest.ip(), generation)) {
@@ -214,7 +217,7 @@ void MxPlugin::UdpCxn::sendNext(ZiConnection *cxn)
   m_sending = false;
 }
 
-void MxPlugin::UdpCxn::routed(
+void MxPlugin::DatagramCxn::routed(
   ZiConnection *cxn, ZiIOBuf *head, const ZiSockAddr &dest, uint64_t generation,
   ZuUnion<IPPath, ZeException> route)
 {
@@ -237,7 +240,8 @@ void MxPlugin::UdpCxn::routed(
 }
 
 // Return false while the current head owns a future wakeup.
-bool MxPlugin::UdpCxn::sendPath(ZiConnection *cxn, const ZiSockAddr &dest, const IPPath &path)
+bool MxPlugin::DatagramCxn::sendPath(
+  ZiConnection *cxn, const ZiSockAddr &dest, const IPPath &path)
 {
   auto &io = cxn->txContext();
   int result = submit(io, dest, path);
@@ -252,7 +256,7 @@ bool MxPlugin::UdpCxn::sendPath(ZiConnection *cxn, const ZiSockAddr &dest, const
   return true;
 }
 
-void MxPlugin::UdpCxn::backoff(ZuTime deadline)
+void MxPlugin::DatagramCxn::backoff(ZuTime deadline)
 {
   m_owner->mx()->add(&m_retryTimer, deadline, ZmScheduler::Update,
     [this, deadline](auto &&arm) {
@@ -265,50 +269,63 @@ void MxPlugin::UdpCxn::backoff(ZuTime deadline)
     }, m_owner->txThread());
 }
 
-bool MxPlugin::UdpCxn::cancelRetry()
+bool MxPlugin::DatagramCxn::cancelRetry()
 {
   return m_owner->mx()->del(&m_retryTimer);
 }
 
-void MxPlugin::UdpCxn::retryTx()
+void MxPlugin::DatagramCxn::retryTx()
 {
   if (parkedTx()) resumeTx(m_owner->m_xdp->ready() ? Zi::OK : Zi::IOError);
 }
 
-void MxPlugin::UdpCxn::resumeTx(int result)
+void MxPlugin::DatagramCxn::resumeTx(int result)
 {
   if (!m_parked) return;
   auto cxn = mxCxn;
   if (!cxn || !cxn->txUp() || cxn->plugin() != this) return;
   auto &io = cxn->txContext();
   if (io.closed()) { cxn->close(); return; }
-  if (io.buf.ptr() != m_parked) m_parked = nullptr;
+  if (io.buf.ptr() != m_parked) {
+    m_parked = nullptr;
+    m_txCopy = nullptr;
+  }
   else if (result == Zi::IOError) sent(cxn, result);
   sendNext(cxn);
 }
 
-void MxPlugin::UdpCxn::cancelTx()
+void MxPlugin::DatagramCxn::cancelTx()
 {
   m_owner->cancelTxWait(this);
   cancelRetry();
+  m_txCopy = nullptr;
   m_parked = nullptr;
 }
 
-int MxPlugin::UdpCxn::submit(
+int MxPlugin::DatagramCxn::submit(
   const ZiTxContext &io, const ZiSockAddr &dest, const IPPath &path)
 {
-  // UDP is atomic: a nonzero cursor has no separate network-header reserve.
-  // Reject it before framing so refusal preserves the complete producer view.
-  if (!io.buf || io.offset || io.buf->skip > io.buf->size ||
-      io.buf->length > io.buf->size - io.buf->skip) return -1;
+  bool raw = m_info.type == ZiCxnType::Raw;
+  if (!io.buf || (!raw && io.offset) || io.offset > io.buf->length ||
+      io.buf->skip > io.buf->size || io.buf->length > io.buf->size - io.buf->skip) return -1;
   auto buf = io.buf.ptr();
   auto allocator = buf->allocator();
+  auto type = raw ? Zi::IOBufType::TxRaw : Zi::IOBufType::TxUDP;
   if (!buf->registered() || buf->builtin() || !buf->data_() ||
-      allocator->mx != m_owner->mx() || allocator->type != Zi::IOBufType::TxUDP ||
-      !allocator->pool || allocator->pool->type != Zi::IOBufType::TxUDP)
+      allocator->mx != m_owner->mx() || allocator->type != type ||
+      !allocator->pool || allocator->pool->type != type)
     return -1;
-  unsigned length = buf->length;
-  unsigned head = udpHead(dest.ip().type());
+  unsigned length = buf->length - io.offset;
+  if (io.offset) {
+    // Prepending in the caller's slot would overwrite its retained prefix.
+    if (!m_txCopy) {
+      m_txCopy = allocator->allocBuf(buf->owner, length);
+      if (!m_txCopy) return -1;
+      if (length) memcpy(m_txCopy->data(), buf->data() + io.offset, length);
+    }
+    buf = m_txCopy.ptr();
+  }
+  unsigned head = raw ? ipHead(dest.ip().type()) : udpHead(dest.ip().type());
   unsigned offset = buf->skip;
   if (!head || offset < head) return -1;
   auto frame = buf->data_() + offset - head;
@@ -322,11 +339,12 @@ int MxPlugin::UdpCxn::submit(
   // Header framing uses provider headroom. Zi still owns the unchanged producer
   // descriptor and caller lease; the backend acquires its independent lease.
   bool multicast = dest.ip().multicast();
-  uint8_t hops = multicast ? (m_info.options.ttl() ? uint8_t(m_info.options.ttl()) : 1) : 64;
+  uint8_t hops = m_info.options.ttl() && (raw || multicast) ?
+    uint8_t(m_info.options.ttl()) : multicast ? 1 : 64;
   uint8_t tos = io.tos.is<uint8_t>() ? io.tos.p<uint8_t>() : 0;
-  bool offload = m_owner->m_udpChksumOffload;
-  unsigned wire = writeUDP(frame, capacity, path,
-    m_info.local.port(), dest.port(), length, tos, hops, offload);
+  bool offload = !raw && m_owner->m_udpChksumOffload;
+  unsigned wire = raw ? writeIP(frame, capacity, path, m_info.ipProtocol, length, tos, hops) :
+    writeUDP(frame, capacity, path, m_info.local.port(), dest.port(), length, tos, hops, offload);
   if (!wire) return -1;
   uint8_t *loop = nullptr;
   if (multicast && (!m_info.options.multicast() || m_info.options.loopBack()) &&
@@ -342,19 +360,22 @@ int MxPlugin::UdpCxn::submit(
   if (result == Zi::OK) m_owner->submittedPackets(1);
   if (loop) {
     if (result == Zi::OK)
-      m_owner->rxRun([owner = m_owner, loop, wire] {
+      m_owner->rxRun([owner = m_owner, loop, wire, raw] {
 	IPView ip;
-	if (owner->ready() && readIP({loop, wire}, ip))
-	  owner->receivedUDP(loop, wire, ip, nullptr);
-	else owner->m_ingress->free(loop);
+	if (owner->ready() && readIP({loop, wire}, ip)) {
+	  if (!raw) { owner->receivedUDP(loop, wire, ip, nullptr); return; }
+	  if (owner->receivedRaw(loop, ip, nullptr)) return;
+	}
+	owner->m_ingress->free(loop);
       });
     else m_owner->m_ingress->free(loop);
   }
   return result == Zi::OK ? int(length) : int(result);
 }
 
-void MxPlugin::UdpCxn::sent(ZiConnection *cxn, int length)
+void MxPlugin::DatagramCxn::sent(ZiConnection *cxn, int length)
 {
+  m_txCopy = nullptr;
   m_parked = nullptr;
   auto &io = cxn->txContext();
   auto original = io.buf;
@@ -371,20 +392,20 @@ void MxPlugin::UdpCxn::sent(ZiConnection *cxn, int length)
   else if (!io.completed() && io.buf == original.ptr()) io.complete();
 }
 
-void MxPlugin::UdpCxn::close(bool peer)
+void MxPlugin::DatagramCxn::close(bool peer)
 {
   if (retiring) return;
-  m_owner->unbindUDP(this);
+  m_owner->unbindDatagram(this);
   if (m_membershipFD >= 0) {
     ::close(m_membershipFD);
     m_membershipFD = -1;
   }
   if (mxCxn) mxCxn->rxUp() = 0;
   m_owner->closingCxn(*this);
-  m_owner->retireUDP(this, peer);
+  m_owner->retireDatagram(this, peer);
 }
 
-void MxPlugin::UdpCxn::releaseCxnRx()
+void MxPlugin::DatagramCxn::releaseCxnRx()
 {
   m_owner->releaseCxn(*this);
   m_owner->cxnRetired();
@@ -476,9 +497,9 @@ void MxPlugin::udp(
   } else if (!local) local = udpWildcard(family);
 
   auto available = [this, family, &local, &options](uint16_t port) {
-    auto i = m_udpBindings.citer(udpKey(family, port));
+    auto i = m_datagramBindings.citer(udpKey(family, port));
     while (auto node = i()) {
-      auto &info = static_cast<UdpCxn *>(node)->info();
+      auto &info = static_cast<DatagramCxn *>(node)->info();
       auto ip = info.local.ip();
       if ((local == ip || local.wildcard() || ip.wildcard()) &&
 	  !(options.multicast() && info.options.multicast())) return false;
@@ -499,7 +520,31 @@ void MxPlugin::udp(
   ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(), .options = ZuMv(options),
     .local = ZiSockAddr{local, localPort}, .remote = remote ? ZiSockAddr{remote, remotePort} :
       ZiSockAddr{}, .mps = mps, .rxAllocator = allocator};
-  ZmRef<UdpCxn> endpoint = new UdpCxn{this, info, ZuMv(path)};
+  openDatagram(ZuMv(connected), ZuMv(fail), ZuMv(info), ZuMv(path));
+}
+
+void MxPlugin::raw(
+  ZiConnectFn connected, ZiFailFn fail, ZiIPType::T family, uint8_t protocol,
+  ZiIP local, ZiIP remote, Zi::IOBufAllocator *allocator, ZiCxnOptions options)
+{
+  ZmAssert_(rxInvoked());
+  if (!ready() || !connected || allocator->pool != m_ingress.ptr() ||
+      options.ttl() > 255 || (remote && remote.wildcard()) ||
+      (options.mifIndex() && options.mifIndex() != m_params.routingIfindex)) {
+    if (fail) fail(false);
+    return;
+  }
+  if (!local) local = udpWildcard(family);
+  ZiCxnInfo info{
+    .type = ZiCxnType::Raw, .socket = Zi::nullSocket(), .options = ZuMv(options),
+    .local = {local, 0}, .remote = {remote, 0}, .mps = m_mtu - (ipHead(family) - 14),
+    .rxAllocator = allocator, .ipType = family, .ipProtocol = protocol};
+  openDatagram(ZuMv(connected), ZuMv(fail), ZuMv(info), {});
+}
+
+void MxPlugin::openDatagram(ZiConnectFn connected, ZiFailFn fail, ZiCxnInfo info, IPPath path)
+{
+  ZmRef<DatagramCxn> endpoint = new DatagramCxn{this, info, ZuMv(path)};
   auto joined = endpoint->join();
   if (joined.is<ZeException>()) {
     reportError(ZuMv(joined.p<ZeException>()));
@@ -507,7 +552,23 @@ void MxPlugin::udp(
     return;
   }
   if (!reserveCxn()) { if (fail) fail(false); return; }
-  if (!publishUDP(endpoint, connected, ZuMv(info))) endpoint->close(false);
+  if (!publishDatagram(endpoint, connected, ZuMv(info))) endpoint->close(false);
+}
+
+bool MxPlugin::receivedRaw(uint8_t *frame, const IPView &ip, ZiRxBurst *burst)
+{
+  ZiSockAddr src{ip.remote, 0};
+  ZmRef<DatagramCxn> match;
+  {
+    auto i = m_datagramBindings.citer(rawKey(ip.local.type(), uint8_t(ip.protocol)));
+    while (auto node = i()) {
+      auto endpoint = static_cast<DatagramCxn *>(node);
+      if (!endpoint->accepts(ip.local, src) || !endpoint->rxBuf()) continue;
+      match = endpoint;
+      if (!endpoint->info().local.ip().wildcard()) break;
+    }
+  }
+  return match && match->receive(frame, 14, ip.ipLength, src, {ip.local, 0}, ip.tos, burst);
 }
 
 void MxPlugin::receivedUDP(uint8_t *frame, unsigned length, const IPView &ip, ZiRxBurst *burst)
@@ -520,27 +581,28 @@ void MxPlugin::receivedUDP(uint8_t *frame, unsigned length, const IPView &ip, Zi
 #endif
   if (readUDP(ip, udp, validate)) {
     ZiSockAddr peer{ip.remote, udp.srcPort};
+    ZiSockAddr dst{ip.local, udp.dstPort};
     auto offset = unsigned(udp.payload.data() - frame);
     auto key = udpKey(ip.local.type(), udp.dstPort);
     if (!ip.local.multicast()) {
-      ZmRef<UdpCxn> match;
+      ZmRef<DatagramCxn> match;
       {
-	auto i = m_udpBindings.citer(key);
+	auto i = m_datagramBindings.citer(key);
 	while (auto node = i()) {
-	  auto endpoint = static_cast<UdpCxn *>(node);
+	  auto endpoint = static_cast<DatagramCxn *>(node);
 	  if (!endpoint->accepts(ip.local, peer)) continue;
 	  if (!match || endpoint->info().local.ip() == ip.local) match = endpoint;
 	  if (endpoint->info().local.ip() == ip.local && endpoint->info().remote) break;
 	}
       }
       if (match &&
-          match->receive(frame, offset, udp.payload.length(), peer, ip.tos, burst)) return;
+          match->receive(frame, offset, udp.payload.length(), peer, dst, ip.tos, burst)) return;
     } else {
-      ZuArray<ZmRef<UdpCxn>, ZutcpUDPMcastMatchMax> matches;
+      ZuArray<ZmRef<DatagramCxn>, ZutcpUDPMcastMatchMax> matches;
       {
-	auto i = m_udpBindings.citer(key);
+	auto i = m_datagramBindings.citer(key);
 	while (auto node = i()) {
-	  auto endpoint = static_cast<UdpCxn *>(node);
+	  auto endpoint = static_cast<DatagramCxn *>(node);
 	  if (!endpoint->accepts(ip.local, peer)) continue;
 	  new (matches.push()) ZmRef{endpoint};
 	  if (matches.length() == matches.N) break;
@@ -549,11 +611,13 @@ void MxPlugin::receivedUDP(uint8_t *frame, unsigned length, const IPView &ip, Zi
       for (unsigned j = 0, n = matches.length(); j < n; ++j) {
 	auto endpoint = matches[j].ptr();
 	if (j + 1 == n) {
-	  if (endpoint->receive(frame, offset, udp.payload.length(), peer, ip.tos, burst)) return;
+	  if (endpoint->receive(
+		frame, offset, udp.payload.length(), peer, dst, ip.tos, burst)) return;
 	} else if (endpoint->rxBuf()) {
 	  if (auto copy = m_ingress->alloc()) {
 	    memcpy(copy, frame, length);
-	    if (!endpoint->receive(copy, offset, udp.payload.length(), peer, ip.tos, burst))
+	    if (!endpoint->receive(
+		  copy, offset, udp.payload.length(), peer, dst, ip.tos, burst))
 	      m_ingress->free(copy);
 	  }
 	}
@@ -567,15 +631,15 @@ void MxPlugin::receivedUDP(uint8_t *frame, unsigned length, const IPView &ip, Zi
   else m_ingress->free(frame);
 }
 
-void MxPlugin::sendUDP(ZiConnection *cxn)
+void MxPlugin::sendDatagram(ZiConnection *cxn)
 {
-  static_cast<UdpCxn *>(cxn->plugin())->send(cxn);
+  static_cast<DatagramCxn *>(cxn->plugin())->send(cxn);
 }
 
-void MxPlugin::closeUDP(ZiConnection *cxn, bool peer)
+void MxPlugin::closeDatagram(ZiConnection *cxn, bool peer)
 {
   if (!cxn->txUp()) return;
-  ZmRef<UdpCxn> endpoint = static_cast<UdpCxn *>(cxn->plugin());
+  ZmRef<DatagramCxn> endpoint = static_cast<DatagramCxn *>(cxn->plugin());
   if (endpoint) endpoint->cancelTx();
   cxn->txUp() = 0;
   cxn->txContext().complete();

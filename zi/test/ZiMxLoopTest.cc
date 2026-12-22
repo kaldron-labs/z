@@ -594,7 +594,9 @@ bool UdpTOSCxn::sendDone_(ZiTxContext &io)
 bool UdpTOSCxn::recv_(ZiRxContext &io)
 {
   bool payloadOK = io.buf->length == sizeof(Msg) &&
-    !::memcmp(io.buf->data(), Msg, sizeof(Msg));
+    !::memcmp(io.buf->data(), Msg, sizeof(Msg)) &&
+    io.src.port() && io.dst.port() == info().local.port() && io.src.port() != io.dst.port() &&
+    (io.dst.ip().loopback() || io.dst.ip().mappedV4());
   m_owner->recvTOS(io.tos, payloadOK);
   io.disconnect();
   return true;
@@ -903,7 +905,7 @@ static void testEndpointRxAllocators()
     {&check, ZmFnPtr<&EndpointRxCheck::fail>{}},
     loopback, 0, {}, 0, check.rx[UDP], ZiCxnOptions{}.udp(true));
   auto deadline = Zm::now(5);
-  for (unsigned i = 0; i < N + 1; ++i) {
+  for (unsigned i = 0; i < UDP + 2; ++i) {
     bool done = check.done.timedwait(deadline) == 0;
     ZuCheck(done);
     if (!done) break;

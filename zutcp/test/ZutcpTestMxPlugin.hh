@@ -246,7 +246,7 @@ public:
   using Zutcp::MxPlugin::final;
 
   static void udpSend(Zutcp::MxPlugin &instance, ZiConnection *cxn, Zutcp::IPPath path) {
-    Zutcp::MxPlugin::UdpCxn endpoint{&instance, cxn->info(), ZuMv(path)};
+    Zutcp::MxPlugin::DatagramCxn endpoint{&instance, cxn->info(), ZuMv(path)};
     endpoint.send(cxn);
     ZmAssert_(!endpoint.sendingTx()); // the copy-volume fixture completes synchronously
   }
@@ -254,10 +254,10 @@ public:
     Zutcp::MxPlugin &instance, ZiConnectFn connected,
     ZiCxnInfo info, Zutcp::IPPath path) {
     ZmAssert_(instance.rxInvoked());
-    ZmRef<Zutcp::MxPlugin::UdpCxn> endpoint =
-      new Zutcp::MxPlugin::UdpCxn{&instance, info, ZuMv(path)};
+    ZmRef<Zutcp::MxPlugin::DatagramCxn> endpoint =
+      new Zutcp::MxPlugin::DatagramCxn{&instance, info, ZuMv(path)};
     if (!instance.reserveCxn()) return false;
-    if (instance.publishUDP(endpoint, connected, ZuMv(info))) return true;
+    if (instance.publishDatagram(endpoint, connected, ZuMv(info))) return true;
     endpoint->close(false);
     return false;
   }
@@ -269,17 +269,17 @@ public:
   }
   static bool expireUDP(Zutcp::MxPlugin &instance, ZiConnection *cxn) {
     ZmAssert_(instance.txInvoked());
-    auto ep = static_cast<Zutcp::MxPlugin::UdpCxn *>(cxn->plugin());
+    auto ep = static_cast<Zutcp::MxPlugin::DatagramCxn *>(cxn->plugin());
     if (!ep || !ep->cancelRetry()) return false;
     ep->retryTx();
     return true;
   }
   static void closeUDPRx(ZiConnection *cxn) {
-    auto endpoint = static_cast<Zutcp::MxPlugin::UdpCxn *>(cxn->plugin());
+    auto endpoint = static_cast<Zutcp::MxPlugin::DatagramCxn *>(cxn->plugin());
     endpoint->close(false);
   }
   static ZmFn<bool()> postUDPRetry(ZiConnection *cxn) {
-    auto endpoint = static_cast<Zutcp::MxPlugin::UdpCxn *>(cxn->plugin());
+    auto endpoint = static_cast<Zutcp::MxPlugin::DatagramCxn *>(cxn->plugin());
     if (!endpoint || !endpoint->parkedTx()) return {};
     endpoint->backoff(Zm::now());
     return [endpoint = ZmRef{endpoint}] {

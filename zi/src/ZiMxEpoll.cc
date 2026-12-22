@@ -115,24 +115,63 @@ static bool recvTOS(Zi::Socket s, ZiIPType::T type)
   }
 }
 
-static ZiTOS getTOS(const struct msghdr &msg)
+static bool recvPktInfo(Zi::Socket s, ZiIPType::T type, bool raw)
+{
+  int enabled = 1;
+  if (type == ZiIPType::V4)
+    return setsockopt(s, IPPROTO_IP, IP_PKTINFO, &enabled, sizeof(enabled)) == 0;
+  if (setsockopt(s, IPPROTO_IPV6, IPV6_RECVPKTINFO, &enabled, sizeof(enabled)) < 0)
+    return false;
+  if (raw)
+    return setsockopt(s, IPPROTO_IPV6, IPV6_RECVHOPLIMIT, &enabled, sizeof(enabled)) == 0;
+  // A dual-stack UDP socket can also receive IPv4 packet information.
+  return setsockopt(s, IPPROTO_IP, IP_PKTINFO, &enabled, sizeof(enabled)) == 0;
+}
+
+static void rxAncillary(ZiRxContext &io, const msghdr &msg, uint16_t port, int &hops)
 {
   for (auto cmsg = CMSG_FIRSTHDR(&msg); cmsg;
-      cmsg = CMSG_NXTHDR(const_cast<struct msghdr *>(&msg), cmsg)) {
-    if (cmsg->cmsg_level == IPPROTO_IP && cmsg->cmsg_type == IP_TOS) {
-      if (cmsg->cmsg_len >= CMSG_LEN(sizeof(int)))
-	return ZiTOS(uint8_t(*reinterpret_cast<int *>(CMSG_DATA(cmsg))));
-      if (cmsg->cmsg_len >= CMSG_LEN(sizeof(uint8_t)))
-	return ZiTOS(*CMSG_DATA(cmsg));
+      cmsg = CMSG_NXTHDR(const_cast<msghdr *>(&msg), cmsg)) {
+    auto data = CMSG_DATA(cmsg);
+    auto length = cmsg->cmsg_len;
+    switch (cmsg->cmsg_level) {
+      case IPPROTO_IP:
+	switch (cmsg->cmsg_type) {
+	  case IP_TOS:
+	    if (length >= CMSG_LEN(sizeof(int)))
+	      io.tos = uint8_t(*reinterpret_cast<int *>(data));
+	    else if (length >= CMSG_LEN(sizeof(uint8_t)))
+	      io.tos = *data;
+	    break;
+	  case IP_PKTINFO:
+	    if (length >= CMSG_LEN(sizeof(in_pktinfo))) {
+	      const auto &info = *reinterpret_cast<in_pktinfo *>(data);
+	      io.dst.init(ZiIP{info.ipi_addr}, port);
+	      io.ifIndex = info.ipi_ifindex;
+	    }
+	    break;
+	}
+	break;
+      case IPPROTO_IPV6:
+	switch (cmsg->cmsg_type) {
+	  case IPV6_TCLASS:
+	    if (length >= CMSG_LEN(sizeof(int)))
+	      io.tos = uint8_t(*reinterpret_cast<int *>(data));
+	    break;
+	  case IPV6_HOPLIMIT:
+	    if (length >= CMSG_LEN(sizeof(int))) hops = *reinterpret_cast<int *>(data);
+	    break;
+	  case IPV6_PKTINFO:
+	    if (length >= CMSG_LEN(sizeof(in6_pktinfo))) {
+	      const auto &info = *reinterpret_cast<in6_pktinfo *>(data);
+	      io.dst.init(ZiIP{info.ipi6_addr}, port);
+	      io.ifIndex = info.ipi6_ifindex;
+	    }
+	    break;
+	}
+	break;
     }
-#ifdef IPV6_TCLASS
-    if (cmsg->cmsg_level == IPPROTO_IPV6 &&
-	cmsg->cmsg_type == IPV6_TCLASS &&
-	cmsg->cmsg_len >= CMSG_LEN(sizeof(int)))
-      return ZiTOS(uint8_t(*reinterpret_cast<int *>(CMSG_DATA(cmsg))));
-#endif
   }
-  return {};
 }
 
 static void putTOS(struct msghdr &msg, void *control, unsigned controlLen, ZiTOS tos,
@@ -265,9 +304,31 @@ void ZiMxEpoll::udp(ZiConnectFn fn, ZiFailFn failFn,
   ZiIP remoteIP, uint16_t remotePort,
   Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
 {
-  Socket s;
+  if (!localIP) localIP = ZiMultiplex::wildcard(ipType);
+  datagram(ZuMv(fn), ZuMv(failFn), ipType, 0,
+    {localIP, localPort}, {remoteIP, remotePort}, rxAllocator, ZuMv(options));
+}
 
-  s = (Socket)::socket(family(ipType), SOCK_DGRAM, IPPROTO_UDP);
+void ZiMxEpoll::raw(
+  ZiConnectFn fn, ZiFailFn failFn, ZiIPType::T ipType, uint8_t protocol,
+  ZiIP localIP, ZiIP remoteIP, Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
+{
+  if (protocol == IPPROTO_RAW) {
+    Error("raw", Zi::IOError, ZeError(ZiEOPNOTSUPP));
+    failFn(false);
+    return;
+  }
+  datagram(ZuMv(fn), ZuMv(failFn), ipType, protocol,
+    {localIP, 0}, {remoteIP, 0}, rxAllocator, ZuMv(options));
+}
+
+void ZiMxEpoll::datagram(
+  ZiConnectFn fn, ZiFailFn failFn, ZiIPType::T ipType, uint8_t rawProtocol,
+  ZiSockAddr local, ZiSockAddr remote, Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
+{
+  auto s = ::socket(family(ipType),
+    (rawProtocol ? SOCK_RAW : SOCK_DGRAM) | SOCK_NONBLOCK | SOCK_CLOEXEC,
+    rawProtocol ? int(rawProtocol) : int(IPPROTO_UDP));
   if (s < 0) {
     Error("socket", Zi::IOError, ZeLastSockError);
     failFn(false); // FD exhaustion is generally not transient
@@ -286,9 +347,7 @@ void ZiMxEpoll::udp(ZiConnectFn fn, ZiFailFn failFn,
     }
   }
 
-  if (!!localIP || localPort) {
-    if (!localIP) localIP = ZiMultiplex::wildcard(ipType);
-    ZiSockAddr local(localIP, localPort);
+  if (local) {
     if (::bind(s, local.sa(), local.len()) < 0) {
       ZeError e{errno};
       ::close(s);
@@ -298,8 +357,7 @@ void ZiMxEpoll::udp(ZiConnectFn fn, ZiFailFn failFn,
     }
   }
 
-  if (!!remoteIP) {
-    ZiSockAddr remote(remoteIP, remotePort);
+  if (!rawProtocol && remote) {
     if (::connect(s, remote.sa(), remote.len()) < 0) {
       ZeError e{errno};
       ::close(s);
@@ -309,15 +367,53 @@ void ZiMxEpoll::udp(ZiConnectFn fn, ZiFailFn failFn,
     }
   }
 
+  if (!rawProtocol) {
+    socklen_t length = local.len();
+    if (getsockname(s, local.sa(), &length)) {
+      auto e = ZeLastSockError;
+      ::close(s);
+      Error("getsockname", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+    local.sync();
+  }
+
   if (!recvTOS(s, ipType))
     Warning("setsockopt(RECVTOS)", Zi::IOError, ZeLastSockError);
+
+  if (!recvPktInfo(s, ipType, rawProtocol)) {
+    auto e = ZeLastSockError;
+    if (rawProtocol) {
+      ::close(s);
+      Error("setsockopt(PKTINFO/HOPLIMIT)", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+    Warning("setsockopt(PKTINFO)", Zi::IOError, e);
+  }
+
+  if (rawProtocol && options.ttl()) {
+    int hops = options.ttl();
+    bool v6 = ipType == ZiIPType::V6;
+    if (setsockopt(s, v6 ? IPPROTO_IPV6 : IPPROTO_IP,
+	v6 ? IPV6_UNICAST_HOPS : IP_TTL, &hops, sizeof(hops)) < 0) {
+      auto e = ZeLastSockError;
+      ::close(s);
+      Error("setsockopt(unicast hop limit)", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+  }
 
   if (options.multicast()) {
     switch (ipType) {
       case ZiIPType::V4:
-	if (!!options.mif()) {
-	  if (setsockopt(s, IPPROTO_IP, IP_MULTICAST_IF,
-		(const char *)&options.mif().inAddr(), sizeof(struct in_addr)) < 0) {
+	if (options.mif() || options.mifIndex()) {
+	  ip_mreqn req{};
+	  if (options.mif()) req.imr_address = options.mif().inAddr();
+	  req.imr_ifindex = options.mifIndex();
+	  if (setsockopt(s, IPPROTO_IP, IP_MULTICAST_IF, &req, sizeof(req)) < 0) {
 	    ZeError e{errno};
 	    ::close(s);
 	    Error("setsockopt(IP_MULTICAST_IF)", Zi::IOError, e);
@@ -417,21 +513,10 @@ void ZiMxEpoll::udp(ZiConnectFn fn, ZiFailFn failFn,
       }
   }
 
-  if (fcntl(s, F_SETFL, O_NONBLOCK) < 0) {
-    ZeError e{errno};
-    ::close(s);
-    Error("fcntl(F_SETFL, O_NONBLOCK)", Zi::IOError, e);
-    failFn(false);
-    return;
-  }
-
-  ZmRef<ZiConnection> cxn;
-
-  cxn = fn(ZiCxnInfo {
-      ZiCxnType::UDP, s, options,
-      {localIP, localPort}, {remoteIP, remotePort},
-      !!remoteIP ? udpMPS(s, ipType) : ~uint32_t(0), rxAllocator });
-
+  ZmRef<ZiConnection> cxn = fn(ZiCxnInfo{
+    rawProtocol ? ZiCxnType::Raw : ZiCxnType::UDP, s, ZuMv(options),
+    local, remote, !rawProtocol && remote ? udpMPS(s, ipType) : ~uint32_t(0),
+    rxAllocator, ipType, rawProtocol});
   if (!cxn) {
     Zi::closeSocket(s);
     return;
@@ -441,9 +526,10 @@ void ZiMxEpoll::udp(ZiConnectFn fn, ZiFailFn failFn,
 
   connected(cxn);
 
-  ZiDEBUG(mx(), ([socket = s, ip = remoteIP, port = remotePort](auto &s) {
+  ZiDEBUG(mx(), ([socket = s, remote, rawProtocol](auto &s) {
     s << "FD: " << ZuBoxed(socket).fmt<ZuFmt::Right<3>>()
-      << " UDP CONNECTED to " << ip << ':' << port;
+      << (rawProtocol ? " RAW" : " UDP")
+      << " CONNECTED to " << remote.ip() << ':' << remote.port();
   }));
 }
 
@@ -925,6 +1011,10 @@ bool ZiMxEpoll::pumpRx(ZiConnection *cxn)
 
   ZmAssert(cxn->rxContext().buf);
 
+  auto &io = cxn->rxContext();
+  bool raw = cxn->info().type == ZiCxnType::Raw;
+  auto type = cxn->info().ipType;
+  unsigned hdrLen = raw && type == ZiIPType::V6 ? ZiRxContext::IP6HdrLen : 0;
   unsigned len = cxn->rxContext().buf->avail();
   auto buf = cxn->rxContext().buf->end();
 
@@ -932,7 +1022,7 @@ bool ZiMxEpoll::pumpRx(ZiConnection *cxn)
   int n;
 
 #if ZiMultiplex_DEBUG
-  if (ZuUnlikely(!cxn->info().options.udp() && mx()->frag())) {
+  if (ZuUnlikely(!cxn->info().datagram() && mx()->frag())) {
     unsigned l = ((cxn->rxContext().buf->length + 8)>>1) + 1;
     if (len > l) len = l;
   }
@@ -953,28 +1043,44 @@ bool ZiMxEpoll::pumpRx(ZiConnection *cxn)
 #endif
 
 retry:
-  if (cxn->info().options.udp()) {
-    ZiIPType::T type;
-    if (!ZiMultiplex::cxnType(cxn->info().local.ip(), cxn->info().remote.ip(), type))
-      type = ZiIPType::V4;
-    cxn->rxContext().addr.init(type);
-    struct iovec iov;
-    iov.iov_base = buf;
-    iov.iov_len = len;
-    alignas(struct cmsghdr) uint8_t control[CMSG_SPACE(sizeof(int))];
+  if (cxn->info().datagram()) {
+    if (raw && (io.buf->length || len < hdrLen)) {
+      io.complete();
+      epollRecv(cxn, cxn->info().socket, 0);
+      return true;
+    }
+    io.clearDatagram();
+    io.src.init(type);
+    struct iovec iov{buf + hdrLen, len - hdrLen};
+    alignas(cmsghdr) uint8_t control[CMSG_SPACE(sizeof(in6_pktinfo)) +
+      CMSG_SPACE(sizeof(in_pktinfo)) + 3*CMSG_SPACE(sizeof(int))];
     struct msghdr msg;
     memset(&msg, 0, sizeof(msg));
-    msg.msg_name = cxn->rxContext().addr.sa();
-    msg.msg_namelen = cxn->rxContext().addr.len();
+    msg.msg_name = io.src.sa();
+    msg.msg_namelen = io.src.len();
     msg.msg_iov = &iov;
     msg.msg_iovlen = 1;
     msg.msg_control = control;
     msg.msg_controllen = sizeof(control);
     n = ::recvmsg(cxn->info().socket, &msg, 0);
     if (n >= 0) {
-      cxn->rxContext().addr.sync();
-      cxn->rxContext().tos = getTOS(msg);
-      cxn->rxContext().flags = msg.msg_flags;
+      io.src.sync();
+      io.flags = msg.msg_flags;
+      int hops = -1;
+      rxAncillary(io, msg, cxn->info().local.port(), hops);
+      if (raw) {
+	if ((io.flags & (MSG_TRUNC | MSG_CTRUNC)) || !io.src || !io.dst) goto retry;
+	io.buf->synthIP(false);
+	if (hdrLen) {
+	  if (hops < 0) goto retry;
+	  io.buf->skip += hdrLen;
+	  if (!io.synthIP6(cxn->info().ipProtocol, uint8_t(hops), n)) {
+	    io.buf->skip -= hdrLen;
+	    goto retry;
+	  }
+	  n = 0;
+	}
+      }
     }
   } else {
     n = ::recv(
@@ -1001,7 +1107,7 @@ retry:
       return true;
     }
     if (e.errNo() == EINTR) goto retry;
-    if (cxn->info().options.udp() &&
+    if (cxn->info().datagram() &&
 	(e.errNo() == ZiECONNREFUSED || e.errNo() == ZiECONNRESET))
       return true;
     cxn->errorRecv("recv", Zi::IOError, e);
@@ -1020,7 +1126,7 @@ retry:
       << ZtHexDump_(buf.cspan());
   }));
 
-  if (ZuUnlikely(!n && !cxn->info().options.udp())) {
+  if (ZuUnlikely(!n && !cxn->info().datagram())) {
     cxn->rxContext().complete();
     cxn->disconnect(true);
     return false;
@@ -1038,8 +1144,8 @@ retry:
     }
   }
 
-  ZmAssert(cxn->rxContext().buf);
-  if (ZuUnlikely(!cxn->rxContext().buf->avail())) {
+  if (raw && !io.buf) io.buf = cxn->info().rxAllocator->allocBuf(cxn);
+  if (ZuUnlikely(!io.buf || !io.buf->avail())) {
     cxn->rxContext().complete();
     epollRecv(cxn, cxn->info().socket, 0);
     return true;
@@ -1079,16 +1185,23 @@ retry:
       << ZtHexDump_(buf.cspan());
   }));
 
-  if (cxn->info().options.udp()) {
+  if (cxn->info().datagram()) {
     struct iovec iov;
     iov.iov_base = reinterpret_cast<char *>(buf);
     iov.iov_len = len;
     alignas(struct cmsghdr) uint8_t control[CMSG_SPACE(sizeof(int))];
     struct msghdr msg;
     memset(&msg, 0, sizeof(msg));
-    if (!!cxn->txContext().addr) {
-      msg.msg_name = cxn->txContext().addr.sa();
-      msg.msg_namelen = cxn->txContext().addr.len();
+    const auto &info = cxn->info();
+    auto addr = cxn->txContext().addr;
+    if (info.type == ZiCxnType::Raw) {
+      if (!addr) addr = info.remote;
+      if (addr.ip().multicast() && addr.ip().v6() && !addr.sin6().sin6_scope_id)
+	addr.sin6().sin6_scope_id = info.options.mifIndex();
+    }
+    if (addr) {
+      msg.msg_name = addr.sa();
+      msg.msg_namelen = addr.len();
     }
     msg.msg_iov = &iov;
     msg.msg_iovlen = 1;
@@ -1133,6 +1246,10 @@ retry:
     }
     if (e.errNo() == EINTR) goto retry;
     cxn->errorSend("send", Zi::IOError, e);
+    return;
+  }
+  if (ZuUnlikely(cxn->info().type == ZiCxnType::Raw && unsigned(n_) != len)) {
+    cxn->errorSend("send", Zi::IOError, ZeError(EMSGSIZE));
     return;
   }
   n = n_;
@@ -1180,7 +1297,7 @@ void ZiMxEpoll::disconnectRx(ZiConnection *cxn, bool peer)
   cxn->rxContext().complete();
   cxn->rxUp() = 0;
 
-  if (cxn->info().options.udp()) {
+  if (cxn->info().datagram()) {
     retired(cxn, peer);
     return;
   }

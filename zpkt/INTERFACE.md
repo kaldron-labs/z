@@ -101,7 +101,7 @@ or connection teardown.
 Standalone XDP tests may call `xdp->alloc(rxPool, txPools)` directly. Create
 the pools with
 `bufPool(type, count, size, headRoom, tailRoom, align)` over `Rx`, `TxTCP`,
-and `TxUDP`. One common ingress pool supplies receive frames. The intrusive
+`TxUDP`, and `TxRaw`. One common ingress pool supplies receive frames. The intrusive
 Tx list may contain multiple pools per role, each with independent geometry.
 A transport can also supply internal Tx reserves with `reserveTxPools()`
 before backing allocation. XDP retains pool references without changing the
@@ -185,6 +185,10 @@ DPDK reports its enabled settings after configuration fallback. The physical
 mlx backend reports UDP offload when the raw packet QP supports IP checksum
 offload. AF_PACKET, direct Solarflare and software loops report false for UDP.
 All frames use plain `send()`.
+
+`TxRaw` sends use the same submission and return API with transport checksum
+offload disabled even when the wire protocol is TCP or UDP. The caller
+owns the complete frame bytes and supplies any checksums it requires.
 
 When offload is false, supply a completed TCP checksum. When true, TCP frames
 must contain the pseudo-header seed; DPDK derives native header lengths/flags

@@ -547,7 +547,7 @@ bool ZutcpTest::MxPlugin::multicast(
   if (v6) info.options.mreq(ZiMReq{group, 1U});
   else info.options.mreq(ZiMReq{group, ZiIP{in_addr{}}});
   unsigned key = (unsigned(group.type())<<16) | info.local.port();
-  ZtArray<ZmRef<UdpCxn>> endpoints;
+  ZtArray<ZmRef<DatagramCxn>, ZtArrayHeapID<"Zutcp.Test.Datagrams">> endpoints;
   ZtArray<ZmRef<MulticastCxn>> connections;
   unsigned count = mode < 2 ? mode : 2;
   if (mode >= McastAtLimit) count = ZutcpUDPMcastMatchMax + (mode == McastOverLimit);
@@ -557,21 +557,21 @@ bool ZutcpTest::MxPlugin::multicast(
       ZmRef{new MulticastCxn{mx, info}})->ptr(); // @z{suppress: allocation_in_loop}
     cxn->rxUp() = 1;
     auto endpoint = endpoints.push(
-      ZmRef{new UdpCxn{&stack, info, {}}})->ptr(); // @z{suppress: allocation_in_loop}
+      ZmRef{new DatagramCxn{&stack, info, {}}})->ptr(); // @z{suppress: allocation_in_loop}
     if (mode == 4) {
       if (!stack.reserveCxn()) return false;
       ZiConnectFn connected{[cxn](const ZiCxnInfo &) { return cxn; }};
-      if (!stack.Zutcp::MxPlugin::publishUDP(endpoint, connected, info)) return false;
+      if (!stack.Zutcp::MxPlugin::publishDatagram(endpoint, connected, info)) return false;
     } else {
       endpoint->mxCxn = cxn;
-      stack.m_udpBindings.addNode(endpoint);
+      stack.m_datagramBindings.addNode(endpoint);
     }
   }
   ZtArray<MulticastCxn *> order;
   {
-    auto i = stack.m_udpBindings.citer(key);
+    auto i = stack.m_datagramBindings.citer(key);
     while (auto node = i())
-      order.push(static_cast<MulticastCxn *>(static_cast<UdpCxn *>(node)->mxCxn));
+      order.push(static_cast<MulticastCxn *>(static_cast<DatagramCxn *>(node)->mxCxn));
   }
   auto cleanup = [&stack, &endpoints, &connections, mode] {
     for (const auto &cxn : connections) cxn->rxContext().complete();
@@ -580,7 +580,7 @@ bool ZutcpTest::MxPlugin::multicast(
     } else {
       for (const auto &endpoint : endpoints) {
 	endpoint->mxCxn = nullptr;
-	stack.unbindUDP(endpoint);
+	stack.unbindDatagram(endpoint);
       }
     }
   };
@@ -629,7 +629,7 @@ bool ZutcpTest::MxPlugin::multicast(
 	delivered.push(first);
 	io.buf->data()[0] = 'X';
 	++calls;
-	if (mode == 4) static_cast<UdpCxn *>(last->plugin())->close(false);
+	if (mode == 4) static_cast<DatagramCxn *>(last->plugin())->close(false);
 	else arm(last, 1);
 	io.complete();
 	return true;

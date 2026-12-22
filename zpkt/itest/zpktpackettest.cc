@@ -301,7 +301,7 @@ static bool waitWire(int wire, ZuSpan<const Zpkt::TxPacket> expected)
     pollfd event{wire, POLLIN, 0};
     if (poll(&event, 1, 1) <= 0) continue;
     auto n = recv(wire, observed, sizeof(observed), MSG_DONTWAIT);
-    if (n < 14 || observed[12] != 0x88 || observed[13] != 0xb5) continue;
+    if (n < 14 || memcmp(observed + 12, expected[seen].data + 12, 2)) continue;
     const auto &packet = expected[seen++];
     if (n != packet.length || memcmp(observed, packet.data, packet.length)) return false;
   }
@@ -325,12 +325,15 @@ static void testVector()
   ZpktTest::Environment env{Zpkt_XDP_TEST_MODULE};
   ZmRef<Zpkt::Nif> instance;
   auto rx = ZpktTest::pool(Zi::IOBufType::Rx, RxSlots, 1514);
-  auto tx = ZpktTest::pool(Zi::IOBufType::TxTCP, TxCount - 1, 128);
+  auto tx = ZpktTest::pool(Zi::IOBufType::TxTCP, TxCount - 2, 128);
   auto ctl = ZpktTest::pool(Zi::IOBufType::TxUDP, 1, ExactControl);
   ctl->headRoom = ExactControl;
+  auto raw = ZpktTest::pool(Zi::IOBufType::TxRaw, 1, 128);
+  raw->headRoom = 16;
   Zi::IOBufPoolList pools;
   pools.pushNode(tx.ptr());
   pools.pushNode(ctl.ptr());
+  pools.pushNode(raw.ptr());
   ZpktTest::Interface config;
   config.ifindex = unsigned(strtoul(getenv("ZPKT_TEST_IFINDEX"), nullptr, 10));
   config.txSid = Sender;
@@ -345,10 +348,12 @@ static void testVector()
     return;
   }
 
+  std::cout << "# AF_XDP " << (instance->zeroCopy() ? "zero-copy" : "copy") << " mode\n";
   Zpkt::TxPacket frames[TxCount]{};
   bool provisioned = true;
   for (unsigned i = 0; i < TxCount; ++i) {
-    auto p = i ? tx->alloc() : ctl->alloc();
+    auto p = i == TxCount - 1 ? raw->alloc() : i ? tx->alloc() : ctl->alloc();
+    if (p && i == TxCount - 1) p += raw->headRoom;
     auto length = i ? unsigned(Bytes) : unsigned(ExactControl);
     frames[i] = {p, length};
     if (!p) { provisioned = false; continue; }
@@ -357,7 +362,7 @@ static void testVector()
     memcpy(p + 6, instance->mac().data(), 6);
     p[12] = 0x88; p[13] = 0xb5;
   }
-  ZuCheckRT(provisioned && !tx->alloc() && !ctl->alloc(),
+  ZuCheckRT(provisioned && !tx->alloc() && !ctl->alloc() && !raw->alloc(),
     log_("every Tx slot is held, including the exact-fit control reserve"));
   TxObservation observed;
   observation = &observed;
@@ -456,7 +461,7 @@ static void testVector()
   observation = nullptr;
   for (unsigned i = 0; i < TxCount; ++i) {
     auto p = frames[i].data;
-    if (p) (i ? tx : ctl)->free(p);
+    if (p) (i == TxCount - 1 ? raw : i ? tx : ctl)->free(p);
   }
   ZuCheckRT(shutdown(instance, error), log_("stop vector service: ", error));
   instance->final();
@@ -1100,10 +1105,12 @@ static void testOffloadWire()
   ZmRef<Zpkt::Nif> instance;
   auto rx = ZpktTest::pool(Zi::IOBufType::Rx, RxSlots, 1514);
   auto tx = ZpktTest::pool(Zi::IOBufType::TxTCP, 2, 2048);
-  auto ctl = ZpktTest::pool(Zi::IOBufType::TxUDP, 1, 64);
+  auto ctl = ZpktTest::pool(Zi::IOBufType::TxUDP, 1, 128);
+  auto rawPool = ZpktTest::pool(Zi::IOBufType::TxRaw, 1, 96);
   Zi::IOBufPoolList pools;
   pools.pushNode(tx.ptr());
   pools.pushNode(ctl.ptr());
+  pools.pushNode(rawPool.ptr());
   ZpktTest::Interface config;
   config.ifindex = index;
   config.txSid = Sender;
@@ -1113,7 +1120,7 @@ static void testOffloadWire()
   ZuCheckRT(running, log_("start supported metadata emulation: ", error));
   if (!running) { if (instance) instance->final(); mx.stop(); close(wire); return; }
   auto packet = tx->alloc();
-  auto refused = tx->alloc(), rawFrame = ctl->alloc();
+  auto refused = tx->alloc(), rawFrame = rawPool->alloc();
   ZmAssert_(packet && refused && rawFrame);
   memset(rawFrame, 0x5e, 64);
   memset(rawFrame, 0xff, 6);
@@ -1170,6 +1177,9 @@ static void testOffloadWire()
       bool sent;
       state.reset();
       if (padded) {
+	// Submit valid IP/TCP bytes from the raw pool without offload.
+	memcpy(rawFrame, packet, length);
+	memset(rawFrame + length, 0, 64 - length);
 	Zpkt::TxPacket batch[]{{rawFrame, 64}, {packet, length}, {refused, tx->size + 1}};
 	auto accepted = instance->send(batch);
 	const unsigned groups[] = {1, 1};
@@ -1221,7 +1231,7 @@ static void testOffloadWire()
   observation = nullptr;
   if (packet) tx->free(packet);
   tx->free(refused);
-  ctl->free(rawFrame);
+  rawPool->free(rawFrame);
   exact &= shutdown(instance, error);
   if (instance) instance->final();
   exact &= mx.stop();

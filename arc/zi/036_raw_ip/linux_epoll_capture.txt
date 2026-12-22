@@ -1,0 +1,11 @@
+Linux epoll isolated raw exchange. tcpdump payload lengths are in bytes.
+IPv6 packet headers in the capture are on-wire headers. Zi synthesizes its delivered IPv6 header.
+
+IP 127.0.0.1 > 127.0.0.1:  ip-proto-253 5
+IP 127.0.0.1 > 127.0.0.1:  ip-proto-253 512
+IP 192.0.2.1 > 239.192.0.114:  ip-proto-253 5
+IP 192.0.2.1 > 239.192.0.114:  ip-proto-253 9
+IP6 ::1 > ::1:  ip-proto-253 5
+IP6 ::1 > ::1:  ip-proto-253 512
+IP6 fe80::1 > ff02::114:  ip-proto-253 5
+IP6 fe80::1 > ff02::114:  ip-proto-253 9

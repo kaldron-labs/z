@@ -36,7 +36,24 @@ public:
   using ZmHeap<Cxn>::operator new;
   using ZmHeap<Cxn>::operator delete;
   Cxn(ZiMultiplex *mx, const ZiCxnInfo &info) : ZiConnection{mx, info} { }
-  void connected(ZiRxContext &) override { }
+  void connected(ZiRxContext &io) override {
+    if (info().type != ZiCxnType::Raw) return;
+    auto buf = info().rxAllocator->allocBuf(this);
+    rxStub = buf.ptr();
+    io.init(ZiRxFn{this, ZmFnPtr<&Cxn::received>{}}, ZuMv(buf));
+  }
+  bool received(ZiRxContext &io) {
+    auto frame = io.buf->data() - 14;
+    Zutcp::IPView ip;
+    rxOK = io.buf.ptr() == rxStub && io.buf->registered() && !io.buf->synthIP() &&
+      !io.src.port() && !io.dst.port() && io.ifIndex == 1 && !io.flags &&
+      Zutcp::readIP({frame, io.buf->length + 14}, ip) &&
+      io.dst.ip() == ip.local && io.src.ip() == ip.remote &&
+      io.buf->cspan().length() == ip.ipLength && ip.protocol == 253 && ip.payload == "raw";
+    retained = ZuMv(io.buf);
+    io.complete();
+    return true;
+  }
   void disconnected(bool) override {
     ++disconnects;
     mx()->txRun([cxn = ZmRef{this}] {
@@ -64,6 +81,10 @@ public:
     ZiTx<Cxn>::send(ZuMv(buf), finish);
   }
 
+  ZiIOBuf		*rxStub = nullptr;
+  using RxBuf = ZmRef<ZiIOBuf>;
+  RxBuf			retained;
+  bool			rxOK = false;
   ZtArray<int> results;
   ZtArray<uint8_t> bytes;
   ZmSemaphore completed, closed;
@@ -79,14 +100,15 @@ struct Fixture {
   Zi::IOBufAllocator *rx = nullptr, *tx = nullptr, *app = nullptr;
   ZmAtomic<unsigned> loops{0};
 
-  bool start(unsigned retries, ZuTime backoff) {
+  bool start(unsigned retries, ZuTime backoff, bool raw = false) {
     Zutcp::MxParams config;
     config.txRetries = retries;
     config.txBackoff = backoff;
     config.packet = [this](ZmRef<ZiIOBuf>) { ++loops; };
     stack->init(&mx, env, ZmRef<Zpkt::Nif>{device}, ZuMv(config));
     rx = mx.allocator<Zi::IOBufType::Rx, ZiIOBuf, 128>(8);
-    tx = mx.allocator<Zi::IOBufType::TxUDP, ZiIOBuf, 128>(8);
+    tx = raw ? mx.allocator<Zi::IOBufType::TxRaw, ZiIOBuf, 128>(5) :
+      mx.allocator<Zi::IOBufType::TxUDP, ZiIOBuf, 128>(8);
     app = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 128>();
     return rx && tx && app && mx.start();
   }
@@ -117,6 +139,17 @@ struct Fixture {
       });
     });
   }
+  ZmRef<Cxn> openRaw(ZiIP local, ZiIP remote) {
+    return ZmBlock<ZmRef<Cxn>>{}([this, local, remote](auto done) {
+      mx.raw([this, done](const ZiCxnInfo &info) mutable -> ZiConnection * {
+	ZmRef<Cxn> cxn = new Cxn{&mx, info};
+	auto ptr = cxn.ptr();
+	// Publish has installed the endpoint before the next Rx turn.
+	mx.rxRun([done, cxn = ZuMv(cxn)]() mutable { done(ZuMv(cxn)); });
+	return ptr;
+      }, [done](bool) mutable { done(ZmRef<Cxn>{}); }, local, remote, 253, rx);
+    });
+  }
   bool expire(Cxn *cxn) { return ZutcpTest::MxPlugin::expireUDP(*stack, cxn); }
   void retire() {
     device->retire = true;
@@ -134,6 +167,61 @@ struct Fixture {
   }
 };
 } // UDPLeaseTest
+
+static void testRawLeases()
+{
+  using UDPLeaseTest::Fixture;
+  ZuTestScopeRT(testRawLeases);
+  Fixture f;
+  bool started = f.start(1, ZuTime{60}, true);
+  ZuCheckRT(started);
+  if (!started) return;
+  auto route = path(false);
+  auto cxn = f.openRaw(route.remote, route.local);
+  ZuCheckRT(bool(cxn));
+  if (!cxn) { f.mx.stop(); return; }
+  auto pool = static_cast<ZutcpTest::Pool *>(f.rx->pool.ptr());
+  auto returns = pool->returns.load_();
+  ZmBlock<>{}([&f, &route](auto done) {
+    f.mx.rxRun([&f, &route, done = ZuMv(done)]() mutable {
+      uint8_t frame[60];
+      auto head = Zutcp::ipHead(route.local.type());
+      memcpy(frame + head, "raw", 3);
+      auto wire = Zutcp::writeIP(frame, sizeof(frame), route, 254, 3);
+      f.device->receive({frame, wire});
+      wire = Zutcp::writeIP(frame, sizeof(frame), route, 253, 3);
+      f.device->receive({frame, wire});
+      done();
+    });
+  });
+  ZuCheckRT(cxn->rxOK && cxn->retained && pool->returns.load_() == returns + 1);
+  f.onTx([&f, &cxn] {
+    ZutcpTest::MxPlugin::udpRouteEpoch(*f.stack);
+    f.device->refuse = true;
+    cxn->enqueue(f.tx, 'R');
+  });
+  f.fence();
+  bool txOK = true;
+  f.onTx([&f, &cxn, &txOK] {
+    txOK &= !cxn->results.length() && f.device->calls;
+    f.device->refuse = false;
+    txOK &= f.expire(cxn);
+    txOK &= cxn->results.length() == 1 && cxn->results[0] == 1;
+    Zutcp::IPView ip;
+    if (f.device->frames.length()) {
+      auto &wire = f.device->frames[0];
+      txOK &= Zutcp::readIP({wire.data(), wire.length()}, ip) &&
+	ip.protocol == 253 && ip.payload == "R" && !f.device->pool->balanced();
+    } else txOK = false;
+    f.retire();
+    txOK &= f.device->pool->balanced();
+  });
+  ZuCheckRT(txOK);
+  ZuCheckRT(f.mx.stop());
+  ZuCheckRT(cxn->retained && cxn->retained->data()[0] == 0x45);
+  cxn->retained = nullptr;
+  ZuCheckRT(pool->returns.load_() == returns + 2);
+}
 
 static void testUDPLeases()
 {

@@ -432,7 +432,7 @@ using Zutcp_::Listener;
 // Plugin lifecycle
 MxPlugin::MxPlugin() :
   m_endpoints{ZmHashParams{}.bits(5).loadFactor(1).cBits(3).init("Zutcp.Endpoints")},
-  m_udpBindings{ZmHashParams{}.bits(4).init("Zutcp.UDP.Bindings")}
+  m_datagramBindings{ZmHashParams{}.bits(4).init("Zutcp.UDP.Bindings")}
 {
 }
 
@@ -557,7 +557,7 @@ void MxPlugin::final()
 {
   ZmAssert_(state() == ZmEngineState::Stopped && !unsigned(m_wakeUsers));
   ZmAssert_(!m_txServicing && !m_txPending);
-  ZmAssert_(!m_endpoints.count_() && !m_udpBindings.count_());
+  ZmAssert_(!m_endpoints.count_() && !m_datagramBindings.count_());
   ZmAssert_(!m_cxns && !m_listeners && !m_cxnRetiring && !m_cxnObjects);
   ZmAssert_(!m_cxnTotal && !m_cxnPending && !m_cxnClosing);
   ZmRef<Zpkt::Nif> xdp;
@@ -727,6 +727,7 @@ Zi::IOBufPool *MxPlugin::allocator(
     case Zi::IOBufType::Rx:
     case Zi::IOBufType::TxTCP: head += TCP; break;
     case Zi::IOBufType::TxUDP: head += UDP; break;
+    case Zi::IOBufType::TxRaw: break;
     default: return nullptr;
   }
   if (head >= m_mtu + Ethernet || !align || (align & (align - 1)) ||
@@ -920,7 +921,7 @@ template <typename C, typename L> void MxPlugin::retire(C *cxn, bool peer, L &&d
   txRun([
     this, cxn = ZmRef<C>{cxn}, mxCxn = ZuMv(mxCxn), peer, done = ZuFwd<L>(done)
   ]() mutable {
-    if constexpr (ZuIsSame<C, UdpCxn>{}) cxn->cancelTx();
+    if constexpr (ZuIsSame<C, DatagramCxn>{}) cxn->cancelTx();
     if (mxCxn) {
       mxCxn->txUp() = 0;
       mxCxn->txContext().complete();
@@ -941,7 +942,7 @@ template <typename C, typename L> void MxPlugin::retire(C *cxn, bool peer, L &&d
       --m_cxnRetiring;
       cxnsDrained();
     };
-    if constexpr (ZuIsSame<C, UdpCxn>{}) {
+    if constexpr (ZuIsSame<C, DatagramCxn>{}) {
       // Drain retry callbacks already queued on Tx before releasing on Rx.
       txRun([this, finishRx = ZuMv(finishRx)]() mutable { rxRun(ZuMv(finishRx)); });
     } else rxRun(ZuMv(finishRx));
@@ -1111,6 +1112,10 @@ void MxPlugin::received(uint8_t *p, unsigned n, ZiRxBurst *burst)
   Zutcp_::SrvCxn *cached = nullptr;
   ClosedTupleKey key;
   bool validIP = readIP({p, n}, ip);
+  if (validIP && m_rawCount && receivedRaw(p, ip, burst)) {
+    rxProgress();
+    return;
+  }
   if (validIP && ip.protocol == IPPROTO_UDP) {
     receivedUDP(p, n, ip, burst);
     rxProgress();
@@ -1587,22 +1592,24 @@ void MxPlugin::connect(
   cxn->connectReserved(remote, remotePort);
 }
 
-void MxPlugin::unbindUDP(UdpCxn *endpoint)
+void MxPlugin::unbindDatagram(DatagramCxn *endpoint)
 {
-  m_udpBindings.delNode(endpoint);
+  m_datagramBindings.delNode(endpoint);
+  if (endpoint->info().type == ZiCxnType::Raw) --m_rawCount;
 }
 
-bool MxPlugin::publishUDP(UdpCxn *endpoint, ZiConnectFn &fn, ZiCxnInfo info)
+bool MxPlugin::publishDatagram(DatagramCxn *endpoint, ZiConnectFn &fn, ZiCxnInfo info)
 {
   admitCxn(*endpoint);
   establishedCxn(*endpoint);
   addCxn(endpoint);
   ZmREF(endpoint);
-  m_udpBindings.addNode(endpoint);
+  m_datagramBindings.addNode(endpoint);
+  if (info.type == ZiCxnType::Raw) ++m_rawCount;
   return publish(endpoint, fn, ZuMv(info));
 }
 
-void MxPlugin::retireUDP(UdpCxn *endpoint, bool peer)
+void MxPlugin::retireDatagram(DatagramCxn *endpoint, bool peer)
 {
   retire(endpoint, peer, [this, endpoint] { delCxn(endpoint); });
 }
@@ -1611,7 +1618,7 @@ void MxPlugin::recv(ZiConnection *cxn)
 {
   ZmAssert_(mx()->invoked(mx()->rxThread()));
   if (!cxn->plugin()) { cxn->rxContext().complete(); return; }
-  if (cxn->info().type == ZiCxnType::UDP) return;
+  if (cxn->info().datagram()) return;
   visit(cxn, [](auto native) {
     if (!native->disconnecting()) native->recvMx();
   });
@@ -1621,7 +1628,7 @@ void MxPlugin::send(ZiConnection *cxn)
 {
   ZmAssert_(mx()->invoked(mx()->txThread()));
   if (!cxn->plugin()) { cxn->txContext().complete(); return; }
-  if (cxn->info().type == ZiCxnType::UDP) { sendUDP(cxn); return; }
+  if (cxn->info().datagram()) { sendDatagram(cxn); return; }
   visit(cxn, [](auto native) { native->sendMx(); });
 }
 
@@ -1635,7 +1642,7 @@ void MxPlugin::disconnect(ZiConnection *cxn, bool peer)
     send(cxn);
     return;
   }
-  if (cxn->info().type == ZiCxnType::UDP) { closeUDP(cxn, peer); return; }
+  if (cxn->info().datagram()) { closeDatagram(cxn, peer); return; }
   if (peer) { close(cxn, true); return; }
   cxn->txUp() = 0;
   cxn->txContext().complete();
@@ -1651,7 +1658,7 @@ void MxPlugin::disconnect(ZiConnection *cxn, bool peer)
 void MxPlugin::close(ZiConnection *cxn, bool peer)
 {
   ZmAssert_(mx()->invoked(mx()->txThread()));
-  if (cxn->info().type == ZiCxnType::UDP) { closeUDP(cxn, peer); return; }
+  if (cxn->info().datagram()) { closeDatagram(cxn, peer); return; }
   cxn->txUp() = 0;
   cxn->txContext().complete();
   visit(cxn, [this, peer](auto native) {

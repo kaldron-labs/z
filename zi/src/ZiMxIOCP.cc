@@ -293,21 +293,48 @@ static bool recvTOS(Zi::Socket s, ZiIPType::T type)
   }
 }
 
-static ZiTOS getTOS(WSAMSG &msg)
+static void rxAncillary(ZiRxContext &io, WSAMSG &msg, uint16_t port, int &hops)
 {
   for (auto cmsg = WSA_CMSG_FIRSTHDR(&msg); cmsg;
       cmsg = WSA_CMSG_NXTHDR(&msg, cmsg)) {
-    if (cmsg->cmsg_level == IPPROTO_IP && cmsg->cmsg_type == IP_TOS &&
-	cmsg->cmsg_len >= WSA_CMSG_LEN(sizeof(int)))
-      return ZiTOS(uint8_t(*reinterpret_cast<int *>(WSA_CMSG_DATA(cmsg))));
-#ifdef IPV6_TCLASS
-    if (cmsg->cmsg_level == IPPROTO_IPV6 &&
-	cmsg->cmsg_type == IPV6_TCLASS &&
-	cmsg->cmsg_len >= WSA_CMSG_LEN(sizeof(int)))
-      return ZiTOS(uint8_t(*reinterpret_cast<int *>(WSA_CMSG_DATA(cmsg))));
-#endif
+    auto data = WSA_CMSG_DATA(cmsg);
+    auto length = cmsg->cmsg_len;
+    switch (cmsg->cmsg_level) {
+      case IPPROTO_IP:
+	switch (cmsg->cmsg_type) {
+	  case IP_TOS:
+	    if (length >= WSA_CMSG_LEN(sizeof(int)))
+	      io.tos = uint8_t(*reinterpret_cast<int *>(data));
+	    break;
+	  case IP_PKTINFO:
+	    if (length >= WSA_CMSG_LEN(sizeof(IN_PKTINFO))) {
+	      const auto &info = *reinterpret_cast<IN_PKTINFO *>(data);
+	      io.dst.init(ZiIP{info.ipi_addr}, port);
+	      io.ifIndex = info.ipi_ifindex;
+	    }
+	    break;
+	}
+	break;
+      case IPPROTO_IPV6:
+	switch (cmsg->cmsg_type) {
+	  case IPV6_TCLASS:
+	    if (length >= WSA_CMSG_LEN(sizeof(int)))
+	      io.tos = uint8_t(*reinterpret_cast<int *>(data));
+	    break;
+	  case IPV6_HOPLIMIT:
+	    if (length >= WSA_CMSG_LEN(sizeof(int))) hops = *reinterpret_cast<int *>(data);
+	    break;
+	  case IPV6_PKTINFO:
+	    if (length >= WSA_CMSG_LEN(sizeof(IN6_PKTINFO))) {
+	      const auto &info = *reinterpret_cast<IN6_PKTINFO *>(data);
+	      io.dst.init(ZiIP{info.ipi6_addr}, port);
+	      io.ifIndex = info.ipi6_ifindex;
+	    }
+	    break;
+	}
+	break;
+    }
   }
-  return {};
 }
 
 static void putECN(WSAMSG &msg, WSABUF &control, ZiTOS tos, int level, int type)
@@ -404,16 +431,38 @@ void ZiMxIOCP::udp(ZiConnectFn fn, ZiFailFn failFn,
   ZiIP remoteIP, uint16_t remotePort,
   Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
 {
-  Socket s;
+  if (!localIP) localIP = ZiMultiplex::wildcard(ipType);
+  datagram(ZuMv(fn), ZuMv(failFn), ipType, 0,
+    {localIP, localPort}, {remoteIP, remotePort}, rxAllocator, ZuMv(options));
+}
 
-  s = (Socket)::socket(family(ipType), SOCK_DGRAM, IPPROTO_UDP);
+void ZiMxIOCP::raw(
+  ZiConnectFn fn, ZiFailFn failFn, ZiIPType::T ipType, uint8_t protocol,
+  ZiIP localIP, ZiIP remoteIP, Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
+{
+  if (protocol == IPPROTO_RAW) {
+    Error("raw", Zi::IOError, ZeError(ZiEOPNOTSUPP));
+    failFn(false);
+    return;
+  }
+  if (!localIP) localIP = ZiMultiplex::wildcard(ipType);
+  datagram(ZuMv(fn), ZuMv(failFn), ipType, protocol,
+    {localIP, 0}, {remoteIP, 0}, rxAllocator, ZuMv(options));
+}
+
+void ZiMxIOCP::datagram(
+  ZiConnectFn fn, ZiFailFn failFn, ZiIPType::T ipType, uint8_t rawProtocol,
+  ZiSockAddr local, ZiSockAddr remote, Zi::IOBufAllocator *rxAllocator, ZiCxnOptions options)
+{
+  auto s = WSASocket(family(ipType), rawProtocol ? SOCK_RAW : SOCK_DGRAM,
+    rawProtocol ? int(rawProtocol) : int(IPPROTO_UDP), nullptr, 0, WSA_FLAG_OVERLAPPED);
   if (Zi::nullSocket(s)) {
     Error("socket", Zi::IOError, ZeLastSockError);
     failFn(false);
     return;
   }
 
-  if (ipType == ZiIPType::V6 && localIP.wildcard()) {
+  if (!rawProtocol && ipType == ZiIPType::V6 && local.ip().wildcard()) {
     DWORD ipv6Only = 0;
     if (setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY,
 	(const char *)&ipv6Only, sizeof(ipv6Only))) {
@@ -438,8 +487,6 @@ void ZiMxIOCP::udp(ZiConnectFn fn, ZiFailFn failFn,
   }
 
   {
-    if (!localIP) localIP = ZiMultiplex::wildcard(ipType);
-    ZiSockAddr local(localIP, localPort);
     if (::bind(s, local.sa(), local.len())) {
       ZeError e(WSAGetLastError());
       ::closesocket(s);
@@ -449,8 +496,7 @@ void ZiMxIOCP::udp(ZiConnectFn fn, ZiFailFn failFn,
     }
   }
 
-  if (!!remoteIP) {
-    ZiSockAddr remote(remoteIP, remotePort);
+  if (!rawProtocol && remote) {
     if (::connect(s, remote.sa(), remote.len())) {
       ZeError e(WSAGetLastError());
       ::closesocket(s);
@@ -460,8 +506,53 @@ void ZiMxIOCP::udp(ZiConnectFn fn, ZiFailFn failFn,
     }
   }
 
+  if (!rawProtocol) {
+    int length = local.len();
+    if (getsockname(s, local.sa(), &length)) {
+      auto e = ZeLastSockError;
+      ::closesocket(s);
+      Error("getsockname", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+    local.sync();
+  }
+
   if (!recvTOS(s, ipType))
     Warning("setsockopt(RECVTOS)", Zi::IOError, ZeLastSockError);
+
+  bool v6 = ipType == ZiIPType::V6;
+  DWORD enabled = TRUE;
+  if (setsockopt(s, v6 ? IPPROTO_IPV6 : IPPROTO_IP,
+      v6 ? IPV6_PKTINFO : IP_PKTINFO,
+      reinterpret_cast<const char *>(&enabled), sizeof(enabled))) {
+    auto e = ZeLastSockError;
+    if (rawProtocol) {
+      ::closesocket(s);
+      Error("setsockopt(PKTINFO)", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+    Warning("setsockopt(PKTINFO)", Zi::IOError, e);
+  }
+  if (!rawProtocol && v6 && local.ip().wildcard())
+    (void)setsockopt(s, IPPROTO_IP, IP_PKTINFO,
+      reinterpret_cast<const char *>(&enabled), sizeof(enabled));
+  if (rawProtocol && v6 && setsockopt(s, IPPROTO_IPV6,
+      IPV6_HOPLIMIT, reinterpret_cast<const char *>(&enabled), sizeof(enabled)))
+    Warning("setsockopt(IPV6_HOPLIMIT)", Zi::IOError, ZeLastSockError);
+  if (rawProtocol && options.ttl()) {
+    DWORD hops = options.ttl();
+    if (setsockopt(s, v6 ? IPPROTO_IPV6 : IPPROTO_IP,
+	v6 ? IPV6_UNICAST_HOPS : IP_TTL,
+	reinterpret_cast<const char *>(&hops), sizeof(hops))) {
+      auto e = ZeLastSockError;
+      ::closesocket(s);
+      Error("setsockopt(unicast hop limit)", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+  }
 
   if (options.multicast()) {
     switch (ipType) {
@@ -568,6 +659,24 @@ void ZiMxIOCP::udp(ZiConnectFn fn, ZiFailFn failFn,
     }
   }
 
+  LPFN_WSARECVMSG recvMsg = nullptr;
+  LPFN_WSASENDMSG sendMsg = nullptr;
+  if (rawProtocol) {
+    GUID recvID = WSAID_WSARECVMSG;
+    GUID sendID = WSAID_WSASENDMSG;
+    DWORD length;
+    if (WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &recvID, sizeof(recvID),
+	&recvMsg, sizeof(recvMsg), &length, nullptr, nullptr) ||
+	WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &sendID, sizeof(sendID),
+	  &sendMsg, sizeof(sendMsg), &length, nullptr, nullptr)) {
+      auto e = ZeLastSockError;
+      ::closesocket(s);
+      Error("raw socket message extensions", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+  }
+
   if (!CreateIoCompletionPort((HANDLE)s, m_completionPort, 0, 0)) {
     ZeError e(GetLastError());
     ::closesocket(s);
@@ -576,26 +685,18 @@ void ZiMxIOCP::udp(ZiConnectFn fn, ZiFailFn failFn,
     return;
   }
 
-  ZmRef<ZiConnection> cxn;
-
-  cxn = fn(ZiCxnInfo {
-      ZiCxnType::UDP, s, options,
-      {localIP, localPort}, {remoteIP, remotePort},
-      !!remoteIP ? udpMPS(s, ipType) : ~uint32_t(0), rxAllocator });
+  ZmRef<ZiConnection> cxn = fn(ZiCxnInfo{
+    rawProtocol ? ZiCxnType::Raw : ZiCxnType::UDP, s, ZuMv(options), local, remote,
+    !rawProtocol && remote ? udpMPS(s, ipType) : ~uint32_t(0), rxAllocator, ipType, rawProtocol});
 
   if (!cxn) {
     Zi::closeSocket(s);
     return;
   }
 
-  cxnAdd(cxn);
-
+  cxnAdd(cxn, recvMsg, sendMsg);
   connected(cxn);
 
-  ZiDEBUG(mx(), ([socket = s, ip = remoteIP, port = remotePort](auto &s) {
-    s << "FD: " << ZuBoxed(socket).fmt<ZuFmt::Right<3>>()
-      << " UDP CONNECTED to " << ip << ':' << port;
-  }));
 }
 
 void ZiMxIOCP::connect(ZiConnectFn fn, ZiFailFn failFn,
@@ -958,14 +1059,33 @@ bool ZiMxIOCP::initSocket(Socket s, const ZiCxnOptions &options)
   return true;
 }
 
-class ZiMxIOCP::Cxn : public ZmPolymorph, public ZmHeap<Cxn> {
+class ZiMxIOCP::Cxn : public ZmHeap<Cxn>, public ZmPolymorph {
 friend ZiMxIOCP;
   friend inline ZuStringT<"ZiMxIOCP.Cxn"> ZmHeapID(Cxn *);
 
-  Cxn(ZiMxIOCP *backend, ZiConnection *cxn) : m_backend{backend}, m_cxn{cxn} { }
+  struct RawTx : public ZmHeap<RawTx>, public ZmPolymorph {
+  friend inline ZuStringT<"ZiMxIOCP.RawTx"> ZmHeapID(RawTx *);
+    LPFN_WSASENDMSG	sendMsg;
+    ZiSockAddr		addr;
+    WSABUF		buf;
+    WSAMSG		msg;
+    alignas(WSACMSGHDR)
+    uint8_t		control[WSA_CMSG_SPACE(sizeof(int))];
+
+    explicit RawTx(LPFN_WSASENDMSG sendMsg_) : sendMsg{sendMsg_} { }
+  };
+
+  Cxn(
+    ZiMxIOCP *backend, ZiConnection *cxn,
+    LPFN_WSARECVMSG recvMsg, LPFN_WSASENDMSG sendMsg)
+  :
+    m_backend{backend}, m_cxn{cxn}, m_rawRecv{recvMsg},
+    m_rawTx{sendMsg ? new RawTx{sendMsg} : nullptr}
+  { }
 
   void recv();
   void send();
+  void sendRaw();
   void disconnect(bool);
   void disconnect_2(bool);
   void close_1(bool);
@@ -979,6 +1099,7 @@ friend ZiMxIOCP;
 private:
   ZiMxIOCP		*m_backend;
   ZiConnection		*m_cxn;
+  LPFN_WSARECVMSG	m_rawRecv;
 
   // Rx owner, including receive cancellation and disconnect completions.
   alignas(Zm::CacheLineSize)
@@ -989,7 +1110,9 @@ private:
   WSABUF		m_rxWSABuf;
   WSAMSG		m_rxMsg;
   alignas(WSACMSGHDR)
-  uint8_t		m_rxControl[WSA_CMSG_SPACE(sizeof(int))];
+  uint8_t		m_rxControl[WSA_CMSG_SPACE(sizeof(IN6_PKTINFO)) +
+    WSA_CMSG_SPACE(sizeof(IN_PKTINFO)) + 3*WSA_CMSG_SPACE(sizeof(int))];
+  ZiSockAddr		m_rxAddr;
   DWORD			m_rxFlags;		// flags for WSARecv()
   bool			m_discPeer = false;
 
@@ -1000,13 +1123,15 @@ private:
   ZmRef<Zi::IOBuf>	m_txPending; // kernel backing until final-send retirement
   Overlapped		m_txOverlapped;
   TxElement		m_txElement;
+  const ZmRef<RawTx>	m_rawTx;
   bool			m_txNativeDisconnected = false;
   bool			m_txClosePeer = false;
 };
 
-void ZiMxIOCP::cxnAdd(ZiConnection *cxn)
+void ZiMxIOCP::cxnAdd(
+  ZiConnection *cxn, LPFN_WSARECVMSG recvMsg, LPFN_WSASENDMSG sendMsg)
 {
-  cxn->backend(new Cxn{this, cxn});
+  cxn->backend(new Cxn{this, cxn, recvMsg, sendMsg});
   m_cxns->add(cxn);
   cxn->observeSockBuf_();
 }
@@ -1061,13 +1186,22 @@ void ZiMxIOCP::Cxn::recv()
 
   ZmAssert(m_cxn->rxContext().buf);
 
+  auto &io = m_cxn->rxContext();
+  bool raw = m_cxn->info().type == ZiCxnType::Raw;
+  auto type = m_cxn->info().ipType;
+  unsigned hdrLen = raw && type == ZiIPType::V6 ? ZiRxContext::IP6HdrLen : 0;
+  if (raw && (io.buf->length || io.buf->avail() < hdrLen)) {
+    io.complete();
+    return;
+  }
+
   unsigned len = m_cxn->rxContext().buf->avail();
 
   using Executed = Overlapped::Executed;
   Overlapped &overlapped = m_rxOverlapped;
 
 #if ZiMultiplex_DEBUG
-  if (ZuUnlikely(!m_cxn->info().options.udp() && m_cxn->mx()->frag())) {
+  if (ZuUnlikely(!m_cxn->info().datagram() && m_cxn->mx()->frag())) {
     unsigned l = ((m_cxn->rxContext().buf->length + 8)>>1) + 1;
     if (len > l) len = l;
   }
@@ -1094,30 +1228,30 @@ void ZiMxIOCP::Cxn::recv()
 #endif
 
   WSABUF wsaBuf;
-  wsaBuf.buf = m_cxn->rxContext().buf->ptr<char>() + m_cxn->rxContext().buf->length;
-  wsaBuf.len = len;
+  wsaBuf.buf = reinterpret_cast<char *>(io.buf->end() + hdrLen);
+  wsaBuf.len = len - hdrLen;
 
   m_rxFlags = 0;
   overlapped.init(Executed{this, ZmFnPtr<&ZiMxIOCP::Cxn::overlappedRecv>{}});
   m_rxPending = ZuMv(m_cxn->rxContext().buf);
   ZeError e;
   DWORD n;
-  if (m_cxn->info().options.udp()) {
-    ZiIPType::T type;
-    if (!ZiMultiplex::cxnType(m_cxn->info().local.ip(), m_cxn->info().remote.ip(), type))
-      type = ZiIPType::V4;
-    m_cxn->rxContext().addr.init(type);
+  if (m_cxn->info().datagram()) {
+    io.clearDatagram();
+    m_rxAddr.init(type);
     memset(&m_rxMsg, 0, sizeof(m_rxMsg));
     m_rxWSABuf = wsaBuf;
-    m_rxMsg.name = m_cxn->rxContext().addr.sa();
-    m_rxMsg.namelen = m_cxn->rxContext().addr.len();
+    m_rxMsg.name = m_rxAddr.sa();
+    m_rxMsg.namelen = m_rxAddr.len();
     m_rxMsg.lpBuffers = &m_rxWSABuf;
     m_rxMsg.dwBufferCount = 1;
     m_rxMsg.Control.buf = reinterpret_cast<char *>(m_rxControl);
     m_rxMsg.Control.len = sizeof(m_rxControl);
     m_rxMsg.dwFlags = 0;
-    if (ZuLikely(WSARecvMsg(m_cxn->info().socket, &m_rxMsg, &n,
-	    &overlapped, 0) != SOCKET_ERROR ||
+    auto socket = m_cxn->info().socket;
+    int result = raw ? m_rawRecv(socket, &m_rxMsg, nullptr, &overlapped, nullptr) :
+      WSARecvMsg(socket, &m_rxMsg, &n, &overlapped, nullptr);
+    if (ZuLikely(result != SOCKET_ERROR ||
 	  (e = WSAGetLastError()).errNo() == WSA_IO_PENDING)) {
 #if ZiMultiplex_DEBUG
       if (m_cxn->mx()->yield()) Zm::yield();
@@ -1148,12 +1282,15 @@ void ZiMxIOCP::Cxn::overlappedRecv(int status, unsigned n, ZeError e)
     if (m_discPending) notifyDisconnected(m_discPeer);
     return;
   }
-  m_cxn->rxContext().buf = ZuMv(buf);
+  auto &io = m_cxn->rxContext();
+  io.buf = ZuMv(buf);
+  bool raw = m_cxn->info().type == ZiCxnType::Raw;
   if (ZuUnlikely(status != Zi::OK)) {
-    if (m_cxn->rxUp().load_()) m_cxn->errorRecv("WSARecv", status, e);
+    if (raw && (e.errNo() == WSAEMSGSIZE || e.errNo() == ERROR_MORE_DATA)) recv();
+    else if (m_cxn->rxUp().load_()) m_cxn->errorRecv("WSARecv", status, e);
     return;
   }
-  if (ZuUnlikely(!n && !m_cxn->info().options.udp())) {
+  if (ZuUnlikely(!n && !m_cxn->info().datagram())) {
     if (m_cxn->rxUp().load_()) m_cxn->disconnect(true);
     return;
   }
@@ -1161,17 +1298,34 @@ void ZiMxIOCP::Cxn::overlappedRecv(int status, unsigned n, ZeError e)
   ZiDEBUG(m_cxn->mx(), ([
     socket = m_cxn->info().socket,
     n,
-    buf = ZiMultiplex::debugBuf(m_cxn->rxContext().buf->end(), n)
+    buf = ZiMultiplex::debugBuf(m_cxn->info().datagram() ?
+      m_rxWSABuf.buf : reinterpret_cast<char *>(io.buf->end()), n)
   ](auto &s) {
     s << "FD: " << ZuBoxed(socket).fmt<ZuFmt::Right<3>>()
       << " WSARecv(" << n << ")\n"
       << ZtHexDump_(buf.cspan());
   }));
 
-  if (m_cxn->info().options.udp()) {
-    m_cxn->rxContext().addr.sync();
-    m_cxn->rxContext().tos = getTOS(m_rxMsg);
-    m_cxn->rxContext().flags = m_rxMsg.dwFlags;
+  if (m_cxn->info().datagram()) {
+    m_rxAddr.sync();
+    io.src = m_rxAddr;
+    io.flags = m_rxMsg.dwFlags;
+    int hops = 0; // neutral when the provider does not expose it
+    rxAncillary(io, m_rxMsg, m_cxn->info().local.port(), hops);
+    if (raw) {
+      if (io.flags & (MSG_TRUNC | MSG_CTRUNC | MSG_PARTIAL) ||
+	  !io.src || !io.dst) { recv(); return; }
+      io.buf->synthIP(false);
+      if (m_cxn->info().ipType == ZiIPType::V6) {
+	io.buf->skip += ZiRxContext::IP6HdrLen;
+	if (!io.synthIP6(m_cxn->info().ipProtocol, uint8_t(hops), n)) {
+	  io.buf->skip -= ZiRxContext::IP6HdrLen;
+	  recv();
+	  return;
+	}
+	n = 0;
+      }
+    }
   }
   m_cxn->executedRecv(n);
 
@@ -1180,8 +1334,8 @@ void ZiMxIOCP::Cxn::overlappedRecv(int status, unsigned n, ZeError e)
     return;
   }
 
-  ZmAssert(m_cxn->rxContext().buf);
-  if (ZuUnlikely(!m_cxn->rxContext().buf->avail())) {
+  if (raw && !io.buf) io.buf = m_cxn->info().rxAllocator->allocBuf(m_cxn);
+  if (ZuUnlikely(!io.buf || !io.buf->avail())) {
     m_cxn->rxContext().complete();
     return;
   }
@@ -1191,6 +1345,7 @@ void ZiMxIOCP::Cxn::overlappedRecv(int status, unsigned n, ZeError e)
 void ZiMxIOCP::Cxn::send()
 {
   if (m_txPending) return;
+  if (m_rawTx) { sendRaw(); return; }
 
   unsigned n;
 
@@ -1224,7 +1379,7 @@ retry:
       << ZtHexDump_(buf.cspan());
   }));
 
-  if (m_cxn->info().options.udp()) {
+  if (m_cxn->info().datagram()) {
     alignas(WSACMSGHDR) uint8_t controlBuf[WSA_CMSG_SPACE(sizeof(int))];
     WSABUF control;
     control.buf = reinterpret_cast<char *>(controlBuf);
@@ -1317,6 +1472,36 @@ executed:
   goto retry;
 }
 
+void ZiMxIOCP::Cxn::sendRaw()
+{
+  auto &tx = *m_rawTx;
+  auto &io = m_cxn->txContext();
+  const auto &info = m_cxn->info();
+  tx.addr = io.addr ? io.addr : info.remote;
+  if (tx.addr.ip().v6() && tx.addr.ip().multicast() && !tx.addr.sin6().sin6_scope_id)
+    tx.addr.sin6().sin6_scope_id = info.options.mifIndex();
+  tx.buf.buf = reinterpret_cast<char *>(io.buf->data() + io.offset);
+  tx.buf.len = io.buf->length - io.offset;
+  tx.msg = {};
+  tx.msg.name = tx.addr.sa();
+  tx.msg.namelen = tx.addr.len();
+  tx.msg.lpBuffers = &tx.buf;
+  tx.msg.dwBufferCount = 1;
+  WSABUF control{sizeof(tx.control), reinterpret_cast<char *>(tx.control)};
+  bool v6 = info.ipType == ZiIPType::V6;
+  putECN(tx.msg, control, io.tos, v6 ? IPPROTO_IPV6 : IPPROTO_IP, v6 ? IPV6_ECN : IP_ECN);
+  using Executed = Overlapped::Executed;
+  m_txOverlapped.init(Executed{this, ZmFnPtr<&ZiMxIOCP::Cxn::overlappedSend>{}});
+  m_txPending = io.buf;
+  if (tx.sendMsg(info.socket, &tx.msg, 0, nullptr, &m_txOverlapped, nullptr) != SOCKET_ERROR)
+    return;
+  auto e = ZeLastSockError;
+  if (e.errNo() == WSA_IO_PENDING) return;
+  m_txPending = nullptr;
+  m_txOverlapped.clear();
+  m_cxn->errorSend("WSASendMsg", Zi::IOError, e);
+}
+
 void ZiMxIOCP::Cxn::overlappedSend(int status, unsigned n, ZeError e)
 {
   m_cxn->mx()->txRun([this, cxn = ZmRef(m_cxn), status, n, e]() {
@@ -1330,6 +1515,13 @@ void ZiMxIOCP::Cxn::overlappedSend(int status, unsigned n, ZeError e)
     }
     if (status != Zi::OK) {
       m_cxn->errorSend("WSASend", status, e);
+      return;
+    }
+    if (m_rawTx) {
+      if (n != m_rawTx->buf.len)
+	m_cxn->errorSend("WSASendMsg", Zi::IOError, ZeError{WSAEMSGSIZE});
+      else if (cxn->executedSend(n))
+	cxn->send();
       return;
     }
     m_txNativeDisconnected = true;
@@ -1367,7 +1559,7 @@ void ZiMxIOCP::Cxn::disconnect_2(bool peer)
   m_cxn->rxContext().complete();
   m_cxn->rxUp() = 0;
 
-  if (m_cxn->info().options.udp()) {
+  if (m_cxn->info().datagram()) {
     notifyDisconnected(peer);
     return;
   }

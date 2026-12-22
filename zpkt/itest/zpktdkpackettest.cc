@@ -519,7 +519,9 @@ static void testManyReturns(const Runtime &runtime)
   endpoint.ingress = endpoint.device->bufPool(Zi::IOBufType::Rx, Count, mtu + RTE_ETHER_HDR_LEN);
   endpoint.tx = endpoint.device->bufPool(Zi::IOBufType::TxTCP, Count, mtu + RTE_ETHER_HDR_LEN);
   auto control = endpoint.device->bufPool(Zi::IOBufType::TxUDP, Count/6, Size, Size);
+  auto raw = endpoint.device->bufPool(Zi::IOBufType::TxRaw, Count/6, Size + 16, 16);
   endpoint.pools.pushNode(endpoint.tx.ptr());
+  endpoint.pools.pushNode(raw.ptr());
   Zi::IOBufPool *reserves[]{control.ptr()};
   endpoint.device->reserveTxPools(reserves);
   auto allocated = endpoint.device->alloc(endpoint.ingress, endpoint.pools);
@@ -533,9 +535,11 @@ static void testManyReturns(const Runtime &runtime)
   Zi::IOBufPool *pools[Count];
   unsigned count = 0;
   for (; count < Count; ++count) {
-    auto pool = pools[count] = count % 6 == 5 ? control.ptr() : endpoint.tx.ptr();
+    auto pool = pools[count] = count % 6 == 5 ? control.ptr() :
+      count % 6 == 4 ? raw.ptr() : endpoint.tx.ptr();
     auto data = pool->alloc();
     if (!data) break;
+    if (pool == raw.ptr()) data += raw->headRoom;
     packets[count] = {data, Size};
     frame({data, Size}, count);
   }
@@ -558,7 +562,8 @@ static void testManyReturns(const Runtime &runtime)
     frame(expected, i);
     exact &= mbuf && mbuf->pool == native(pools[i]) && rte_mbuf_refcnt_read(mbuf) == 1 &&
       rte_pktmbuf_mtod(mbuf, uint8_t *) == packets[i].data && mbuf->pkt_len == Size &&
-      !memcmp(packets[i].data, expected, Size);
+      !memcmp(packets[i].data, expected, Size) &&
+      !(mbuf->ol_flags & RTE_MBUF_F_TX_L4_MASK);
   }
   ZuCheckRT(exact, log_("mixed-pool burst preserves original direct mbufs, order and bytes"));
 
@@ -614,7 +619,7 @@ static void testManyReturns(const Runtime &runtime)
       empty = endpoint.device->pollTx();
     });
     ZuCheckRT(full == 32 && rest == Count - 33 && !empty && obs.visits == Count &&
-	!obs.entries && obs.peak <= 2,
+	!obs.entries && obs.peak <= 3,
       log_("two producers return mixed pools out of order across bounded polls"));
   } else {
     for (auto mbuf : held) if (mbuf) rte_pktmbuf_free(mbuf);

@@ -24,26 +24,29 @@ using namespace ZutcpDpdkTest;
 
 #define Zutcp_CHECK_1(condition, ...) ZuCheckRT((condition), log_(__VA_ARGS__))
 
-enum { TCPPort = 18210, UDPPortA = 18211, UDPPortB = 18212 };
+enum { TCPPort = 18210, UDPPortA = 18211, UDPPortB = 18212, RawProtocol = 253 };
 
 static constexpr char TCPData[] = "DPDK carries the exact Ztcp byte stream";
 static const ZuBSpan UDPData[] = {"first datagram", "", "a longer final datagram"};
 
 // The transmitted IP/UDP frame must surround the caller's own payload backing.
 // Completion leaves its descriptor and payload intact through the Zi callback.
-static bool framedUDP(const ZiIOBuf *buf, ZuBSpan payload)
+static bool framedDatagram(const ZiIOBuf *buf, ZuBSpan payload, bool raw)
 {
   if (!buf || !buf->registered() || buf->cspan() != payload) return false;
   for (auto family : {ZiIPType::V4, ZiIPType::V6}) {
-    unsigned head = Zutcp::udpHead(family);
+    unsigned head = raw ? Zutcp::ipHead(family) : Zutcp::udpHead(family);
     if (buf->skip < head) continue;
     unsigned wire = head + buf->length;
     if (wire < 60) wire = 60; // Ethernet minimum, excluding FCS
     if (wire > buf->size - buf->skip + head) continue;
     Zutcp::IPView ip;
     Zutcp::UDPView udp;
-    if (Zutcp::readIP({buf->data() - head, wire}, ip) &&
-	Zutcp::readUDP(ip, udp) && udp.payload.data() == buf->data() &&
+    if (!Zutcp::readIP({buf->data() - head, wire}, ip)) continue;
+    if (raw) {
+      if (ip.protocol == RawProtocol && ip.payload.data() == buf->data() &&
+	  ip.payload == payload) return true;
+    } else if (Zutcp::readUDP(ip, udp) && udp.payload.data() == buf->data() &&
 	udp.payload == payload) return true;
   }
   return false;
@@ -75,6 +78,7 @@ struct Peer {
   }), tcp};
   Zi::IOBufAllocator *rx = nullptr, *reconnectRx = nullptr, *udpRx = nullptr;
   Zi::IOBufAllocator *tx = nullptr, *smallTx = nullptr, *udpTx = nullptr, *app = nullptr;
+  Zi::IOBufAllocator		*rawTx = nullptr;
 
   bool init(Fixture &fixture, unsigned index)
   {
@@ -143,8 +147,9 @@ struct Peer {
     tx = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf, 65536>(16);
     smallTx = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf, 192, 256>(1);
     udpTx = mx.allocator<Zi::IOBufType::TxUDP>(16);
+    rawTx = mx.allocator<Zi::IOBufType::TxRaw, ZiIOBuf, 256>(5);
     app = mx.allocator<Zi::IOBufType::App>();
-    if (!rx || !reconnectRx || !udpRx || !tx || !smallTx || !udpTx || !app) {
+    if (!rx || !reconnectRx || !udpRx || !tx || !smallTx || !udpTx || !rawTx || !app) {
       Zutcp_CHECK_1(false, "register every typed handle before the first allocation attempt");
       return false;
     }
@@ -221,7 +226,7 @@ private:
 struct Operation {
   Zi::IOBufAllocator *rx, *tx;
   ZiSockAddr remote;
-  bool udp, reconnect = false;
+  bool			udp, reconnect = false, raw = false;
   ZmRef<Connection> cxn;
   ZmRef<ZiIOBuf> retained;
   ZmAtomic<unsigned> errors{0};
@@ -248,8 +253,8 @@ void Connection::connected(ZiRxContext &io)
   auto state = m_operation;
   auto buf = info().rxAllocator->allocBuf(this);
   if (!up() || !plugin() || !Zi::nullSocket(info().socket) || info().rxAllocator != state->rx ||
-      (info().type == ZiCxnType::UDP) != state->udp || !buf || !state->typed(buf.ptr()) ||
-      buf->data_()) ++state->errors;
+      info().datagram() != state->udp || (info().type == ZiCxnType::Raw) != state->raw ||
+      !buf || !state->typed(buf.ptr()) || buf->data_()) ++state->errors;
   if (buf) {
     m_stub = buf.ptr();
     io.init(ZiRxFn{this, ZmFnPtr<&Connection::received>{}}, ZuMv(buf));
@@ -274,8 +279,17 @@ bool Connection::received(ZiRxContext &io)
     ++state->errors;
   } else if (state->udp) {
     auto i = m_datagrams++;
-    if (i >= sizeof(UDPData)/sizeof(UDPData[0]) || buf->cspan() != UDPData[i] ||
-	io.addr != state->remote || !io.tos.is<uint8_t>() || io.tos.p<uint8_t>() != 0x28)
+    auto payload = buf->cspan();
+    if (state->raw) {
+      Zutcp::IPView ip;
+      if (buf->synthIP() || io.src.port() || io.dst.port() ||
+	  !Zutcp::readIP({buf->data() - 14, buf->length + 14}, ip) ||
+	  ip.protocol != RawProtocol || ip.ipLength != buf->length || ip.local != io.dst.ip())
+	++state->errors;
+      else payload = ip.payload;
+    }
+    if (i >= sizeof(UDPData)/sizeof(UDPData[0]) || payload != UDPData[i] ||
+	io.src != state->remote || !io.tos.is<uint8_t>() || io.tos.p<uint8_t>() != 0x28)
       ++state->errors;
   } else if (buf->length > (sizeof(TCPData) - 1) - m_bytes ||
       memcmp(buf->data(), TCPData + m_bytes, buf->length)) {
@@ -310,7 +324,7 @@ void Connection::write(ZuBSpan data, ZiSockAddr peer)
 	  io.buf->owner != owner)) ++state->errors;
       auto output = &state->output;
       if (io.length != int(data.length()) ||
-	  (state->udp && !framedUDP(io.buf.ptr(), data))) ++state->errors;
+	  (state->udp && !framedDatagram(io.buf.ptr(), data, state->raw))) ++state->errors;
       io.complete();
       output->post();
       return true;
@@ -362,10 +376,13 @@ friend inline ZuStringT<"Zutcp.DpdkTest.ZtcpLink"> ZmHeapID(Link *);
   }
 };
 
-class StreamConnection : public Server::Link::Cxn {
-  using Base = Server::Link::Cxn;
+class StreamConnection : public ZmHeap<StreamConnection>, public Server::Link::Cxn {
+friend inline ZuStringT<"Zutcp.DpdkTest.StreamCxn"> ZmHeapID(StreamConnection *);
 
+  using Base = Server::Link::Cxn;
 public:
+  using ZmHeap<StreamConnection>::operator new;
+  using ZmHeap<StreamConnection>::operator delete;
   StreamConnection(Server *app, const ZiCxnInfo &info, Server::Link *link) :
     Base{app, info, link}, m_server{app} { }
   void connected(ZiRxContext &io) override {
@@ -741,6 +758,8 @@ static void traffic(Peers &pair, bool useTCP, bool useUDP, bool reconnect, bool 
   Operation again{a.reconnectRx, a.tx, {ipB, TCPPort}, false, true};
   Operation one{a.udpRx, a.udpTx, {ipB, UDPPortB}, true};
   Operation two{b.udpRx, b.udpTx, {ipA, UDPPortA}, true};
+  Operation rawA{a.udpRx, a.rawTx, {ipB, 0}, true, false, true};
+  Operation rawB{b.udpRx, b.rawTx, {ipA, 0}, true, false, true};
   Server server{b.rx, ipB};
   bool appInit = false;
   bool ok = checked(pair.fixture.startWire(a.rx->pool, b.rx->pool),
@@ -748,6 +767,12 @@ static void traffic(Peers &pair, bool useTCP, bool useUDP, bool reconnect, bool 
   if (ok && useUDP) {
     ok = connectedUDP(a, b, one, two, ipA, ipB);
     ZuCheckRT(ok, log_("open connected and wildcard UDP with independent typed handles"));
+  }
+  if (ok) {
+    a.mx.raw(rawA.accept(&a.mx), rawA.failed(), ipA, ipB, RawProtocol, rawA.rx);
+    b.mx.raw(rawB.accept(&b.mx), rawB.failed(), ipB, {}, RawProtocol, rawB.rx);
+    ok = ready(rawA) && ready(rawB) && sendUDP(rawA, rawB, 0);
+    ZuCheckRT(ok, log_("raw endpoints exchange exact IP packets over the DPDK rings"));
   }
   if (ok && useTCP) {
     Ztcp::ServerParams params{&b.mx, "appRx", "appTx"};
@@ -787,15 +812,29 @@ static void traffic(Peers &pair, bool useTCP, bool useUDP, bool reconnect, bool 
 	nativeBacking(one.retained.ptr()) && nativeBacking(two.retained.ptr()),
       log_("preserve zero-length datagram, boundaries and retained ingress provenance"));
   }
+  if (ok) {
+    ok = sendUDP(rawA, rawB, 1) && sendUDP(rawA, rawB, 2);
+    ZuCheckRT(ok && nativeBacking(rawA.retained.ptr()) && nativeBacking(rawB.retained.ptr()),
+      log_("raw packets retain the original ingress mbuf across further sends"));
+  }
   mainTCP.retained = again.retained = one.retained = two.retained = nullptr;
   if (appInit) {
     ZuCheckRT(server.stop(), log_("stop application while native I/O continues to drain"));
     server.final();
   }
   ZuCheckRT(pair.stop(), log_("stop both multiplexers without injecting a wake packet"));
-  ZuCheckRT(!mainTCP.errors && !again.errors && !one.errors && !two.errors && !server.errors &&
-      allReturned(a) && allReturned(b),
-    log_("quiesce callbacks and return common ingress backing before restart"));
+  if (ok)
+    ZuCheckRT(nativeBacking(rawA.retained.ptr()) && nativeBacking(rawB.retained.ptr()),
+      log_("raw receive backing stays readable after stop"));
+  rawA.retained = rawB.retained = nullptr;
+  bool returnedA = allReturned(a), returnedB = allReturned(b);
+  ZuCheckRT(!mainTCP.errors && !again.errors && !server.errors && !one.errors && !two.errors &&
+      !rawA.errors && !rawB.errors && returnedA && returnedB,
+    log_("quiesce callbacks and return ingress before restart, TCP errors ",
+      unsigned(mainTCP.errors), '/', unsigned(again.errors), " server ", unsigned(server.errors),
+      " UDP ", unsigned(one.errors), '/', unsigned(two.errors),
+      " raw ", unsigned(rawA.errors), '/', unsigned(rawB.errors),
+      " ingress returned ", returnedA, '/', returnedB));
 }
 
 static void noStartFinal(Fixture &fixture, bool allocate)

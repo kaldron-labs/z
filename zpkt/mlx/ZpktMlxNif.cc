@@ -84,8 +84,7 @@ void Nif::reserveTxPools(ZuSpan<Zi::IOBufPool *const> pools)
   m_reserves.null();
   for (auto pool : pools) {
     auto native = dynamic_cast<BufPool *>(pool);
-    ZmAssert_(native && (native->type == Zi::IOBufType::TxTCP ||
-      native->type == Zi::IOBufType::TxUDP));
+    ZmAssert_(native && Zi::IOBufType::transportTx(native->type));
     m_reserves.push(ZmRef<BufPool>{native});
   }
 }

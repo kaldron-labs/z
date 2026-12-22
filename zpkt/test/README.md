@@ -108,3 +108,8 @@ device permissions. Provider injection covers the physical pool transaction,
 page boundaries, posting groups, one push for a partially accepted DMA burst,
 bundled completions, reference release, and CTPIO refusal and teardown. The
 loopback cases check that a callback wake preserves the remainder of a burst.
+
+The packet integration suites check `TxRaw` pool geometry beside TCP and UDP
+pools and verify independent caller and device retirement. The instrumented
+AF_XDP fixture also sends TCP-formatted bytes from a raw slot and checks
+that its descriptor carries no transport checksum request.

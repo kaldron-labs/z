@@ -402,6 +402,7 @@ int main(int argc, char **argv)
   ZuTestCall(testUDP);
   ZuTestCall(testUDPChecksum);
   ZuTestCall(testUDPLeases);
+  ZuTestCall(testRawLeases);
   ZuTestCall(testUDPTimer);
   ZuTestCall(testUDPRetire);
   ZuTestCall(testUDPCompletionChain);

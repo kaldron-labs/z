@@ -36,3 +36,4 @@
 - [033 · ZiTest and test log capture](033_zitest/index.md) · 2026-12-10
 - [034 · remove receive slices](034_remove_rx_slice/index.md) · 2026-12-21
 - [035 · type-erased transmit stream](035_vtx_stream/index.md) · 2026-12-21
+- [036 · raw IP through ZiMultiplex](036_raw_ip/index.md) · 2026-12-21

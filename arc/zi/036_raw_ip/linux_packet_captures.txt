@@ -1,0 +1,23 @@
+Protocol 253 packet addresses and payload lengths from the isolated peer fixtures.
+
+AF_PACKET, packet capture at the receiving veth interface
+IP 198.18.2.1 > 198.18.2.2:  ip-proto-253 14
+IP 198.18.2.1 > 198.18.2.2:  ip-proto-253 23
+IP 198.18.2.1 > 239.192.0.123:  ip-proto-253 0
+IP6 2001:db8:2::1 > 2001:db8:2::2:  ip-proto-253 14
+IP6 2001:db8:2::1 > 2001:db8:2::2:  ip-proto-253 23
+IP6 2001:db8:2::1 > ff12::1234:  ip-proto-253 0
+
+AF_XDP, packet capture at the independent kernel peer
+IP 198.18.2.1 > 198.18.2.2:  ip-proto-253 14
+IP 198.18.2.1 > 198.18.2.2:  ip-proto-253 23
+IP 198.18.2.1 > 239.192.0.123:  ip-proto-253 0
+IP 198.18.2.2 > 198.18.2.1:  ip-proto-253 0
+IP 198.18.2.2 > 198.18.2.1:  ip-proto-253 14
+IP 198.18.2.2 > 198.18.2.1:  ip-proto-253 23
+IP6 2001:db8:2::1 > 2001:db8:2::2:  ip-proto-253 14
+IP6 2001:db8:2::1 > 2001:db8:2::2:  ip-proto-253 23
+IP6 2001:db8:2::1 > ff12::1234:  ip-proto-253 0
+IP6 2001:db8:2::2 > 2001:db8:2::1:  ip-proto-253 0
+IP6 2001:db8:2::2 > 2001:db8:2::1:  ip-proto-253 14
+IP6 2001:db8:2::2 > 2001:db8:2::1:  ip-proto-253 23

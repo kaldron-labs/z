@@ -102,6 +102,11 @@ Use the five native drivers and separate independent-kernel interop runner while
 finishing TCP. Selected Ztcp/Ztls application checks follow TCP completion; they
 are optional consumers and are not dependencies of Zutcp. Preserve the existing mx/XDP ownership model throughout.
 
+Raw IP and UDP share the datagram endpoint, route cache, and Tx waiter.
+Raw Rx exposes the validated IP range on the ingress slot, starting after
+the link header and ending before link padding. Raw Tx uses `TxRaw`
+storage and leaves transport checksums to the caller.
+
 The phase-specific notes below record earlier implementation boundaries. Current
 Phase 8 wire changes supersede their references to intermediate framing.
 

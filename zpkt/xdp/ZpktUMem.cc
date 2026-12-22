@@ -77,7 +77,7 @@ ZuUnion<ZmRef<UMem>, ZeException> UMem::create(
   for (const auto &node : txPools) {
     auto pool = dynamic_cast<BufPool *>(node.ptr());
     if (!pool ||
-	(pool->type != Zi::IOBufType::TxTCP && pool->type != Zi::IOBufType::TxUDP) ||
+	!Zi::IOBufType::transportTx(pool->type) ||
 	pool->ready() || pool->used() || !validGeometry(*pool, page))
       return fail("invalid or busy Tx pool");
     if (metadata && !poolStride(*pool, 0, txPrefix(*pool, true), page))

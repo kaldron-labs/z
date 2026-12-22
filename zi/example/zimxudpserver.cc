@@ -181,10 +181,10 @@ bool Connection::recvComplete(ZiRxContext &io)
   buf->append(io.buf->cspan());
   io.buf = rxAllocator()->allocBuf(this, 0, info().mps);
   if (ZuUnlikely(!io.buf)) { io.disconnect(); return true; }
-  buf->addr = !m_dest ? io.addr : m_dest;
+  buf->addr = !m_dest ? io.src : m_dest;
   buf->tos = io.tos;
   std::cout << ZtHexDump(
-    ZtString<>{} << io.addr.ip() << ':' << ZuBoxed(io.addr.port()) << ' ' <<
+    ZtString<>{} << io.src.ip() << ':' << ZuBoxed(io.src.port()) << ' ' <<
     buf->cspan(), buf->cspan()) << std::flush;
   ZiTx::send(ZuMv(buf));
   return true;

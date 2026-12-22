@@ -45,11 +45,14 @@ struct IPPath {
 // otherwise use the kernel-selected source. Publish only on success. No ARP/ND.
 ZutcpAPI ZuUnion<IPPath, ZeException> resolveIPPath(unsigned interface, IPPath);
 
+ZutcpAPI void multicastMAC(ZiIP, uint8_t (&)[6]);
+
 struct IPView {
   ZiIP		local, remote;
   ZuBSpan	payload;
   unsigned	protocol, ecn;
   uint8_t	tos = 0;
+  unsigned	ipLength = 0;
 };
 
 // The payload is already at frame + ipHead(type). Write only framing and
@@ -65,6 +68,9 @@ inline unsigned ipHead(ZiIPType::T type) {
 ZutcpAPI unsigned writeIP(
   uint8_t *frame, unsigned capacity, const IPPath &, unsigned protocol,
   unsigned payload, unsigned ecn = 0);
+ZutcpAPI unsigned writeIP(
+  uint8_t *frame, unsigned capacity, const IPPath &, unsigned protocol,
+  unsigned payload, uint8_t tos, uint8_t hops);
 
 // This layer validates IP framing only; payload integrity belongs to the transport.
 // No UDP header, transport shim or payload checksum is added.

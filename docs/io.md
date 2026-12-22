@@ -92,6 +92,13 @@ available after registration closes and creates no allocator or storage.
 Serialize lookup with setup and teardown as well.
 See the [Zi buffer contract](../zi/README.md#buffers-and-streams).
 
+Raw endpoints select a registered `Rx` allocator at setup and transmit with
+`TxRaw` storage from the same multiplexer. The received range begins at the
+IP header. Preserve the original backing when handing off the range, and
+check `synthIP()` on that backing for synthesized header provenance.
+Snapshot the receive context's `src`, `dst`, and `ifIndex` when the next
+owner needs them. See [raw IP endpoints](../zi/README.md#raw-ip-endpoints).
+
 ### I/O Function Organization
 Functions should be organized by owning shard:
 
