@@ -38,7 +38,7 @@ bool Hub::init(
   m_capacity = cf.capacity < Closed ? cf.capacity : Closed - 1;
   m_maxFrame = cf.maxFrame;
   m_maxSessions = cf.maxSessions;
-  m_drain = cf.drain;
+  m_drain = cf.drainInterval;
   m_handler = ZuMv(handler);
   m_protocol = ZuMv(protocol);
   return true;

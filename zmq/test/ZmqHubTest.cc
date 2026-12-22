@@ -121,7 +121,7 @@ static void publications(bool timeout)
   ZmRef<TestProtocol> protocol = new TestProtocol;
   const unsigned sizes[] = {1400, 1400, 1, 5};
   protocol->sizes = sizes;
-  HubCf cf{.capacity = 2, .drain = ZuTime{ZuTime::Nano{50000000}}};
+  HubCf cf{.capacity = 2, .drainInterval = ZuTime{ZuTime::Nano{50000000}}};
   ZuCheck(hub.init(cf, &mx, {}, protocol));
   auto feed = hub.addFeed("prices");
   auto topic = feed->addTopic("IBM");

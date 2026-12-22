@@ -31,7 +31,7 @@ struct HubCf {
   unsigned		capacity = 1024;
   unsigned		maxSessions = 1024;
   unsigned		maxFrame = 1U << 20;
-  ZuTime		drain = ZuTime{10};
+  ZuTime		drainInterval = ZuTime{10};
 };
 
 struct HubHandler {
@@ -53,61 +53,70 @@ friend Pub_;
 public:
   bool init(HubCf, ZiMultiplex *, HubHandler, ZmRef<Protocol> = {});
   bool start();
+  void close(Done);
+
   Feed *addFeed(FeedID, void *owner = nullptr);
   Feed *findFeed(ZuCSpan id) const { return m_feeds.findPtr(id); }
+
   Sub *subscribe(Feed *, Topic * = nullptr, Sub_::Filter = {}, void * = nullptr);
   void receive(uint64_t source, ZmRef<ZiIOBuf>);
   void interrupt(uint64_t source);
-  void *owner() const { return m_handler.owner; }
-  void close(Done);
+
   Pub *publish(Feed *, void *owner = nullptr);
   ZiVTxStream send(Feed *, Topic *, SendFn = {});
-
   void resume();
 
   Zi::IOBufAllocator *allocator() const { return m_allocator; }
   ZmRef<ZiIOBuf> alloc() const { return m_allocator->allocBuf(); }
+
+  void *owner() const { return m_handler.owner; }
   unsigned rx() const { return m_rx; }
   unsigned tx() const { return m_tx; }
 
 private:
-  void close(Pub *);
   void dispatch(uint64_t, ZmRef<ZiIOBuf>);
   void hold(uint64_t, ZiRxStream<ZiRxQueue> &&);
+
   static constexpr unsigned Closed = 1U << 31;
   bool reserve(unsigned limit, unsigned flags = 0);
   void release();
+
+  bool submit(ZmRef<Batch>);
+  void settle(Batch *, Outcome::T);
+
+  void close(Pub *);
   void drain(Pub *, ZuTime);
   void expire(Pub *);
-  void settle(Batch *, Outcome::T);
-  bool submit(ZmRef<Batch>);
 
   // Fixed after setup
-  Pubs					m_pubs;
-  Feeds					m_feeds;
-  Subs					m_subs;
-  ZmRef<Protocol>			m_protocol;
-  ZiMultiplex				*m_mx = nullptr;
-  Zi::IOBufAllocator			*m_allocator = nullptr;
-  HubHandler				m_handler;
-  ZuTime				m_drain;
-  unsigned				m_rx = 0;
-  unsigned				m_tx = 0;
-  unsigned				m_capacity = 0;
-  unsigned				m_maxSessions = 0;
-  unsigned				m_maxFrame = 0;
-  unsigned				m_limit = 0;
-  unsigned				m_mps = 0;
-  bool					m_started = false;
+  Pubs				m_pubs;
+  Feeds				m_feeds;
+  Subs				m_subs;
+  ZmRef<Protocol>		m_protocol;
+  ZiMultiplex			*m_mx = nullptr;
+  Zi::IOBufAllocator		*m_allocator = nullptr;
+  HubHandler			m_handler;
+  ZuTime			m_drain;
+  unsigned			m_rx = 0;
+  unsigned			m_tx = 0;
+  unsigned			m_capacity = 0;
+  unsigned			m_maxSessions = 0;
+  unsigned			m_maxFrame = 0;
+  unsigned			m_limit = 0;
+  unsigned			m_mps = 0;
+  bool				m_started = false;
 
   // Incomplete frames on Rx, admitted publications and deadlines on Tx
-  alignas(64) Sessions			m_sessions;
+  alignas(Zm::CacheLineSize)
+  Sessions			m_sessions;
 
-  alignas(64) Batches			m_queue;
-  Done					m_done;
-  bool					m_failed = false;
+  alignas(Zm::CacheLineSize)
+  Batches			m_queue;
+  Done				m_done;
+  bool				m_failed = false;
 
-  alignas(64) ZmAtomic<unsigned>	m_pending = 0;
+  alignas(Zm::CacheLineSize)
+  ZmAtomic<unsigned>		m_pending = 0;
 };
 
 } // Zmq
