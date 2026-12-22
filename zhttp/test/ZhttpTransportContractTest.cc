@@ -1829,6 +1829,11 @@ void subset(ZiMultiplex &mx, const Zhttp::Test::TempDir &cert)
   }));
   if constexpr (h3) serverConfig.quic(Zhttp::QUICConfig{}
     .certPath(cert.certPath.cspan()).keyPath(cert.keyPath.cspan()));
+  auto ephemeral = serverConfig;
+  ephemeral.port(0);
+  ZuCheckRT(server.init(hub, ZuMv(ephemeral)) == (tcp && !secure),
+    log_("only a TCP-only listener accepts port zero"));
+  server.final();
   bool serverOK = server.init(hub, ZuMv(serverConfig));
   ZuCheckRT(serverOK &&
     server.hubCount() == unsigned(tcp) + unsigned(h1 || h2) + unsigned(h3), log_(

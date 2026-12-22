@@ -38,11 +38,11 @@ The driver emits its twelve cases through `ZuTest` in a matrix subtest.
 Child diagnostics use `ZuTestUtil::log`; `-q` or the test harness suppresses
 them. Intentional whole-program skips emit a manual TAP skip plan.
 
-The example separates the OAuth roles even when one process hosts both server
+The [C++ fixtures](EGM.md) separate the OAuth roles even when one process hosts both server
 roles:
 
 ```text
-external user agent -> authorization server (`zrestd` or Go server)
+external user agent -> authorization server (`zrestoauthd` or Go server)
 native client       -> discovered token and revocation endpoints
 native client       -> `/api/ping` resource server with a bearer token
 ```
@@ -56,8 +56,7 @@ headless user-agent fixture, an ephemeral loopback callback, authorization code
 plus PKCE `S256`, and issuer validation. The native clients never receive the
 demonstration user's password.
 
-Build the complete `zrest` module first so `zrest/example` and
-`zrest/interop/go` contain their peer executables. The matrix generates a
+The interop target builds and stages all peer executables. The matrix generates a
 temporary certificate, uses isolated loopback ports, and applies the same
 15-second failure deadline to every case. It terminates child processes on
 failure and retains temporary files only for failure diagnosis. It covers both
@@ -68,9 +67,9 @@ authority handling and transport-scheme rejection, prove isolation between two
 active application registrations, and verify deterministic reclamation with
 each in-memory state limit reduced to one.
 
-For a manual C++ run, start `zrest/example/zrestd` with a localhost certificate,
-then run `zrest/example/zrest` with the exact issuer and resource URLs, the CA
-path, and a browser command. `zrest/itest/zrestua` is suitable as that command
+For a manual C++ run, start `zrestoauthd` with a localhost certificate,
+then run `zrestoauth` with the exact issuer and resource URLs, the CA
+path, and a browser command. `./zrestua` is suitable as that command
 for deterministic local testing.
 
 This is an educational authorization server. Its in-memory users, grants,

@@ -3000,7 +3000,10 @@ public:
 private:
   bool init_(
     const HubConfig &hub, ServerConfig config) {
-    if (!config.port() || !hub.mx()) return false;
+    if (!hub.mx()) return false;
+    // A single TCP listener reports its assigned port via listening().
+    if (!config.port() && (!config.tcpEnabled() || config.tlsEnabled() ||
+	config.quicEnabled())) return false;
     if (m_hubs.count()) return true;
     m_mx = hub.mx();
     m_appAllocator = BodyRx::registerAppAllocator(m_mx);

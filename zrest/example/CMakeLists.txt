@@ -1,2 +1,6 @@
-include(targets.cmake)
+foreach(program IN ITEMS zrest zrestd)
+  add_executable("${program}" EXCLUDE_FROM_ALL "${program}.cc")
+  z_target_build_options("${program}")
+  target_link_libraries("${program}" PRIVATE Zrest)
+endforeach()
 add_dependencies("${Z_ROLE_TARGET}" zrest zrestd)

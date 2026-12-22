@@ -244,7 +244,7 @@ static Command serverCommand(bool go, unsigned port,
     command.add("../interop/go/server").option("addr", addr)
       .option("cert", temp.certPath).option("key", temp.keyPath);
   } else {
-    command.add("../example/zrestd").add("--https");
+    command.add("./zrestoauthd").add("--https");
     if (transport == TestTransport::H3)
       command.add("--http3").option("http2", "disable");
     else
@@ -274,7 +274,7 @@ static Command clientCommand(bool go, unsigned port,
       .option("cert", temp.certPath).option("requests", requests)
       .option("interval", interval);
   } else {
-    command.add("../example/zrest");
+    command.add("./zrestoauth");
     if (transport == TestTransport::H3)
       command.option("http3", "force").option("http2", "disable");
     else
@@ -324,9 +324,9 @@ static bool runPair(bool goClient, bool goServer, unsigned requests,
   Command clientCmd = clientCommand(
     goClient, port, temp, requests, jobs, interval, transport);
   Child server, client;
-  if (!spawn(server, goServer ? "go server" : "zrestd", serverCmd)) return false;
+  if (!spawn(server, goServer ? "go server" : "zrestoauthd", serverCmd)) return false;
   bool ok = waitListening(server, monoMS() + ReadyTimeout * 1000);
-  if (ok) ok = spawn(client, goClient ? "go client" : "zrest", clientCmd);
+  if (ok) ok = spawn(client, goClient ? "go client" : "zrestoauth", clientCmd);
   uint64_t deadline = monoMS() + CaseTimeout * 1000;
   if (ok) ok = waitChild(client, deadline);
   if (ok) ok = waitChild(server, deadline);
@@ -381,7 +381,7 @@ static bool runProbe(bool goServer, bool expiry)
   else if (!goServer)
     probeCmd.add("--authority").add("--second-app");
   Child server, probe;
-  if (!spawn(server, goServer ? "go server" : "zrestd", serverCmd)) return false;
+  if (!spawn(server, goServer ? "go server" : "zrestoauthd", serverCmd)) return false;
   bool ok = waitListening(server, monoMS() + ReadyTimeout * 1000);
   if (ok) ok = spawn(probe, "zrestprobe", probeCmd);
   if (ok) ok = waitChild(probe, monoMS() + CaseTimeout * 1000);
@@ -398,27 +398,27 @@ static void runMatrix()
     if (interrupted) break; \
     ZuTestMgr::check(nullptr, (expression), name); \
   } while (0)
-  RUN("zrest to Go server", runPair(false, true, 2, 1, "2", "3s", true,
+  RUN("zrestoauth to Go server", runPair(false, true, 2, 1, "2", "3s", true,
     false, TestTransport::H1));
-  RUN("Go client to zrestd", runPair(true, false, 2, 1, "2s", "1s", true,
+  RUN("Go client to zrestoauthd", runPair(true, false, 2, 1, "2s", "1s", true,
     false, TestTransport::H1));
-  RUN("zrest to zrestd", runPair(false, false, 2, 1, "2", "3s", true,
+  RUN("zrestoauth to zrestoauthd", runPair(false, false, 2, 1, "2", "3s", true,
     false, TestTransport::H1));
   RUN("Go client to Go server", runPair(true, true, 2, 1, "2s", "1s", true,
     false, TestTransport::H1));
-  RUN("concurrent zrest to zrestd", runPair(false, false, 8, 4, "2", "3s",
+  RUN("concurrent zrestoauth to zrestoauthd", runPair(false, false, 8, 4, "2", "3s",
     true, false, TestTransport::H1));
-  RUN("concurrent zrest to Go", runPair(false, true, 8, 4, "2", "3s", true,
+  RUN("concurrent zrestoauth to Go", runPair(false, true, 8, 4, "2", "3s", true,
     false, TestTransport::H1));
-  RUN("fractional zrest pacing", runPair(false, false, 20, 2, "0.01", "5m",
+  RUN("fractional zrestoauth pacing", runPair(false, false, 20, 2, "0.01", "5m",
     false, true, TestTransport::H1));
-  RUN("zrest HTTP/2", runPair(false, false, 1, 1, "0", "5m", false,
+  RUN("zrestoauth HTTP/2", runPair(false, false, 1, 1, "0", "5m", false,
     false, TestTransport::H2));
-  RUN("zrest HTTP/3", runPair(false, false, 1, 1, "0", "5m", false,
+  RUN("zrestoauth HTTP/3", runPair(false, false, 1, 1, "0", "5m", false,
     false, TestTransport::H3));
-  RUN("zrestd OAuth negative cases", runProbe(false, false));
+  RUN("zrestoauthd OAuth negative cases", runProbe(false, false));
   RUN("Go OAuth negative cases", runProbe(true, false));
-  RUN("zrestd bounded state expiry", runProbe(false, true));
+  RUN("zrestoauthd bounded state expiry", runProbe(false, true));
 #undef RUN
   if (interrupted) ZuCheckRT(!interrupted);
 }

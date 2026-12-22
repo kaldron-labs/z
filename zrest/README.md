@@ -10,6 +10,17 @@ HTTP/3-capable endpoints bind the multiplexer UDP packet allocator before
 startup, as described in [Zhttp's setup](../zhttp/README.md). The REST endpoint
 does not allocate or resize socket receive packets itself.
 
+## JSON echo example
+
+With the Zrest examples enabled, build the `zrestd` and `zrest` targets.
+Run `bin/zrestd` from the build directory. In another terminal, run
+`bin/zrest` from the same directory. It prints `Hello, Zrest!`. Stop the
+server with Ctrl+C.
+
+The [client](example/zrest.cc) posts `{"text":"Hello, Zrest!"}` to
+`http://127.0.0.1:8080/echo`. The [server](example/zrestd.cc) returns
+the decoded [message](example/zrest.hh) as JSON.
+
 ## Calls and replies
 
 `client.call<Req>(pool, requestObject, call)` returns `false` when the call was

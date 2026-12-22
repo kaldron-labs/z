@@ -12,7 +12,7 @@
 
 #include <zof/ZtlsMD.hh>
 
-#include "zrest.hh"
+#include "zrestoauth.hh"
 
 using namespace ZuTestUtil;
 

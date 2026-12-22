@@ -678,6 +678,8 @@ public:
   ZiMultiplex &operator =(const ZiMultiplex &) = delete;
 
   // main API
+  // Pass localPort 0 for an OS-assigned port. Use ZiListenInfo::port
+  // from listenFn for stopListening().
   void listen(
       ZiListenFn listenFn, ZiFailFn failFn, ZiConnectFn acceptFn,
       ZiIP localIP, uint16_t localPort, unsigned nAccepts,

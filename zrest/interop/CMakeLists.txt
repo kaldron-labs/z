@@ -1,7 +1,6 @@
 include("${PROJECT_SOURCE_DIR}/cmake/ZGo.cmake")
 z_require_go(1.22)
 
-include("${PROJECT_SOURCE_DIR}/zrest/example/targets.cmake")
 z_require_zi_test_support()
 set(peer_dir "${CMAKE_CURRENT_SOURCE_DIR}/go")
 set(driver_dir "${PROJECT_SOURCE_DIR}/zrest/itest")
@@ -21,15 +20,20 @@ foreach(peer IN ITEMS client server zrestprobe zrestua)
 endforeach()
 add_custom_target(zrest-go-peers DEPENDS ${peer_outputs})
 
+foreach(peer IN ITEMS zrestoauth zrestoauthd)
+  z_add_test_executable("${peer}" "${driver_dir}/${peer}.cc")
+  target_link_libraries("${peer}" PRIVATE Zrest)
+endforeach()
+
 z_add_test_executable(zrestmatrix "${driver_dir}/zrestmatrix.cc")
 target_link_libraries(zrestmatrix PRIVATE Zrest ZiTest)
 target_include_directories(zrestmatrix PRIVATE
   "${PROJECT_SOURCE_DIR}/zhttp/test" "${PROJECT_SOURCE_DIR}/zquic/test")
-add_dependencies(zrestmatrix zrest zrestd zrest-go-peers)
+add_dependencies(zrestmatrix zrestoauth zrestoauthd zrest-go-peers)
 set_target_properties(zrestmatrix PROPERTIES Z_TAP_DIRECTORY itest)
 set_property(TARGET zrestmatrix PROPERTY Z_TAP_FILES
-  "$<TARGET_FILE:zrest>" example/zrest
-  "$<TARGET_FILE:zrestd>" example/zrestd
+  "$<TARGET_FILE:zrestoauth>" itest/zrestoauth
+  "$<TARGET_FILE:zrestoauthd>" itest/zrestoauthd
   "${CMAKE_CURRENT_BINARY_DIR}/go/client" interop/go/client
   "${CMAKE_CURRENT_BINARY_DIR}/go/server" interop/go/server
   "${CMAKE_CURRENT_BINARY_DIR}/go/zrestprobe" itest/zrestprobe
