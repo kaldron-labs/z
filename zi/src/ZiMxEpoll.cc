@@ -40,6 +40,18 @@ static unsigned udpMPS(Zi::Socket s, int ipType)
   return mtu > overhead ? unsigned(mtu - overhead) : ~uint32_t(0);
 }
 
+struct ZiMxEpoll::Datagram : public ZmHeap<Datagram>, public ZmPolymorph {
+friend inline ZuStringT<"ZiMxEpoll.Datagram"> ZmHeapID(Datagram *);
+
+  ZmScheduler::Timer	retry; // Tx owner
+};
+
+ZmScheduler::Timer *ZiMxEpoll::datagramRetry(ZiConnection *cxn)
+{
+  if (!cxn->info().datagram()) return nullptr;
+  return &static_cast<Datagram *>(cxn->backend())->retry;
+}
+
 #define Log(severity, op, result, error) \
   ZiLOG(severity, "ZiMxEpoll", \
     ([result_ = result, error_ = error](auto &s) { \
@@ -537,6 +549,7 @@ void ZiMxEpoll::datagram(
     return;
   }
 
+  cxn->backend(new Datagram);
   if (!cxnAdd(cxn, s)) return;
 
   connected(cxn);
@@ -1180,6 +1193,8 @@ retry:
 }
 void ZiMxEpoll::send(ZiConnection *cxn)
 {
+  auto retryTimer = datagramRetry(cxn);
+  if (retryTimer) mx()->del(retryTimer);
   unsigned n;
 
   auto buf = cxn->txContext().buf->data() + cxn->txContext().offset;
@@ -1261,6 +1276,13 @@ retry:
   }));
 
   if (ZuUnlikely(n_ < 0)) {
+    if (retryTimer && e.errNo() == ENOBUFS) {
+      mx()->add(retryTimer, Zm::now(ZuTime{0, 1000000}),
+	ZmScheduler::Update, [cxn](auto &&arm) {
+	  return arm([cxn = ZmRef{cxn}] { cxn->send(); });
+	}, mx()->txThread());
+      return;
+    }
     if (e.errNo() == EAGAIN) {
 #if ZiMultiplex_DEBUG
       if (mx()->yield()) Zm::yield();
@@ -1306,6 +1328,7 @@ void ZiMxEpoll::disconnect(ZiConnection *cxn, bool peer)
     return;
   }
   if (!cxn->txUp().load_()) return;
+  if (auto retryTimer = datagramRetry(cxn)) mx()->del(retryTimer);
   cxn->txUp() = false;
   cxn->txContext().complete();
   mx()->rxRun([this, cxn = ZmRef(cxn), peer] { disconnectRx(cxn, peer); });
@@ -1348,6 +1371,7 @@ retry:
 void ZiMxEpoll::close(ZiConnection *cxn, bool peer)
 {
   if (!cxn->txUp().load_()) return;
+  if (auto retryTimer = datagramRetry(cxn)) mx()->del(retryTimer);
   cxn->txUp() = false;
 
   cxn->txContext().complete();

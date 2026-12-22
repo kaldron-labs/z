@@ -144,6 +144,8 @@ private:
   void datagram(
     ZiConnectFn, ZiFailFn, ZiIPType::T, uint8_t rawProtocol,
     ZiSockAddr local, ZiSockAddr remote, Zi::IOBufAllocator *, ZiCxnOptions);
+  struct Datagram;
+  static ZmScheduler::Timer *datagramRetry(ZiConnection *);
   void disconnectRx(ZiConnection *, bool);
   void closeRx(ZiConnection *, bool);
   void finishStop();
