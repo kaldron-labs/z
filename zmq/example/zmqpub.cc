@@ -11,8 +11,8 @@ int main()
   if (!prices.start()) return 1;
 
   auto stream = prices.hub.send(prices.feed, prices.ibm,
-    {&accepted, [](bool *ok, Pub *, Topic *, Outcome::T result) {
-      *ok = result == Outcome::Accepted;
+    {&accepted, [](bool *accepted, Pub *, Topic *, Outcome::T result) {
+      *accepted = result == Outcome::Accepted;
     }});
   stream << "prices.IBM 123.45";
   bool sent = stream.flush();

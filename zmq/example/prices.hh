@@ -18,7 +18,7 @@ struct Prices {
 
   bool init(Zmq::HubHandler handler = {}) {
     auto [length, node] = ZfCf::scan(
-      R"(network: "127.0.0.1;239.192.42.3", port: 21300, udp: 21301)");
+      "network: \"127.0.0.1;239.192.42.3\", port: 21300, udp: 21301");
     Zmq::HubCf cf{.module = Zmq_PGM_MODULE, .protocolCf = node};
     if (!hub.init(ZuMv(cf), &mx, ZuMv(handler))) return false;
     feed = hub.addFeed("prices");
