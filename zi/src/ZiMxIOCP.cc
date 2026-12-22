@@ -523,6 +523,20 @@ void ZiMxIOCP::datagram(
 
   bool v6 = ipType == ZiIPType::V6;
   DWORD enabled = TRUE;
+  if (rawProtocol && options.routerAlert()) {
+    constexpr char alert[] = {char(0x94), 4, 0, 0};
+    int result = v6 ?
+      setsockopt(s, IPPROTO_IPV6, IPV6_HDRINCL,
+	reinterpret_cast<const char *>(&enabled), sizeof(enabled)) :
+      setsockopt(s, IPPROTO_IP, IP_OPTIONS, alert, sizeof(alert));
+    if (result) {
+      auto e = ZeLastSockError;
+      ::closesocket(s);
+      Error("setsockopt(Router Alert)", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
+  }
   if (setsockopt(s, v6 ? IPPROTO_IPV6 : IPPROTO_IP,
       v6 ? IPV6_PKTINFO : IP_PKTINFO,
       reinterpret_cast<const char *>(&enabled), sizeof(enabled))) {
@@ -1065,14 +1079,18 @@ friend ZiMxIOCP;
 
   struct RawTx : public ZmHeap<RawTx>, public ZmPolymorph {
   friend inline ZuStringT<"ZiMxIOCP.RawTx"> ZmHeapID(RawTx *);
+    enum { HopOptsLen = 8, HeaderLen = ZiRxContext::IP6HdrLen + HopOptsLen };
+
     LPFN_WSASENDMSG	sendMsg;
     ZiSockAddr		addr;
-    WSABUF		buf;
+    WSABUF		bufs[2]; // optional IPv6 header, then caller payload
     WSAMSG		msg;
+    uint8_t		header[HeaderLen];
     alignas(WSACMSGHDR)
     uint8_t		control[WSA_CMSG_SPACE(sizeof(int))];
 
     explicit RawTx(LPFN_WSASENDMSG sendMsg_) : sendMsg{sendMsg_} { }
+    int putIP6Alert(const ZiCxnInfo &, ZiTOS, ZeError *);
   };
 
   Cxn(
@@ -1472,6 +1490,58 @@ executed:
   goto retry;
 }
 
+int ZiMxIOCP::Cxn::RawTx::putIP6Alert(
+  const ZiCxnInfo &info, ZiTOS tos, ZeError *e)
+{
+  if (bufs[1].len > 0xffff - HopOptsLen) {
+    *e = ZeError{WSAEMSGSIZE};
+    return Zi::IOError;
+  }
+  auto source = info.local.sin6();
+  if (ZiIP{source.sin6_addr}.wildcard()) {
+    DWORD length = 0;
+    if (WSAIoctl(info.socket, SIO_ROUTING_INTERFACE_QUERY, addr.sa(), addr.len(),
+	&source, sizeof(source), &length, nullptr, nullptr)) {
+      *e = ZeLastSockError;
+      return Zi::IOError;
+    }
+    if (length != sizeof(source) || source.sin6_family != AF_INET6 ||
+	ZiIP{source.sin6_addr}.wildcard()) {
+      *e = ZeError{WSAEADDRNOTAVAIL};
+      return Zi::IOError;
+    }
+  }
+  int hops;
+  int hopsLength = sizeof(hops);
+  bool multicast = addr.ip().multicast();
+  int option = multicast ? IPV6_MULTICAST_HOPS : IPV6_UNICAST_HOPS;
+  if (getsockopt(info.socket, IPPROTO_IPV6, option,
+      reinterpret_cast<char *>(&hops), &hopsLength)) {
+    *e = ZeLastSockError;
+    return Zi::IOError;
+  }
+  if (hops < 0) hops = multicast ? 1 : 64;
+
+  unsigned payload = bufs[1].len + HopOptsLen;
+  auto ecn = tos.is<uint8_t>() ? tos.p<uint8_t>() & 3 : 0;
+  header[0] = 0x60;
+  header[1] = uint8_t(ecn << 4);
+  header[2] = header[3] = 0;
+  header[4] = uint8_t(payload >> 8);
+  header[5] = uint8_t(payload);
+  header[6] = IPPROTO_HOPOPTS;
+  header[7] = uint8_t(hops);
+  memcpy(header + 8, source.sin6_addr.s6_addr, 16);
+  memcpy(header + 24, addr.sin6().sin6_addr.s6_addr, 16);
+  // Match the Router Alert encoding used by the other Zi backends.
+  const uint8_t alert[HopOptsLen] = {info.ipProtocol, 0, 5, 2, 0, 0, 1, 0};
+  memcpy(header + ZiRxContext::IP6HdrLen, alert, sizeof(alert));
+  bufs[0] = {sizeof(header), reinterpret_cast<char *>(header)};
+  msg.lpBuffers = bufs;
+  msg.dwBufferCount = 2;
+  return Zi::OK;
+}
+
 void ZiMxIOCP::Cxn::sendRaw()
 {
   auto &tx = *m_rawTx;
@@ -1480,16 +1550,24 @@ void ZiMxIOCP::Cxn::sendRaw()
   tx.addr = io.addr ? io.addr : info.remote;
   if (tx.addr.ip().v6() && tx.addr.ip().multicast() && !tx.addr.sin6().sin6_scope_id)
     tx.addr.sin6().sin6_scope_id = info.options.mifIndex();
-  tx.buf.buf = reinterpret_cast<char *>(io.buf->data() + io.offset);
-  tx.buf.len = io.buf->length - io.offset;
+  tx.bufs[1] = {io.buf->length - io.offset,
+    reinterpret_cast<char *>(io.buf->data() + io.offset)};
   tx.msg = {};
   tx.msg.name = tx.addr.sa();
   tx.msg.namelen = tx.addr.len();
-  tx.msg.lpBuffers = &tx.buf;
+  tx.msg.lpBuffers = &tx.bufs[1];
   tx.msg.dwBufferCount = 1;
   WSABUF control{sizeof(tx.control), reinterpret_cast<char *>(tx.control)};
   bool v6 = info.ipType == ZiIPType::V6;
-  putECN(tx.msg, control, io.tos, v6 ? IPPROTO_IPV6 : IPPROTO_IP, v6 ? IPV6_ECN : IP_ECN);
+  if (v6 && info.options.routerAlert()) {
+    ZeError e;
+    if (int status = tx.putIP6Alert(info, io.tos, &e); status != Zi::OK) {
+      m_cxn->errorSend("IPv6 Router Alert", status, e);
+      return;
+    }
+  } else {
+    putECN(tx.msg, control, io.tos, v6 ? IPPROTO_IPV6 : IPPROTO_IP, v6 ? IPV6_ECN : IP_ECN);
+  }
   using Executed = Overlapped::Executed;
   m_txOverlapped.init(Executed{this, ZmFnPtr<&ZiMxIOCP::Cxn::overlappedSend>{}});
   m_txPending = io.buf;
@@ -1518,9 +1596,11 @@ void ZiMxIOCP::Cxn::overlappedSend(int status, unsigned n, ZeError e)
       return;
     }
     if (m_rawTx) {
-      if (n != m_rawTx->buf.len)
+      auto length = m_rawTx->bufs[1].len;
+      auto header = m_rawTx->msg.dwBufferCount == 2 ? m_rawTx->bufs[0].len : 0;
+      if (n != length + header)
 	m_cxn->errorSend("WSASendMsg", Zi::IOError, ZeError{WSAEMSGSIZE});
-      else if (cxn->executedSend(n))
+      else if (cxn->executedSend(length))
 	cxn->send();
       return;
     }

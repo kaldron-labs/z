@@ -245,10 +245,11 @@ namespace ZiCxnFlags {
   // L - combine with M and U for multicast loopback
   // K - set SO_KEEPALIVE socket option
   // D - enable Nagle algorithm (no TCP_NODELAY)
+  // R - add IP Router Alert to outbound raw packets
 
   ZtFlags_(ZiCxnFlags, uint8_t,
-    UDP, Multicast, LoopBack, KeepAlive, Nagle);
-  ZtFlagsMap(ZiAPI, ZiCxnFlags, Map, "U", "M", "L", "K", "D");
+    UDP, Multicast, LoopBack, KeepAlive, Nagle, RouterAlert);
+  ZtFlagsMap(ZiAPI, ZiCxnFlags, Map, "U", "M", "L", "K", "D", "R");
 }
 
 class ZiCxnOptions {
@@ -291,6 +292,11 @@ public:
   ZiCxnOptions &loopBack(bool b) {
     using namespace ZiCxnFlags;
     b ? (m_flags |= LoopBack()) : (m_flags &= ~LoopBack());
+    return *this;
+  }
+  bool routerAlert() const { return m_flags & ZiCxnFlags::RouterAlert(); }
+  ZiCxnOptions &routerAlert(bool b) {
+    b ? (m_flags |= ZiCxnFlags::RouterAlert()) : (m_flags &= ~ZiCxnFlags::RouterAlert());
     return *this;
   }
   bool keepAlive() const {

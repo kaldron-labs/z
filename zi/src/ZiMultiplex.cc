@@ -219,7 +219,7 @@ void ZiMultiplex::udp_(ZiConnectFn fn, ZiFailFn failFn,
     return;
   }
 
-  if (ZuUnlikely(!options.udp())) {
+  if (ZuUnlikely(!options.udp() || options.routerAlert())) {
     Error("udp", Zi::IOError, ZeError(ZiEINVAL));
     failFn(false);
     return;
