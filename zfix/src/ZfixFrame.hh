@@ -165,6 +165,7 @@ public:
 private:
   FrameResult result(FrameResult r);
   FrameResult pending() const;
+
   const Limits	m_limits;
   Error		m_error;
   uint64_t	m_seen = 0;
