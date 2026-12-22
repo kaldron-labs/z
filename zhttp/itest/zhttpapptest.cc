@@ -5,6 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/ZuTestUtil.hh>
+
 #include <zof/ZiFile.hh>
 
 #include "ZhttpTestUtil.hh"
@@ -96,6 +97,7 @@ static bool writeHTTPAppScript(
     "sleep 1\n";
   if (transport == "http" && !ipv6)
     script <<
+      "\"${Z_HTTP_APP_NODE:-node}\" ./http-app-probe client \"$client\"\n"
       "\"${Z_HTTP_APP_NODE:-node}\" ./http-app-probe invalid-method " << port << '\n' <<
       "kill -0 \"$pid\"\n"
       "test \"$(grep -c 'zhttpd.access' " << tempPath << "/server.err)\" -eq 0\n"
@@ -141,6 +143,14 @@ static bool writeHTTPAppScript(
     "grep -qx 'zhttp-ok' " << tempPath << "/body";
   if (transport != "http") script << ".9";
   script << '\n' <<
+    "\"$client\" -X PUT -H 'X-Client: zhttp' --json '{\"id\":7,\"text\":\"echo\"}' ";
+  if (transport != "http")
+    script << (transport == "h3" ? "-3 force " : "-3 disable -2 force ") <<
+      "-c " << certPath << ' ';
+  script << "-o " << tempPath << "/echo " <<
+    (transport == "http" ? "http://" : "https://") << urlHost << ':' << port <<
+    "/echo\n"
+    "grep -q '\"text\":\"echo\"' " << tempPath << "/echo\n"
     "\"$client\" ";
   if (transport == "http")
     script << "-o " << tempPath << "/large-body http://" << urlHost << ':' <<

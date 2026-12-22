@@ -30,6 +30,7 @@
 #include <zof/ZtArray.hh>
 #include <zof/ZtScratch.hh>
 #include <zof/ZtString.hh>
+
 #include <zof/ZfCLI.hh>
 #include <zof/ZfURI.hh>
 
@@ -161,55 +162,54 @@ struct Options {
 };
 
 ZfStruct(, (Options, CLI),
-  (root,            (CLI::Arg<1>),						String),
-  (addr,            (CLI::Long<"addr">),		String),
-  (port,            (CLI::Long<"port">),			UInt32),
-  (cert,            (CLI::Long<"cert">),					String),
-  (key,             (CLI::Long<"key">),						String),
-  (keyLog,          (CLI::Long<"key-log">),					String),
-  (index,           (CLI::Long<"index">),		String),
-  (mimetypes,       (CLI::Long<"mimetypes">),					String),
-  (defaultMimetype,
-    (CLI::Long<"default-mimetype">),	String),
-  (forward,         (CLI::Long<"forward">),					StringVec),
-  (forwardAll,      (CLI::Long<"forward-all">),					String),
-  (auth,            (CLI::Long<"auth">),					String),
-  (logPath,         (CLI::Long<"log">),				String),
-  (pidfile,         (CLI::Long<"pidfile">),					String),
-  (eventFD,         (CLI::Long<"event-fd">),				Int32),
-  (maxconn,         (CLI::Long<"maxconn">),					UInt32),
-  (timeout,         (CLI::Long<"timeout">),			UInt32),
-  (ipv6,            (CLI::Long<"ipv6">),					Bool),
-  (daemon,          (CLI::Long<"daemon">),					Bool),
-  (syslog,          (CLI::Long<"syslog">),					Bool),
-  (noListing,       (CLI::Long<"no-listing">),					Bool),
-  (noKeepalive,     (CLI::Long<"no-keepalive">),				Bool),
-  (singleFile,      (CLI::Long<"single-file">),					Bool),
-  (hideDotfiles,    (CLI::Long<"hide-dotfiles">),				Bool),
-  (forwardHttps,    (CLI::Long<"forward-https">),				Bool),
-  (noServerID,      (CLI::Long<"no-server-id">),				Bool),
-  (http,            (CLI::Long<"http">),			Bool),
-  (https,           (CLI::Long<"https">),					Bool),
-  (http3,           (CLI::Long<"http3">),					Bool),
-  (http2,           (Enum<Http2Mode::Map>, CLI::Long<"http2">),	Int8),
-  (debug,           (CLI::Long<"debug">),					Bool),
-  (frag,            (CLI::Long<"frag">),					Bool),
-  (yield,           (CLI::Long<"yield">),					Bool),
-  (quicMigration,   (CLI::Long<"quic-migration">),	String),
-  (quicHeartbeat,   (CLI::Long<"quic-heartbeat">),				UInt32),
+  (root,		(CLI::Arg<1>),						String),
+  (addr,		(CLI::Long<"addr">),					String),
+  (port,		(CLI::Long<"port">),					UInt32),
+  (cert,		(CLI::Long<"cert">),					String),
+  (key,			(CLI::Long<"key">),					String),
+  (keyLog,		(CLI::Long<"key-log">),					String),
+  (index,		(CLI::Long<"index">),					String),
+  (mimetypes,		(CLI::Long<"mimetypes">),				String),
+  (defaultMimetype,	(CLI::Long<"default-mimetype">),			String),
+  (forward,		(CLI::Long<"forward">),					StringVec),
+  (forwardAll,		(CLI::Long<"forward-all">),				String),
+  (auth,		(CLI::Long<"auth">),					String),
+  (logPath,		(CLI::Long<"log">),					String),
+  (pidfile,		(CLI::Long<"pidfile">),					String),
+  (eventFD,		(CLI::Long<"event-fd">),				Int32),
+  (maxconn,		(CLI::Long<"maxconn">),					UInt32),
+  (timeout,		(CLI::Long<"timeout">),					UInt32),
+  (ipv6,		(CLI::Long<"ipv6">),					Bool),
+  (daemon,		(CLI::Long<"daemon">),					Bool),
+  (syslog,		(CLI::Long<"syslog">),					Bool),
+  (noListing,		(CLI::Long<"no-listing">),				Bool),
+  (noKeepalive,		(CLI::Long<"no-keepalive">),				Bool),
+  (singleFile,		(CLI::Long<"single-file">),				Bool),
+  (hideDotfiles,	(CLI::Long<"hide-dotfiles">),				Bool),
+  (forwardHttps,	(CLI::Long<"forward-https">),				Bool),
+  (noServerID,		(CLI::Long<"no-server-id">),				Bool),
+  (http,		(CLI::Long<"http">),					Bool),
+  (https,		(CLI::Long<"https">),					Bool),
+  (http3,		(CLI::Long<"http3">),					Bool),
+  (http2,		(Enum<Http2Mode::Map>, CLI::Long<"http2">),		Int8),
+  (debug,		(CLI::Long<"debug">),					Bool),
+  (frag,		(CLI::Long<"frag">),					Bool),
+  (yield,		(CLI::Long<"yield">),					Bool),
+  (quicMigration,	(CLI::Long<"quic-migration">),				String),
+  (quicHeartbeat,	(CLI::Long<"quic-heartbeat">),				UInt32),
   (quicMigrationCIDReserve,
-    (CLI::Long<"quic-migration-cid-reserve">),			UInt32),
+    (CLI::Long<"quic-migration-cid-reserve">),					UInt32),
   (quicMigrationCloseOnFailure,
     (CLI::Long<"quic-migration-close-on-failure">),				Bool),
 #if ZiMultiplex_FILTER
-  (quicRxDrop,      (CLI::Long<"quic-rx-drop">),				String),
-  (quicTxDrop,      (CLI::Long<"quic-tx-drop">),				String),
+  (quicRxDrop,		(CLI::Long<"quic-rx-drop">),				String),
+  (quicTxDrop,		(CLI::Long<"quic-tx-drop">),				String),
 #endif
 #if Zquic_DEBUG
-  (quicDiag,        (CLI::Long<"quic-diag">),					UInt32),
+  (quicDiag,		(CLI::Long<"quic-diag">),				UInt32),
 #endif
-  (memDiag,         (CLI::Long<"mem-diag">),					UInt32),
-  (help,            (CLI::Flag<'h'>, CLI::Long<"help">),			Bool));
+  (memDiag,		(CLI::Long<"mem-diag">),				UInt32),
+  (help,		(CLI::Flag<'h'>, CLI::Long<"help">),			Bool));
 
 struct RequestHeaders {
   Zhttp::MessageString	host;
@@ -454,6 +454,8 @@ struct LogSink {
 };
 
 struct State {
+  using Done = ZmFn<void(), ZmFnHeapID<"zhttpd.Done">>;
+
   Options		options;
   MimeMap		mime;
   LogSink		log;
@@ -465,7 +467,7 @@ struct State {
   unsigned		fileThread = 0;
   ZmAtomic<uint64_t>	requests = 0;
   ZmAtomic<uint64_t>	errors = 0;
-  ZmFn<void(), ZmFnHeapID<"zhttpd.Done">> done;
+  Done			done;
 };
 
 template <typename S>
@@ -613,10 +615,10 @@ inline void basicAuthValue(S &out, const Options &options) {
 }
 
 struct DirEntry {
-  HdrString name;
-  bool dir = false;
-  uint64_t size = 0;
-  time_t mtime = 0;
+  HdrString	name;
+  bool		dir = false;
+  uint64_t	size = 0;
+  time_t	mtime = 0;
 };
 ZuDerive(DirEntriesScratch, (ZtArray<DirEntry,
   ZtArrayHeapID<"zhttpd.DirEntries", ZtArraySharded<true>>>));

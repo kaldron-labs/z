@@ -222,12 +222,12 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
     using Self = FileProducer;
     using Emitter = ZuUnion<void, Emit>;
 
-    State	*state;
-    Emitter	emitter;
-    ZiFile	handle;
-    Zi::IOBufAllocator *allocator;
-    uint64_t	offset;
-    uint64_t	length;
+    State		*state;
+    Emitter		emitter;
+    ZiFile		handle;
+    Zi::IOBufAllocator	*allocator;
+    uint64_t		offset;
+    uint64_t		length;
 
     FileProducer(
       State *state_, Emit emit_, const ZiFile &handle_, Zi::IOBufAllocator *allocator_,
@@ -593,14 +593,14 @@ public:
   }
 
 private:
-  State		*m_state = nullptr;
-  ZmLock	m_workLock;
-  Zi::IOBufAllocator *m_fileTCP = nullptr;
-  Zi::IOBufAllocator *m_fileTLS = nullptr;
-  WorkQ		m_work;
-  ZmSemaphore	m_drained;
-  ZmAtomic<unsigned> m_pending = 0;
-  bool		m_working = false;
+  State			*m_state = nullptr;
+  Zi::IOBufAllocator	*m_fileTCP = nullptr;
+  Zi::IOBufAllocator	*m_fileTLS = nullptr;
+  ZmSemaphore		m_drained;
+  ZmAtomic<unsigned>	m_pending = 0;
+  ZmLock		m_workLock;
+    WorkQ		  m_work;
+    bool		  m_working = false;
 };
 
 void Parser::complete(Zhttp::Channel *link, bool ok)

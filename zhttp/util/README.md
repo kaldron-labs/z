@@ -1,8 +1,45 @@
 # Zhttp utility programs
 
+## Client requests
 
+`zhttp` sends one GET by default. These examples use the JSON echo route in
+[the Zrest example](../../zrest/README.md#json-echo-example).
 
----
+```sh
+zhttp -H 'X-Trace: local' --json '{"text":"hello"}' -o reply.json http://127.0.0.1:8080/echo
+printf '{"text":"again"}' | zhttp -X POST -H 'Content-Type: application/json' \
+  --data-binary @- -n 5 --rate 2/s --discard-response http://127.0.0.1:8080/echo
+```
+
+Use `-X` or `--request` to override the inferred method with GET, HEAD, POST,
+PUT, PATCH, DELETE, OPTIONS or TRACE. Separate short options from their
+arguments with a space. Repeat `-H` or `--header` to add fields. A supplied
+field replaces a matching default. Use `-H 'Accept:'` to omit the default,
+or `-H 'X-Empty;'` to send an empty field. Zhttp controls the authority,
+framing and connection headers.
+
+Choose one body option. The client reads up to 100 MiB once and shares
+the bytes across requests. Use `@file` or `@-` for file or stdin input
+with data and JSON options, except for literal `--data-raw`.
+
+| Option | Default method | Body |
+| --- | --- | --- |
+| `-d`, `--data` | POST | Form data. File input drops CR, LF and NUL. |
+| `--data-raw` | POST | Form data with literal leading `@`. |
+| `--data-binary` | POST | Exact bytes with form content type by default. |
+| `--json` | POST | Exact bytes with JSON Accept and Content-Type defaults. |
+| `-T`, `--upload-file` | PUT | File path or `-` for stdin. |
+
+Repeated data arguments of the same kind join with `&`. Repeated JSON
+arguments concatenate. The separate `--put` workload generates a typed
+record for each request and checks the echoed response.
+
+Use `--rate 5/s` to start up to five requests per second or `--rate 3/10m`
+for three per ten minutes. Units are `s`, `m`, `h` and `d`. A bare count
+means requests per hour. The first request starts immediately. The client
+paces submissions across all jobs, leaving retries to Zhttp. Rates above
+1,000 per second run unrestricted. The overall `--timeout` includes the
+wait between requests and defaults to 15 seconds.
 
 ## Zhttp executable boundary manifest
 
@@ -21,9 +58,9 @@ headers stay in libZhttp.
 
 | Category | Top-level declarations | Application responsibility |
 | --- | --- | --- |
-| CLI parsing | `Http3Mode`, timeout defaults, `Options`, `usage`, `parseDrop`, `validateOptions` | Declare, parse, validate, and document command-line workload and configuration choices. |
+| CLI parsing | `Http3Mode`, timeout defaults, `Options`, `usage`, `parseDrop`, `parseRate`, `prepare`, `validateOptions` | Declare, parse, validate, and document command-line workload and configuration choices. |
 | Protocol-specific configuration | `Http2Mode`, `Http3Mode`, `parseMigrationLocal`, `migrationMode`, `migrationConfigured`, `migrationOnOpen`, `quicHeartbeat`, `mxParams` | Convert CLI values into multiplex, TLS, and QUIC configuration. Authority syntax is parsed by the shared `ZhttpURL` facility. |
-| Workload selection | `RequestHeaders`, `ResponseHeaders`, `URL`, `MaxRedirects`, `RespBodyMax`, `ReqBuilder_`, `ReqBuilderQ`, `ReqBuilder`, `TxQ`, `Client`, `initReq` | Describe GET and typed-JSON PUT requests, own the intrusive transmit queue, incrementally generate a bounded workload, and immediately retire responses without persistent archival. |
+| Workload selection | `RequestHeaders`, `ResponseHeaders`, `URL`, `MaxRedirects`, `BodyMax`, `ReqBuilder_`, `ReqBuilderQ`, `ReqBuilder`, `TxQ`, `Client`, `initReq` | Prepare custom requests or typed JSON PUT records, own the intrusive transmit queue, incrementally generate a bounded workload, and immediately retire responses without persistent archival. |
 | Workload-specific request/response handling | `redirectStatus`, `resetResponse` | Interpret response status for output policy and reset application response state after a library-managed redirect. |
 | Output-file handling | `HdrString`, `outputPath`, `closeBody`, `truncateOutputPath` | Select, open, truncate, write, and close response output files. |
 | Reporting | `printMemDiag`, `hotLog`, `ReqLogCtx`, `reqLogCtx`, `reqLogPrefix`, `logFraming`, `logConnected_`, `logConnected` | Format application, framing, connection, memory, hash, and heap diagnostics. |

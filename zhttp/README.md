@@ -667,7 +667,8 @@ zhttpd /tmp/www --https --http3 --addr 127.0.0.1 --port 8443 \
   --cert cert.pem --key key.pem
 ```
 
-Useful client checks:
+See [client requests](util/README.md#client-requests) for methods, headers,
+file uploads, JSON and pacing. Basic client checks follow.
 
 ```sh
 zhttp -o body http://127.0.0.1:8080/

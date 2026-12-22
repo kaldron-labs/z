@@ -9,14 +9,20 @@
 #include <iostream>
 #include <string.h>
 
+#include <zof/ZuBox.hh>
 #include <zof/ZuLib.hh>
 #include <zof/ZuDerive.hh>
+
 #include <zof/ZmBitmap.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmTime.hh>
 #include <zof/ZmTrap.hh>
 
+#include <zof/ZtArray.hh>
 #include <zof/ZtPlatform.hh>
+#include <zof/ZtString.hh>
 
 #include <zof/ZtcHash.hh>
 #include <zof/ZtcHeap.hh>
@@ -43,102 +49,140 @@ constexpr unsigned ClientTimeout = 15;
 constexpr unsigned H3StallTimeout = 15;
 constexpr unsigned H3QuietTimeout = 2;
 
-struct Options {
-  ZuCSpan	ca;
-  ZuCSpan	output{"index.html"};
-  bool		discardResponse = false;
-  bool		put = false;
-  uint32_t	requests = 1;
-  uint32_t	concurrency = 1;
-  uint32_t	links = 1;
-  uint32_t	linkMax = 1;
-  uint32_t	retries = 0;
-  uint32_t	timeout = ClientTimeout;
-  uint32_t	stallTimeout = H3StallTimeout;
-  uint32_t	quietTimeout = H3QuietTimeout;
-  ZuCSpan	keyLog;
-  ZuCSpan	url;
-  Http3Mode::T	http3 = Http3Mode::prefer;
-  Http2Mode::T	http2 = Http2Mode::prefer;
-  ZuCSpan	quicMigration{"passive"};
-  uint32_t	quicHeartbeat = 0;
-  uint32_t	quicMigrationCIDReserve = 1;
-  bool		quicMigrationCloseOnFailure = false;
-  ZuCSpan	quicMigrationLocal;
-  bool		quicMigrateLocal = false;
-  bool		quicMigrateAfterHeaders = false;
-  uint64_t	quicMigrateAfterBytes = 0;
-  ZiSockAddr	quicMigrationLocalAddr;
-  bool		verbose = false;
-#if ZiMultiplex_DEBUG
-  bool		debug = false;
-  bool		frag = false;
-  bool		yield = false;
-#endif
-#if ZiMultiplex_FILTER
-  ZuCSpan	quicRxDrop;
-  ZuCSpan	quicTxDrop;
-#endif
-#if Zquic_DEBUG
-  uint32_t	quicDiag = 0;
-#endif
-  uint32_t	memDiag = 0;
-  bool		help = false;
+enum { BodyMax = 100<<20, FileChunk = 16<<10 };
+
+ZuDerive(HdrString, ZtString<ZtStringHeapID<"zhttp.HdrString">>);
+ZuDerive(Args, (ZtArray<ZuCSpan, ZtArrayHeapID<"zhttp.Args">>));
+
+struct Header {
+  HdrString	name;
+  ZuCSpan	value;
 };
 
-ZfStruct(, (Options, CLI),
-  (ca,        (CLI::Opt<'c'>,  CLI::Long<"ca">),				String),
-  (output,    (CLI::Opt<'o'>,  CLI::Long<"output">),		String),
-  (discardResponse,
-    (CLI::Long<"discard-response">),				Bool),
-  (put,       (CLI::Long<"put">),				Bool),
-  (requests,  (CLI::Opt<'n'>,  CLI::Long<"requests">),			UInt32),
-  (concurrency, (CLI::Opt<'j'>, CLI::Long<"jobs">),		UInt32),
-  (links,      (CLI::Long<"links">),					UInt32),
-  (linkMax,    (CLI::Long<"link-max">),					UInt32),
-  (retries,   (CLI::Long<"retries">),					UInt32),
-  (timeout,   (CLI::Long<"timeout">),				UInt32),
-  (stallTimeout,
-    (CLI::Long<"stall-timeout">),			UInt32),
-  (quietTimeout,
-    (CLI::Long<"quiet-timeout">),			UInt32),
-  (keyLog,    (CLI::Long<"key-log">),						String),
-  (http3,     (Enum<Http3Mode::Map>,
-		  CLI::Opt<'3'>, CLI::Long<"http3">),	Int8),
-  (http2,     (Enum<Http2Mode::Map>,
-		  CLI::Opt<'2'>, CLI::Long<"http2">),	Int8),
-  (quicMigration,
-    (CLI::Long<"quic-migration">),				String),
-  (quicHeartbeat,
-    (CLI::Long<"quic-heartbeat">),					UInt32),
-  (quicMigrationCIDReserve,
-    (CLI::Long<"quic-migration-cid-reserve">),			UInt32),
-  (quicMigrationCloseOnFailure,
-    (CLI::Long<"quic-migration-close-on-failure">),		Bool),
-  (quicMigrationLocal,
-    (CLI::Long<"quic-migration-local">),					String),
-  (quicMigrateLocal,
-    (CLI::Long<"quic-migrate-local">),				Bool),
-  (quicMigrateAfterHeaders,
-    (CLI::Long<"quic-migrate-after-headers">),			Bool),
-  (quicMigrateAfterBytes,
-    (CLI::Long<"quic-migrate-after-bytes">),				UInt64),
-  (verbose,   (CLI::Flag<'v'>, CLI::Long<"verbose">),			Bool),
+struct Request {
+  using Headers = ZtArray<Header, ZtArrayHeapID<"zhttp.Headers">>;
+
+  Zhttp::Method::T	method = Zhttp::Method::GET;
+  Headers		headers;
+  HdrString		body;
+  ZuTime		interval{0};
+  bool			hasBody = false;
+  bool			json = false;
+  bool			agent = true;
+  bool			accept = true;
+  bool			contentType = true;
+};
+
+struct Options {
+  Request		request;
+  ZuCSpan		method;
+  Args			headers;
+  Args			data;
+  Args			raw;
+  Args			binary;
+  Args			json;
+  ZuCSpan		upload;
+  ZuCSpan		rate;
+  ZuCSpan		ca;
+  ZuCSpan		output{"index.html"};
+  bool			discardResponse = false;
+  bool			put = false;
+  uint32_t		requests = 1;
+  uint32_t		concurrency = 1;
+  uint32_t		links = 1;
+  uint32_t		linkMax = 1;
+  uint32_t		retries = 0;
+  uint32_t		timeout = ClientTimeout;
+  uint32_t		stallTimeout = H3StallTimeout;
+  uint32_t		quietTimeout = H3QuietTimeout;
+  ZuCSpan		keyLog;
+  ZuCSpan		url;
+  Http3Mode::T		http3 = Http3Mode::prefer;
+  Http2Mode::T		http2 = Http2Mode::prefer;
+  ZuCSpan		quicMigration{"passive"};
+  uint32_t		quicHeartbeat = 0;
+  uint32_t		quicMigrationCIDReserve = 1;
+  bool			quicMigrationCloseOnFailure = false;
+  ZuCSpan		quicMigrationLocal;
+  bool			quicMigrateLocal = false;
+  bool			quicMigrateAfterHeaders = false;
+  uint64_t		quicMigrateAfterBytes = 0;
+  ZiSockAddr		quicMigrationLocalAddr;
+  bool			verbose = false;
 #if ZiMultiplex_DEBUG
-  (debug,     (CLI::Long<"debug">),				Bool),
-  (frag,      (CLI::Long<"frag">),				Bool),
-  (yield,     (CLI::Long<"yield">),				Bool),
+  bool			debug = false;
+  bool			frag = false;
+  bool			yield = false;
 #endif
 #if ZiMultiplex_FILTER
-  (quicRxDrop, (CLI::Long<"quic-rx-drop">),					String),
-  (quicTxDrop, (CLI::Long<"quic-tx-drop">),					String),
+  ZuCSpan		quicRxDrop;
+  ZuCSpan		quicTxDrop;
 #endif
 #if Zquic_DEBUG
-  (quicDiag,   (CLI::Long<"quic-diag">),				UInt32),
+  uint32_t		quicDiag = 0;
 #endif
-  (memDiag,    (CLI::Long<"mem-diag">),					UInt32),
-  (url,       (CLI::Arg<1>),							String),
-  (help,      (CLI::Flag<'h'>, CLI::Long<"help">),		Bool));
+  uint32_t		memDiag = 0;
+  bool			help = false;
+};
+
+// Commas inside a header or JSON argument are literal.
+ZuStructFacet(HttpCLI);
+ZfCLIConfig(HttpCLI, (ZfCLI_Delimiter<0>));
+
+ZfStruct(, (Options, HttpCLI),
+  (method,		(CLI::Opt<'X'>, CLI::Long<"request">),			String),
+  (headers,		(CLI::Opt<'H'>, CLI::Long<"header">),			StringVec),
+  (data,		(CLI::Opt<'d'>, CLI::Long<"data">),			StringVec),
+  (raw,			(CLI::Long<"data-raw">),				StringVec),
+  (binary,		(CLI::Long<"data-binary">),				StringVec),
+  (json,		(CLI::Long<"json">),					StringVec),
+  (upload,		(CLI::Opt<'T'>, CLI::Long<"upload-file">),		String),
+  (rate,		(CLI::Long<"rate">),					String),
+  (ca,			(CLI::Opt<'c'>, CLI::Long<"ca">),			String),
+  (output,		(CLI::Opt<'o'>, CLI::Long<"output">),			String),
+  (discardResponse,	(CLI::Long<"discard-response">),			Bool),
+  (put,			(CLI::Long<"put">),					Bool),
+  (requests,		(CLI::Opt<'n'>, CLI::Long<"requests">),			UInt32),
+  (concurrency,		(CLI::Opt<'j'>, CLI::Long<"jobs">),			UInt32),
+  (links,		(CLI::Long<"links">),					UInt32),
+  (linkMax,		(CLI::Long<"link-max">),				UInt32),
+  (retries,		(CLI::Long<"retries">),					UInt32),
+  (timeout,		(CLI::Long<"timeout">),					UInt32),
+  (stallTimeout,	(CLI::Long<"stall-timeout">),				UInt32),
+  (quietTimeout,	(CLI::Long<"quiet-timeout">),				UInt32),
+  (keyLog,		(CLI::Long<"key-log">),					String),
+  (http3,
+    (Enum<Http3Mode::Map>, CLI::Opt<'3'>, CLI::Long<"http3">),			Int8),
+  (http2,
+    (Enum<Http2Mode::Map>, CLI::Opt<'2'>, CLI::Long<"http2">),			Int8),
+  (quicMigration,	(CLI::Long<"quic-migration">),				String),
+  (quicHeartbeat,	(CLI::Long<"quic-heartbeat">),				UInt32),
+  (quicMigrationCIDReserve,
+    (CLI::Long<"quic-migration-cid-reserve">),					UInt32),
+  (quicMigrationCloseOnFailure,
+    (CLI::Long<"quic-migration-close-on-failure">),				Bool),
+  (quicMigrationLocal,	(CLI::Long<"quic-migration-local">),			String),
+  (quicMigrateLocal,	(CLI::Long<"quic-migrate-local">),			Bool),
+  (quicMigrateAfterHeaders,
+    (CLI::Long<"quic-migrate-after-headers">),					Bool),
+  (quicMigrateAfterBytes,
+    (CLI::Long<"quic-migrate-after-bytes">),					UInt64),
+  (verbose,		(CLI::Flag<'v'>, CLI::Long<"verbose">),			Bool),
+#if ZiMultiplex_DEBUG
+  (debug,		(CLI::Long<"debug">),					Bool),
+  (frag,		(CLI::Long<"frag">),					Bool),
+  (yield,		(CLI::Long<"yield">),					Bool),
+#endif
+#if ZiMultiplex_FILTER
+  (quicRxDrop,		(CLI::Long<"quic-rx-drop">),				String),
+  (quicTxDrop,		(CLI::Long<"quic-tx-drop">),				String),
+#endif
+#if Zquic_DEBUG
+  (quicDiag,		(CLI::Long<"quic-diag">),				UInt32),
+#endif
+  (memDiag,		(CLI::Long<"mem-diag">),				UInt32),
+  (url,			(CLI::Arg<1>),						String),
+  (help,		(CLI::Flag<'h'>, CLI::Long<"help">),			Bool));
 
 void usage(int code = 1)
 {
@@ -148,8 +192,17 @@ void usage(int code = 1)
     "  -c, --ca=PATH       CA path for https:\n"
     "  -o, --output=PATH   response body output path\n"
     "  --discard-response  discard response bodies instead of writing files\n"
+    "  -X, --request=NAME  GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS or TRACE\n"
+    "  -H, --header=LINE   repeat Name: value, Name: to suppress or Name; for empty\n"
+    "  -d, --data=DATA     POST form data, @file or @- (strip file CR, LF and NUL)\n"
+    "  --data-raw=DATA     like -d with literal @\n"
+    "  --data-binary=DATA  like -d preserving file bytes\n"
+    "  --json=DATA         binary POST with JSON Content-Type and Accept defaults\n"
+    "  -T, --upload-file=PATH\n"
+    "                      PUT file bytes or use - for stdin\n"
+    "  --rate=N[/[M]U]     pace request starts, e.g. 5/s or 3/10m (s,m,h,d; default h)\n"
     "  --put               PUT and validate a typed JSON record\n"
-    "  -n, --requests=N    submit N GET requests, default 1\n"
+    "  -n, --requests=N    submit N requests, default 1\n"
     "  -j, --jobs=M        run up to M requests concurrently, default 1\n"
     "  --links=N           persistent links in pool 0, default 1\n"
     "  --link-max=N\n"
@@ -198,6 +251,8 @@ void usage(int code = 1)
 #endif
     "  --mem-diag=N        print memory counters every N seconds\n"
     "  -h, --help          show help\n\n"
+    "Choose one body option. Repeat -d, --data-raw or --data-binary to join with &.\n"
+    "Repeated --json values concatenate. Request bodies are limited to 100 MiB.\n"
     "For N > 1, response bodies are written to PATH.0, PATH.1, ...\n" <<
     std::flush;
   ::exit(code);
@@ -241,6 +296,127 @@ bool migrationOnOpen(const Options &options)
       !options.quicMigrateAfterBytes);
 }
 
+static bool parseRate(ZuCSpan rate, ZuTime &interval)
+{
+  ZuBox<uint64_t> count;
+  unsigned n = count.scan(rate.data(), rate.length());
+  if (!n || n > 10 || !unsigned(count) || count > UINT_MAX) return false;
+  rate.offset(n);
+  uint64_t ms = 3600000;
+  if (rate) {
+    if (rate[0] != '/' || rate.length() < 2) return false;
+    rate.offset(1);
+    switch (rate[rate.length() - 1]) {
+      case 's': ms = 1000; break;
+      case 'm': ms = 60000; break;
+      case 'h': break;
+      case 'd': ms = 86400000; break;
+      default: return false;
+    }
+    if (rate.length() > 1) {
+      ZuBox<uint64_t> units;
+      n = units.scan(rate.data(), rate.length() - 1);
+      if (n != rate.length() - 1 || n > 10 || !unsigned(units) || units > UINT_MAX)
+	return false;
+      ms *= unsigned(units);
+    }
+  }
+  if (ms < unsigned(count)) return true;
+  ms = (ms + unsigned(count) - 1) / unsigned(count);
+  if (ms / 1000 > UINT_MAX) return false;
+  interval = ZuTime{int64_t(ms / 1000), int64_t(ms % 1000) * 1000000};
+  return true;
+}
+
+static bool addHeader(Request &req, ZuCSpan line)
+{
+  int split = line.find([](char c) { return c == ':'; });
+  bool empty = split < 0 && line && line[line.length() - 1] == ';';
+  if (empty) split = line.length() - 1;
+  if (split <= 0) return false;
+  HdrString name{line.data(), unsigned(split)};
+  for (auto &c : name.span()) {
+    if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    else if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') &&
+	!strchr("!#$%&'*+-.^_`|~", c)) return false;
+  }
+  // Authority, framing and connection state belong to the protocol encoder.
+  if (name == "host" || name == "content-length" || name == "transfer-encoding" ||
+      name == "connection" || name == "keep-alive" || name == "upgrade" ||
+      name == "proxy-connection" || name == "te" || name == "trailer") return false;
+  line.offset(split + 1);
+  while (line && (line[0] == ' ' || line[0] == '\t')) line.offset(1);
+  for (uint8_t c : line)
+    if ((c < 32 && c != '\t') || c == 127) return false;
+  if (name == "accept") req.accept = false;
+  if (name == "user-agent") req.agent = false;
+  if (name == "content-type") req.contentType = false;
+  if (line || empty) req.headers.push(Header{ZuMv(name), line});
+  return true;
+}
+
+static bool readBody(HdrString &body, ZuCSpan path, bool strip)
+{
+  ZiFile file;
+  if (path == "-") file.openStdIn();
+  else if (file.open(path, ZiFile::ReadOnly | ZiFile::GC) != Zi::OK) return false;
+  // Read into the retained request body and compact form data in place.
+  for (;;) {
+    unsigned offset = body.length();
+    char *buf = body.ensure(offset + FileChunk + 1) + offset;
+    int n = file.read(buf, FileChunk, false);
+    if (n == Zi::EndOfFile) return true;
+    if (n <= 0) return false;
+    if (strip) {
+      int out = 0;
+      for (int i = 0; i < n; ++i)
+	if (buf[i] && buf[i] != '\r' && buf[i] != '\n') buf[out++] = buf[i];
+      n = out;
+    }
+    if (unsigned(n) > BodyMax - offset) return false;
+    body.length_(offset + n);
+  }
+}
+
+static bool prepare(Options &options)
+{
+  auto &req = options.request;
+  if (options.upload.data() && !options.upload) return false;
+  if (options.rate.data() && !parseRate(options.rate, req.interval)) return false;
+  for (auto line : options.headers)
+    if (!addHeader(req, line)) return false;
+  unsigned modes = bool(options.data) + bool(options.raw) + bool(options.binary) +
+    bool(options.json) + bool(options.upload);
+  if (modes > 1 || (options.put && (modes || options.method))) return false;
+  req.json = bool(options.json);
+  req.hasBody = modes;
+  if (options.method.data()) {
+    req.method = Zhttp::Method::lookup(options.method);
+    if (req.method < 0 || req.method == Zhttp::Method::CONNECT) return false;
+  } else if (options.put || options.upload) req.method = Zhttp::Method::PUT;
+  else if (modes) req.method = Zhttp::Method::POST;
+  if (!modes) return true;
+  if (options.upload) {
+    req.contentType = false;
+    return readBody(req.body, options.upload, false);
+  }
+  const auto &parts = options.raw ? options.raw : options.binary ? options.binary :
+    req.json ? options.json : options.data;
+  for (unsigned i = 0; i < parts.length(); ++i) {
+    if (i && !req.json) {
+      if (req.body.length() == BodyMax) return false;
+      req.body << '&';
+    }
+    ZuCSpan part = parts[i];
+    if (!options.raw && part && part[0] == '@') {
+      part.offset(1);
+      if (!readBody(req.body, part, bool(options.data))) return false;
+    } else req.body << part;
+    if (req.body.length() > BodyMax) return false;
+  }
+  return true;
+}
+
 bool validateOptions(Options &options, int argc)
 {
   if (argc < 0 || argc != 2) return false;
@@ -273,8 +449,6 @@ void printMemDiag()
   }));
 }
 
-ZuDerive(HdrString, ZtString<ZtStringHeapID<"zhttp.HdrString">>);
-
 HdrString outputPath(ZuCSpan base, unsigned reqID, unsigned requests)
 {
   HdrString path;
@@ -286,6 +460,7 @@ HdrString outputPath(ZuCSpan base, unsigned reqID, unsigned requests)
 using RequestHeaderList = ZhttpHeaders(
   "user-agent",
   "accept",
+  "content-type",
   "content-length");
 using ResponseHeaderList = ZhttpHeaders(
   "alt-svc",
@@ -299,7 +474,6 @@ ZhttpHdrCatalogImpl(ResponseHeaders)
 using URLView = Zhttp::URLView;
 
 constexpr unsigned MaxRedirects = 8;
-constexpr uint64_t RespBodyMax = 100<<20;
 
 struct ResParser;
 
@@ -307,37 +481,38 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
   using HdrCatalog = RequestHeaders;
   using ContentLength = ZuStringT<"content-length">;
 
-  unsigned	id = 0;
-  unsigned	requests = 1;
-  unsigned	requestContentLength = 0;
-  HdrString	target;
-  HdrString	output;
-  bool		discardResponse = false;
-  bool		put = false;
-  ZhttpPut::Record putRecord;
-  ZhttpPut::String responseJSON;
-  bool		logResponse = false;
-  unsigned	status = 0;
-  ZiFile	bodyFile;
-  int64_t	contentLength = -1;
-  uint64_t	bodyBytes = 0;
-  unsigned	bodyChunks = 0;
-  bool		bodyFileOpen = false;
-  bool		chunked = false;
-  bool		redirecting = false;
-  bool		framingLogged = false;
-  bool		responseHeadersDone = false;
-  bool		truncateOutput = false;
-  bool		done = false;
-  bool		failed = false;
+  const Request		*spec = nullptr;
+  unsigned		id = 0;
+  unsigned		requests = 1;
+  unsigned		requestContentLength = 0;
+  HdrString		target;
+  HdrString		output;
+  bool			discardResponse = false;
+  bool			put = false;
+  ZhttpPut::Record	putRecord;
+  ZhttpPut::String	responseJSON;
+  bool			logResponse = false;
+  unsigned		status = 0;
+  ZiFile		bodyFile;
+  int64_t		contentLength = -1;
+  uint64_t		bodyBytes = 0;
+  unsigned		bodyChunks = 0;
+  bool			bodyFileOpen = false;
+  bool			chunked = false;
+  bool			redirecting = false;
+  bool			framingLogged = false;
+  bool			responseHeadersDone = false;
+  bool			truncateOutput = false;
+  bool			done = false;
+  bool			failed = false;
 
   Zhttp::BodyPolicy::T bodyPolicy() const {
-    return put ? Zhttp::BodyPolicy::OptionalFixed : Zhttp::BodyPolicy::None;
+    return put || spec->hasBody ? Zhttp::BodyPolicy::OptionalFixed : Zhttp::BodyPolicy::None;
   }
 
   template <typename L>
   void operation(L &&l) const {
-    l(put ? Zhttp::Method::PUT : Zhttp::Method::GET,
+    l(spec->method,
       [this](auto &&emit) {
 	emit([this](auto &tx) { tx << target; });
       });
@@ -345,20 +520,26 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
   template <typename L> void protocol(L &&) const { }
   template <typename Key, typename L>
   void header(L &&l) const {
-    if constexpr (Key{}() == "user-agent")
-      l("zhttp/1.0");
-    else if constexpr (Key{}() == "accept")
-      l("*/*");
-    else if constexpr (ZuIsSame<Key, ContentLength>{}) {
-      if (put) l(Zhttp::contentLengthPad());
+    if constexpr (Key{}() == "user-agent") {
+      if (spec->agent) l("zhttp/1.0");
+    } else if constexpr (Key{}() == "accept") {
+      if (spec->accept) l(spec->json ? "application/json" : "*/*");
+    } else if constexpr (Key{}() == "content-type") {
+      if (spec->hasBody && spec->contentType)
+	l(spec->json ? "application/json" : "application/x-www-form-urlencoded");
+    } else if constexpr (ZuIsSame<Key, ContentLength>{}) {
+      if (put || spec->hasBody) l(Zhttp::contentLengthPad());
     }
   }
-  template <typename L> void header(L &&) const { }
+  template <typename L> void header(L &&l) const {
+    for (const auto &field : spec->headers) l(field.name.cspan(), field.value);
+  }
   template <typename Emit>
   void body(Emit &&emit) {
-    if (!put) return;
+    if (!put && !spec->hasBody) return;
     emit([this](auto &body) {
-      ZfJSON::save(body, putRecord);
+      if (put) ZfJSON::save(body, putRecord);
+      else body << spec->body.cspan();
       body.flush();
       requestContentLength = body.produced();
       return Zhttp::WriteOutcome::End;
@@ -443,6 +624,7 @@ void resetResponse(ReqBuilder_ &req, bool truncateOutput)
 void initReq(
   ReqBuilder_ &req, const Options &options, const URLView &url, unsigned id)
 {
+  req.spec = &options.request;
   req.id = id;
   req.requests = options.requests;
   req.target.length(0);
@@ -690,32 +872,61 @@ struct Client : public Zhttp::Client<Client, Pool> {
   void idle() { ZhttpUtil::Runtime::post(); }
 
   void archive(ReqBuilder *) {
+    --m_active;
     produce();
-    if (m_generated == m_options->requests) seal(0);
   }
 
   void workload(const Options &options, const URLView &url) {
     txRun(0, [this, options = &options, url = &url]() {
       m_options = options;
       m_url = url;
-      unsigned n = options->requests;
-      if (n > options->concurrency) n = options->concurrency;
-      while (n--) produce();
-      if (m_generated == options->requests) seal(0);
+      produce();
     });
+  }
+
+  // Disarm on Tx and drain callbacks already queued there before stopping.
+  void stopWorkload() {
+    ZmSemaphore drained;
+    txRun(0, [this, &drained]() {
+      m_options = nullptr;
+      mx()->del(&m_timer);
+      txRun(0, [&drained]() { drained.post(); });
+    });
+    drained.wait();
   }
 
 private:
   void produce() {
-    if (!m_options || m_generated >= m_options->requests) return;
-    ZmRef<ReqBuilder> request = new ReqBuilder;
-    initReq(*request, *m_options, *m_url, m_generated++);
-    send(0, ZuMv(request));
+    if (!m_options || m_waiting || m_generated == m_options->requests) return;
+    auto interval = m_options->request.interval;
+    while (m_active < m_options->concurrency) {
+      if (interval && m_generated && Zm::now() < m_next) {
+	m_waiting = true;
+	mx()->add(&m_timer, m_next, ZmScheduler::Update,
+	  [this](auto &&arm) {
+	    return arm([this]() {
+	      m_waiting = false;
+	      produce();
+	    });
+	  }, txThread());
+	return;
+      }
+      ZmRef<ReqBuilder> request = new ReqBuilder;
+      initReq(*request, *m_options, *m_url, m_generated++);
+      ++m_active;
+      send(0, ZuMv(request));
+      if (m_generated == m_options->requests) { seal(0); return; }
+      if (interval) m_next = Zm::now(interval);
+    }
   }
 
-  const Options	*m_options = nullptr;
-  const URLView	*m_url = nullptr;
-  unsigned	m_generated = 0;
+  const Options		*m_options = nullptr;
+  const URLView		*m_url = nullptr;
+  unsigned		m_generated = 0;
+  unsigned		m_active = 0;
+  ZmScheduler::Timer	m_timer;
+  ZuTime		m_next;
+  bool			m_waiting = false;
 };
 
 void Pool::archive_(ReqBuilder *request)
@@ -772,9 +983,24 @@ int main(int argc, char **argv)
   ZiHeapTune::load();
   ZiHashTune::load();
 
+  ZfCLI::InArgv<> in(argc, argv);
   Options options;
   try {
-    argc = ZfCLI::load(options, argc, argv);
+    ZfCLI::Parser<Options, ZuFacet::HttpCLI> parser;
+    parser.scanArgv(in.argv);
+    argc = parser.argc();
+    bool data = parser.hasKey("data");
+    bool raw = parser.hasKey("data-raw");
+    bool binary = parser.hasKey("data-binary");
+    bool json = parser.hasKey("json");
+    bool header = parser.hasKey("header");
+    ZfCLI::handler<Options, ZuFacet::HttpCLI>(parser.root()).load(options);
+    // A single empty argument is still an explicit zero-length entity.
+    if (!options.data && data) options.data.push(ZuCSpan{});
+    if (!options.raw && raw) options.raw.push(ZuCSpan{});
+    if (!options.binary && binary) options.binary.push(ZuCSpan{});
+    if (!options.json && json) options.json.push(ZuCSpan{});
+    if (!options.headers && header) usage();
   } catch (const ZeException &e) {
     std::cerr << e << '\n';
     usage();
@@ -793,6 +1019,10 @@ int main(int argc, char **argv)
     usage();
   }
   URLView url = urlStorage.url();
+  if (!prepare(options)) {
+    std::cerr << "Invalid request options or unreadable request body\n";
+    usage();
+  }
 
   ZiLog::init("zhttp");
   ZiLog::level(
@@ -844,7 +1074,7 @@ int main(int argc, char **argv)
     .requestTimeout(options.timeout)
     .maxRedirects(MaxRedirects)
     .maxRetries(options.retries)
-    .retainedBodyMax(RespBodyMax)
+    .retainedBodyMax(BodyMax)
     .protocol(policy)
     .h2Policy(h2Policy)
     .secure(secure)
@@ -929,6 +1159,7 @@ int main(int argc, char **argv)
     }
   }
   if (timedOut) ZiLOG(Error, "zhttp", "timed out");
+  if (options.request.interval) app.stopWorkload();
   app.stop();
   bool incomplete = app.completed() != options.requests;
   if (incomplete)
