@@ -23,3 +23,4 @@ for reliable multicast transport.
 - [005 · Hub module path](005_hub_module_path/index.md) · 2026-12-22
 - [006 · Hub drain interval](006_drain_interval/index.md) · 2026-12-22
 - [007 · Hub cache-line alignment](007_hub_alignment/index.md) · 2026-12-22
+- [008 · OpenPGM source layout and licensing](008_openpgm_layout/index.md) · 2026-12-22

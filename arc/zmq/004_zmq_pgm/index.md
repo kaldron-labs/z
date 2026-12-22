@@ -218,7 +218,7 @@ and its pinned C library. Both peer builds have a `DT_NEEDED` for
 
 ## Stage 3 · C++ packet, window and socket ownership
 
-The [private port](../../../zmq_pgm/src/openpgm/) and its [adapter](../../../zmq_pgm/src/) now use member functions for packet views, receive and transmit windows, peer references and socket state. The socket destructor releases partially acquired descriptors and initialized notifications. The window constructors initialize the temporary slot storage. Packet, peer and ACK-link recovery use owner pointers. `PendingSend` keeps the interrupted fragment's buffer, position and flags together. Low-level OS adapters and operations on nullable lists remain free functions. The obsolete packet-parse and timer declaration headers were removed. The stage 3 patch against the baseline hashes to `89078de8211ec8803fd5f730986914a29e76151c`.
+The [private port](../../../zmq_pgm/src/) and its [adapter](../../../zmq_pgm/src/) now use member functions for packet views, receive and transmit windows, peer references and socket state. The socket destructor releases partially acquired descriptors and initialized notifications. The window constructors initialize the temporary slot storage. Packet, peer and ACK-link recovery use owner pointers. `PendingSend` keeps the interrupted fragment's buffer, position and flags together. Low-level OS adapters and operations on nullable lists remain free functions. The obsolete packet-parse and timer declaration headers were removed. The stage 3 patch against the baseline hashes to `89078de8211ec8803fd5f730986914a29e76151c`.
 
 ```sh
 cmake --build build/mq --parallel 12 --target zi-unit-tests zmq-unit-tests zmq_pgm-unit-tests zmq_pgm-integration-tests
@@ -241,7 +241,7 @@ The audit reported the inherited Zi findings and the import's guard names, ident
 
 ## Stage 4 · Private file and symbol names
 
-The [source map](../../../zmq_pgm/src/openpgm/README.md) lists the 47 translation units and the retained headers under their new names. The build generates `ZmqPGMConfig.hh` from the renamed template. Transport types, functions and enum names moved to `Zmq::PGMImpl`, with PGM packet-type names kept in `PacketType`. Module macros use the `ZmqPGM_` prefix. The adapter calls the private C++ types under their new names. The module's C factory retains `ZmqProtocol`. The stage 4 patch hashes to `7f15accbea565ed1740410bb72422b99fd35571a`.
+The [source map](../../../zmq_pgm/PROVENANCE.md) lists the 47 translation units and the retained headers under their new names. The build generates `ZmqPGMConfig.hh` from the renamed template. Transport types, functions and enum names moved to `Zmq::PGMImpl`, with PGM packet-type names kept in `PacketType`. Module macros use the `ZmqPGM_` prefix. The adapter calls the private C++ types under their new names. The module's C factory retains `ZmqProtocol`. The stage 4 patch hashes to `7f15accbea565ed1740410bb72422b99fd35571a`.
 
 ```sh
 cmake --build build/mq --parallel 12 --target zi-unit-tests zmq-unit-tests zmq_pgm-unit-tests zmq_pgm-integration-tests
@@ -264,7 +264,7 @@ The compiler input list matched all 47 renamed sources. The retained paths were 
 
 ## Stage 5 · Zu wire views and utilities
 
-The [packet declarations](../../../zmq_pgm/src/openpgm/include/pgm/ZmqPGMPacket.hh) use `ZuBigEndian` for network-order scalar fields. The checksum field stores the wire bytes returned by the existing checksum routine. A bounded option walk validates the extent of each data, SPM and NAK-list option before accessing it. `ZuIntrin` supplies population count, transmission group shifts and checked allocation arithmetic. The power-of-two constraint is checked before shifting. `ZuCmp` and `ZuHash` compare and index the full TSI. The cached peer lookup also verifies the full identifier. `ZuTokenizer` splits configuration entities and `Zu_nscan` reads the prefix and legacy log mask. Session text uses bounded `ZuArray` storage and typed formatting. Internal checks use `ZmAssert`, and validation paths keep explicit error returns. The active CRT formatting calls at the diagnostic boundary remain for the later Ze conversion.
+The [packet declarations](../../../zmq_pgm/src/ZmqPGMPacket.hh) use `ZuBigEndian` for network-order scalar fields. The checksum field stores the wire bytes returned by the existing checksum routine. A bounded option walk validates the extent of each data, SPM and NAK-list option before accessing it. `ZuIntrin` supplies population count, transmission group shifts and checked allocation arithmetic. The power-of-two constraint is checked before shifting. `ZuCmp` and `ZuHash` compare and index the full TSI. The cached peer lookup also verifies the full identifier. `ZuTokenizer` splits configuration entities and `Zu_nscan` reads the prefix and legacy log mask. Session text uses bounded `ZuArray` storage and typed formatting. Internal checks use `ZmAssert`, and validation paths keep explicit error returns. The active CRT formatting calls at the diagnostic boundary remain for the later Ze conversion.
 
 The stage 5 patch hashes to `cfafc4ac9e4081e251af1e18860e55dcfa410dd8`. The layout probe compiled the packet and TSI headers from the stage 4 snapshot and the working port with Clang C++23. All 36 measured sizes and alignments matched. The first comparison found the alignment of the TSI had decreased after typing the port, so the port now declares the original alignment explicitly.
 
@@ -353,7 +353,7 @@ records coverage on other packet backends.
 
 ## Stage 9 · Private transport boundary
 
-The [production module](../../../zmq_pgm/src/openpgm/README.md) folds the
+The [production module](../../../zmq_pgm/PROVENANCE.md) folds the
 remaining OpenPGM state into the backend. Zi owns all packet I/O. The port
 no longer builds its standalone option dispatch, polling, socket
 configuration or notification API. The canonical C peer is built

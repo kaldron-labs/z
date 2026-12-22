@@ -2,6 +2,7 @@
 
 [![Build and unit tests](https://github.com/kaldron-labs/z/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kaldron-labs/z/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![zmq_pgm: LGPL-2.1-or-later](https://img.shields.io/badge/zmq__pgm-LGPL--2.1--or--later-blue)](zmq_pgm/README.md)
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?logo=cplusplus)](docs/cpp.md)
 [![Platforms: Linux and Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows-4c1)](docs/build.md)
 

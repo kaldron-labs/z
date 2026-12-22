@@ -1,7 +1,14 @@
-# OpenPGM backend
+# zmq_pgm · OpenPGM backend
 
-The Linux module builds its private OpenPGM sources with the Z C++
-toolchain and installs their license and provenance files.
+`zmq_pgm` is a C++ port and fork of [OpenPGM](https://github.com/steve-o/openpgm)
+5.3.128 for Z's Linux messaging backend. The module is licensed under the
+[GNU Lesser General Public License, version 2.1 or later](COPYING)
+(`LGPL-2.1-or-later`), as specified in [OpenPGM's license notice](LICENSE).
+The [source map](PROVENANCE.md) records the upstream commit and local changes.
+
+## Build
+
+The build installs the module, license files and provenance together.
 
 ```sh
 ./zconfig.sh --components mq_pgm --profile consumer
@@ -10,6 +17,8 @@ make
 
 Select the integration or interoperability role to build the independent
 canonical peer. [Peer build](interop/README.md)
+
+## Configuration
 
 Set `Zmq::HubCf::protocolCf` to the PGM configuration node and
 `Zmq::HubCf::module` to the path to `libZmqPGM.so`. For example, pass the

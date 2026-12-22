@@ -108,6 +108,9 @@ review_context
 !/packaging/dependencies/zprove/package-lock.json
 !/zu/itest/README.md
 !/zfix/interop/sbe/README.md
+!/zmq_pgm/COPYING
+!/zmq_pgm/LICENSE
+!/zmq_pgm/PROVENANCE.md
 !/zi/itest/residue/package.json
 !/zi/itest/residue/package-lock.json
 !/zi/itest/residue/node-checks
