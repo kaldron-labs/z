@@ -94,6 +94,45 @@ static void lifecycle()
   mx.stop();
 }
 
+static void multicast()
+{
+  ZuTestScopeRT(multicast);
+  ZiMultiplex mx{ZmqTest::params()};
+  ZmSemaphore received;
+  Hub sender, receiver;
+  auto [length, node] = config();
+  HubCf cf{.module = getenv("ZMQ_MODULE"), .protocolCf = node};
+  HubHandler handler;
+  handler.routeFn = [](Hub *hub, RxMsg *msg, ZuSpan<uint8_t>) {
+    msg->feed = hub->findFeed("prices");
+    msg->topic = msg->feed->findTopic("IBM");
+  };
+  handler.dataFn = [&received](Sub *, RxMsg *msg, ZuSpan<uint8_t>) {
+    if (msg->buf->cspan() == "IBM 123.45") received.post();
+  };
+  ZuCheckRT(sender.init(cf, &mx, {}), return);
+  cf.rx = "rxB";
+  cf.tx = "txB";
+  ZuCheckRT(receiver.init(cf, &mx, ZuMv(handler)), return);
+  auto feed = sender.addFeed("prices");
+  auto topic = feed->addTopic("IBM");
+  sender.publish(feed);
+  auto prices = receiver.addFeed("prices");
+  receiver.subscribe(prices, prices->addTopic("IBM"));
+  ZuCheckRT(mx.start(), return);
+  bool rx = receiver.start();
+  bool tx = rx && sender.start();
+  ZuCheckRT(rx && tx);
+  if (tx) {
+    auto stream = sender.send(feed, topic, {});
+    stream << "IBM 123.45";
+    ZuCheckRT(stream.flush() && !received.timedwait(Zm::now(5)));
+    ZmqTest::close(sender);
+  }
+  if (rx) ZmqTest::close(receiver);
+  ZuCheckRT(mx.stop());
+}
+
 static void providerBindFailure()
 {
   ZuTestScope(providerBindFailure);
@@ -151,6 +190,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(invalidConfig);
   ZuTestCall(lifecycle);
+  ZuTestCall(multicast);
   ZuTestCall(providerBindFailure);
   ZuTestCall(providerRegistrationFailure);
   ZuTestCall(scratchFallback);
