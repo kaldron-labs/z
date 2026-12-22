@@ -338,7 +338,8 @@ int MxPlugin::DatagramCxn::submit(
     }
     buf = m_txCopy.ptr();
   }
-  unsigned head = raw ? ipHead(dest.ip().type()) : udpHead(dest.ip().type());
+  bool alert = raw && m_info.options.routerAlert();
+  unsigned head = raw ? ipHead(dest.ip().type(), alert) : udpHead(dest.ip().type());
   unsigned offset = buf->skip;
   if (!head || offset < head) return -1;
   auto frame = buf->data_() + offset - head;
@@ -356,7 +357,7 @@ int MxPlugin::DatagramCxn::submit(
     uint8_t(m_info.options.ttl()) : multicast ? 1 : 64;
   uint8_t tos = io.tos.is<uint8_t>() ? io.tos.p<uint8_t>() : 0;
   bool offload = !raw && m_owner->m_udpChksumOffload;
-  unsigned wire = raw ? writeIP(frame, capacity, path, m_info.ipProtocol, length, tos, hops) :
+  unsigned wire = raw ? writeIP(frame, capacity, path, m_info.ipProtocol, length, tos, hops, alert) :
     writeUDP(frame, capacity, path, m_info.local.port(), dest.port(), length, tos, hops, offload);
   if (!wire) return -1;
   uint8_t *loop = nullptr;
@@ -552,9 +553,10 @@ void MxPlugin::raw(
     return;
   }
   if (!local) local = udpWildcard(family);
+  auto mps = m_mtu - (ipHead(family, options.routerAlert()) - 14);
   ZiCxnInfo info{
     .type = ZiCxnType::Raw, .socket = Zi::nullSocket(), .options = ZuMv(options),
-    .local = {local, 0}, .remote = {remote, 0}, .mps = m_mtu - (ipHead(family) - 14),
+    .local = {local, 0}, .remote = {remote, 0}, .mps = mps,
     .rxAllocator = allocator, .ipType = family, .ipProtocol = protocol};
   openDatagram(ZuMv(connected), ZuMv(fail), ZuMv(info), {});
 }

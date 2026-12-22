@@ -102,6 +102,30 @@ static void testGeometry()
   ZuCHECK(!Zutcp::ipHead(ZiIPType::Null), "unset address has no framing geometry");
 }
 
+static void testRouterAlert()
+{
+  ZuTestScope(testRouterAlert);
+  constexpr uint8_t v4Alert[] = {0x94, 4, 0, 0};
+  constexpr uint8_t v6Alert[] = {113, 0, 5, 2, 0, 0, 1, 0};
+  for (bool ipv6 : {false, true}) {
+    auto route = path(ipv6);
+    auto header = Zutcp::ipHead(route.local.type(), true);
+    auto payload = route.mtu + 14 - header;
+    uint8_t frame[1600]{};
+    memcpy(frame + header, "alert", 5);
+    unsigned wire = Zutcp::writeIP(frame, sizeof(frame), route, 113, payload, 0, 1, true);
+    Zutcp::IPView view;
+    ZuCheck(wire == route.mtu + 14 && Zutcp::readIP({frame, wire}, view) &&
+      view.protocol == 113 && view.payload.data() == frame + header &&
+      view.payload.length() == payload && !memcmp(view.payload.data(), "alert", 5));
+    if (ipv6)
+      ZuCheck(frame[20] == IPPROTO_HOPOPTS && !memcmp(frame + 54, v6Alert, sizeof(v6Alert)));
+    else
+      ZuCheck(frame[14] == 0x46 && !memcmp(frame + 34, v4Alert, sizeof(v4Alert)));
+    ZuCheck(!Zutcp::writeIP(frame, sizeof(frame), route, 113, payload + 1, 0, 1, true));
+  }
+}
+
 static void testOptions()
 {
   ZuTestScope(testOptions);
@@ -394,6 +418,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(testVectors);
   ZuTestCall(testGeometry);
+  ZuTestCall(testRouterAlert);
   ZuTestCall(testOptions);
   ZuTestCall(testTCPVectors);
   ZuTestCall(testTCPGeometry);

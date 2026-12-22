@@ -58,10 +58,10 @@ struct IPView {
 // The payload is already at frame + ipHead(type). Write only framing and
 // Ethernet padding, without moving payload or allocating backing. Return the
 // complete wire length, or zero without changing the frame on invalid geometry.
-inline unsigned ipHead(ZiIPType::T type) {
+inline unsigned ipHead(ZiIPType::T type, bool routerAlert = false) {
   switch (type) {
-    case ZiIPType::V4: return 14 + 20;
-    case ZiIPType::V6: return 14 + 40;
+    case ZiIPType::V4: return 14 + 20 + (routerAlert ? 4 : 0);
+    case ZiIPType::V6: return 14 + 40 + (routerAlert ? 8 : 0);
     default: return 0;
   }
 }
@@ -70,7 +70,7 @@ ZutcpAPI unsigned writeIP(
   unsigned payload, unsigned ecn = 0);
 ZutcpAPI unsigned writeIP(
   uint8_t *frame, unsigned capacity, const IPPath &, unsigned protocol,
-  unsigned payload, uint8_t tos, uint8_t hops);
+  unsigned payload, uint8_t tos, uint8_t hops, bool routerAlert = false);
 
 // This layer validates IP framing only; payload integrity belongs to the transport.
 // No UDP header, transport shim or payload checksum is added.

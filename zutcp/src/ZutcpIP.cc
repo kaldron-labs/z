@@ -334,13 +334,14 @@ bool readTCP(const IPView &ip, TCPView &view)
 
 unsigned writeIP(
   uint8_t *frame, unsigned capacity, const IPPath &path, unsigned protocol,
-  unsigned payload, uint8_t tos, uint8_t hops)
+  unsigned payload, uint8_t tos, uint8_t hops, bool routerAlert)
 {
   auto type = path.local.type();
-  unsigned head = ipHead(type);
+  unsigned head = ipHead(type, routerAlert);
+  unsigned ipSize = head - 14;
   if (!frame || !head || type != path.remote.type() || protocol > 255 ||
-      payload > 65535 || (type == ZiIPType::V4 && payload > 65535 - 20) ||
-      path.mtu < head - 14 || payload > path.mtu - (head - 14)) return 0;
+      payload > 65535 - (type == ZiIPType::V4 ? ipSize : ipSize - 40) ||
+      path.mtu < ipSize || payload > path.mtu - ipSize) return 0;
   unsigned length = head + payload, wire = length < 60 ? 60 : length;
   if (wire > capacity) return 0;
   memcpy(frame, path.remoteMAC, 6);
@@ -348,26 +349,31 @@ unsigned writeIP(
   auto ip = frame + 14;
   if (type == ZiIPType::V4) {
     put16(frame + 12, 0x0800);
-    memset(ip, 0, 20);
-    ip[0] = 0x45;
+    memset(ip, 0, ipSize);
+    ip[0] = 0x40 | (ipSize >> 2);
     ip[1] = tos;
-    put16(ip + 2, 20 + payload);
+    put16(ip + 2, ipSize + payload);
     put16(ip + 6, 0x4000); // no fragmentation; producers obey the running MTU
     ip[8] = hops;
     ip[9] = protocol;
     memcpy(ip + 12, &path.local.inAddr(), 4);
     memcpy(ip + 16, &path.remote.inAddr(), 4);
-    put16(ip + 10, checksum(sum(ip, 20)));
+    if (routerAlert) { ip[20] = 0x94; ip[21] = 4; }
+    put16(ip + 10, checksum(sum(ip, ipSize)));
   } else {
     put16(frame + 12, 0x86dd);
-    memset(ip, 0, 40);
+    memset(ip, 0, ipSize);
     ip[0] = 0x60 | (tos>>4);
     ip[1] = tos<<4;
-    put16(ip + 4, payload);
-    ip[6] = protocol;
+    put16(ip + 4, ipSize - 40 + payload);
+    ip[6] = routerAlert ? unsigned(IPPROTO_HOPOPTS) : protocol;
     ip[7] = hops;
     memcpy(ip + 8, &path.local.in6Addr(), 16);
     memcpy(ip + 24, &path.remote.in6Addr(), 16);
+    if (routerAlert) {
+      const uint8_t alert[] = {uint8_t(protocol), 0, 5, 2, 0, 0, 1, 0};
+      memcpy(ip + 40, alert, sizeof(alert));
+    }
   }
   if (wire > length) memset(frame + length, 0, wire - length);
   return wire;

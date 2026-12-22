@@ -727,7 +727,7 @@ Zi::IOBufPool *MxPlugin::allocator(
     case Zi::IOBufType::Rx:
     case Zi::IOBufType::TxTCP: head += TCP; break;
     case Zi::IOBufType::TxUDP: head += UDP; break;
-    case Zi::IOBufType::TxRaw: break;
+    case Zi::IOBufType::TxRaw: head = ipHead(ZiIPType::V6, true); break;
     default: return nullptr;
   }
   if (head >= m_mtu + Ethernet || !align || (align & (align - 1)) ||
