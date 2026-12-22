@@ -8,7 +8,7 @@
 // - WARNING - this library should NOT be used for cryptography
 // - preimage resistance is intentionally omitted
 // - intended to provide excellent performance and collision resistance
-//   for use in in-memory hash tables and other similar applications
+//   for use with in-memory hash tables and other similar applications
 // - all these functions must return consistent hash codes for the
 //   same string values, regardless of the string type
 // - compile-time hashing is intentionally not a goal
@@ -259,7 +259,7 @@ template <typename T> struct ZuHash_NonString<T, true, true> :
 #define ZuCharHash_Unaligned16
 #endif
 
-struct ZuCharSpanHash {
+struct ZuCSpanHash {
   template <typename T, ZuIfT<ZuEquiv<T, char>{}, int> = 0>
   static uint32_t
   hash(const T *data_, size_t len) {
@@ -391,7 +391,7 @@ template <typename T>
 struct ZuStringHash {
   static uint32_t hash(const T *data, size_t len) {
     if constexpr (ZuEquiv<T, char>{})
-      return ZuCharSpanHash::hash(data, len);
+      return ZuCSpanHash::hash(data, len);
     else
       return ZuWSpanHash<sizeof(T)>::hash(data, len);
   }
