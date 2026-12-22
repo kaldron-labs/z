@@ -6,9 +6,11 @@
 
 #include <errno.h>
 #include <stdlib.h>
+#ifdef __linux__
 #include <sys/epoll.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#endif
 
 #include <zof/ZuAssert.hh>
 
@@ -40,6 +42,7 @@ namespace Zmq::PGMImpl {
   ZuAssert(fp16pow(fp16div(fp16(1), fp16(2)), 3) == fp16(1) / 8);
 }
 
+#ifdef __linux__
 static ZmAtomic<unsigned> refuseProvider;
 
 extern "C" ZuExport_API int epoll_ctl(int epoll, int op, int fd, epoll_event *event) noexcept
@@ -56,6 +59,7 @@ extern "C" ZuExport_API int epoll_ctl(int epoll, int op, int fd, epoll_event *ev
   }
   return syscall(SYS_epoll_ctl, epoll, op, fd, event);
 }
+#endif
 
 static auto config(unsigned window = 1024)
 {
@@ -272,6 +276,7 @@ static void multicast()
   ZuCheckRT(mx.stop());
 }
 
+#ifdef __linux__
 static void providerBindFailure()
 {
   ZuTestScope(providerBindFailure);
@@ -291,6 +296,7 @@ static void providerBindFailure()
   close(fd);
   ZuCheck(mx.stop());
 }
+#endif
 
 static void scratchFallback()
 {
@@ -307,6 +313,7 @@ static void scratchFallback()
   ZuCheck(self->allocHeap() == before + 1);
 }
 
+#ifdef __linux__
 static void providerRegistrationFailure()
 {
   ZuTestScope(providerRegistrationFailure);
@@ -322,6 +329,7 @@ static void providerRegistrationFailure()
   if (started) ZmqTest::close(hub);
   ZuCheck(mx.stop());
 }
+#endif
 
 int main(int argc, char **argv)
 {
@@ -333,7 +341,9 @@ int main(int argc, char **argv)
   ZuTestCall(invalidConfig);
   ZuTestCall(lifecycle);
   ZuTestCall(multicast);
+#ifdef __linux__
   ZuTestCall(providerBindFailure);
   ZuTestCall(providerRegistrationFailure);
+#endif
   ZuTestCall(scratchFallback);
 }

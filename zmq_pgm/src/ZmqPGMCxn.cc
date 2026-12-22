@@ -94,7 +94,7 @@ InitResult Cxn::init(
   m_ackerNla = m_family == AF_INET6 ? ZiIP{in6_addr{}} : ZiIP{in_addr{}};
   m_canSendData = m_canSendNak = m_canRecvData = true;
   m_isNonblocking = true;
-  auto name = Zi::hostname();
+  Zi::Name name{Zi::hostname()};
   if (!name)
     return ZeEXCEPT(Error, "Zmq.PGM", ([e = ZeLastError](auto &s) {
       s << "Cannot read hostname " << e;

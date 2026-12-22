@@ -52,7 +52,11 @@
 #include <zof/ZmqLib.hh>
 #endif
 
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#else
 #include <netinet/in.h>
+#endif
 
 #include <zof/ZuAssert.hh>
 #include <zof/ZuByteSwap.hh>

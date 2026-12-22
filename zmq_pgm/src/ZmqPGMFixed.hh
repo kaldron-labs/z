@@ -40,12 +40,12 @@ constexpr Fixed32 fp16(unsigned v) { return v << 16; }
 constexpr unsigned fp8tou(Fixed32 v) { return (v + 128) >> 8; }
 constexpr unsigned fp16tou(Fixed32 v) { return (v + 32768) >> 16; }
 
-constexpr Fixed32 fp8mul(Fixed32 a, Fixed32 b) { return (a * b + 128) >> 8; }
-constexpr Fixed32 fp16mul(Fixed32 a, Fixed32 b) { return (a * b + 32768) >> 16; }
+constexpr Fixed32 fp8mul(Fixed32 a, Fixed32 b) { return (uint64_t(a) * b + 128) >> 8; }
+constexpr Fixed32 fp16mul(Fixed32 a, Fixed32 b) { return (uint64_t(a) * b + 32768) >> 16; }
 
 // Keep one extra fractional bit for rounding the quotient.
-constexpr Fixed32 fp8div(Fixed32 a, Fixed32 b) { return ((a << 9) / b + 1) / 2; }
-constexpr Fixed32 fp16div(Fixed32 a, Fixed32 b) { return ((a << 17) / b + 1) / 2; }
+constexpr Fixed32 fp8div(Fixed32 a, Fixed32 b) { return ((uint64_t(a) << 9) / b + 1) / 2; }
+constexpr Fixed32 fp16div(Fixed32 a, Fixed32 b) { return ((uint64_t(a) << 17) / b + 1) / 2; }
 
 constexpr Fixed32 fp16pow(Fixed32 base, Fixed32 exponent)
 {

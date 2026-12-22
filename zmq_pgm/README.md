@@ -1,7 +1,7 @@
 # zmq_pgm · OpenPGM backend
 
 `zmq_pgm` is a C++ port and fork of [OpenPGM](https://github.com/steve-o/openpgm)
-5.3.128 for Z's Linux messaging backend. The module is licensed under the
+5.3.128 for Z's messaging backend on Linux and Windows. The module is licensed under the
 [GNU Lesser General Public License, version 2.1 or later](COPYING)
 (`LGPL-2.1-or-later`), as specified in [OpenPGM's license notice](LICENSE).
 The [source map](PROVENANCE.md) records the upstream commit and local changes.
@@ -9,6 +9,8 @@ The [source map](PROVENANCE.md) records the upstream commit and local changes.
 ## Build
 
 The build installs the module, license files and provenance together.
+See the [local price example](../zmq/README.md#local-price-example) for a
+publisher and subscriber using this module.
 
 ```sh
 ./zconfig.sh --components mq_pgm --profile consumer
@@ -17,14 +19,14 @@ make
 
 Use `--test-modules mq_pgm` for unit tests and Z-to-Z multicast delivery.
 The two hubs use the production module without the upstream submodule.
-Select `--itest-modules mq_pgm` for [OpenPGM interoperability](itest/README.md).
+On Linux, select `--itest-modules mq_pgm` for [OpenPGM interoperability](itest/README.md).
 This builds the [independent peer](interop/README.md) automatically.
 Use `--interop-modules mq_pgm` to build the peer separately.
 
 ## Configuration
 
 Set `Zmq::HubCf::protocolCf` to the PGM configuration node and
-`Zmq::HubCf::module` to the path to `libZmqPGM.so`. For example, pass the
+`Zmq::HubCf::module` to the path of the built `ZmqPGM` module. Pass the
 resulting node from `ZfCf::scan()` on this configuration to the
 [Zmq Hub](../zmq/README.md).
 

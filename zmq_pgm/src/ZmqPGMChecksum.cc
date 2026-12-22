@@ -86,16 +86,16 @@ static uint16_t do_csum_mmx(const uint8_t *, uint16_t, uint32_t);
 #endif
 // SSE - Integer math support only extends the set of 64-bit operations.
 // SSE2 - Adds integer instructions on __m128 types.
-#if defined(__SSE2__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__SSE2__)
 static uint16_t do_csum_sse2(const uint8_t *, uint16_t, uint32_t);
 #endif
 // SSE3 - Adds unalighed load instruction LDDQU (_mm_lddqu_si128), but no store.
-#if defined(__SSE3__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__SSE3__)
 static uint16_t do_csum_sse3(const uint8_t *, uint16_t, uint32_t);
 #endif
 // SSSE3 - Introduces more packed integer operations.
 // SSE4.1 - Adds packed zero extension to wider types.
-#if defined(__SSE4_1__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__SSE4_1__)
 static uint16_t do_csum_sse41(const uint8_t *, uint16_t, uint32_t);
 #endif
 // SSE4.2 - Adds STTN and CRC32 operations.
@@ -103,7 +103,7 @@ static uint16_t do_csum_sse41(const uint8_t *, uint16_t, uint32_t);
 // SSE4a - Streaming store and combined mask-shift operation.
 // AVX - New three operand instructions.
 // AVX2 - Expands existing instructions to 256-bit operands.
-#if defined(__AVX2__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__AVX2__)
 static uint16_t do_csum_avx2(const uint8_t *, uint16_t, uint32_t);
 #endif
 // F16C (SSE5) - Floating point conversion.
@@ -941,8 +941,7 @@ static uint16_t do_csumcpy_mmx(const uint8_t *src, uint8_t *dst,
 }
 #endif
 
-#if defined(__SSE2__) || defined(_M_AMD64) || defined(_M_X64)
-// The __SSEn__ macros are not defined under MSVC.
+#if defined(__SSE2__)
 static uint16_t do_csum_sse2(const uint8_t *buf, uint16_t len, uint32_t csum)
 {
   uint_fast64_t acc = csum; // fixed size for asm
@@ -1076,8 +1075,7 @@ static uint16_t do_csumcpy_sse2(const uint8_t *src, uint8_t *dst,
 }
 #endif
 
-#if defined(__SSE3__) || defined(_M_AMD64) || defined(_M_X64)
-// The __SSEn__ macros are not defined under MSVC.
+#if defined(__SSE3__)
 static uint16_t do_csum_sse3(const uint8_t *buf, uint16_t len, uint32_t csum)
 {
   uint_fast64_t acc = csum; // fixed size for asm
@@ -1136,7 +1134,7 @@ static uint16_t do_csum_sse3(const uint8_t *buf, uint16_t len, uint32_t csum)
 }
 #endif
 
-#if defined(__SSE4_1__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__SSE4_1__)
 static uint16_t do_csum_sse41(const uint8_t *buf, uint16_t len, uint32_t csum)
 {
   uint_fast64_t acc = csum; // fixed size for asm
@@ -1201,7 +1199,7 @@ static uint16_t do_csum_sse41(const uint8_t *buf, uint16_t len, uint32_t csum)
 }
 #endif
 
-#if defined(__AVX2__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__AVX2__)
 static uint16_t do_csum_avx2(const uint8_t *buf, uint16_t len, uint32_t csum)
 {
   uint_fast64_t acc = csum; // fixed size for asm
@@ -1362,7 +1360,7 @@ static uint16_t do_csum_memcpy(const uint8_t *src, uint8_t *dst,
 
 static void selectChecksum()
 {
-#if defined(__AVX2__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__AVX2__)
   if (__builtin_cpu_supports("avx2")) {
     ZiLOG(Debug, "Zmq.PGM", "Using AVX2 instructions for checksum.");
     do_csum = do_csum_avx2;
@@ -1370,7 +1368,7 @@ static void selectChecksum()
     return;
   }
 #endif
-#if defined(__SSE4_1__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__SSE4_1__)
   if (__builtin_cpu_supports("sse4.1")) {
     ZiLOG(Debug, "Zmq.PGM", "Using SSE4.1 instructions for checksum.");
     do_csum = do_csum_sse41;
@@ -1378,7 +1376,7 @@ static void selectChecksum()
     return;
   }
 #endif
-#if defined(__SSE3__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__SSE3__)
   if (__builtin_cpu_supports("sse3")) {
     ZiLOG(Debug, "Zmq.PGM", "Using SSE3 instructions for checksum.");
     do_csum = do_csum_sse3;
@@ -1386,7 +1384,7 @@ static void selectChecksum()
     return;
   }
 #endif
-#if defined(__SSE2__) || defined(_M_AMD64) || defined(_M_X64)
+#if defined(__SSE2__)
   if (__builtin_cpu_supports("sse2")) {
     ZiLOG(Debug, "Zmq.PGM", "Using SSE2 instructions for checksum.");
     do_csum = do_csum_sse2;

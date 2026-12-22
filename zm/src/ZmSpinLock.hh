@@ -17,6 +17,7 @@
 #include <zof/ZmLockTraits.hh>
 
 #ifdef _WIN32
+#include <zof/ZmPLock.hh>
 using ZmSpinLock = ZmPLock;
 #endif
 

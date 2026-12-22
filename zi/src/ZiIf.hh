@@ -13,24 +13,20 @@
 #include <zof/ZiLib.hh>
 #endif
 
-#ifdef __linux__
 #include <zof/ZuSpan.hh>
 
 class ZiIP;
 class ZiMReq;
-#endif
 
 namespace ZiIf {
   // Native interface name (the NetIO name on Windows). Zero means failure.
   ZiAPI unsigned nameToIndex(const char *name);
 
-#ifdef __linux__
   // Parse interface;receive-group;send-group at startup. Hostnames may block.
   // The send group defaults to the receive group.
   ZiAPI bool mreq(
     ZuCSpan network, ZiMReq &membership, ZiIP &local, ZiIP &destination,
     ZuCSpan default4 = {}, ZuCSpan default6 = {});
-#endif
 }
 
 #endif /* ZiIf_HH */

@@ -10,12 +10,11 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <zof/ZmScratch.hh>
 #else
 #include <net/if.h>
-#endif
-
-#ifdef __linux__
 #include <ifaddrs.h>
+#endif
 
 #include <zof/ZuArray.hh>
 #include <zof/ZuTokenizer.hh>
@@ -23,14 +22,12 @@
 
 #include <zof/ZiPlatform.hh>
 #include <zof/ZiMultiplex.hh>
-#endif
 
 unsigned ZiIf::nameToIndex(const char *name)
 {
   return name && *name ? if_nametoindex(name) : 0;
 }
 
-#ifdef __linux__
 namespace ZiIf {
 
 static ZiIP address(const sockaddr *sa)
@@ -60,23 +57,26 @@ static bool networkIP(ZiIP &ip, ZuCSpan text)
   return !text && ZiIP::parse(ip, expanded.cspan());
 }
 
-static bool matches(const ZiIP &ip, const ifaddrs &iface, unsigned prefix)
+static bool matches(
+  const ZiIP &ip, const ZiIP &local, unsigned prefix, const sockaddr *netmask, unsigned bits)
 {
   auto bytes = [](const ZiIP &addr) {
     return addr.v4() ? reinterpret_cast<const uint8_t *>(&addr.inAddr()) :
       addr.in6Addr().s6_addr;
   };
-  if (!prefix && !iface.ifa_netmask) return false;
-  auto local = address(iface.ifa_addr);
-  auto mask = prefix ? ZiIP{} : address(iface.ifa_netmask);
+  if (!prefix && !netmask && !bits) return false;
+  auto mask = !prefix && netmask ? address(netmask) : ZiIP{};
   for (unsigned i = 0, n = ip.v4() ? 4 : 16; i < n; ++i) {
-    if (mask.type() != ZiIPType::Null) {
+    if (prefix) {
+      unsigned width = prefix < 8 ? prefix : 8;
+      if ((bytes(local)[i] ^ bytes(ip)[i]) >> (8 - width)) return false;
+      if (!(prefix -= width)) break;
+    } else if (netmask) {
       if ((bytes(local)[i] & bytes(mask)[i]) != bytes(ip)[i]) return false;
     } else {
-      if (!prefix) break;
-      unsigned bits = prefix < 8 ? prefix : 8;
-      if ((bytes(local)[i] ^ bytes(ip)[i]) >> (8 - bits)) return false;
-      prefix -= bits;
+      unsigned width = bits < 8 ? bits : 8;
+      if ((bytes(local)[i] & (0xff00 >> width)) != bytes(ip)[i]) return false;
+      bits -= width;
     }
   }
   return true;
@@ -117,31 +117,53 @@ static bool selectLocal(
     }
   }
 
+  auto select = [type, scope, device, prefix, &ip, &name, &local, &index](
+    const ZiIP &candidate, unsigned id, bool active, const sockaddr *mask, unsigned bits) {
+    if (type != ZiIPType::Null && candidate.type() != type) return false;
+    if (!id || (scope && scope != id) || (device && device != id)) return false;
+    bool exact = !prefix && ip == candidate;
+    if (!exact) {
+      if (!active) return false;
+      if (name && !device && !matches(ip, candidate, prefix, mask, bits)) return false;
+      if (name && index && id != index) {
+	index = 0;
+	return true;
+      }
+    }
+    local = candidate;
+    index = id;
+    return exact || device || (!name && !(local.v6() && IN6_IS_ADDR_LINKLOCAL(&local.in6Addr())));
+  };
+#ifdef _WIN32
+  ULONG size = 0;
+  enum { Flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER };
+  if (GetAdaptersAddresses(AF_UNSPEC, Flags, nullptr, nullptr, &size) != ERROR_BUFFER_OVERFLOW)
+    return false;
+  auto storage = ZmScratch(uint8_t, size);
+  auto list = reinterpret_cast<IP_ADAPTER_ADDRESSES *>(storage.data());
+  if (GetAdaptersAddresses(AF_UNSPEC, Flags, nullptr, list, &size)) return false;
+  for (auto i = list; i; i = i->Next) {
+    bool active = i->OperStatus == IfOperStatusUp && !(i->Flags & IP_ADAPTER_NO_MULTICAST) &&
+      i->IfType != IF_TYPE_SOFTWARE_LOOPBACK;
+    for (auto j = i->FirstUnicastAddress; j; j = j->Next) {
+      auto addr = j->Address.lpSockaddr;
+      if (!addr || (addr->sa_family != AF_INET && addr->sa_family != AF_INET6)) continue;
+      unsigned id = addr->sa_family == AF_INET ? i->IfIndex : i->Ipv6IfIndex;
+      if (select(address(addr), id, active, nullptr, j->OnLinkPrefixLength)) return index != 0;
+    }
+  }
+#else
   ifaddrs *list;
   if (getifaddrs(&list)) return false;
   for (auto i = list; i; i = i->ifa_next) {
     auto addr = i->ifa_addr;
     if (!addr || (addr->sa_family != AF_INET && addr->sa_family != AF_INET6)) continue;
-    auto candidate = address(addr);
-    if (type != ZiIPType::Null && candidate.type() != type) continue;
-    unsigned id = nameToIndex(i->ifa_name);
-    if (!id || (scope && scope != id) || (device && device != id)) continue;
-    bool exact = !prefix && ip == candidate;
-    if (!exact) {
-      if (!(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_MULTICAST) ||
-	  (i->ifa_flags & IFF_LOOPBACK)) continue;
-      if (name && !device && !matches(ip, *i, prefix)) continue;
-      if (name && index && id != index) {
-	index = 0;
-	break;
-      }
-    }
-    local = candidate;
-    index = id;
-    if (exact || device) break;
-    if (!name && !(local.v6() && IN6_IS_ADDR_LINKLOCAL(&local.in6Addr()))) break;
+    bool active = (i->ifa_flags & IFF_UP) && (i->ifa_flags & IFF_MULTICAST) &&
+      !(i->ifa_flags & IFF_LOOPBACK);
+    if (select(address(addr), nameToIndex(i->ifa_name), active, i->ifa_netmask, 0)) break;
   }
   freeifaddrs(list);
+#endif
   return index != 0;
 }
 
@@ -189,4 +211,3 @@ bool mreq(
 }
 
 } // ZiIf
-#endif

@@ -9,9 +9,7 @@
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZiIf.hh>
-#ifdef __linux__
 #include <zof/ZiMultiplex.hh>
-#endif
 #include <zof/ZiPlatform.hh>
 
 #ifdef _WIN32
@@ -54,7 +52,6 @@ static void testInterfaceIndex()
   ZuCheck(index && if_indextoname(index, name) && ZiIf::nameToIndex(name) == index);
 }
 
-#ifdef __linux__
 static void testMulticastInterface()
 {
   ZuTestScope(testMulticastInterface);
@@ -69,7 +66,6 @@ static void testMulticastInterface()
   ZuCheck(!ZiIf::mreq("127.0.0.1;192.0.2.1", req, local, dst));
   ZuCheck(!ZiIf::mreq("127.0.0.1/33;239.192.1.1", req, local, dst));
 }
-#endif
 
 void testVecInit()
 {
@@ -96,9 +92,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(testUsernameHostname);
   ZuTestCall(testInterfaceIndex);
-#ifdef __linux__
   ZuTestCall(testMulticastInterface);
-#endif
   ZuTestCall(testVecInit);
   ZuTestCall(testNullPrimitives);
   return 0;

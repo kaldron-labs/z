@@ -1,5 +1,19 @@
 # Zmq messaging
 
+## Local price example
+
+Select `--example-modules mq` when configuring Z on Linux or Windows.
+Build `zmq-examples` with CMake. From the build directory, run
+[`bin/zmqsub`](example/zmqsub.cc) first, then [`bin/zmqpub`](example/zmqpub.cc)
+in another terminal. On Windows use `bin\zmqsub.exe` and `bin\zmqpub.exe`.
+The subscriber prints `prices.IBM 123.45` and both programs exit.
+
+The [shared setup](example/prices.hh) uses UDP-encapsulated PGM on IPv4
+loopback. CMake supplies the module path. The publisher includes the feed
+and topic in the payload so the subscriber can route the message.
+
+## Hub setup
+
 Create one workload `ZiMultiplex` and configure dedicated, isolated Rx and
 Tx workers for the Hub. Initialize the Hub while allocator registration is
 open. Pass `HubCf`, the multiplexer, a `HubHandler`, and optionally an

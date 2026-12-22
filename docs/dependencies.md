@@ -438,7 +438,7 @@ Fresh syntax projections are reused across CLI processes. Run
 remove logs. To reset the syntax cache, remove `.zverify/tree-sitter/`
 from the input checkout.
 
-## Linux messaging
+## Messaging
 
 The standalone `mq` component needs only Zi. The `mq_pgm` production
 module builds its private OpenPGM sources with Z's C++ toolchain.

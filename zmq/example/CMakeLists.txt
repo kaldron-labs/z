@@ -1,0 +1,8 @@
+foreach(program IN ITEMS zmqpub zmqsub)
+  add_executable("${program}" EXCLUDE_FROM_ALL "${program}.cc")
+  z_target_build_options("${program}")
+  target_link_libraries("${program}" PRIVATE Zmq)
+  target_compile_definitions("${program}" PRIVATE Zmq_PGM_MODULE="$<TARGET_FILE:ZmqPGM>")
+  add_dependencies("${program}" ZmqPGM)
+  add_dependencies("${Z_ROLE_TARGET}" "${program}")
+endforeach()
