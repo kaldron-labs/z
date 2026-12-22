@@ -4,9 +4,9 @@ An out-of-source CMake build includes the in-memory store when you select
 the Zdb integration role:
 
 ```sh
-cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zdb
-cmake --build --preset gcc-release --target zdb-integration-tests -j8
-ctest --preset gcc-release -L '^zdb-integration$' --output-on-failure
+cmake --preset gcc-release -DZ_ITEST_MODULES=zdb
+cmake --build --preset gcc-release --target zdb-itest-tests -j8
+ctest --preset gcc-release -L '^zdb-itest$' --output-on-failure
 ```
 
 Build with `make -j8`, then run `make -C zdb/itest test`. The suite runs serially
@@ -23,7 +23,7 @@ whether the update would succeed or fail on that host.
 Coordination uses scheduler callbacks and semaphores, without sleeps.
 
 The test uses loopback ports 9945 and 9946. Select it with
-`ctest --preset gcc-release -L '^zdb-integration$' --no-tests=error`. For
+`ctest --preset gcc-release -L '^zdb-itest$' --no-tests=error`. For
 debugging or Valgrind, use `bin/zdbsagareptest` in the configured build
 directory. It uses the in-memory store and leaves external databases alone.
 

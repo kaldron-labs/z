@@ -146,7 +146,7 @@ fi
 status=0
 run "$hub" "$(id -u)" "$(id -g)" "${peer_env[@]}" \
   "ZMQ_NETWORK=192.0.2.1;$group" "ZMQ_NATIVE=$native" "ZMQ_WINDOW=${ZMQ_WINDOW-}" \
-  ctest --test-dir "$build" -L '^zmq_pgm-integration$' --no-tests=error --output-on-failure || status=$?
+  ctest --test-dir "$build" -L '^zmq_pgm-itest$' --no-tests=error --output-on-failure || status=$?
 if [[ -n $afp ]]; then
   counters=$(sudo -n ip netns exec "$peer" nft list chain inet pgm_fixture input)
   printf '%s\n' "$counters"

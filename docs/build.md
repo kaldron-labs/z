@@ -22,16 +22,16 @@ or later share an eight-slot jobserver by default. Plain `make` builds
 production. `make install` builds production and installs the selected
 configuration's libraries, tools, and public headers under its configured
 prefix. Use `DESTDIR` to stage the install under another root.
-`make test` builds the selected unit suites and stops at the first failing
+`make test` builds the selected unit and Z-to-Z suites and stops at the first failing
 suite. Make and native CTest share a manifest and pass every selected TAP
-program in a suite to one zprove invocation. `make itest` runs the unit suites before the
-enabled integration and interoperability suites. Automatic selection uses
+program in a suite to one zprove invocation. `make itest` runs those suites before the
+enabled interoperability suites. Automatic selection uses
 migrated suites for the configured components and skips optional suites with
 unavailable prerequisites. Explicit suite selectors remain required to pass.
 For missing test dependencies, reconfigure with
 `./zconfig.sh --profile contributor` and your existing build options.
 To provision specific suites, use the `consumer` profile with selectors such
-as `--integration-modules` or `--interop-modules`.
+as `--itest-modules` or `--interop-modules`.
 From a module root, `make test` and `make itest` select that module's suites.
 From its `test`, `itest`, or `interop` directory, `make test` selects that suite.
 Make uses the build directory selected by the last successful native
@@ -64,12 +64,12 @@ again before reusing the removed directory.
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
 | `consumer` | Production libraries, tools, and examples |
-| `contributor` | Everything in `consumer`, plus unit, integration, and interoperability tests and benchmarks |
+| `contributor` | Everything in `consumer`, plus unit, Z-to-Z integration and interoperability tests, and benchmarks |
 
 The profile exposes migrated targets. Build the target or suite you want
 explicitly, for example `cmake --build build/clang-release --target zi-examples`
 for the Zi examples. A nonempty role selector replaces that role's profile selection.
-`Z_TEST_MODULES`, `Z_INTEGRATION_MODULES`, `Z_INTEROP_MODULES`,
+`Z_TEST_MODULES`, `Z_ITEST_MODULES`, `Z_INTEROP_MODULES`,
 `Z_EXAMPLE_MODULES`, and `Z_BENCHMARK_MODULES` are semicolon-separated.
 Selecting a suite enables its module and required libraries. You select the
 dependency modules' suites separately. A selection that requires a component
@@ -146,11 +146,11 @@ configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
 - Z libraries scope naming with a corresponding prefix, e.g. `Zu`, `Zdb`
 - Every Z module has these required subdirectories:
   - `src`: library and program source code
-  - `test`: unit tests using `ZuTest`/`ZuTestUtil` and emitting TAP
+  - `test`: unit and Z-to-Z integration tests using `ZuTest`/`ZuTestUtil` and emitting TAP
 - A module may also have these optional subdirectories when it has content of
   the corresponding role:
   - `util`: utility programs and scripts used by `itest`, `interop`, or `bench`
-  - `itest`: integration tests using `ZuTest`/`ZuTestUtil` and emitting TAP
+  - `itest`: interoperability tests using `ZuTest`/`ZuTestUtil` and emitting TAP
   - `example`: dependent programs demonstrating use of the module
   - `bench`: benchmark harnesses
   - `interop`: external interoperability tooling
@@ -160,11 +160,12 @@ configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
   contains the zof and pguint128 PGXS extensions and is built
   after the standard directories. Document each exception in the module's
   README or `guidelines.md`, including its naming and build convention.
-- `test` is for isolated unit tests. Tests which launch complete programs,
-  require multiple services, exercise persistence or networking end to end, or
-  require environment setup belong in `itest`, including tests that use
-  interoperability tooling.
-- Repository-owned unit and integration test programs use
+- Choose the directory by what the test checks. A Z publisher exchanging
+  messages with a Z subscriber belongs in `test`, even across processes or
+  a network. A Z publisher exchanging messages with an independent peer
+  belongs in `itest`. Keep the peer tooling in `interop` and declare the
+  dependency from `itest`. Building `test` must not require that peer.
+- Repository-owned test programs use
   `ZuTest`/`ZuTestUtil`, emit valid TAP, and run from the corresponding
   module's CTest suite. Shell scripts may be fixtures invoked by a
   ZuTest driver; external harness scripts in `interop` may remain native.
@@ -249,12 +250,10 @@ The Windows build can generate and compile the target example without running
 its Windows executable. Qualify the target binaries on Windows.
 
 ## Testing Guidelines
-- Tests are built as standalone binaries under each module’s `test/` directory.
-- Run specific tests directly from the build tree, for example
-  `./zt/test/ZtArrayTest` or `./zdb/itest/zdbsmoketest`.
-- Use `ZuTestUtil` and underlying `ZuTest` for TAP-emitting unit tests.
-- No top-level coverage target is defined; document any new test entry points in the module `test/` directory.
-
+- Document new test entry points in the corresponding suite README.
+- Run test binaries from the configured build tree, for example
+  `build/clang-debug/bin/ZtArrayTest`. Use CTest for fixture-specific settings.
+- See [Testing Z](testing.md) for suite selectors and commands.
 
 ## Commit & Pull Request Guidelines
 - For small commits, use a single commit-message line of 94 characters or fewer.

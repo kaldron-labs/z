@@ -4,9 +4,9 @@ For an out-of-source CMake build, the native endpoint suite is independent of
 the Go peers:
 
 ```sh
-cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zrest
-cmake --build --preset gcc-release --target zrest-integration-tests -j8
-ctest --preset gcc-release -L '^zrest-integration$' --output-on-failure
+cmake --preset gcc-release -DZ_ITEST_MODULES=zrest
+cmake --build --preset gcc-release --target zrest-itest-tests -j8
+ctest --preset gcc-release -L '^zrest-itest$' --output-on-failure
 ```
 
 On Linux, the interop role builds and runs the Go matrix. Populate the Go

@@ -214,8 +214,8 @@ IMPORTANT: Phase 17 is frozen once it has completed
 
 Top-level `make` uses the module production dependencies and one GNU Make
 jobserver with eight slots by default. `make test` runs the enabled modules'
-unit suites in phase order after production builds. `make itest` follows the
-unit suites with the enabled integration and interoperability suites in the
+unit and Z-to-Z tests in phase order after production builds. `make itest`
+follows those tests with the enabled interoperability suites in the
 same order. Both test entry points stop at the first failed module suite.
 For a targeted phase build, use `cmake --build BUILD --target zMODULE-unit-tests`
 and `ctest --test-dir BUILD -L '^zMODULE-unit$' --output-on-failure`. Select

@@ -59,7 +59,7 @@ for ($i = 0; $i -lt $options.Count; ++$i) {
             '--components' { $promptComponents = $false }
             '--profile' { $promptProfile = $false }
         }
-        if ($argument -cmatch '^(-a|--(target|compiler|architecture|build|build-dir|toolchain|build-tools-dir|prefix|components|disable-components|profile|test-modules|integration-modules|interop-modules|example-modules|benchmark-modules))$') {
+        if ($argument -cmatch '^(-a|--(target|compiler|architecture|build|build-dir|toolchain|build-tools-dir|prefix|components|disable-components|profile|test-modules|itest-modules|interop-modules|example-modules|benchmark-modules))$') {
             ++$i
         }
     }

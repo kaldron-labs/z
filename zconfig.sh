@@ -45,7 +45,7 @@ for arg do
     -s) scope=system ;;
     -u) scope=user ;;
     --target|--compiler|-a|--architecture|--build|--build-dir|--toolchain|--build-tools-dir|\
-    --prefix|--components|--disable-components|--profile|--test-modules|--integration-modules|\
+    --prefix|--components|--disable-components|--profile|--test-modules|--itest-modules|\
     --interop-modules|--example-modules|--benchmark-modules)
       skip_config_value=yes ;;
     -g|--global|--global=*) printf 'zconfig: unknown option: %s\n' "$arg" >&2; exit 1 ;;

@@ -26,9 +26,9 @@ when configuring the build so CMake stages the SQLite backend and test tools.
 
 ```sh
 ZBUILD=../z-identity-build
-./zconfig.sh --components identity --integration-modules zum --build-dir "$ZBUILD"
-cmake --build "$ZBUILD" --target zum-integration-tests
-ctest --test-dir "$ZBUILD" -L '^zum-integration$' --no-tests=error --output-on-failure
+./zconfig.sh --components identity --itest-modules zum --build-dir "$ZBUILD"
+cmake --build "$ZBUILD" --target zum-itest-tests
+ctest --test-dir "$ZBUILD" -L '^zum-itest$' --no-tests=error --output-on-failure
 ```
 
 `zumvaulttest` exercises OAuth-token and service-secret persistence through
@@ -79,8 +79,8 @@ scenarios. CTest gives each invocation fresh SQLite files and supplies the
 test-specific environment. Run the restart test from the same build.
 
 ```sh
-cmake --build "$ZBUILD" --target zum-integration-tests
-ctest --test-dir "$ZBUILD" -L '^zum-integration$' --no-tests=error --output-on-failure
+cmake --build "$ZBUILD" --target zum-itest-tests
+ctest --test-dir "$ZBUILD" -L '^zum-itest$' --no-tests=error --output-on-failure
 ```
 
 The fixture loads the configured store module, reconstructs the Zdb instance
@@ -208,9 +208,9 @@ See `../IMPLEMENTATION.md` for the execution status of newly added checks.
 The optional manual transport probe in `ZumOIDCHTTPTest` also accepts
 `ZUM_OIDC_TEST_CA` alongside `ZUM_OIDC_TEST_URL` for a private CA.
 
-`zumhttptest` runs on Node.js and requires `sqlite3` on `PATH`. Building `zum-integration-tests` stages
+`zumhttptest` runs on Node.js and requires `sqlite3` on `PATH`. Building `zum-itest-tests` stages
 the native `zumd`, `zum`, `zumpingd` and `zumping` programs and gives each run
-a fresh SQLite database. Run `ctest --output-on-failure -L '^zum-integration$'`
+a fresh SQLite database. Run `ctest --output-on-failure -L '^zum-itest$'`
 in the configured build directory.
 After draining/stopping the daemon, the fixture changes only the disposable
 store's issuer version marker, checks explicit unsupported-schema refusal with

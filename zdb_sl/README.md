@@ -99,7 +99,7 @@ and topology validation run.
 ## Tests
 
 ```sh
-./zconfig.sh --components sqlite --integration-modules zdb_sl
+./zconfig.sh --components sqlite --itest-modules zdb_sl
 make -C zdb_sl/itest test
 ```
 

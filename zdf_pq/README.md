@@ -175,16 +175,16 @@ Parquet C++ peer, select the interoperability suite explicitly.
 
 ```sh
 ./zconfig.sh --non-interactive --components df_pq \
-  --test-modules zdf_pq --integration-modules zdf_pq
+  --test-modules zdf_pq --itest-modules zdf_pq
 ```
 
 Use the same selectors with `./zconfig.ps1` on Windows. Add
 `--interop-modules zdf_pq` to either command to enable the peer.
 [Peer dependencies and SDK discovery](../docs/dependencies.md).
 
-Build `zdf_pq-unit-tests`, `zdf_pq-integration-tests` and, when selected,
+Build `zdf_pq-unit-tests`, `zdf_pq-itest-tests` and, when selected,
 `zdf_pq-interop-tests`. Use the matching CTest labels `zdf_pq-unit`,
-`zdf_pq-integration` and `zdf_pq-interop`. The peer writes the late rows
+`zdf_pq-itest` and `zdf_pq-interop`. The peer writes the late rows
 with Snappy and the other input fixtures with LZ4_RAW. Set `ZDF_PQ_AAPL`
 to the verified local AAPL fixture path to include its 846 rows in the
 integration and interoperability runs.

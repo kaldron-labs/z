@@ -35,4 +35,4 @@ Application telemetry capture and alert persistence, framed FlatBuffers messages
 
 ## Verification
 
-Build `ztc-unit-tests` and `ztc-integration-tests`, then run their CTest labels. Database-backed integration scripts require ZDB_MODULE. [Unit manifest](../test/CMakeLists.txt), [integration manifest](../itest/CMakeLists.txt). Commands were not run for this documentation change.
+Build `ztc-unit-tests` and `ztc-itest-tests`, then run their CTest labels. Database-backed integration scripts require ZDB_MODULE. [Unit manifest](../test/CMakeLists.txt), [integration manifest](../itest/CMakeLists.txt). Commands were not run for this documentation change.

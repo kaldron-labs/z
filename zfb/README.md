@@ -231,9 +231,9 @@ and transmit integration. Canonical FlatBuffers interoperability tests live in
 
 For CMake, select `-DZ_COMPONENTS=fb -DZ_TEST_MODULES=zfb`, build
 `zfb-unit-tests`, and run CTest with the `zfb-unit` label. Select
-`-DZ_INTEGRATION_MODULES=zfb` for the generated-code tests and
+`-DZ_ITEST_MODULES=zfb` for the generated-code tests and
 `-DZ_INTEROP_MODULES=zfb` for the canonical FlatBuffers tests. The two
-targets are `zfb-integration-tests` and `zfb-interop-tests`.
+targets are `zfb-itest-tests` and `zfb-interop-tests`.
 
 For cross builds that generate integration fixtures, build `zflatc`,
 `zfbsave`, and `zfbmapexport` in a native build first and point

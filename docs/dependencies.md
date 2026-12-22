@@ -442,7 +442,9 @@ from the input checkout.
 
 The standalone `mq` component needs only Zi. The `mq_pgm` production
 module builds its private OpenPGM sources with Z's C++ toolchain.
-For the Linux `mq_pgm` integration and interoperability roles, install
+Unit and Z-to-Z tests need no upstream checkout. For the Linux
+`mq_pgm` interoperability test (`--itest-modules mq_pgm`) or standalone
+peer (`--interop-modules mq_pgm`), install
 Autoconf, Automake, Libtool, GNU Make, Perl, Python and pkg-config and run
 `git submodule update --init -- zmq_pgm/ext/openpgm`. Those roles build
 OpenPGM release-5-3-128 at `cd3456a5c437bb542d9af2a37778ec7941dc05a5` for

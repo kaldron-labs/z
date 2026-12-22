@@ -87,7 +87,7 @@ Run the registered integration tests with the SQLite backend enabled.
 
 ```sh
 cmake --build build/clang-debug --target ZdfPersistenceTest ZdbSL
-ctest --test-dir build/clang-debug -L '^zdf_db-integration$' --output-on-failure
+ctest --test-dir build/clang-debug -L '^zdf_db-itest$' --output-on-failure
 ```
 
 The integration driver creates a disposable database per scenario. It runs

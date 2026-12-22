@@ -53,7 +53,7 @@ prepare_selection() {
         Z_SETUP_PG_CONFIG=${option#*=}
         set -- "$@" "$option" ;;
       -DCMAKE_BUILD_TYPE=*|-DZ_COMPONENTS=*|-DZ_DISABLED_COMPONENTS=*|-DZ_BUILD_PROFILE=*|\
-      -DZ_TEST_MODULES=*|-DZ_INTEGRATION_MODULES=*|-DZ_INTEROP_MODULES=*|\
+      -DZ_TEST_MODULES=*|-DZ_ITEST_MODULES=*|-DZ_INTEROP_MODULES=*|\
       -DZ_EXAMPLE_MODULES=*|-DZ_BENCHMARK_MODULES=*|-DZ_TLS_BROTLI=*|\
       -DZ_PB_CANONICAL_INTEROP=*|-DZ_PB_GO_INTEROP=*|-DZ_PGXS_EXTENSIONS=*)
         set -- "$@" "$option" ;;

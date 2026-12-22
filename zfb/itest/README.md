@@ -44,9 +44,9 @@ The TAP driver owns its runtime fixtures in a scoped temporary directory; build-
 files and exporter artifacts stay in the CMake build directory.
 
 ```sh
-./zconfig.sh --components fb --integration-modules zfb --build-dir ../z-fb-build
-cmake --build ../z-fb-build --target zfb-integration-tests
-ctest --test-dir ../z-fb-build -L '^zfb-integration$' --output-on-failure
+./zconfig.sh --components fb --itest-modules zfb --build-dir ../z-fb-build
+cmake --build ../z-fb-build --target zfb-itest-tests
+ctest --test-dir ../z-fb-build -L '^zfb-itest$' --output-on-failure
 ```
 
 `zfbroot` and its extension/reference-base variants compile generated owning

@@ -18,18 +18,18 @@ Physical Ethernet operation remains unverified in the current environment.
 ## Build and run
 
 For CMake, select `-DZ_COMPONENTS=packet;utcp;tcp;tls` (quote the argument
-in the shell) and `-DZ_INTEGRATION_MODULES=zutcp`. Build
-`zutcp-integration-tests` and run the `zutcp-integration` CTest label inside
+in the shell) and `-DZ_ITEST_MODULES=zutcp`. Build
+`zutcp-itest-tests` and run the `zutcp-itest` CTest label inside
 the existing private network fixture chain. Select `pkt_dpdk`, `pkt_sf` and
 `pkt_mlx` when testing those backends. The Ztcp and Ztls application drivers
 are available when those libraries are selected.
 
 ```sh
-cmake --build build/packet --target zutcp-integration-tests -j8
+cmake --build build/packet --target zutcp-itest-tests -j8
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
   bash zutcp/itest/zutcpmxfixture.sh \
   bash zutcp/itest/zutcpipfixture.sh \
-  ctest --test-dir build/packet -L '^zutcp-integration$' --output-on-failure
+  ctest --test-dir build/packet -L '^zutcp-itest$' --output-on-failure
 ```
 
 Follow [the repository rebuild](../../docs/rebuilding.md#phase-6---depends-on-phases-2-3-5-linux-only) through Phase 7 in
@@ -168,7 +168,7 @@ peer IPs and checks that Tx opens no additional route-query sockets.
 
 ```sh
 cmake --build build/packet --target zutcpudptest
-sudo -n env ZPKT_RUN_FIXTURE=1 zprove -- build/packet/ZTestPrograms/zutcp-integration-tests/zutcpudptest
+sudo -n env ZPKT_RUN_FIXTURE=1 zprove -- build/packet/ZTestPrograms/zutcp-itest-tests/zutcpudptest
 ```
 
 The runner exercises both address families in both modes.

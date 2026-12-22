@@ -81,7 +81,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && npm --prefix /opt/z/source/scripts/toml ci --ignore-scripts \
     && chmod -R a+rX /opt/z/zprove \
     && ZPROVE_CACHE=/opt/z/zprove /opt/z/source/scripts/setup-deps --compiler gcc '-DZ_COMPONENTS=foundation;rest;fix;packet;utcp' \
-      -DZ_TEST_MODULES=zu '-DZ_INTEGRATION_MODULES=zdbus;ztls;zhttp;zrest' \
+      -DZ_TEST_MODULES=zu '-DZ_ITEST_MODULES=zdbus;ztls;zhttp;zrest' \
       '-DZ_INTEROP_MODULES=zdbus;ztls;zhttp;zrest;zgrpc' -DZ_BENCHMARK_MODULES=zfix \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zof/packages.tsv \
     && rm -rf /var/lib/apt/lists/*

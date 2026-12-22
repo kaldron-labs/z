@@ -3,9 +3,9 @@
 Build and run the generator drivers from an out-of-source build:
 
 ```sh
-cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zpb
-cmake --build --preset gcc-release --target zpb-integration-tests -j8
-ctest --preset gcc-release -L '^zpb-integration$' --output-on-failure
+cmake --preset gcc-release -DZ_ITEST_MODULES=zpb
+cmake --build --preset gcc-release --target zpb-itest-tests -j8
+ctest --preset gcc-release -L '^zpb-itest$' --output-on-failure
 ```
 
 ## Go interoperability
@@ -74,8 +74,8 @@ and checks that a handled output failure preserves existing files. Build
 `zprotoctest` to include the generator and its import and consumer helpers.
 
 ```sh
-cmake --build --preset gcc-release --target zpb-integration-tests
-ctest --preset gcc-release -L '^zpb-integration$' --no-tests=error --output-on-failure
+cmake --build --preset gcc-release --target zpb-itest-tests
+ctest --preset gcc-release -L '^zpb-itest$' --no-tests=error --output-on-failure
 ```
 
 `zprotocvalues` compiles the five numeric/temporal mapped-value schemas, the
@@ -85,8 +85,8 @@ mappings. Invalid canonical value shapes fail in `zprotoctest` before output
 replacement.
 
 ```sh
-cmake --build --preset gcc-release --target zpb-integration-tests
-ctest --preset gcc-release -L '^zpb-integration$' --no-tests=error --output-on-failure
+cmake --build --preset gcc-release --target zpb-itest-tests
+ctest --preset gcc-release -L '^zpb-itest$' --no-tests=error --output-on-failure
 ```
 
 The CLI is `zprotoc [-I dir]... [-o stem] [--syntax proto2|proto3]

@@ -26,11 +26,11 @@ Build selected suites offline in a directory outside the source tree.
 ```sh
 docker run --rm --network none "zof-fixtures:$version" sh -ec '
   cmake -S . -B /tmp/build -G Ninja "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
-    -DZ_TEST_MODULES=zu -DZ_INTEGRATION_MODULES=zrest "-DZ_INTEROP_MODULES=zrest;zgrpc" \
+    -DZ_TEST_MODULES=zu -DZ_ITEST_MODULES=zrest "-DZ_INTEROP_MODULES=zrest;zgrpc" \
     -DZ_BENCHMARK_MODULES=zfix
-  cmake --build /tmp/build --parallel 1 --target zu-unit-tests zrest-integration-tests \
+  cmake --build /tmp/build --parallel 1 --target zu-unit-tests zrest-itest-tests \
     zrest-interop-tests zgrpc-interop-tests zfix-benchmark
-  ctest --test-dir /tmp/build -L "^zu-unit$|^zrest-(integration|interop)$|^zgrpc-interop$" \
+  ctest --test-dir /tmp/build -L "^zu-unit$|^zrest-(itest|interop)$|^zgrpc-interop$" \
     --no-tests=error --output-on-failure
 '
 ```

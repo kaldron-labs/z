@@ -23,4 +23,4 @@ Publishing opens shared rings/PID files and can evict obstructing ring readers. 
 
 ## Verification
 
-Build `ztc-unit-tests` and `ztc-integration-tests`, then run their CTest labels. The [module testing guide](./README.md) gives the configuration, fixture and workload commands.
+Build `ztc-unit-tests` and `ztc-itest-tests`, then run their CTest labels. The [module testing guide](./README.md) gives the configuration, fixture and workload commands.

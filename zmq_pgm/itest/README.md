@@ -1,10 +1,12 @@
-# OpenPGM multicast integration fixture
+# OpenPGM multicast interoperability fixture
 
 Build the fixture from the repository root. The
 [canonical C peer](../interop/README.md) is a fixture dependency.
 
 ```sh
-cmake --build build/mq --target zmq_pgm-integration-tests
+git submodule update --init -- zmq_pgm/ext/openpgm
+./zconfig.sh --components mq_pgm --itest-modules mq_pgm --build-dir build/mq
+cmake --build build/mq --target zmq_pgm-itest-tests
 zmq_pgm/itest/pgmnet.sh build/mq
 zmq_pgm/itest/pgmnet.sh --native build/mq
 zmq_pgm/itest/pgmnet.sh --shared build/mq
@@ -37,12 +39,12 @@ The shared-port case puts both implementations on one address and
 selects matching socket sharing options. The last bind receives local
 UDP unicast repair requests in that case.
 
-Configure `mq_pgm,utcp,pkt_afp` with the `mq_pgm` integration module to
+Configure `mq_pgm,utcp,pkt_afp` with the `--itest-modules mq_pgm` selector to
 include the Zutcp/AF_PACKET fixture. It uses a namespace-local nftables
 rule to suppress one original while allowing its repair through.
 
 ```sh
-cmake --build build/mq-provider --target zmq_pgm-integration-tests
+cmake --build build/mq-provider --target zmq_pgm-itest-tests
 zmq_pgm/itest/pgmnet.sh --afp build/mq-provider
 zmq_pgm/itest/pgmnet.sh --afp --native build/mq-provider
 ```

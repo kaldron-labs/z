@@ -4,9 +4,9 @@ Select the QUIC integration suite in a separate CMake build directory.
 
 ```sh
 cmake -S . -B ../z-quic-integration -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DZ_COMPONENTS=quic -DZ_INTEGRATION_MODULES=zquic
-cmake --build ../z-quic-integration --target zquic-integration-tests --parallel 1
-ctest --test-dir ../z-quic-integration -L '^zquic-integration$' --output-on-failure
+  -DZ_COMPONENTS=quic -DZ_ITEST_MODULES=zquic
+cmake --build ../z-quic-integration --target zquic-itest-tests --parallel 1
+ctest --test-dir ../z-quic-integration -L '^zquic-itest$' --output-on-failure
 ```
 
 From a configured Linux build, `make -C zquic/itest test` selects the same

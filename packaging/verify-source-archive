@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { countTestCases } from './junit';
 import { readTar } from './tar-tools';
 
-const selectors = { unit: 'Z_TEST_MODULES', integration: 'Z_INTEGRATION_MODULES', interop: 'Z_INTEROP_MODULES' };
+const selectors = { unit: 'Z_TEST_MODULES', itest: 'Z_ITEST_MODULES', interop: 'Z_INTEROP_MODULES' };
 const optionalWireFixtures = {
   zpktsf_test: 'Solarflare', zpktmlx_test: 'Mellanox', zutcpsftest: 'Solarflare', zutcpmlxtest: 'Mellanox'
 };
@@ -49,8 +49,8 @@ function options() {
     throw new Error('--consumer must name a directory under packaging/tests');
   }
   const suites = values.suite.map(value => {
-    const suite = /^(unit|integration|interop):(z[a-z][a-z0-9_]*)$/.exec(value);
-    if (!suite) throw new Error('expected unit:zu, integration:zrest, or interop:zrest');
+    const suite = /^(unit|itest|interop):(z[a-z][a-z0-9_]*)$/.exec(value);
+    if (!suite) throw new Error('expected unit:zu, itest:zrest, or interop:zrest');
     return [suite[1], suite[2]];
   });
   return { ...values, suites, archive: positionals[0], jobs: String(Number(values.jobs)) };

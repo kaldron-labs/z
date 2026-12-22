@@ -2,8 +2,8 @@
 
 `ztlsvaultdbustest` starts an isolated session bus using the in-tree
 `zdbus/util/zdbusbus` fixture, then serves Secret Service calls with
-`ZdbusServer`. On Linux, select `-DZ_INTEGRATION_MODULES=ztls`, build
-`ztls-integration-tests`, and run the `ztls-integration` CTest label.
+`ZdbusServer`. On Linux, select `-DZ_ITEST_MODULES=ztls`, build
+`ztls-itest-tests`, and run the `ztls-itest` CTest label.
 The test uses an isolated keyring.
 
 `ztlstxpackettest` establishes a TLS client/server pair over kernel TCP. Separate

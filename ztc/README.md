@@ -257,10 +257,10 @@ Select the telemetry component and Ztc unit and integration suites. Build the
 suite targets, then run their CTest labels.
 
 ```sh
-./zconfig.sh --components telemetry --test-modules ztc --integration-modules ztc \
+./zconfig.sh --components telemetry --test-modules ztc --itest-modules ztc \
   --build-dir ../z-telemetry-build
-cmake --build ../z-telemetry-build --target ztc-unit-tests ztc-integration-tests
-ctest --test-dir ../z-telemetry-build -L '^ztc-(unit|integration)$' --output-on-failure
+cmake --build ../z-telemetry-build --target ztc-unit-tests ztc-itest-tests
+ctest --test-dir ../z-telemetry-build -L '^ztc-(unit|itest)$' --output-on-failure
 ```
 
 The Zum/WSS fixture supplies a SQLite plugin and a fresh `ZDB_CONNECT`.

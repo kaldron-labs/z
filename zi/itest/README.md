@@ -50,9 +50,9 @@ On Linux the suite also runs the shared-memory ring matrix and the shell and
 Node.js residue checks. Go 1.22 or later enables the Go residue checks on Linux.
 
 ```sh
-cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zi
-cmake --build --preset gcc-release --target zi-integration-tests
-ctest --preset gcc-release -L '^zi-integration$' --no-tests=error --output-on-failure
+cmake --preset gcc-release -DZ_ITEST_MODULES=zi
+cmake --build --preset gcc-release --target zi-itest-tests
+ctest --preset gcc-release -L '^zi-itest$' --no-tests=error --output-on-failure
 ```
 
 Run an individual language check by passing its generated program to zprove.
@@ -61,7 +61,7 @@ For the Node.js check, build its staging target first.
 ```sh
 cmake --build --preset gcc-release --target zi-node-residue
 zprove --norc -l "$PWD/logs" -- \
-  build/gcc-release/ZTestPrograms/zi-integration-tests/zi-node-residue
+  build/gcc-release/ZTestPrograms/zi-itest-tests/zi-node-residue
 ```
 
 The QIR runner `scripts/qir-run-local` publishes results below

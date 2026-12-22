@@ -1,7 +1,7 @@
 # Zcomp loading tests
 
-Select `Z_INTEGRATION_MODULES=zcomp`. Build `zcomp-integration-tests` and
-run `ctest -R '^zcomp-integration$' --output-on-failure` from the configured
+Select `Z_ITEST_MODULES=zcomp`. Build `zcomp-itest-tests` and
+run `ctest -R '^zcomp-itest$' --output-on-failure` from the configured
 build directory. CTest passes the three build-tree module paths to
 `ZcompLoadTest` through the suite environment.
 

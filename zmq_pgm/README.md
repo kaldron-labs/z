@@ -15,8 +15,11 @@ The build installs the module, license files and provenance together.
 make
 ```
 
-Select the integration or interoperability role to build the independent
-canonical peer. [Peer build](interop/README.md)
+Use `--test-modules mq_pgm` for unit tests and Z-to-Z multicast delivery.
+The two hubs use the production module without the upstream submodule.
+Select `--itest-modules mq_pgm` for [OpenPGM interoperability](itest/README.md).
+This builds the [independent peer](interop/README.md) automatically.
+Use `--interop-modules mq_pgm` to build the peer separately.
 
 ## Configuration
 

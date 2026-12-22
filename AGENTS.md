@@ -27,7 +27,9 @@ Use the [development skill index](skills/z-skills/SKILL.md) to select a workflow
 | Writing or running tests, setting up fixtures, or checking interoperability and benchmarks | [docs/testing.md](docs/testing.md) and the affected test directory's README when present. |
 | Reviewing code for repository policy violations, auditing, or fixing flagged code | [skills/audit/SKILL.md](skills/audit/SKILL.md), especially the sections that match the change. |
 
-Library code lives in `<module>/src` and unit tests in `<module>/test`.
+Library code lives in `<module>/src`. Put unit and Z-to-Z integration tests
+in `<module>/test`. Reserve `<module>/itest` for interoperability tests and
+`<module>/interop` for the independent peer tooling they use.
 Top-level build inputs are `CMakeLists.txt`, `CMakePresets.json`, and `cmake/`.
 Use `zconfig.sh` on Linux and `zconfig.ps1` on Windows. See [README.md](README.md)
 for platform setup.

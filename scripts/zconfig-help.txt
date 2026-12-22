@@ -14,10 +14,10 @@ Configure Z in a separate Ninja build directory.
   --components LIST           Production components or bundles (default: all)
   --disable-components LIST   Components excluded from the dependency closure
   --profile PROFILE           consumer (default) or contributor
-  --test-modules LIST         Unit test modules
-  --integration-modules LIST  Integration test modules
-  --interop-modules LIST       Interoperability modules
-                              mq_pgm integration / interop builds the canonical OpenPGM peer
+  --test-modules LIST         Unit and Z-to-Z integration tests
+  --itest-modules LIST        Interoperability tests with independent peers
+  --interop-modules LIST      External interoperability tooling
+                              mq_pgm itest builds the canonical OpenPGM peer from interop
   --example-modules LIST       Example modules
   --benchmark-modules LIST     Benchmark modules
   --sqlite                     Enable SQLite; -S disables it

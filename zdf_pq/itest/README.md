@@ -53,10 +53,10 @@ against a checksum computed independently from the pinned file. Verify the
 download SHA-256 against the [fixture mapping](../../arc/zdf/006_parquet/mapping.md).
 
 ```sh
-./zconfig.sh --non-interactive --components df_pq --integration-modules zdf_pq
-cmake --build build/clang-release --target zdf_pq-integration-tests
+./zconfig.sh --non-interactive --components df_pq --itest-modules zdf_pq
+cmake --build build/clang-release --target zdf_pq-itest-tests
 ZDF_PQ_AAPL=/path/to/AAPL.parquet ctest --test-dir build/clang-release \
-  -L '^zdf_pq-integration$' --output-on-failure
+  -L '^zdf_pq-itest$' --output-on-failure
 ```
 
 The tests use a private SQLite file under their CTest working directory and

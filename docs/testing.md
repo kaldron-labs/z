@@ -1,9 +1,19 @@
 # Testing Z
 
 See [dependencies.md](dependencies.md) for build requirements and optional test
-peers. Module `test/`, `itest/`, `interop/`, and `bench/` directories contain
-unit tests, integration tests, interoperability tooling, and benchmarks.
-Their READMEs describe individual entry points and coverage.
+peers. Both `zconfig.sh` and `zconfig.ps1` use the same selectors.
+
+| Directory | Purpose | Selector | CMake variable |
+| --- | --- | --- | --- |
+| `test/` | Unit tests and Z-to-Z integration tests | `--test-modules` | `Z_TEST_MODULES` |
+| `itest/` | Interoperability tests against independent implementations | `--itest-modules` | `Z_ITEST_MODULES` |
+| `interop/` | External peer tooling used by `itest/` | `--interop-modules` | `Z_INTEROP_MODULES` |
+| `bench/` | Benchmarks | `--benchmark-modules` | `Z_BENCHMARK_MODULES` |
+
+Keep Z-to-Z tests in `test/` even when they use multiple processes or real
+network traffic. Reserve `itest/` for interoperability. Declare required
+peer tooling as a dependency of the interoperability test. CMake uses the
+`unit` label suffix for all of `test/`, including Z-to-Z tests.
 
 Run `pnpm --dir tools/zverify test` for the Node.js Vitest suites. See the
 [Node.js guide](node.md#tests-and-lint) for installing dependencies and linting.
@@ -43,8 +53,8 @@ by default. `make test` runs the enabled modules' unit suites in order and
 stops at the first failing suite. Make and CTest each invoke zprove once per
 suite with all selected test programs. zprove schedules them, reads TAP from
 stdout, and captures stderr in a separate log for each program.
-`make itest` runs the unit suites first, followed by the enabled integration
-and interoperability suites.
+`make itest` runs the same unit and Z-to-Z tests first, followed by the
+enabled interoperability suites.
 Run `make test` or `make itest` in a module directory to select that module.
 Run `make test` in a module's `test`, `itest`, or `interop` directory to
 select that suite alone.
@@ -54,9 +64,9 @@ a passing default suite does not imply that every optional peer was exercised.
 Build and run specific suites with native CMake and CTest.
 
 ```sh
-cmake --preset gcc-release -DZ_TEST_MODULES=zm -DZ_INTEGRATION_MODULES=zhttp
-cmake --build --preset gcc-release --target zm-unit-tests zhttp-integration-tests
-ctest --preset gcc-release -L '^(zm-unit|zhttp-integration)$' --output-on-failure
+cmake --preset gcc-release -DZ_TEST_MODULES=zm -DZ_ITEST_MODULES=zhttp
+cmake --build --preset gcc-release --target zm-unit-tests zhttp-itest-tests
+ctest --preset gcc-release -L '^(zm-unit|zhttp-itest)$' --output-on-failure
 ```
 
 Run an individual test with zprove. Use the generated entry point shown by
@@ -148,15 +158,15 @@ with matching release builds. Record compiler, CPU, affinity and heap tuning.
 ## Zcomp codec tests
 
 Select `--test-modules zcomp` for codec and buffer checks and
-`--integration-modules zcomp` for loading the plugins from the build tree.
+`--itest-modules zcomp` for loading the plugins from the build tree.
 Both selections bring in the three plugins. Add `--interop-modules zcomp`
 for bidirectional byte exchange with pinned upstream codecs. CMake
 fetches those sources when the interoperability or benchmark role
 is selected. The suite selectors work with either `zconfig` frontend.
 
 ```sh
-cmake --build "$Z_BUILD_DIR" --target zcomp-unit-tests zcomp-integration-tests
-ctest --test-dir "$Z_BUILD_DIR" -R '^zcomp-(unit|integration)$' --no-tests=error --output-on-failure
+cmake --build "$Z_BUILD_DIR" --target zcomp-unit-tests zcomp-itest-tests
+ctest --test-dir "$Z_BUILD_DIR" -R '^zcomp-(unit|itest)$' --no-tests=error --output-on-failure
 ```
 
 Build `zcomp-interop-tests` and run the `zcomp-interop` CTest suite when
@@ -171,15 +181,15 @@ The round trip with a stored table runs in the `zdf_db` unit suite.
 The Arrow suite exercises IPC without a store.
 
 Select `--test-modules zdf_arrow` for batches, conversions, dictionaries and
-IPC framing. Select `--integration-modules zdf_arrow` for codec loading,
+IPC framing. Select `--itest-modules zdf_arrow` for codec loading,
 ownership and shared-memory tests. The codec test receives the build-tree
 modules through `ZDF_ARROW_LZ4_MODULE` and `ZDF_ARROW_ZSTD_MODULE`. Select
 `--interop-modules zdf_arrow` and set `ZDF_ARROW_PEER` to the absolute path of
 the separately built Arrow peer to run the full IPC matrix.
 
 ```sh
-cmake --build "$Z_BUILD_DIR" --target zdf_arrow-unit-tests zdf_arrow-integration-tests zdf_arrow-interop-tests
-ctest --test-dir "$Z_BUILD_DIR" -L '^zdf_arrow-(unit|integration|interop)$' --no-tests=error --output-on-failure
+cmake --build "$Z_BUILD_DIR" --target zdf_arrow-unit-tests zdf_arrow-itest-tests zdf_arrow-interop-tests
+ctest --test-dir "$Z_BUILD_DIR" -L '^zdf_arrow-(unit|itest|interop)$' --no-tests=error --output-on-failure
 ```
 
 [Peer setup and invocation](../zdf_arrow/interop/README.md)
@@ -240,12 +250,15 @@ the software fixture. Use physical NICs for hardware comparisons.
 
 ## OpenPGM multicast tests
 
-The Linux messaging fixture uses native PGM and UDP-encapsulated multicast
+Select `--test-modules mq_pgm` for a UDP multicast exchange between two
+Z hubs. This uses the production module and needs no upstream checkout.
+Select `--itest-modules mq_pgm` for the independent peer. The Linux
+interoperability fixture uses native PGM and UDP-encapsulated multicast
 with a standalone canonical OpenPGM peer. It checks interoperability,
 repair, interruption and the fragmentation setting. The fixture helper
 supports distinct namespace addresses, a shared-port UDP regression and
 a Zutcp/AF_PACKET provider fixture.
-[OpenPGM integration fixture](../zmq_pgm/itest/README.md)
+[OpenPGM interoperability fixture](../zmq_pgm/itest/README.md)
 
 ## Logs and cleanup
 
@@ -266,7 +279,7 @@ See the Zi integration guide for language-specific residue tests. [Zi integratio
 ## Test port allocations
 
 Network tests use fixed, non-overlapping 100-port blocks so that module test
-suites can run concurrently. An integration-test (`itest`) directory has its
+suites can run concurrently. An interoperability test directory (`itest`) has its
 own block. Ports not assigned below remain reserved for future tests in that
 directory; tests which do not open a listening socket do not consume a port.
 

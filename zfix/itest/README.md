@@ -16,9 +16,9 @@ native client/server process test with CMake and CTest.
 
 ```sh
 cmake -S . -B ../z-fix-integration -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DZ_COMPONENTS=fix -DZ_INTEGRATION_MODULES=zfix
-cmake --build ../z-fix-integration --target zfix-integration-tests --parallel 1
-ctest --test-dir ../z-fix-integration -L '^zfix-integration$' --output-on-failure
+  -DZ_COMPONENTS=fix -DZ_ITEST_MODULES=zfix
+cmake --build ../z-fix-integration --target zfix-itest-tests --parallel 1
+ctest --test-dir ../z-fix-integration -L '^zfix-itest$' --output-on-failure
 ```
 
 ## FIXP TCP and TLS
@@ -27,8 +27,8 @@ Use the configured build to run `zfix-fixp-tcp` and `zfix-fixp-tls`.
 The TLS runner provisions the existing local test certificate.
 
 ```sh
-cmake --build build/clang-debug --target zfix-integration-tests
-ctest --test-dir build/clang-debug --output-on-failure -L '^zfix-integration$'
+cmake --build build/clang-debug --target zfix-itest-tests
+ctest --test-dir build/clang-debug --output-on-failure -L '^zfix-itest$'
 ```
 
 Both managed roles exercise partial replay across a gap at 71–72 and
@@ -53,7 +53,7 @@ separate AF_XDP target. Run it in a private network namespace.
 
 ```sh
 cmake -S . -B ../z-fix-afxdp -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  '-DZ_COMPONENTS=fix;packet;utcp' -DZ_INTEGRATION_MODULES=zfix
+  '-DZ_COMPONENTS=fix;packet;utcp' -DZ_ITEST_MODULES=zfix
 cmake --build ../z-fix-afxdp --target zfix-afxdp-tests --parallel 1
 sudo -n unshare --net -- env ZFIX_RUN_AFXDP=1 \
   ctest --test-dir ../z-fix-afxdp -L '^zfix-afxdp$' --output-on-failure

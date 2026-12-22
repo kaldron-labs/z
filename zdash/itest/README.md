@@ -1,8 +1,8 @@
 # Dashboard integration tests
 
-On Linux, configure with `--integration-modules zdash`, build
-`zdash-integration-tests`, and run `ctest --test-dir /path/to/build
--L '^zdash-integration$'`. The [Node.js OAuth driver](zdashoauthtest)
+On Linux, configure with `--itest-modules zdash`, build
+`zdash-itest-tests`, and run `ctest --test-dir /path/to/build
+-L '^zdash-itest$'`. The [Node.js OAuth driver](zdashoauthtest)
 starts a loopback issuer, seeds a disposable Vault, and runs
 the real `ZDashOAuth::run` flow across successive processes. Two-second token
 lifetimes exercise repeated renewal deadlines and refresh-token rotation.

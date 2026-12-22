@@ -70,8 +70,8 @@ release tree, configure and build this explicit closure unprivileged:
 ```sh
 cmake -S . -B build/packet -G Ninja -DCMAKE_BUILD_TYPE=Release \
   '-DZ_COMPONENTS=packet;utcp;tcp' -DZ_EXAMPLE_MODULES=zutcp \
-  -DZ_INTEGRATION_MODULES=zutcp -DZ_INTEROP_MODULES=zutcp
-cmake --build build/packet --target zutcp-examples zutcp-integration-tests zutcp-interop-tests
+  -DZ_ITEST_MODULES=zutcp -DZ_INTEROP_MODULES=zutcp
+cmake --build build/packet --target zutcp-examples zutcp-itest-tests zutcp-interop-tests
 ```
 
 Reuse a build directory for its configured compiler and build type. Use a

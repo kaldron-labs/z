@@ -274,8 +274,8 @@ enter a comma-separated list. Command-line options skip the corresponding
 prompts. Unattended configuration also defaults to `all`.
 The Profile menu defaults to `consumer`, which enables production libraries,
 applications, and example targets for the selected components. Choose
-`contributor` to also enable unit, integration, and interoperability tests
-and benchmarks.
+`contributor` to also enable unit, Z-to-Z integration and interoperability tests,
+and benchmarks. See [test suite selection](docs/testing.md).
 Both installers and configuration scripts accept `--scope system` (`-s`),
 `--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
 skip the configuration prompts. Setup still installs missing dependencies

@@ -1,17 +1,17 @@
 # Zpkt integration tests
 
 For a CMake build, configure with `-DZ_COMPONENTS=packet` and
-`-DZ_INTEGRATION_MODULES=zpkt`. Add the optional backend components to
-`Z_COMPONENTS` for the fixtures you intend to use. Build `zpkt-integration-tests`
-and select the tests with the `zpkt-integration` CTest label. The fixtures use
+`-DZ_ITEST_MODULES=zpkt`. Add the optional backend components to
+`Z_COMPONENTS` for the fixtures you intend to use. Build `zpkt-itest-tests`
+and select the tests with the `zpkt-itest` CTest label. The fixtures use
 the same environment controls described below. Run AF_XDP interface tests
 inside a fresh private veth namespace. For example, from the source root with
 `build/packet` as the build directory:
 
 ```sh
-cmake --build build/packet --target zpkt-integration-tests -j8
+cmake --build build/packet --target zpkt-itest-tests -j8
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
-  ctest --test-dir build/packet -L '^zpkt-integration$' --output-on-failure
+  ctest --test-dir build/packet -L '^zpkt-itest$' --output-on-failure
 ```
 
 ## AF_XDP

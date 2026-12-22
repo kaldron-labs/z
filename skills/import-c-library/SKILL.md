@@ -92,8 +92,8 @@ ownership and call boundaries recognizable for comparison.
 
 Remove the external production dependency. Where a canonical build is
 needed, select it independently through Z's build configuration. Keep
-upstream tooling in `interop`, fixture assertions in `itest` and unit tests
-in `test`. Keep production patches and ported objects out of the canonical
+upstream tooling in `interop`, interoperability assertions in `itest` and
+unit and Z-to-Z integration tests in `test`. Keep production patches and ported objects out of the canonical
 build. Record any peer build adjustments.
 
 **Verify** actual compiler commands, rebuild dependencies, link inputs,

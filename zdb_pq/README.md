@@ -163,11 +163,11 @@ COPY files and physical rows use the old nanosecond representation.
 ### Verify the staged installation
 
 To test the staged files on a private server, configure the build above with
-`-DZ_INTEGRATION_MODULES=zdb_pq` as well. Then run the verifier as a regular
+`-DZ_ITEST_MODULES=zdb_pq` as well. Then run the verifier as a regular
 user from the repository root.
 
 ```sh
-cmake --build --preset gcc-release --target zdb-pgxs zdb_pq-integration-tests
+cmake --build --preset gcc-release --target zdb-pgxs zdb_pq-itest-tests
 packaging/verify-pgxs build/gcc-release
 ```
 
@@ -201,7 +201,7 @@ rows. For the default build, deploy the extensions before running them.
 From the repository root:
 
 ```sh
-./zconfig.sh --components db_pq --integration-modules zdb_pq
+./zconfig.sh --components db_pq --itest-modules zdb_pq
 ZDB_CONNECT='host=/tmp dbname=test' make -C zdb_pq/itest test
 ```
 
@@ -210,10 +210,10 @@ at a disposable database on the writer endpoint. The connecting role must be
 able to create the application tables and the `zdb` schema.
 
 ```sh
-./zconfig.sh --components db_pq --integration-modules zdb_pq \
+./zconfig.sh --components db_pq --itest-modules zdb_pq \
   --build-dir build/aurora --no-db-pq-use-pgxs
-cmake --build build/aurora --target zdb_pq-integration-tests
-ctest --test-dir build/aurora -L '^zdb_pq-integration$' --output-on-failure
+cmake --build build/aurora --target zdb_pq-itest-tests
+ctest --test-dir build/aurora -L '^zdb_pq-itest$' --output-on-failure
 psql "$ZDB_CONNECT" -X -Atc 'SHOW server_version'
 ```
 
@@ -261,7 +261,7 @@ table-ID length, exercising the namespace marker and SQL suffix budget.
 The integration target runs these programs serially because they share the
 configured database and its schema bootstrap.
 
-Build `zdb_pq-integration-tests` and run the `zdb_pq-integration` CTest label.
+Build `zdb_pq-itest-tests` and run the `zdb_pq-itest` CTest label.
 CTest supplies the built PostgreSQL plugin. Set `ZDB_CONNECT` to exercise the
 database fixtures. A superuser connection to a disposable server enables the
 permission-denial probe, which restricts the startup connection inside a
