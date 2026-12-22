@@ -12,3 +12,4 @@
 - [009 Heap and reference-counted base order](009_base_class_order/index.md)
 - [010 String template arguments](010_string_arguments/index.md)
 - [011 Component export annotations](011_export_annotations/index.md)
+- [012 Standard alignment syntax](012_gnu_alignment/index.md)

@@ -476,6 +476,32 @@ test('requires mixed-case module prefixes on authored macro tokens', t => {
   ], report.stderr);
 });
 
+test('requires standard alignment declarations and queries', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaAlignment.hh';
+  f.write(file, [
+    '#if 0',
+    'char bytes[128] __attribute__((__aligned__(__alignof__(unsigned))));',
+    '#endif',
+    '#define ALIGN(T) __alignof__ (T)',
+    'alignas(unsigned) char data[alignof(unsigned)];',
+    '// __aligned__',
+    '/* __alignof__ */',
+    'const char *text = "__aligned__";',
+    'const char *raw = R"(__alignof__)";',
+    'int __aligned__extra, prefix__alignof__, µ__aligned__;',
+    'int n = __alignof__(long); // @z{suppress: gnu_alignment}',
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(({ rule }) => rule === 'gnu_alignment')
+    .map(({ location, evidence }) => [location.line, location.column, evidence]), [
+    [2, 32, 'Use alignas instead of __aligned__'],
+    [2, 44, 'Use alignof instead of __alignof__'],
+    [4, 18, 'Use alignof instead of __alignof__'],
+  ], report.stderr);
+});
+
 test('requires call-site macros for source locations', t => {
   const f = fixture(t);
   const file = 'za/src/ZaSource.cc';

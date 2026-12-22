@@ -13,10 +13,14 @@
 #include <unistd.h>
 
 #include <zof/ZmSemaphore.hh>
+#include <zof/ZmScratch.hh>
+
 #include <zof/ZtcHeap.hh>
-#include <zof/ZtString.hh>
+#include <zof/ZtArray.hh>
+
 #include <zof/ZfCf.hh>
-#include "../../zmq/test/ZmqTest.hh"
+
+#include <zof/ZmqTest.hh>
 #ifdef ZmqPGM_AFP_MODULE
 #include <zof/Zutcp.hh>
 #endif
@@ -107,13 +111,14 @@ extern "C" ZuExport_API ssize_t sendmsg(int fd, const msghdr *msg, int flags)
   return sent;
 }
 
-struct Peer {
-  pid_t		pid = -1;
-  int		fd = -1;
-
+class Peer {
+public:
+  Peer() = default;
+  Peer(const Peer &) = delete;
+  Peer &operator =(const Peer &) = delete;
   ~Peer() { stop(); }
 
-  bool start(const char *network) {
+  bool start(ZuCSpan network) {
     auto program = getenv("ZMQ_PEER");
     if (!program) return false;
     auto launcher = getenv("ZMQ_PEER_LAUNCH");
@@ -128,15 +133,16 @@ struct Peer {
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions, input[0], 0);
     posix_spawn_file_actions_adddup2(&actions, output[1], 1);
-    const char *args[] = {launcher, "--peer", program, network,
+    Zmq::CfString networkArg{network};
+    const char *args[] = {launcher, "--peer", program, networkArg.data(),
       native ? "0" : "21201", launcher ? "isolated" : "shared", nullptr};
     auto argv = args + (launcher ? 0 : 2);
-    int status = posix_spawn(&pid, argv[0], &actions, nullptr,
+    int status = posix_spawn(&m_pid, argv[0], &actions, nullptr,
       const_cast<char *const *>(argv), environ);
     posix_spawn_file_actions_destroy(&actions);
     close(input[0]);
     close(output[1]);
-    fd = input[1];
+    m_fd = input[1];
     char response[6];
     bool ok = !status && read(output[0], response, 6) == 6 &&
       !memcmp(response, "ready\n", 6);
@@ -146,18 +152,24 @@ struct Peer {
   }
 
   bool stop() {
-    if (fd >= 0) {
-      close(fd);
-      fd = -1;
+    if (m_fd >= 0) {
+      close(m_fd);
+      m_fd = -1;
     }
-    if (pid <= 0) return false;
+    if (m_pid <= 0) return false;
     int status;
     pid_t reaped;
-    do reaped = waitpid(pid, &status, 0); while (reaped < 0 && errno == EINTR);
-    bool ok = reaped == pid && !status;
-    pid = -1;
+    do reaped = waitpid(m_pid, &status, 0); while (reaped < 0 && errno == EINTR);
+    bool ok = reaped == m_pid && !status;
+    m_pid = -1;
     return ok;
   }
+  bool stopped() const { return m_fd == -1 && m_pid == -1; }
+  bool command(char c) { return write(m_fd, &c, 1) == 1; }
+
+private:
+  pid_t		m_pid = -1;
+  int		m_fd = -1;
 };
 
 static bool wait(ZmSemaphore &sem)
@@ -199,21 +211,21 @@ struct Delivery {
   }
 };
 
-static const char *network()
+static ZuCSpan network()
 {
-  auto value = getenv("ZMQ_NETWORK");
-  return value ? value : ";239.192.42.2";
+  if (auto value = getenv("ZMQ_NETWORK")) return value;
+  return ";239.192.42.2";
 }
 
-static const char *peerNetwork()
+static ZuCSpan peerNetwork()
 {
-  auto value = getenv("ZMQ_PEER_NETWORK");
-  return value ? value : network();
+  if (auto value = getenv("ZMQ_PEER_NETWORK")) return value;
+  return network();
 }
 
 static auto config(ZuCSpan options)
 {
-  ZtString<> text;
+  ZtArray<char, ZtArrayHeapID<"Zmq.PGM.InteropConfig">> text;
   text << "network: \"" << network() << "\", port: 21200, udp: " <<
     (native ? 0 : 21201) << options;
   if (auto window = getenv("ZMQ_WINDOW"); window && *window)
@@ -226,7 +238,7 @@ static void badPeer()
   ZuTestScope(badPeer);
   Peer peer;
   ZuCheck(!peer.start("192.0.2.250;239.192.42.2"));
-  ZuCheck(peer.fd == -1 && peer.pid == -1);
+  ZuCheck(peer.stopped());
 }
 
 static void multicast(ZuCSpan options)
@@ -280,38 +292,40 @@ static void multicast(ZuCSpan options)
   unsigned beforeShort = originals, beforeFragments = fragments;
   auto odd = stream.allocBuf(stream.headRoom() + 1);
   auto tail = stream.allocBuf(stream.headRoom());
-  odd->append(ZuBSpan{"2od"});
-  tail->append(ZuBSpan{"d!"});
+  odd->append("2od");
+  tail->append("d!");
   stream << 'Q' << ZuMv(odd) << ZuMv(tail);
   ZuCheck(stream.flush() && wait(sent) && wait(delivery.live) && wait(delivery.live));
   ZuCheck(wait(delivery.echo) && delivery.reply->buf->cspan() == "R2odd!");
   ZuCheck(originals == beforeShort + 1 && fragments == beforeFragments);
   // A multi-vector APDU followed by one exceeding PGM_MAX_FRAGMENTS.
-  char multi[3951]{};
+  auto multi = ZmScratch(char, 3951);
+  multi.length<true>(3951);
   multi[0] = 'Q';
   multi[1] = '3';
   sendFault = 1;
-  stream << ZuCSpan{multi, sizeof(multi)};
+  stream << multi.cspan();
   ZuCheck(stream.flush() && wait(sent) && wait(delivery.live));
   ZuCheck(sendFault == 4);
   ZuCheck(fragments > beforeFragments);
   multi[0] = 'R';
   ZuCheck(wait(delivery.echo) && delivery.reply->buf->cspan() ==
-    (ZuCSpan{multi, sizeof(multi)}));
-  char payload[18000];
-  for (unsigned i = 0; i < sizeof(payload); ++i) payload[i] = char(i);
+    (multi.cspan()));
+  auto payload = ZmScratch(char, 18000);
+  payload.length(18000);
+  for (unsigned i = 0; i < payload.length(); ++i) payload[i] = char(i);
   payload[0] = 'Q';
   payload[1] = '4';
-  stream << ZuCSpan{payload, sizeof(payload)};
+  stream << payload.cspan();
   ZuCheck(stream.flush() && stream.flush() && wait(sent) && wait(delivery.live));
   payload[0] = 'R';
   ZuCheck(wait(delivery.echo) && delivery.reply->buf->cspan() ==
-    (ZuCSpan{payload, sizeof(payload)}));
+    (payload.cspan()));
   auto over = sender.send(feed, topic);
-  over << ZuCSpan{payload, sizeof(payload)} << ZuCSpan{payload, sizeof(payload)};
+  over << payload.cspan() << payload.cspan();
   ZuCheck(!over.flush());
-  ZuCheck(write(peer.fd, "r", 1) == 1 && wait(delivery.repair) && wait(delivery.after));
-  ZuCheck(write(peer.fd, "g", 1) == 1 && wait(delivery.gap));
+  ZuCheck(peer.command('r') && wait(delivery.repair) && wait(delivery.after));
+  ZuCheck(peer.command('g') && wait(delivery.gap));
   stream << "Still live";
   ZuCheck(stream.flush() && wait(sent) && wait(delivery.live));
   ZuCheck(peer.stop());
@@ -323,7 +337,7 @@ static void multicast(ZuCSpan options)
   auto three = delivery.updates.dequeue();
   auto four = delivery.updates.dequeue();
   ZuCheck(three && four && three->seq == '3' && four->seq == '4' &&
-    three->buf->length == sizeof(multi) && four->buf->length == sizeof(payload) &&
+    three->buf->length == multi.length() && four->buf->length == payload.length() &&
     !delivery.updates.dequeue());
   ZuCheck(delivery.retained && delivery.retained->seq > '1' &&
     delivery.retained->buf->cspan() == "Q2odd!" &&
@@ -382,19 +396,20 @@ static void singlePacket()
   constexpr unsigned UDPMax = 1448, RawMax = UDPMax + 4;
   unsigned mps = native ? RawMax : UDPMax;
   ZuCheck(stream.maxSize() - stream.headRoom() - stream.tailRoom() == mps);
-  char payload[RawMax + 1]{};
+  auto payload = ZmScratch(char, RawMax + 1);
+  payload.length<true>(RawMax + 1);
   unsigned before = originals, beforeFragments = fragments;
   auto rejected = hub.send(feed, topic, done);
   payload[0] = 'Q';
-  rejected << ZuCSpan{payload, mps + 1};
+  rejected << payload.cspan().trunc(mps + 1);
   ZuCheck(rejected.failed() && !rejected.flush());
   auto publish = [&stream, &payload, &sent, &echo, &reply](unsigned size) {
     payload[0] = 'Q';
     payload[size - 1] = char(size);
-    stream << ZuCSpan{payload, size};
+    stream << payload.cspan().trunc(size);
     if (!stream.flush() || !wait(sent) || !wait(echo)) return false;
     payload[0] = 'R';
-    return reply && reply->buf->cspan() == ZuCSpan{payload, size};
+    return reply && reply->buf->cspan() == payload.cspan().trunc(size);
   };
   ZuCheck(publish(mps - 1));
   ZuCheck(publish(mps));
@@ -427,9 +442,10 @@ static void transportHeaps()
   ZuTestScope(transportHeaps);
   uint64_t allocs = 0, frees = 0;
   uint64_t rxAllocs = 0, rxFrees = 0;
-  unsigned peers = 0, packets = 0, windows = 0, slots = 0;
+  uint64_t txAllocs = 0, txFrees = 0;
+  unsigned peers = 0, windows = 0, slots = 0;
   Ztc::HeapMgr::all([&allocs, &frees, &rxAllocs, &rxFrees,
-      &peers, &packets, &windows, &slots](Ztc::Heap *heap) {
+      &txAllocs, &txFrees, &peers, &windows, &slots](Ztc::Heap *heap) {
     Ztc::HeapTelemetry row;
     heap->telemetry(row);
     if (row.id == "Zmq.PGM.DatagramRx") {
@@ -437,16 +453,21 @@ static void transportHeaps()
       rxFrees += row.cacheFrees + row.heapFrees;
       return;
     }
+    if (row.id == "Zmq.PGM.DatagramTx") {
+      txAllocs += row.cacheAllocs + row.heapAllocs;
+      txFrees += row.cacheFrees + row.heapFrees;
+      return;
+    }
     if (row.id == "Zmq.PGM.Peer") ++peers;
-    else if (row.id == "Zmq.PGM.Packet") ++packets;
-    else if (row.id == "Zmq.PGM.RxWindow" || row.id == "Zmq.PGM.TxWindow") ++windows;
+    else if (row.id == "Zmq.PGM.RxWindow") ++windows;
     else if (row.id == "Zmq.PGM.RxSlots" || row.id == "Zmq.PGM.TxSlots") ++slots;
-    else if (row.id != "Zmq.PGM.Socket") return;
+    else if (row.id != "Zmq.PGM.Cxn") return;
     allocs += row.cacheAllocs + row.heapAllocs;
     frees += row.cacheFrees + row.heapFrees;
   });
-  ZuCheck(peers && packets && windows && slots && allocs > 0);
+  ZuCheck(peers && windows && slots && allocs > 0);
   ZuCheck(allocs == frees);
+  ZuCheck(txAllocs > 0 && txAllocs == txFrees);
   ZuCheck(rxAllocs > 0 && rxAllocs == rxFrees);
 }
 
@@ -454,9 +475,8 @@ static void transportHeaps()
 template <Zi::IOBufType::T Type>
 static Zi::IOBufAllocator *pgmAllocator(ZiMultiplex &mx)
 {
-  using Allocator = Zi::IOBufPoolAllocator<Type, ZiIOBuf, 2048, ZiIOBuf_DefltAlign,
-    ZuStringT<"Zmq.PGM.DatagramTx">>;
-  return mx.findAllocator<Allocator>();
+  return mx.findAllocator<Zi::IOBufPoolAllocator<
+    Type, ZiIOBuf, 2048, ZiIOBuf_DefltAlign, ZuStringT<"Zmq.PGM.DatagramTx">>>();
 }
 
 static void afp()
@@ -531,7 +551,7 @@ static void afp()
     ZuCheckRT(repaired && stream.flush() && wait(sent) && wait(delivery.echo) &&
       delivery.reply->buf->cspan() == "R5" && accepted == 3, log_("outbound repair"));
     retainedRepair = delivery.reply;
-    bool requested = write(peer.fd, "r", 1) == 1;
+    bool requested = peer.command('r');
     bool recovered = requested && wait(delivery.repair);
     bool advanced = requested && wait(delivery.after);
     ZuCheckRT(recovered && advanced, log_("inbound repair, recovered=", recovered,
@@ -544,17 +564,18 @@ static void afp()
       while (auto buf = allocator->allocBuf()) held.push(ZuMv(buf));
       if (held.length()) {
 	held.pop(); // Leave room for the first fragment only.
-	char payload[3951];
-	memset(payload, 't', sizeof(payload));
+	auto payload = ZmScratch(char, 3951);
+	payload.length(3951);
+	memset(payload.data(), 't', payload.length());
 	payload[0] = 'Q';
-	stream << ZuCSpan{payload, sizeof(payload)};
+	stream << payload.cspan();
 	bool flushed = stream.flush();
 	bool blocked = sent.timedwait(Zm::now(ZuTime{0, 30000000})) != 0;
 	held.clear();
 	bool completed = blocked ? wait(sent) : true;
 	payload[0] = 'R';
 	ZuCheckRT(flushed && blocked && completed && accepted == 4 && wait(delivery.echo) &&
-	  delivery.reply->buf->cspan() == ZuCSpan(payload, sizeof(payload)),
+	  delivery.reply->buf->cspan() == payload.cspan(),
 	  log_("fragmented publication resumes when the transmit pool has capacity"));
       } else {
 	ZuCheckRT(false, log_("fixture can reserve registered transmit buffers"));

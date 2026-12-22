@@ -19,6 +19,7 @@
 #include <zof/ZuID.hh>
 
 #include <zof/ZmAssert.hh>
+#include <zof/ZiIf.hh>
 #include <zof/ZpktNif.hh>
 
 namespace Zpkt {
@@ -111,7 +112,7 @@ static int install(int fd, unsigned ifindex, const char *device)
     return EPROTO;
   if (reply.ack.error) return -reply.ack.error;
   if (reply.header.nlmsg_seq != 3) return EPROTO;
-  return if_nametoindex(device) == ifindex ? 0 : ENODEV;
+  return ZiIf::nameToIndex(device) == ifindex ? 0 : ENODEV;
 }
 
 int nifClaimIngress(unsigned ifindex)

@@ -24,3 +24,8 @@ for reliable multicast transport.
 - [006 · Hub drain interval](006_drain_interval/index.md) · 2026-12-22
 - [007 · Hub cache-line alignment](007_hub_alignment/index.md) · 2026-12-22
 - [008 · OpenPGM source layout and licensing](008_openpgm_layout/index.md) · 2026-12-22
+- [009 · OpenPGM build configuration](009_pgm_build_config/index.md) · 2026-12-22
+- [010 · PGM memory and interface lookup](010_pgm_interface_lookup/index.md) · 2026-12-22
+- [011 · PGM network parsing](011_pgm_network_parsing/index.md) · 2026-12-22
+- [012 · PGM checksum prefetch removal](012_pgm_prefetch/index.md) · 2026-12-22
+- [013 · PGM connection and packet storage](013_pgm_zi_integration/index.md) · 2026-12-22

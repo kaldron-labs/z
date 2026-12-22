@@ -5,10 +5,58 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/ZmBlock.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmSingleton.hh>
+
 #include <zof/ZiModule.hh>
+
 #include <zof/Zmq.hh>
 
 namespace Zmq {
+
+struct WorkerPair {
+  Protocol	*owner;
+  ZiMultiplex	*mx;
+  unsigned	rx, tx;
+};
+
+ZmListDerive(WorkerPairs, WorkerPair, ZmListHeapID<"Zmq.WorkerPairs">);
+
+struct Workers {
+  ZmLock	lock;
+  WorkerPairs	pairs;
+};
+
+bool Protocol::reserveWorkers(Hub *hub, ZiMultiplex *mx)
+{
+  auto workers = ZmSingleton<Workers>::instance();
+  ZmGuard guard{workers->lock};
+  auto rx = hub->rx(), tx = hub->tx();
+  {
+    auto i = workers->pairs.citer();
+    while (auto node = i()) {
+      const auto &p = node->data();
+      if (p.mx == mx && (rx == p.rx || rx == p.tx || tx == p.rx || tx == p.tx))
+	return false;
+    }
+  }
+  workers->pairs.push(WorkerPair{this, mx, rx, tx});
+  return true;
+}
+
+void Protocol::releaseWorkers()
+{
+  auto workers = ZmSingleton<Workers>::instance();
+  ZmGuard guard{workers->lock};
+  auto i = workers->pairs.iter();
+  while (auto node = i()) {
+    if (node->data().owner == this) {
+      i.del();
+      break;
+    }
+  }
+}
 
 bool Hub::init(
   HubCf cf, ZiMultiplex *mx, HubHandler handler, ZmRef<Protocol> protocol)

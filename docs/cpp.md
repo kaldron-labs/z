@@ -140,6 +140,8 @@ identity and explicit template arguments before changing existing signatures.
 - Strongly prefer `T(u)` to `static_cast<T>(u)` in all cases where they're equivalent
 
 ### Portability and compiler features
+- Use `alignas(T)` for alignment declarations and `alignof(T)` for alignment
+  queries. Zverify prohibits the GNU spellings `__aligned__` and `__alignof__`.
 - Target gcc and clang; use `__GNUC__`, intrinsics, `int128_t`, and `uint128_t` where appropriate.
 - Target Linux and native Windows with MinGW-w64. Use `_WIN32` for Windows-specific paths.
 

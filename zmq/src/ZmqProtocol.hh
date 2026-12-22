@@ -13,9 +13,15 @@
 #include <zof/ZmqLib.hh>
 #endif
 
-#include <zof/ZmPolymorph.hh>
+#include <zof/ZuSpan.hh>
+
 #include <zof/ZmFn.hh>
+#include <zof/ZmPolymorph.hh>
+
+#include <zof/ZtEnum.hh>
+
 #include <zof/ZfCf.hh>
+
 #include <zof/ZiMultiplex.hh>
 
 namespace Zmq {
@@ -37,6 +43,11 @@ public:
   virtual Outcome::T send(Batch_ &) { return Outcome::NotSent; }
   virtual void cancel() { }
   virtual void stop(Done) = 0;
+
+protected:
+  // For transports requiring exclusive Rx and Tx workers on a multiplexer.
+  ZmqAPI bool reserveWorkers(Hub *, ZiMultiplex *);
+  ZmqAPI void releaseWorkers();
 };
 
 using FactoryFn = Protocol *(*)();

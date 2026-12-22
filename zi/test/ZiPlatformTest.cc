@@ -8,7 +8,17 @@
 
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZiIf.hh>
+#ifdef __linux__
+#include <zof/ZiMultiplex.hh>
+#endif
 #include <zof/ZiPlatform.hh>
+
+#ifdef _WIN32
+#include <iphlpapi.h>
+#else
+#include <net/if.h>
+#endif
 
 using namespace ZuTestUtil;
 
@@ -23,6 +33,43 @@ void testUsernameHostname()
   ZuCheck(!!u);
   ZuCheck(!!h);
 }
+
+static void testInterfaceIndex()
+{
+  ZuTestScope(testInterfaceIndex);
+
+  ZuCheck(!ZiIf::nameToIndex(nullptr));
+  ZuCheck(!ZiIf::nameToIndex(""));
+  ZuCheck(!ZiIf::nameToIndex("no/such/interface"));
+  char name[IF_NAMESIZE + 1];
+#ifdef _WIN32
+  MIB_IF_TABLE2 *table = nullptr;
+  ZuCheck(GetIfTable2(&table) == NO_ERROR);
+  if (!table) return;
+  unsigned index = table->NumEntries ? table->Table[0].InterfaceIndex : 0;
+  FreeMibTable(table);
+#else
+  unsigned index = ZiIf::nameToIndex("lo");
+#endif
+  ZuCheck(index && if_indextoname(index, name) && ZiIf::nameToIndex(name) == index);
+}
+
+#ifdef __linux__
+static void testMulticastInterface()
+{
+  ZuTestScope(testMulticastInterface);
+  ZiMReq req;
+  ZiIP local, dst;
+  ZuCheck(ZiIf::mreq("127.0.0.1;239.192.1.1;239.192.1.2", req, local, dst));
+  ZuCheck(req.addr() == ZiIP{"239.192.1.1"} && req.mif() == local);
+  ZuCheck(local == ZiIP{"127.0.0.1"} && dst == ZiIP{"239.192.1.2"});
+  ZuCheck(ZiIf::mreq("127.0.0.1;239.192.1.1", req, local, dst));
+  ZuCheck(dst == req.addr());
+  ZuCheck(!ZiIf::mreq("127.0.0.1;ff08::1", req, local, dst));
+  ZuCheck(!ZiIf::mreq("127.0.0.1;192.0.2.1", req, local, dst));
+  ZuCheck(!ZiIf::mreq("127.0.0.1/33;239.192.1.1", req, local, dst));
+}
+#endif
 
 void testVecInit()
 {
@@ -48,6 +95,10 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testUsernameHostname);
+  ZuTestCall(testInterfaceIndex);
+#ifdef __linux__
+  ZuTestCall(testMulticastInterface);
+#endif
   ZuTestCall(testVecInit);
   ZuTestCall(testNullPrimitives);
   return 0;

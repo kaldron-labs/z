@@ -5,25 +5,18 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 
 #include <zof/ZmBlock.hh>
-#include <zof/ZmLock.hh>
-#include <zof/ZmSingleton.hh>
-#include <zof/ZtString.hh>
-#include <zof/ZfCf.hh>
-#include "ZmqPGM_.hh"
 
-#include "ZmqPGMEngine.hh"
+#include <zof/ZfCf.hh>
+
+#include <zof/ZiLog.hh>
+
+#include <zof/ZmqPGMChecksum.hh>
+#include <zof/ZmqPGMCxn.hh>
+#include <zof/ZmqPGMTime.hh>
+#include <zof/ZmqPGMVersion.hh>
+#include <zof/ZmqPGM.hh>
 
 namespace Zmq {
-
-struct PGMCf {
-  using Network = ZtString<ZtStringHeapID<"Zmq.PGM.Network">>;
-  Network	network;
-  int		port = 0;
-  int		udp = 0;
-  int		window = 1024;
-  int		rate = 0;
-  bool		fragment = true;
-};
 
 ZfStruct(, (PGMCf, Cf),
   (network, (Required),		String),
@@ -33,27 +26,10 @@ ZfStruct(, (PGMCf, Cf),
   (rate, (Mutable),		Int32),
   (fragment, (Mutable),		Bool));
 
-ZmListDerive(Instances, PGM *, ZmListHeapID<"Zmq.Instances">);
-
-struct Engine {
-  Instances	instances;
-  ZmLock	lock;
-};
-
-static Engine *engine()
-{
-  return ZmSingleton<Engine>::instance();
-}
-
 PGM::~PGM()
 {
-  delete m_socket;
-  if (m_addr) PGMImpl::freeAddrInfo(m_addr);
-  if (m_init) {
-    ZmGuard<ZmLock> guard(engine()->lock);
-    engine()->instances.del(this);
-    PGMImpl::shutdown();
-  }
+  delete m_cxn;
+  if (m_workersReserved) releaseWorkers();
 }
 
 bool PGM::init(Hub *hub, const ZfCf::AnyNode *config, ZiMultiplex *mx)
@@ -70,77 +46,45 @@ bool PGM::init(Hub *hub, const ZfCf::AnyNode *config, ZiMultiplex *mx)
   m_hub = hub;
   m_mx = mx;
   m_fragment = cf.fragment;
-  m_udpPort = cf.udp;
-  {
-    auto e = engine();
-    ZmGuard<ZmLock> guard(e->lock);
-    {
-      auto i = e->instances.citer();
-      while (auto node = i()) {
-	auto p = node->data();
-	if (p->m_mx != mx) continue;
-	auto other = p->m_hub;
-	if (hub->rx() == other->rx() || hub->rx() == other->tx() ||
-	    hub->tx() == other->rx() || hub->tx() == other->tx()) return false;
-      }
-    }
-    if (!(m_init = PGMImpl::init(nullptr))) return false;
-    e->instances.push(this);
-  }
-  if (!PGMImpl::getAddrInfo(cf.network, nullptr, &m_addr, nullptr) ||
-      m_addr->sendGroups.length() != 1 || m_addr->recvGroups.length() != 1)
-    return false;
-  auto &group = m_addr->sendGroups[0];
-  auto socket = m_socket = PGMImpl::Socket::create(group.gsr_group.ss_family);
-  socket->udp_encap_ucast_port = socket->udp_encap_mcast_port = cf.udp;
-  socket->max_tpdu = 1500;
-  socket->txw_sqns = socket->rxw_sqns = cf.window;
-  socket->txw_max_rte = cf.rate;
-  socket->is_controlled_odata = socket->is_controlled_rdata = cf.rate != 0;
-  socket->spm_ambient_interval = ZmqPGM_SECS(10);
-  // Fast initial loss discovery followed by ambient source announcements.
-  constexpr unsigned heartbeat[] = {100000, 100000, 200000, 400000, 800000, 1600000};
-  socket->heartbeat.length(sizeof(heartbeat) / sizeof(heartbeat[0]), true);
-  for (unsigned i = 0; i < socket->heartbeat.length(); ++i)
-    socket->heartbeat[i] = heartbeat[i];
-  socket->peer_expiry = ZmqPGM_SECS(300);
-  socket->spmr_expiry = ZmqPGM_MSECS(250);
-  socket->nak_bo_ivl = ZmqPGM_MSECS(20);
-  socket->nak_rpt_ivl = socket->nak_rdata_ivl = ZmqPGM_MSECS(100);
-  socket->nak_data_retries = socket->nak_ncf_retries = 5;
-
-  PGMImpl::SockAddr addr{};
-  addr.sa_port = cf.port;
-  PGMImpl::InterfaceReq iface{};
-  iface.ir_interface = group.gsr_interface;
-  iface.ir_address = group.gsr_addr;
-  if (!addr.sa_addr.gsi.create_from_hostname(nullptr) ||
-      !socket->bind_interfaces(&addr, sizeof(addr), &iface, sizeof(iface),
-	&iface, sizeof(iface), nullptr) ||
-      !socket->configureGroups(group, m_addr->recvGroups[0]))
-    return false;
+  if (!reserveWorkers(hub, mx)) return false;
+  m_workersReserved = true;
+  PGMImpl::checksumInit();
+  ZiLOG(Debug, "Zmq.PGM", ([](auto &s) {
+    s << "OpenPGM " << PGMImpl::majorVersion << '.' << PGMImpl::minorVersion
+      << '.' << PGMImpl::microVersion;
+  }));
   m_datagramAllocator = mx->allocator<Zi::IOBufType::Rx, ZiIOBuf, 2048,
     ZiIOBuf_DefltAlign, ZuStringT<"Zmq.PGM.DatagramRx">>();
-  if (m_udpPort)
-    socket->wireAllocator = mx->allocator<Zi::IOBufType::TxUDP, ZiIOBuf, 2048,
+  Zi::IOBufAllocator *wire;
+  if (cf.udp)
+    wire = mx->allocator<Zi::IOBufType::TxUDP, ZiIOBuf, 2048,
       ZiIOBuf_DefltAlign, ZuStringT<"Zmq.PGM.DatagramTx">>(cf.window + 128);
   else
-    socket->wireAllocator = mx->allocator<Zi::IOBufType::TxRaw, ZiIOBuf, 2048,
+    wire = mx->allocator<Zi::IOBufType::TxRaw, ZiIOBuf, 2048,
       ZiIOBuf_DefltAlign, ZuStringT<"Zmq.PGM.DatagramTx">>(cf.window + 128);
-  return m_datagramAllocator && socket->wireAllocator;
+  if (!m_datagramAllocator || !wire) return false;
+  m_cxn = new PGMImpl::Cxn{};
+  auto result = m_cxn->init(cf, hub->allocator(), wire);
+  if (result.is<ZeException>()) {
+    ZiLogEvent(ZuMv(result).p<ZeException>());
+    return false;
+  }
+  return true;
 }
 
 bool PGM::start()
 {
-  m_socket->wakeRx = {this, [](PGM *p) { p->scheduleReceive(); }};
-  if (!startDatagram(false) || (!m_udpPort && !startDatagram(true))) return false;
-  m_socket->output = {this, [](PGM *p, const sockaddr *addr,
-      socklen_t length, bool alert, ZmRef<ZiIOBuf> buf) {
-    return p->output(addr, length, alert, ZuMv(buf));
-  }};
-  if (!m_socket->connect_group(nullptr)) return false;
-  m_limit = m_socket->max_apdu;
-  if (!m_fragment && !(m_mps = m_socket->max_tsdu)) return false;
+  if (!startDatagram(false) || (!m_cxn->udpPort() && !startDatagram(true))) return false;
+  auto result = m_cxn->start({this, [](
+    PGM *p, const ZiSockAddr &addr, bool alert, ZmRef<ZiIOBuf> buf) {
+    return p->output(addr, alert, ZuMv(buf));
+  }});
+  if (result.is<ZeException>()) {
+    ZiLogEvent(ZuMv(result).p<ZeException>());
+    return false;
+  }
+  m_limit = m_cxn->limit();
+  if (!m_fragment && !(m_mps = m_cxn->mps())) return false;
   return true;
 }
 
@@ -150,11 +94,10 @@ void PGM::activate()
   receive();
 }
 
-ZuTime PGM::deadline(int status, bool receive)
+ZuTime PGM::deadline(PGMImpl::Time usecs)
 {
-  auto usecs = status == PGMImpl::IOStatus::RateLimited ?
-    std::max<PGMImpl::Time>(m_socket->sendDelay(receive), 1000) : m_socket->timer_expiration();
-  return Zm::now(ZuTime{int64_t(usecs / 1000000), int(usecs % 1000000) * 1000});
+  return Zm::now(ZuTime{int64_t(usecs / PGMImpl::USPerSec),
+    int(usecs % PGMImpl::USPerSec) * 1000});
 }
 
 void PGM::stop(Done done)

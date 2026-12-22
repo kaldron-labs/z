@@ -1,3 +1,4 @@
+z_stage_header("../../zmq/test/ZmqTest.hh")
 z_add_tap_test(ZmqPGMTest)
 target_link_libraries(ZmqPGMTest PRIVATE Zmq)
 add_dependencies(ZmqPGMTest ZmqPGM)

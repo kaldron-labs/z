@@ -1,141 +1,99 @@
-/* vim:ts=8:sts=8:sw=4:noai:noexpandtab
- *
- * network send wrapper.
- *
- * Copyright (c) 2006-2011 Miru Limited.
- *
- * This library is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
- *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public
- * License along with this library; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
- */
+//  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
+//  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
 
-#ifdef ZmqPGM_HAVE_CONFIG
-#	include <ZmqPGMConfig.hh>
-#endif
+// network send wrapper.
+//
+// Copyright (c) 2006-2011 Miru Limited.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation; either
+// version 2.1 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+
 #include <errno.h>
-#ifndef _WIN32
-#	include <sys/socket.h>
-#	include <netinet/in.h>
-#	include <arpa/inet.h>
-#endif
-#include "ZmqPGMI18n_.hh"
-#include "ZmqPGMFramework_.hh"
-#include "ZmqPGMNet_.hh"
-#include "ZmqPGMSocket_.hh"
+
+#include <zof/ZmAssert.hh>
+
+#include <zof/ZmqPGMPacket.hh>
+#include <zof/ZmqPGMPacketState.hh>
+#include <zof/ZmqPGMRateControl.hh>
+#include <zof/ZmqPGMCxn.hh>
 
 namespace Zmq::PGMImpl {
 
-//#define NET_DEBUG
-
-
-unsigned Socket::routerAlertBytes() const
+unsigned Cxn::wireCapacity() const
 {
-	return udp_encap_ucast_port ? 0 : family == AF_INET6 ? 8 : 4;
+  auto headers = m_ipHeaderLen + routerAlertBytes();
+  if (headers >= MaxTPDU) return 0;
+  return std::min<unsigned>(MaxTPDU - headers, m_wireAllocator->capacity());
 }
 
-ZmRef<ZiIOBuf> Socket::wireBuffer(unsigned length, bool alert)
+unsigned Cxn::routerAlertBytes() const { return udpPort() ? 0 : m_family == AF_INET6 ? 8 : 4; }
+
+ZmRef<ZiIOBuf> Cxn::wireBuffer(unsigned length)
 {
-	auto buf = wireAllocator->allocBuf();
-	if (!buf) return {};
-	if (buf->registered()) {
-		const unsigned head = 14 + iphdr_len + (alert ? routerAlertBytes() : 0);
-		if (head > buf->size) return {};
-		buf->skip = head;
-	}
-	if (buf->avail() < length) return {};
-	return buf;
+  if (length > m_wireAllocator->capacity()) return {};
+  return m_wireAllocator->allocBuf();
 }
 
-PacketBuf* Socket::allocateOriginal()
+PacketState *Cxn::allocateOriginal()
 {
-	auto capacity = max_tpdu - iphdr_len - routerAlertBytes();
-	auto backing = wireBuffer(capacity, false);
-	if (!backing) return nullptr;
-	auto packet = PacketBuf::alloc(0);
-	packet->adopt(ZuMv(backing), capacity);
-	return packet;
+  auto backing = wireBuffer(wireCapacity());
+  if (!backing)
+    return nullptr;
+  m_original = PacketState{};
+  m_original.bind(ZuMv(backing));
+  return &m_original;
 }
 
-/* Rate-regulated submission to the selected Zi endpoint.
- *
- * on success, returns number of bytes sent.  on error, -1 is returned, and
- * errno set appropriately.
- */
+// Rate-regulated submission to the selected Zi endpoint.
+//
+// on success, returns number of bytes sent.  on error, -1 is returned, and
+// errno set appropriately.
 
-ssize_t
-Socket::send_packet(
-	bool				use_rate_limit,
-	Rate*	       __restrict__	minor_rate_control,
-	bool				use_router_alert,
-	size_t				len,
-	const struct sockaddr* __restrict__	to,
-	socklen_t			tolen,
-	ZmRef<ZiIOBuf>		backing
-	)
+ssize_t Cxn::send_packet(
+  bool use_rate_limit, Rate *minor_rate_control, bool use_router_alert, size_t len,
+  const ZiSockAddr &to, ZmRef<ZiIOBuf> backing)
 {
-	ZmAssert(NULL != this);
-	ZmAssert(backing);
-	ZmAssert(len > 0);
-	ZmAssert(NULL != to);
-	ZmAssert(tolen > 0);
+  ZmAssert(NULL != this);
+  ZmAssert(backing);
+  ZmAssert(len > 0);
+  ZmAssert(to);
+  const auto header = reinterpret_cast<const Header *>(backing->data());
+  bool original = header->type == PacketType::ODATA;
+  if (original && m_awaitingOriginal) {
+    auto result = m_output(ZiSockAddr{}, false, ZmRef<ZiIOBuf>{});
+    m_awaitingOriginal = result < 0 && errno == EAGAIN;
+    return result;
+  }
+  if (use_rate_limit) {
+    if (NULL == minor_rate_control) {
+      if (!m_rateControl.check(len, m_isNonblocking)) {
+	errno = ENOBUFS;
+	return -1;
+      }
+    } else {
+      if (!m_rateControl.check(*minor_rate_control, len, m_isNonblocking)) {
+	errno = ENOBUFS;
+	return -1;
+      }
+    }
+  }
 
-#ifdef NET_DEBUG
-	char saddr[INET_ADDRSTRLEN];
-	sockaddrNtop (to, saddr, sizeof(saddr));
-	ZmqPGM_LOG_DEBUG
-	  ("pgm_sendto (sock:%p use_rate_limit:%s minor_rate_control:%p use_router_alert:%s "
-	  "len:%zu to:%s [toport:%d] tolen:%d)",
-		(const void*)this,
-		use_rate_limit ? "TRUE" : "FALSE",
-		(const void*)minor_rate_control,
-		use_router_alert ? "TRUE" : "FALSE",
-		len,
-		saddr,
-		ZuBE<uint16_t> (((const struct sockaddr_in*)to)->sin_port),
-		(int)tolen);
-#endif
-
-	const auto header = reinterpret_cast<const Header*>(backing->data());
-	bool original = header->type == PacketType::ODATA;
-	if (original && awaitingOriginal) {
-		auto result = output(nullptr, 0, false, ZmRef<ZiIOBuf>{});
-		awaitingOriginal = result < 0 && errno == EAGAIN;
-		return result;
-	}
-	if (use_rate_limit)
-	{
-		if (NULL == minor_rate_control)
-		{
-			if (!rate_control.check(len, is_nonblocking))
-			{
-				ZmqPGM_SET_LAST_SOCK_ERROR (ZmqPGM_SOCK_ENOBUFS);
-				return (const ssize_t)-1;
-			}
-		}
-		else
-		{
-			if (!rateCheck2 (&rate_control, minor_rate_control, len, is_nonblocking))
-			{
-				ZmqPGM_SET_LAST_SOCK_ERROR (ZmqPGM_SOCK_ENOBUFS);
-				return (const ssize_t)-1;
-			}
-		}
-	}
-
-	backing->length = len;
-	auto result = output(to, tolen, use_router_alert, ZuMv(backing));
-	if (original) awaitingOriginal = result < 0 && errno == EAGAIN;
-	return result;
+  backing->length = len;
+  auto result = m_output(to, use_router_alert, ZuMv(backing));
+  if (original)
+    m_awaitingOriginal = result < 0 && errno == EAGAIN;
+  return result;
 }
 
 } // namespace Zmq::PGMImpl

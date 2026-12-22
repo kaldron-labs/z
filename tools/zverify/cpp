@@ -38,6 +38,11 @@ function syntax(context, file) {
   for (const match of masked.matchAll(/(?<![\p{ID_Continue}_$])__builtin_(?:FILE|LINE)(?![\p{ID_Continue}_$])/gu))
     context.find('builtin_source_location', file, match.index, 'docs/cpp.md#caller-source-location',
       `Use a call-site macro instead of ${match[0]}`);
+  for (const match of masked.matchAll(/(?<![\p{ID_Continue}_$])__(aligned|alignof)__(?![\p{ID_Continue}_$])/gu)) {
+    const replacement = match[1] === 'aligned' ? 'alignas' : 'alignof';
+    context.find('gnu_alignment', file, match.index, 'docs/cpp.md#portability-and-compiler-features',
+      `Use ${replacement} instead of ${match[0]}`);
+  }
   // Scan authored identifiers so flags supplied by the build are checked too.
   for (const match of masked.matchAll(/(?<![\p{ID_Continue}_$])(ZDB_(?:PQ|SL)|Z[A-Z0-9]+)(_[\p{ID_Continue}$]*)/gu)) {
     const [name, prefix, suffix] = match;

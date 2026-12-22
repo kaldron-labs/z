@@ -9,117 +9,91 @@ Paths in the first column are relative to upstream `openpgm/pgm`.
 The second column names files in `zmq_pgm/src` or describes their replacements.
 The source files retain their copyright notices. The Galois table uses
 upstream data with C++ linkage.
-The version translation unit was generated with
-`SOURCE_DATE_EPOCH=1598843649`. The module builds both inputs directly.
+The version translation unit retains the pinned release numbers.
 
 The port carries the checksum, header and option initialization changes from
-`ext/openpgm.patch` and its Linux `DISABLE_REUSEPORT` setting. The module
+`ext/openpgm.patch`. The module
 contains the C++ packet, window, repair and platform code. The interoperability
 peer builds separately from canonical OpenPGM.
 
 The packet parse and timer declarations from `include/impl/packet_parse.h`
 and `include/impl/timer.h` moved to their owning types. The old byte-order,
 compiler and integer compatibility headers were replaced by Zu and standard
-C++ declarations. The old list, queue, hash, allocation wrappers for message
-strings, clock and synchronization sources have been replaced by Zm, Zt
-and typed owner records. The table covers the sources still built.
+C++ declarations. Zm, Zt and typed owner records replace the upstream
+containers, clock and synchronization code.
+
+On Linux, `ZiIf::mreq` selects the local interface and multicast groups
+at startup. Zi owns the interface lookup and host resolution. The PGM
+connection passes the resulting `ZiMReq` to `ZiMultiplex`. The Rx and Tx
+windows keep protocol metadata alongside references to Zi I/O buffers.
+
+The table covers the sources still built.
 
 | Upstream input | Z source |
 | --- | --- |
-| `cpu.c` | `ZmqPGMCPU.cc` |
-| `mem.c` | `ZmqPGMMem.cc` |
-| `messages.c` | `ZmqPGMMessages.cc` |
 | `error.c` | `ZmqPGMError.cc` |
 | `packet_parse.c` | `ZmqPGMPacketParse.cc` |
-| `packet_test.c` | `ZmqPGMPacketTest.cc` |
-| `sockaddr.c` | `ZmqPGMSockaddr.cc` |
-| `if.c` | `ZmqPGMIF.cc` |
-| `inet_lnaof.c` | `ZmqPGMInetLnaOf.cc` |
-| `getifaddrs.c` | `ZmqPGMGetIfAddrs.cc` |
-| `getnetbyname.c` | `ZmqPGMGetNetByName.cc` |
-| `getnodeaddr.c` | `ZmqPGMGetNodeAddr.cc` |
+| `if.c` | `ZiIf::mreq` |
+| `getifaddrs.c` | `ZiIf::mreq` |
+| `getnodeaddr.c` | `ZiIf::mreq` |
 | `getprotobyname.c` | Removed. Zi opens the IANA PGM protocol number. |
-| `indextoaddr.c` | `ZmqPGMIndexToAddr.cc` |
-| `indextoname.c` | `ZmqPGMIndexToName.cc` |
-| `nametoindex.c` | `ZmqPGMNameToIndex.cc` |
-| `inet_network.c` | `ZmqPGMInetNetwork.cc` |
 | `md5.c` | `ZmqPGMMD5.cc` |
 | `gsi.c` | `ZmqPGMGSI.cc` |
 | `tsi.c` | `ZmqPGMTSI.cc` |
 | `txw.c` | `ZmqPGMTxWindow.cc` |
 | `rxw.c` | `ZmqPGMRxWindow.cc` |
-| `skbuff.c` | `ZmqPGMPacketBuf.cc` |
-| `socket.c` | `ZmqPGMSocket.cc` |
+| `skbuff.c` | Zi owns packet storage. The windows retain protocol state directly. |
+| `socket.c` | `ZmqPGMCxn.cc` |
 | `source.c` | `ZmqPGMSource.cc` |
-| `receiver.c` | `ZmqPGMReceiver.cc` |
+| `receiver.c` | `ZmqPGMRx.cc` |
 | `recv.c` | `ZmqPGMRecv.cc` |
-| `engine.c` | `ZmqPGMEngine.cc` |
-| `timer.c` | `ZmqPGMTimer.cc` |
+| `timer.c` | `ZmqPGMTimer.cc` handles protocol deadlines on Rx. `ZmScheduler` schedules wakeups. |
+| `rand.c` | Workers use the thread-local generator through `ZmRand`. |
 | `net.c` | `ZmqPGMNet.cc` |
 | `rate_control.c` | `ZmqPGMRateControl.cc` |
 | `checksum.c` | `ZmqPGMChecksum.cc` |
 | `reed_solomon.c` | `ZmqPGMReedSolomon.cc` |
 | `galois_tables.c` | `ZmqPGMGaloisTables.cc` |
-| `wsastrerror.c` | `ZmqPGMWsaError.cc` |
 | `histogram.c` | `ZmqPGMHistogram.cc` |
 | `version_generator.py → version.c` | `ZmqPGMVersion.cc` |
-| `include/impl/checksum.h` | `ZmqPGMChecksum_.hh` |
-| `include/impl/cpu.h` | `ZmqPGMCPU_.hh` |
-| `include/impl/engine.h` | Removed. Zi owns receive sockets. |
-| `include/impl/errno.h` | `ZmqPGMErrno_.hh` |
-| `include/impl/fixed.h` | `ZmqPGMFixed_.hh` |
-| `include/impl/framework.h` | `ZmqPGMFramework_.hh` |
-| `include/impl/galois.h` | `ZmqPGMGalois_.hh` |
-| `include/impl/getifaddrs.h` | `ZmqPGMGetIfAddrs_.hh` |
-| `include/impl/getnetbyname.h` | `ZmqPGMGetNetByName_.hh` |
-| `include/impl/getnodeaddr.h` | `ZmqPGMGetNodeAddr_.hh` |
+| `include/impl/checksum.h` | `ZmqPGMChecksum.hh` |
+| `include/impl/engine.h` | `Zmq::Protocol` reserves the workers. Zi owns the endpoints. |
+| `include/impl/fixed.h` | `ZmqPGMFixed.hh` |
+| `include/impl/framework.h` | Each source includes its own dependencies. |
+| `include/impl/galois.h` | `ZmqPGMGalois.hh` |
+| `include/impl/getifaddrs.h` | `ZiIf::mreq` |
+| `include/impl/getnodeaddr.h` | `ZiIf::mreq` |
 | `include/impl/getprotobyname.h` | Removed with its implementation. |
-| `include/impl/histogram.h` | `ZmqPGMHistogram_.hh` |
-| `include/impl/i18n.h` | `ZmqPGMI18n_.hh` |
-| `include/impl/indextoaddr.h` | `ZmqPGMIndexToAddr_.hh` |
-| `include/impl/indextoname.h` | `ZmqPGMIndexToName_.hh` |
-| `include/impl/inet_lnaof.h` | `ZmqPGMInetLnaOf_.hh` |
-| `include/impl/inet_network.h` | `ZmqPGMInetNetwork_.hh` |
-| `include/impl/ip.h` | `ZmqPGMIP_.hh` |
-| `include/impl/md5.h` | `ZmqPGMMD5_.hh` |
-| `include/impl/mem.h` | `ZmqPGMMem_.hh` |
-| `include/impl/messages.h` | `ZmqPGMMessages_.hh` |
-| `include/impl/nametoindex.h` | `ZmqPGMNameToIndex_.hh` |
-| `include/impl/net.h` | `ZmqPGMNet_.hh` |
+| `include/impl/histogram.h` | `ZmqPGMHistogram.hh` |
+| `include/impl/i18n.h` | Removed the translation layer. Diagnostics use Ze exceptions and Zi logging. |
+| `include/impl/ip.h` | `ZmqPGMIP.hh` |
+| `include/impl/md5.h` | `ZmqPGMMD5.hh` |
 | `include/impl/notify.h` | Removed. Zi schedules I/O and timers. |
-| `include/impl/packet_test.h` | `ZmqPGMPacketTest_.hh` |
-| `include/impl/processor.h` | `ZmqPGMProcessor_.hh` |
-| `include/impl/rate_control.h` | `ZmqPGMRateControl_.hh` |
-| `include/impl/receiver.h` | `ZmqPGMReceiver_.hh` |
-| `include/impl/reed_solomon.h` | `ZmqPGMReedSolomon_.hh` |
-| `include/impl/rxw.h` | `ZmqPGMRxWindow_.hh` |
-| `include/impl/security.h` | `ZmqPGMSecurity_.hh` |
-| `include/impl/sn.h` | `ZmqPGMSeq_.hh` |
-| `include/impl/sockaddr.h` | `ZmqPGMSockaddr_.hh` |
-| `include/impl/socket.h` | `ZmqPGMSocket_.hh` |
-| `include/impl/source.h` | `ZmqPGMSource_.hh` |
-| `include/impl/sqn_list.h` | `ZmqPGMSeqList_.hh` |
-| `include/impl/txw.h` | `ZmqPGMTxWindow_.hh` |
-| `include/impl/wsastrerror.h` | `ZmqPGMWsaError_.hh` |
-| `include/pgm/engine.h` | `ZmqPGMEngine.hh` |
+| `include/impl/rate_control.h` | `ZmqPGMRateControl.hh` |
+| `include/impl/receiver.h` | `ZmqPGMRx.hh` |
+| `include/impl/reed_solomon.h` | `ZmqPGMReedSolomon.hh` |
+| `include/impl/rxw.h` | `ZmqPGMRxWindow.hh` |
+| `include/impl/socket.h` | `ZmqPGMCxn.hh` |
+| `include/impl/source.h` | `ZmqPGMCxn.hh` declares `TxCounter` alongside the connection statistics. |
+| `include/impl/sqn_list.h` | `ZmqPGMSeqList.hh` |
+| `include/impl/txw.h` | `ZmqPGMTxWindow.hh` |
 | `include/pgm/error.h` | `ZmqPGMError.hh` |
 | `include/pgm/gsi.h` | `ZmqPGMGSI.hh` |
-| `include/pgm/if.h` | `ZmqPGMIF.hh` |
-| `include/pgm/in.h` | `ZmqPGMNetTypes.hh` |
-| `include/pgm/mem.h` | `ZmqPGMMem.hh` |
+| `include/pgm/if.h` | Removed the standalone interface diagnostics. |
+| `include/pgm/in.h` | Zi multicast requests and endpoint options. |
 | `include/pgm/messages.h` | Removed. Diagnostics use Zi logging. |
 | `include/pgm/msgv.h` | `ZmqPGMMsgVec.hh` |
 | `include/pgm/packet.h` | `ZmqPGMPacket.hh` |
 | `include/pgm/pgm.h` | Removed. The Hub loads the private backend factory. |
-| `include/pgm/skbuff.h` | `ZmqPGMPacketBuf.hh` |
-| `include/pgm/socket.h` | `ZmqPGMSocket.hh` |
+| `include/pgm/skbuff.h` | `ZmqPGMPacketState.hh` |
+| `include/pgm/socket.h` | `ZmqPGMCxn.hh` |
 | `include/pgm/time.h` | `ZmqPGMTime.hh` |
 | `include/pgm/tsi.h` | `ZmqPGMTSI.hh` |
 | `include/pgm/types.h` | `ZmqPGMTypes.hh` |
 | `include/pgm/version.h` | `ZmqPGMVersion.hh` |
-| CMake-generated `config.h` | CMake generates `ZmqPGMConfig.hh` from `ZmqPGMConfig.hh.in`. |
+| CMake-generated `config.h` | CMake passes detected capabilities as private compile definitions on `ZmqPGM`. |
 
-## Additional notices for `ZmqPGMIP_.hh`
+## Additional notices for `ZmqPGMIP.hh`
 
 ```text
 Copyright (c) 1982, 1986, 1993

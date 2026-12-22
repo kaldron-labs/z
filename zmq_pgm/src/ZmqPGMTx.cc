@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // SPDX-License-Identifier: LGPL-2.1-or-later
 
-#include "ZmqPGM_.hh"
+#include <zof/ZmqPGM.hh>
 
 namespace Zmq {
 
@@ -18,8 +18,8 @@ Outcome::T PGM::send(Batch_ &batch)
   m_sending = true;
   size_t bytes = 0;
   int status = m_fragment ?
-    m_socket->sendPublication(batch.bufs, batch.bytes, &bytes) :
-    m_socket->send(batch.bufs.headPtr()->span().data(), batch.bytes, &bytes);
+    m_cxn->sendPublication(batch.bufs, batch.bytes, &bytes) :
+    m_cxn->send(batch.bufs.headPtr()->cspan().trunc(batch.bytes), &bytes);
   if (m_originalResult < 0) return Outcome::Unknown;
   switch (status) {
     case PGMImpl::IOStatus::Normal:
@@ -28,8 +28,7 @@ Outcome::T PGM::send(Batch_ &batch)
     case PGMImpl::IOStatus::WouldBlock:
       return Outcome::Pending;
     case PGMImpl::IOStatus::RateLimited:
-    case PGMImpl::IOStatus::TimerPending:
-      m_mx->add(&m_txTimer, deadline(status, false), ZmScheduler::Update,
+      m_mx->add(&m_txTimer, deadline(m_cxn->sendDelay(false)), ZmScheduler::Update,
 	[this](auto &&arm) { return arm([this] { retry(); }); }, m_hub->tx());
       return Outcome::Pending;
     default:

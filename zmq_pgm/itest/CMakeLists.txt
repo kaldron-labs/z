@@ -1,3 +1,4 @@
+z_stage_header("../../zmq/test/ZmqTest.hh")
 include("${CMAKE_CURRENT_SOURCE_DIR}/../interop/openpgm.cmake")
 z_add_tap_test(zmqpgmitest)
 target_link_libraries(zmqpgmitest PRIVATE Zmq)

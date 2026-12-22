@@ -7,7 +7,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <iostream>
-#include <net/if.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -15,6 +14,7 @@
 
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZiIf.hh>
 #include <zof/ZiPlatform.hh>
 
 #include "zpktlog.hh"
@@ -58,7 +58,7 @@ static void testProcesses()
   auto parent = mkdtemp(directory.data());
   ZuCheckRT(!!parent, log_("private fixture artifact parent created"));
   if (!parent) return;
-  auto beforeA = if_nametoindex("zpktp0"), beforeB = if_nametoindex("zpktp1");
+  auto beforeA = ZiIf::nameToIndex("zpktp0"), beforeB = ZiIf::nameToIndex("zpktp1");
   const char *modes[] = {"wait", "spin", "ll"};
   const char *payloads[] = {"1472", "129", "128"};
   for (unsigned i = 0; i < 3; ++i) {
@@ -74,7 +74,8 @@ static void testProcesses()
 	contains(server, "PASS role=server packets=32 completions=32") &&
 	contains(state, "fixture_exit=0"),
 	log_(modes[i], " separate processes verify all payloads and kernel completions"));
-    ZuCheckRT(if_nametoindex("zpktp0") == beforeA && if_nametoindex("zpktp1") == beforeB,
+    ZuCheckRT(ZiIf::nameToIndex("zpktp0") == beforeA &&
+	ZiIf::nameToIndex("zpktp1") == beforeB,
 	log_(modes[i], " namespace cleanup preserves the caller's interfaces"));
   }
   Zi::Path output, server;

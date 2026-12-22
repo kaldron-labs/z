@@ -5,7 +5,6 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <dlfcn.h>
-#include <net/if.h>
 #include <string.h>
 #include <unistd.h>
 #include <iostream>
@@ -17,6 +16,8 @@
 #include <rte_mbuf.h>
 
 #include <zof/ZuTestUtil.hh>
+
+#include <zof/ZiIf.hh>
 
 #include "../dpdk/ZpktDpdkPool.hh"
 #include "zpktdkfixture.hh"
@@ -168,7 +169,7 @@ static void testSteering(const Runtime &runtime)
     !rte_eth_dev_info_get(id, &info) && info.device && rte_bus_find_by_name("pci");
   ZuCheckRT(setup, log_("create ethdev for hardware steering fixture"));
   if (!setup) return;
-  flowIndex = if_nametoindex("net_ring_packet");
+  flowIndex = ZiIf::nameToIndex("net_ring_packet");
   flowDevice = info.device;
   flowPort = id;
   Device endpoint;

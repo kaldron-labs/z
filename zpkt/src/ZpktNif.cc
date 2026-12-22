@@ -13,6 +13,7 @@
 #include <linux/if_arp.h>
 
 #include <zof/ZuString.hh>
+#include <zof/ZiIf.hh>
 #include <zof/ZpktNif.hh>
 
 namespace Zpkt {
@@ -178,7 +179,7 @@ ZuUnion<NifInfo, ZeException> nifQuery(ZuCSpan name)
   char text[IF_NAMESIZE];
   memcpy(text, name.data(), name.length());
   text[name.length()] = 0;
-  auto index = if_nametoindex(text);
+  auto index = ZiIf::nameToIndex(text);
   if (!index) {
     auto error = ZeLastError;
     return ZeEXCEPT(Error, "Zpkt", ([name = ZeString{name}, error](auto &out) {

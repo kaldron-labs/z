@@ -44,6 +44,14 @@ maps a Hub to one multicast group. Application framing supplies the
 feed and topic for each publication.
 
 Use an interface and multicast group reachable by all participants.
+Before the semicolon, specify a device name, local address or CIDR subnet
+such as `192.0.2.0/24`. A subnet must identify one multicast-capable device.
+An IPv6 zone may be a device name or index, as in `[fe80::1%eth0]`.
+An empty interface selects an active multicast-capable interface of the requested
+family, preferring a non-link-local address. Specify the interface explicitly
+on hosts with multiple eligible devices. Hostnames use the first address
+returned by Zi. Use a multicast address or DNS name for the group.
+The module no longer reads `PGM_NETDB` or the system network alias database.
 Choose the same PGM destination port and UDP encapsulation port on each
 participant. Native PGM on the epoll provider requires raw socket permission
 on Linux. With Zutcp, configure the packet device before initializing the Hub.
@@ -58,7 +66,8 @@ The publication limit depends on the configured window and packet size.
 Fragmentation defaults to enabled. With `fragment: false` each nonempty
 flush sends one packet. At a 1,500-byte IPv4 MTU, the payload limit is 1,448
 bytes for UDP encapsulation and 1,452 bytes for native PGM. Native PGM
-reserves enough space to repair the packet with IP Router Alert. A write
+reserves enough space to repair the packet with IP Router Alert. The Zi
+provider's available transmit buffer space can lower these limits. A write
 that crosses the bound discards the current publication and fails the
 stream immediately. Flush each publication separately to reuse the full
 payload allowance.

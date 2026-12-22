@@ -1,5 +1,5 @@
 if(WIN32)
-  set(z_io_libs ws2_32 wsock32 dnsapi advapi32)
+  set(z_io_libs ws2_32 wsock32 iphlpapi dnsapi advapi32)
 else()
   set(z_io_libs ${CMAKE_DL_LIBS})
 endif()
@@ -16,6 +16,7 @@ z_add_library(Zi
     ZiFile.cc
     ZiGlob.cc
     ZiIOContext.hh
+    ZiIf.cc
     ZiIP.cc
     ZiMxParams.cc
     ZiThreadParams.cc
@@ -39,6 +40,7 @@ z_add_library(Zi
     ZiDir.hh
     ZiFile.hh
     ZiGlob.hh
+    ZiIf.hh
     ZiIP.hh
     ZiModule.hh
     ZiMultiplex.hh

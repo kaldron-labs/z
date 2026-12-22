@@ -13,6 +13,7 @@ export const cppChecks = [
   'integer_constant_macro',
   'macro_module_prefix',
   'builtin_source_location',
+  'gnu_alignment',
   'function_pointer_typedef',
   'sfinae_default',
   'sfinae_predicate',

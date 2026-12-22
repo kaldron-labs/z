@@ -28,6 +28,7 @@
 #include <zof/ZmTime.hh>
 #include <zof/ZmThread.hh>
 
+#include <zof/ZiIf.hh>
 #include <zof/ZiLog.hh>
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZpktEnv.hh>
@@ -135,7 +136,7 @@ public:
 private:
   bool bind(const char *interface) {
     m_address.sll_family = AF_PACKET;
-    m_address.sll_ifindex = int(if_nametoindex(interface));
+    m_address.sll_ifindex = int(ZiIf::nameToIndex(interface));
     m_address.sll_protocol = htons(ETH_P_ALL);
     if (!m_address.sll_ifindex) return false;
     m_fd = socket(AF_PACKET, SOCK_RAW | SOCK_CLOEXEC, htons(ETH_P_ALL));

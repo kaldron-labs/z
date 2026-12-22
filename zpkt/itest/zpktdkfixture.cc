@@ -7,7 +7,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sched.h>
-#include <net/if.h>
 #include <sys/wait.h>
 #include <iostream>
 #include <stdlib.h>
@@ -25,6 +24,7 @@
 
 #include <zof/ZtScratch.hh>
 
+#include <zof/ZiIf.hh>
 #include <zof/ZiFile.hh>
 
 #include <zof/ZpktDpdkPool.hh>
@@ -122,7 +122,7 @@ Result Runtime::init(bool isolated, const char *module)
     {"zdpfirst", "net_ring_first", 100, 4, "02:00:00:00:91:02"}
   };
   for (const auto &entry : entries) {
-    if (entry.mac && !if_nametoindex(entry.name)) {
+    if (entry.mac && !ZiIf::nameToIndex(entry.name)) {
       auto added = ip("link", "add", entry.name, "type", "dummy");
       if (added.is<ZeException>()) return added;
       added = ip("link", "set", entry.name, "address", entry.mac, "mtu", "1500", "up");
