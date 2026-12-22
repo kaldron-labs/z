@@ -29,3 +29,4 @@ for reliable multicast transport.
 - [011 · PGM network parsing](011_pgm_network_parsing/index.md) · 2026-12-22
 - [012 · PGM checksum prefetch removal](012_pgm_prefetch/index.md) · 2026-12-22
 - [013 · PGM connection and packet storage](013_pgm_zi_integration/index.md) · 2026-12-22
+- [014 · PGM cleanup transcripts](014_pgm_cleanup/index.md) · 2026-12-22
