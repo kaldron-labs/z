@@ -111,6 +111,15 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Do not let a verbose member type defeat tabular alignment. Give a complex or long member type a short local `using` alias when that keeps the member declaration aligned; place that alias immediately before the data declarations that use it.
 - `*` and `&` go with the member, not the type: `void<TAB>*m_`, not `void *<TAB>m_`.
 
+#### Cache-line alignment
+
+To start a group of data members on a new cache line, put
+`alignas(Zm::CacheLineSize)` on its own line immediately above the first
+member at the same indentation. Use the platform constant even for a
+single member. Do not hard-code the cache-line size with `alignas(64)`.
+Keep the member names aligned with the rest of the class.
+See [ZiMxIOCP](../zi/src/ZiMxIOCP.cc#L1139-L1146).
+
 #### Members guarded by a lock
 
 Keep each lock and all the data members it guards together as one
@@ -123,10 +132,8 @@ with `*` or `&`. Return to the original columns for the first member
 outside the lock's protection.
 
 In most cases, align the lock to a cache-line boundary to help prevent
-false sharing with preceding data. Write `alignas(Zm::CacheLineSize)` on
-its own line immediately above the lock, at the same indentation as the
-lock declaration. If independently written data follows the group, check
-whether it also needs a fresh cache line.
+false sharing with preceding data. If independently written data follows
+the group, check whether it also needs a fresh cache line.
 
 ```cpp
 struct Foo {

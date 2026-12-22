@@ -362,6 +362,30 @@ test('aligns nested declarators, pointer and reference markers at eight-column t
   ]);
 });
 
+test('cache-line alignment starts a member group on a separate line', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaCache.cc', [
+    'struct alignas(64) Cache {',
+    '  alignas(Zm::CacheLineSize) // Rx',
+    '  int\trx;',
+    '  alignas(64) int tx;',
+    '  alignas(64)',
+    '  int\tcount;',
+    '  alignas(Zm::CacheLineSize) int pending;',
+    '  alignas(Zm::CacheLineSize)',
+    '    int\tother;',
+    '  alignas(16)',
+    '  int\tdata;',
+    '  void run() { alignas(64) int local; }',
+    '};'
+  ].join('\r\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]), [
+    ['member_alignment', 4], ['member_alignment', 5],
+    ['member_alignment', 7], ['member_alignment', 8]
+  ], report.stderr);
+});
+
 test('guarded members shift both the type and declarator until the lock indentation resumes', t => {
   const f = fixture(t);
   f.write('za/src/ZaGuarded.cc', [

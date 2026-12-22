@@ -304,14 +304,19 @@ export function inspectSyntax(context, file, rows, facts) {
       if (/(?:Lock|Mutex)$/.test(text(field(node, 'type'))) ||
           /^(?:m_)?(?:lock|mutex)$/.test(text(id))) {
         state.lockIndent = indent;
-        const [alignment, declaration] = node.children;
-        if (simple(alignment) === 'alignas(Zm::CacheLineSize)' &&
-            source.slice(alignment.end, declaration.start).replace(/\r\n/g, '\n') !== '\n' + leading) {
-          report('member_alignment', alignment, 'docs/style.md#members-guarded-by-a-lock',
-            `Place alignas(Zm::CacheLineSize) on its own line immediately above ${text(id)}`);
-          // The misplaced attribute must not widen the group's declarator column.
-          return;
-        }
+      }
+    }
+    const alignment = node.children.find(c => c.children[0]?.kind === 'alignas_qualifier');
+    if (alignment && /^(?:alignas\(64\)|alignas\(Zm::CacheLineSize\))$/.test(simple(alignment))) {
+      const declaration = node.children.find(c => c !== alignment && c.kind !== 'comment');
+      const gap = source.slice(alignment.end, declaration.start);
+      if (leading.trim() || alignment !== node.children[0] ||
+          text(alignment) !== 'alignas(Zm::CacheLineSize)' ||
+          gap.replace(/^[ \t]*(?:\/\/[^\n]*)?\r?\n/, '\n') !== '\n' + leading) {
+        report('member_alignment', alignment, 'docs/style.md#cache-line-alignment',
+          `Place alignas(Zm::CacheLineSize) on its own line immediately above ${text(id)}`);
+        // The misplaced attribute must not widen the group's declarator column.
+        return;
       }
     }
     // Align the whole (*callback) group, or the final * or & on an ordinary member.
