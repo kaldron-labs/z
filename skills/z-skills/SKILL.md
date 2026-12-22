@@ -15,6 +15,7 @@ work, follow the selected skill within the requested scope.
 | Trace current behavior or establish an EGM directory contract | [discovery](../discovery/SKILL.md) |
 | Turn a goal into agreed requirements | [requirements](../requirements/SKILL.md) |
 | Draft a plan or run a design review | [planning](../planning/SKILL.md) |
+| Port a C library to C++ and vertically integrate it into Z in verified stages | [import-c-library](../import-c-library/SKILL.md) |
 | Define slice boundaries, dependencies, and acceptance criteria | [project-constraints](../project-constraints/SKILL.md) |
 | Resolve open questions or simplify an existing plan | [planning-clarification](../planning-clarification/SKILL.md) |
 | Check an implementation plan for scope, API consistency, runtime costs, and acceptance criteria | [verify-plan](../verify-plan/SKILL.md) |

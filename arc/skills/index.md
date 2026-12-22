@@ -16,3 +16,4 @@
 - [013 · Implementation verification](013_verification/index.md) · 2026-12-17
 - [014 · Plan verification](014_plan_verification/index.md) · 2026-12-18
 - [015 · Verification skill names](015_verify_skill_names/index.md) · 2026-12-20
+- [016 · Import a C library into Z](016_import_c_library/index.md) · 2026-12-21
