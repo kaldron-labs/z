@@ -1,7 +1,5 @@
 # TODO
 
-evaluate decimal256 - mainstream?
-
 - [ ] `arc/zdf/002_compat/`: `codex resume 01a26576-7f4d-7400-86c0-d251b8be757e`
 - [ ] `arc/zmqp/000_amqp_protocol/`: `codex resume 01a265b2-e25f-7f31-b5f1-be32afc1bbae`
 - [ ] `arc/zmqp/001_kafka/`: `codex resume 01a265b2-e25f-7f31-b5f1-be32afc1bbae`
