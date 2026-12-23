@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Writable tuples for typed and runtime schemas
+// mutable tuples for typed and runtime schemas
 // - ZfVTuple is a generic type-erased tuple with run-time varying size
 //   - use `auto tuple = ZfLocal(schema)` to stack-allocate a value
 //   - use `ZfLocalTupleCp(tuple)` and `ZfLocalTupleMv(tuple)` to stack-allocate
