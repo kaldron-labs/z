@@ -8,8 +8,8 @@
  * You may select, at your option, one of the above-listed licenses.
  */
 
-#ifndef ZcompZsCompressSequences_HH
-#define ZcompZsCompressSequences_HH
+#ifndef ZcompZsSequences_HH
+#define ZcompZsSequences_HH
 
 #include "ZcompZsInternal.hh" /* SeqDef */
 #include "ZcompZsFse.hh"	      /* FSE_repeat, FSE_CTable */
@@ -39,4 +39,4 @@ size_t ZSTD_fseBitCost(FSE_CTable const *ctable, unsigned const *count, unsigned
 
 size_t ZSTD_crossEntropyCost(
   short const *norm, unsigned accuracyLog, unsigned const *count, unsigned const max);
-#endif /* ZcompZsCompressSequences_HH */
+#endif /* ZcompZsSequences_HH */

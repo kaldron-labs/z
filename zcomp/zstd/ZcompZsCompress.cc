@@ -18,7 +18,7 @@
 #include "ZcompZsFse.hh"
 #include "ZcompZsHuf.hh"
 #include "ZcompZsInternal.hh"
-#include "ZcompZsCompressSequences.hh"
+#include "ZcompZsSequences.hh"
 #include "ZcompZsCompressLiterals.hh"
 #include "ZcompZsDoubleFast.hh"
 #include "ZcompZsCompressSuperblock.hh"

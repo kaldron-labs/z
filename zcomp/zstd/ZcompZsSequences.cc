@@ -11,7 +11,7 @@
 /*-*************************************
  *  Dependencies
  ***************************************/
-#include "ZcompZsCompressSequences.hh"
+#include "ZcompZsSequences.hh"
 
 /**
  * -log2(x / 256) lookup table for x in [0, 256).

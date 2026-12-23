@@ -16,7 +16,7 @@
 #include "ZcompZsCommon.hh"	      /* ZSTD_getSequenceLength */
 #include "ZcompZsHist.hh"	      /* HIST_countFast_wksp */
 #include "ZcompZsInternal.hh" /* ZSTD_[huf|fse|entropy]CTablesMetadata_t */
-#include "ZcompZsCompressSequences.hh"
+#include "ZcompZsSequences.hh"
 #include "ZcompZsCompressLiterals.hh"
 
 /** ZSTD_compSubBlock_lit() :

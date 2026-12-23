@@ -3,7 +3,7 @@ z_add_comp_plugin(zstd
   ZcompZsCommon.cc
   ZcompZsCompress.cc
   ZcompZsCompressLiterals.cc
-  ZcompZsCompressSequences.cc
+  ZcompZsSequences.cc
   ZcompZsCompressSuperblock.cc
   ZcompZsDecompress.cc
   ZcompZsDecompressBlock.cc
