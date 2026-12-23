@@ -33,7 +33,7 @@ struct Order {
 ZfStruct(, (Order),
   (id, (FIX::ID<11>), String),
   (data, (FIX::ID<58>), String));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order);
 ZfStructImpl(Order, FIX);
 using OrderMsg = MT<Order, "D">;
@@ -52,7 +52,7 @@ private:
 
 ZfStruct(, (ArchiveOnly),
   ((value, RdFn), (FIX::ID<38>, Required, Keys<0>), Int32));
-ZfStructRenderWith(, ArchiveOnly, FIX, Zfix::MessageFields<ArchiveOnly>);
+ZfRenderWith(, ArchiveOnly, FIX, Zfix::MessageFields<ArchiveOnly>);
 ZfStructImpl(ArchiveOnly);
 ZfStructImpl(ArchiveOnly, FIX);
 using ArchiveMsg = MT<ArchiveOnly, "D">;
@@ -76,7 +76,7 @@ struct GroupOrder {
 };
 
 ZfStruct(, (GroupOrder), (parties, (FIX::ID<453>), UDTVec));
-ZfStructRenderWith(, GroupOrder, FIX, Zfix::MessageFields<GroupOrder>);
+ZfRenderWith(, GroupOrder, FIX, Zfix::MessageFields<GroupOrder>);
 ZfStructImpl(GroupOrder);
 ZfStructImpl(GroupOrder, FIX);
 using GroupMsg = MT<GroupOrder, "D">;
@@ -94,7 +94,7 @@ struct WithComponent {
 };
 
 ZfStruct(, (WithComponent), (component, , UDT));
-ZfStructRenderWith(, WithComponent, FIX, Zfix::MessageFields<WithComponent>);
+ZfRenderWith(, WithComponent, FIX, Zfix::MessageFields<WithComponent>);
 ZfStructImpl(WithComponent);
 ZfStructImpl(WithComponent, FIX);
 using ComponentMsg = MT<WithComponent, "D">;

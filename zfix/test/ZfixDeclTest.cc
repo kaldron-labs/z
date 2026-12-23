@@ -25,7 +25,7 @@ struct Scalar {
 
 ZfStruct(, (Scalar, FIX),
   (value, (FIX::ID<4200>),	Int32));
-ZfStructRender(, Scalar, PrivateFIX,
+ZfRender(, Scalar, PrivateFIX,
   (value, FIX::ID<1000000>));
 ZfStructImpl(Scalar);
 ZfStructImpl(Scalar, FIX);

@@ -195,7 +195,7 @@ ZfStruct(, (FacetRow, PB),
   (last,,			UInt32),
   (hidden,,			UInt32));
 Zpb::AsMessage<"demo.FacetRow"> Zpb_Fmt(FacetRow *);
-ZfStructRender(, FacetRow, InteropFacet,
+ZfRender(, FacetRow, InteropFacet,
   (last, PB::ID<"renamed">, Deflt<37>), first);
 
 struct BenchSmall { uint32_t id = 0; bool enabled = false; };

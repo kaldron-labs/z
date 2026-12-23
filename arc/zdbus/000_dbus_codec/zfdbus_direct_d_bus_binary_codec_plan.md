@@ -17,7 +17,7 @@ storage supplied by its caller.
 
 | Precedent | `ZfDBUS` application |
 | --- | --- |
-| `ZfStruct` | `ZfStructRender`, `ZuFields<Object, Facet>`, field types, properties, and accessors define the schema. |
+| `ZfStruct` | `ZfRender`, `ZuFields<Object, Facet>`, field types, properties, and accessors define the schema. |
 | `ZfURI` / `ZfJSON` | `save<Facet>()`, `handler<Object, Facet>()`, selected fields, construction/load filters, and multiple renderings of one type. |
 | `ZfASN1` / `ZfCBOR` | Codec-specific field properties, ADL format handlers, checked `ctor`/`alloc`/`new_`/`load`, and direct sink output. |
 | `Zrest` | A `Body_DBUS_Facet` can select a subobject's representation, with the same object also supplying protocol headers in `zdbus`. |
@@ -30,7 +30,7 @@ storage supplied by its caller.
 2. Declare `ZuStructFacet(DBUS)` and `ZuFieldProp::DBUS`. `DBUS` is the
    canonical facet name: applications use `ZuFacet::DBUS`,
    `ZfStruct(..., (Object, DBUS), ...)`, or
-   `ZfStructRender(..., Object, DBUS, ...)` to select fields and their D-Bus
+   `ZfRender(..., Object, DBUS, ...)` to select fields and their D-Bus
    wire order independently of C++ layout. Custom application facets remain
    possible through a `Body_DBUS_Facet` alias.
 3. Define exactly these codec-specific `ZuFieldProp::DBUS` property templates:

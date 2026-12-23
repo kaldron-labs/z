@@ -100,10 +100,10 @@ struct Report {
 };
 
 ZfStruct(, Report, (quantity,, UInt16), (payload,, Bytes));
-ZfStructRender(, Report, FIX,
+ZfRender(, Report, FIX,
   (quantity, FIX::ID<38>, FIX::Opt),
   (payload, FIX::ID<95>, FIX::Binary<96>));
-ZfStructRender(, Report, SBE,
+ZfRender(, Report, SBE,
   (quantity, SBE::ID<38>, SBE::Opt),
   (payload, SBE::ID<96>, SBE::VarData<uint16_t>));
 
@@ -252,7 +252,7 @@ struct Drop {
 ZfStruct(, (Drop),
   (xml, (FIX::ID<212>, FIX::Binary<213>, Required), String),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
-ZfStructRenderWith(, Drop, FIX, Zfix::MessageFields<Drop>);
+ZfRenderWith(, Drop, FIX, Zfix::MessageFields<Drop>);
 ZfStructImpl(Drop);
 ZfStructImpl(Drop, FIX);
 using DropMsg = Zfix::MT<Drop, "n">;
@@ -340,7 +340,7 @@ returned `FrameOutput`; its data is empty on failure. Ordinary field declaration
 order determines wire order, including tags 49, 56, 34 and 52.
 `Zfix::MessageFields<Object>` places the 12 session fields before all Core
 fields. For a subset, supply `Zfix::SessionFields<Object>` to
-`ZfStructRenderWith` followed by the body IDs in wire order, with any signature
+`ZfRenderWith` followed by the body IDs in wire order, with any signature
 last. See [the Logon facets](src/ZfixSession.hh). Define each facet's
 `ZfStructImpl(Object, Facet)` once per program. Core remains independent of
 the session fields. FIX tag validation applies separately from field ID

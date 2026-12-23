@@ -21,7 +21,7 @@ component. Use `ZfixSBE` for SBE-specific code and reuse common code from
 installed as `<zof/ZfixSBE.hh>`, and reusable, type-independent routines
 in the companion source where applicable. Declare `ZuStructFacet(SBE)`
 and use `ZuFacet::SBE` by default for verification, views, typed handlers,
-load, and save. Accept a custom facet rendered with `ZfStructRender` or
+load, and save. Accept a custom facet rendered with `ZfRender` or
 an explicitly selected `ZuFacet::Core`. Carry that selection through
 composites and group entries. Keep custom SBE field properties in
 `ZuFieldProp::SBE` so a business type can also have a FIX TagValue mapping.

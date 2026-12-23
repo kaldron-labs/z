@@ -86,7 +86,7 @@ ZfStructImpl(ComponentData);
 ZfStructImpl(ComponentData, FIX);
 
 ZuStructFacet(Millis);
-ZfStructRender(, Record, Millis,
+ZfRender(, Record, Millis,
   (time, FIX::TimeFmt<ZuDateTimeFmt::FIX<3>>));
 ZfStructImpl(Record, Millis);
 
@@ -143,7 +143,7 @@ struct SecondsConfig : DefltConfig {
 };
 
 ZfixConfig(Seconds, SecondsConfig);
-ZfStructRender(, Record, Seconds, time);
+ZfRender(, Record, Seconds, time);
 ZfStructImpl(Record, Seconds);
 
 struct Label {

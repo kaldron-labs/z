@@ -8,7 +8,7 @@ field order, derived access,
 [compile-time cost checks](plan.md#cost-and-verification-boundaries)
 and [four implementation milestones](plan.md#detailed-implementation-plan).
 
-The [facet composition API](plan.md#compose-a-facet-with-zfstructrenderwith)
+The [facet composition API](plan.md#compose-a-facet-with-zfrenderwith)
 replaces both FIX render macros. The [migration](plan.md#breaking-change-and-dependent-migration)
 is intentionally breaking and applies to all dependents.
 
@@ -39,7 +39,7 @@ stores no pointers or offsets. Runtime access converts through each listed
 base before invoking its accessor. The descriptor factory retains its
 singleton storage and empty-list branch.
 
-[MessageFields](../../../zfix/src/ZfixFields.hh) and `ZfStructRenderWith`
+[MessageFields](../../../zfix/src/ZfixFields.hh) and `ZfRenderWith`
 replace 50 complete and 17 selected FIX registrations across the
 [22 files in the inventory](plan.md#3-migrate-fix-and-all-other-dependents).
 Nine new matcher definitions have direct runtime checks. The parameterized

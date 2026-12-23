@@ -86,7 +86,7 @@ ZfStruct(, (Order),
   (quantity, (FIX::ID<38>, Required), UInt32),
   (ordType, (FIX::ID<40>, Required), UInt32),
   (price, (FIX::ID<44>, Required), String));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 
 struct Execution : Business {
@@ -111,7 +111,7 @@ ZfStruct(, (Execution),
   (leavesQty, (FIX::ID<151>, Required), UInt32),
   (cumQty, (FIX::ID<14>, Required), UInt32),
   (avgPx, (FIX::ID<6>, Required), String));
-ZfStructRenderWith(, Execution, FIX, Zfix::MessageFields<Execution>);
+ZfRenderWith(, Execution, FIX, Zfix::MessageFields<Execution>);
 ZfStructImpl(Execution); ZfStructImpl(Execution, FIX);
 
 struct EntryType { unsigned type = 0; };
@@ -140,7 +140,7 @@ ZfStruct(, (MarketRequest),
   (depth, (FIX::ID<264>, Required), UInt32),
   (types, (FIX::ID<267>, Required), UDTVec),
   (symbols, (FIX::ID<146>, Required), UDTVec));
-ZfStructRenderWith(, MarketRequest, FIX, Zfix::MessageFields<MarketRequest>);
+ZfRenderWith(, MarketRequest, FIX, Zfix::MessageFields<MarketRequest>);
 ZfStructImpl(MarketRequest); ZfStructImpl(MarketRequest, FIX);
 
 struct SnapshotEntry {
@@ -164,7 +164,7 @@ ZfStruct(, (Snapshot),
   (mdReqID, (FIX::ID<262>, Required), String),
   (symbol, (FIX::ID<55>, Required), String),
   (entries, (FIX::ID<268>, Required), UDTVec));
-ZfStructRenderWith(, Snapshot, FIX, Zfix::MessageFields<Snapshot>);
+ZfRenderWith(, Snapshot, FIX, Zfix::MessageFields<Snapshot>);
 ZfStructImpl(Snapshot); ZfStructImpl(Snapshot, FIX);
 
 struct UpdateEntry {
@@ -191,7 +191,7 @@ struct Update : Business {
 ZfStruct(, (Update),
   (mdReqID, (FIX::ID<262>, Required), String),
   (entries, (FIX::ID<268>, Required), UDTVec));
-ZfStructRenderWith(, Update, FIX, Zfix::MessageFields<Update>);
+ZfRenderWith(, Update, FIX, Zfix::MessageFields<Update>);
 ZfStructImpl(Update); ZfStructImpl(Update, FIX);
 
 using OrderReq = Zfix::MT<Order, "D">;

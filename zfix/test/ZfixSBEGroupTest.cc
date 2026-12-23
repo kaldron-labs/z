@@ -384,9 +384,9 @@ struct Shared {
   ZuBSpan	payload;
 };
 ZfStruct(, Shared, (number,, UInt16), (payload,, Bytes));
-ZfStructRender(, Shared, FIX,
+ZfRender(, Shared, FIX,
   (number, FIX::ID<34>, FIX::Opt), (payload, FIX::ID<95>, FIX::Binary<96>));
-ZfStructRender(, Shared, SBE, (number, SBE::Opt), (payload, SBE::VarData<uint8_t>));
+ZfRender(, Shared, SBE, (number, SBE::Opt), (payload, SBE::VarData<uint8_t>));
 using SharedMessage = MT<Shared, 7, 45>;
 
 static void sharedFacets()

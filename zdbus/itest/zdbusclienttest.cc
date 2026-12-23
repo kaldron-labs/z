@@ -29,7 +29,7 @@ struct IDReply {
   ZtString<ZtStringHeapID<"ZdbusTest.ID">> value;
 };
 ZfStruct(, IDReply, (value, (Ctor<0>, Mutable), String));
-ZfStructRender(, IDReply, DBUS, value);
+ZfRender(, IDReply, DBUS, value);
 
 struct ErrorBody {
   ZtString<ZtStringHeapID<"ZdbusTest.Error">> message;
@@ -38,7 +38,7 @@ struct ErrorBody {
 ZfStruct(, ErrorBody,
   (message,	(Ctor<0>, Mutable),	String),
   (code,	(Ctor<1>, Mutable),	UInt32));
-ZfStructRender(, ErrorBody, DBUS, code, message);
+ZfRender(, ErrorBody, DBUS, code, message);
 
 using GetIdHeaders = ZuTypeList<
   Zdbus_::HeaderEntry<Zdbus_::Header::Path,

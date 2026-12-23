@@ -1,4 +1,4 @@
-# ZfDerive and ZfStructRenderWith
+# ZfDerive and ZfRenderWith
 
 * **Author** hrogers-kaldron
 * **Status** Approved for implementation
@@ -12,7 +12,7 @@ only the fields introduced by the derived type. A compile-time field adapter
 binds each inherited field to the derived object. Typed accessors and runtime
 descriptors then share the same field order and reach the same members.
 
-`ZfStructRenderWith` composes a facet from fields already bound to its object
+`ZfRenderWith` composes a facet from fields already bound to its object
 and an optional selection of fields from Core. FIX messages use it to put
 session fields before the body without adding session fields to Core.
 
@@ -40,7 +40,7 @@ names and order appear as expected.
 
 [FIX session declarations](../../../zfix/src/ZfixFields.hh#L37) have a
 different requirement. The fields already target the message type.
-`ZfStructRender` can select Core fields but cannot insert an independent
+`ZfRender` can select Core fields but cannot insert an independent
 list. Two FIX macros consequently reproduce the render internals, and
 50 complete FIX facets manually register concatenated lists.
 
@@ -88,7 +88,7 @@ composition and derived registration. Applications using inheritance include
 `<zof/ZfDerive.hh>` directly. Keep the dependency one-way so ordinary
 `ZfStruct` users do not parse the inheritance templates.
 
-Keep `ZfStructRenderWith`, shared declaration, ID uniqueness, registration
+Keep `ZfRenderWith`, shared declaration, ID uniqueness, registration
 and lookup machinery in
 [ZfStruct.hh](../../../zf/src/ZfStruct.hh#L4159). Add `ZfDerive.hh` beside
 `ZfStruct.hh` in the [Zf public header list](../../../zf/src/CMakeLists.txt#L17).
@@ -187,7 +187,7 @@ a struct named for the object and ID. Repeating `foo` in `ZfStruct` for
 local fields. Across bases, `ZuField_A_foo` and `ZuField_B_foo` are distinct
 types, so composing their lists alone cannot trigger the same error.
 
-For both `ZfDerive` and `ZfStructRenderWith`, make the shared helper that
+For both `ZfDerive` and `ZfRenderWith`, make the shared helper that
 publishes the combined list inherit directly from the ID types in [ZuFieldIDs](../../../zu/src/ZuStruct.hh#L488).
 Specialize the helper on the complete list and its unpacked ID list. Its
 nested result alias returns the original combined list unchanged. Obtaining
@@ -247,7 +247,7 @@ with the combined properties.
 Share the registration tail with `ZfStruct`. Declare `ZuStructured_(D *)`
 and use `ZfStruct_Render` to register the combined list for Core and any
 facets listed on the derived declaration. For example, `(C, JSON)` exposes
-the combined Core list to JSON. An explicit `ZfStructRender` on another
+the combined Core list to JSON. An explicit `ZfRender` on another
 facet selects, orders and decorates fields from that same list. Use the existing
 `ZfStructImpl(C)` and `ZfStructImpl(C, Facet)` definitions for registered
 matchers. No changes to runtime descriptor layout or codec dispatch are needed.
@@ -287,7 +287,7 @@ to be less than `List::N` before using it. Missing and ambiguous names
 return the same end sentinel. Instantiate the table only on demand and
 share it across queries with the same ordered IDs.
 
-- For `ZfField` and the source of `ZfStructRender`, use the complete list
+- For `ZfField` and the source of `ZfRender`, use the complete list
   and select the exact field type with the optimized `ZuType`.
 - For [ZfFieldIndex](../../../zf/src/ZfStruct.hh#L4123), query
   `ZuActiveFields<O>` directly, preserving its default facet. Return the
@@ -305,24 +305,24 @@ matcher miss.
 | --- | --- |
 | `ZfField(C, bar)` | Full list, including skipped fields. Returns the adapted field type. |
 | `ZfFieldIndex(C, bar)` | Look up the ID directly in the active list and return its checked ordinal. |
-| `ZfStructRender(, C, Wire, bar, foo)` | Resolve source fields by public lookup, then declare facet types in the requested order. |
+| `ZfRender(, C, Wire, bar, foo)` | Resolve source fields by public lookup, then declare facet types in the requested order. |
 | `ZfField(C_Wire, bar)` | Return the actual rendered field type, including its facet properties. |
 
-### Compose a facet with ZfStructRenderWith
+### Compose a facet with ZfRenderWith
 
-Expose `ZfStructRenderWith(API, O, Facet, Fields, ...)` from
+Expose `ZfRenderWith(API, O, Facet, Fields, ...)` from
 [ZfStruct.hh](../../../zf/src/ZfStruct.hh#L4207). The fourth argument is a
 `ZuTypeList` of Zf fields already bound to O. Accept an alias, a template
 application or a parenthesized type expression containing commas. Strip
 the outer parentheses with [ZuPP_Strip](../../../zu/src/ZuPP.hh#L63).
 The remaining arguments follow the same ID and property grammar as
-`ZfStructRender`.
+`ZfRender`.
 
 | Declaration | Fields in the registered facet |
 | --- | --- |
-| `ZfStructRender(API, O, F, ...)` | The selected Core fields, possibly empty |
-| `ZfStructRenderWith(API, O, F, Fields)` | Exactly Fields, including an empty list |
-| `ZfStructRenderWith(API, O, F, Fields, ...)` | Fields followed by the explicitly rendered Core fields in argument order |
+| `ZfRender(API, O, F, ...)` | The selected Core fields, possibly empty |
+| `ZfRenderWith(API, O, F, Fields)` | Exactly Fields, including an empty list |
+| `ZfRenderWith(API, O, F, Fields, ...)` | Fields followed by the explicitly rendered Core fields in argument order |
 
 Both public macros use one private expansion for declaring rendered types,
 assembling the list and publishing the facet. Ordinary rendering supplies
@@ -337,7 +337,7 @@ Require each supplied field's object type to be O. Check that requirement
 while expanding the supplied pack. For the composed facet, use the shared
 [duplicate check](#duplicate-ids) across the entire list, including prefix
 and selection collisions. Neither operation needs a second lookup table.
-Keep the ordinary `ZfStructRender` path free of composition-only checks.
+Keep the ordinary `ZfRender` path free of composition-only checks.
 
 Publish one completed facet list, its namespace-local lookup alias, the
 `ZuFields_` overload and the API-qualified `ZfFieldMatcher_` declaration.
@@ -355,15 +355,15 @@ common FIX field order for a complete message. Keep the choice of session
 fields in Zfix. The two public call shapes are illustrated below.
 
 ```cpp
-ZfStructRenderWith(ZfixAPI, Logon, FIX, Zfix::MessageFields<Logon>);
-ZfStructRenderWith(ZfixAPI, Logon, FIXLogon, Zfix::SessionFields<Logon>,
+ZfRenderWith(ZfixAPI, Logon, FIX, Zfix::MessageFields<Logon>);
+ZfRenderWith(ZfixAPI, Logon, FIXLogon, Zfix::SessionFields<Logon>,
   encryptMethod, heartBtInt, resetSeqNum, maxMessageSize, rawAuth, signature);
 ```
 
 The first form registers a finished typelist. The second adds the selected
 body fields and retains signature placement. A custom complete list can
 also be supplied directly as `(ZuTypeConcat<First, Second>)`. Keep
-`ZfStructRender` for plain selections with no prefix. Keep parameterized
+`ZfRender` for plain selections with no prefix. Keep parameterized
 projections such as [NoOrig](../../../zfix/util/load_fix.hh#L86) as
 projections because they compute a different list for each input facet.
 
@@ -532,7 +532,7 @@ The remaining files below are edits. No file deletions are planned.
    out of the object's namespace. Add the header to
    [zf/src/CMakeLists.txt](../../../zf/src/CMakeLists.txt#L17) so tests and
    installed consumers can include it.
-4. In `zf/src/ZfStruct.hh`, implement the [shared render expansion](#compose-a-facet-with-zfstructrenderwith)
+4. In `zf/src/ZfStruct.hh`, implement the [shared render expansion](#compose-a-facet-with-zfrenderwith)
    and place the duplicate-ID helper there for both composite declarations.
    Keep inheritance adaptation in `ZfDerive.hh`. Remove redundant render
    helpers once all dependent macros have migrated.
@@ -557,7 +557,7 @@ The remaining files below are edits. No file deletions are planned.
    its Core index remains one, and a write reaches B alone. Check a custom registration pair, a custom descriptor
    receiving the chosen facet, and stable descriptor addresses on repeat
    queries. Retain ordinary inherited lookup tests for types without
-   `ZfDerive`. Exercise `ZfStructRenderWith` with an empty prefix, both
+   `ZfDerive`. Exercise `ZfRenderWith` with an empty prefix, both
    lists empty, a parenthesized complete list, a subset with added
    properties and a derived object's adapted fields. Assert exact prefix
    type identity, selected field order, facet lookup, matcher positions,
@@ -572,7 +572,7 @@ The remaining files below are edits. No file deletions are planned.
    headers for negative checks. Compile each invalid declaration alone
    without using the resulting type. Cover missing registration, unrelated,
    inaccessible and ambiguous bases, and duplicate IDs across bases, local
-   fields and skipped entries. For `ZfStructRenderWith`, reject an
+   fields and skipped entries. For `ZfRenderWith`, reject an
    incorrectly bound prefix, duplicate supplied IDs and a supplied ID
    repeated in the selection, including skipped IDs. Separately request
    a missing field, render a missing ID and request an active index for
@@ -665,7 +665,7 @@ with milestone 4.
 1. Update [zf/README.md](../../../zf/README.md#zfstruct-and-its-format-bindings)
    with the include, both declarations from the goal, registration order,
    facet selection, duplicate rules and field versus active-index lookup.
-   Document both `ZfStructRenderWith` forms and the breaking API changes.
+   Document both `ZfRenderWith` forms and the breaking API changes.
    Replace the Drop example and manual list instructions in
    [zfix/README.md](../../../zfix/README.md) with the shared API and
    matcher definition. Add coverage notes to

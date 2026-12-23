@@ -37,7 +37,7 @@ struct Order {
 };
 
 ZfStruct(, (Order), (id, (FIX::ID<11>), String));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 using OrderMsg = MT<Order, "D">;
 using Dictionary = MTList<OrderMsg>;

@@ -19,7 +19,7 @@ using FlatcFixture::Text;
 
 ZuStructFacet(Wire);
 namespace Zfb::Values {
-  ZfStructRender(, Int128, Wire, h, l);
+  ZfRender(, Int128, Wire, h, l);
 }
 
 template <typename T>
@@ -43,7 +43,7 @@ struct Point { int32_t x = 0; ZuArray<uint16_t, 3> axes; int32_t v = 5; };
 ZfStruct(, (Point, FB),
   (x, (FB::Align<16>), Int32),
   (axes,, UInt16Vec), (v,, Int32));
-ZfStructRender(, Point, Wire, (x, FB::ID<"axis_x">), axes, v);
+ZfRender(, Point, Wire, (x, FB::ID<"axis_x">), axes, v);
 Zfb::AsStruct<"flatctest.Point"> ZfbFmt(Point *);
 
 struct Scalars {
@@ -62,7 +62,7 @@ ZfStruct(, (Scalars, FB),
   (i8,, Int8), (u8,, UInt8), (i16,, Int16), (u16,, UInt16),
   (i32,, Int32), (u32,, UInt32), (i64,, Int64), (u64,, UInt64),
   (f32,, Float), (f64,, Float));
-ZfStructRender(, Scalars, Wire, i8, u8, i16, u16, i32, u32, i64, u64, f32, f64);
+ZfRender(, Scalars, Wire, i8, u8, i16, u16, i32, u32, i64, u64, f32, f64);
 Zfb::AsStruct<"flatctest.Scalars"> ZfbFmt(Scalars *);
 
 struct Wide {
@@ -99,7 +99,7 @@ ZfStruct(, (Wide, FB),
   FlatcVecs(FlatcField));
 #undef FlatcField
 #define FlatcRender(T, C, M, V) , M
-ZfStructRender(, Wide, Wire,
+ZfRender(, Wide, Wire,
   signedValue, unsignedValue, amount, decimal, time, date, values, parts, blob, bitmap,
   ip4, ip6, noIP
   FlatcVecs(FlatcRender));
@@ -129,9 +129,9 @@ ZfStruct(, (Child, FB),
   (label,	,		String),
   (next,	,		UDT),
   (peer,	,		UDT));
-ZfStructRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
+ZfRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
 ZfStruct(, (Peer, FB), (child,, UDT));
-ZfStructRender(, Peer, Wire, child);
+ZfRender(, Peer, Wire, child);
 
 ZuDerive(Body, (ZuUnion<void, ZuPtr<Child>, Point, Zfb::Values::Int128, Blob>));
 Zfb::AsUnion<"flatctest.Body", Zfb::Alt<"Child", ZuPtr<Child>>,
@@ -179,7 +179,7 @@ ZfStruct(, (Row, FB),
   (mode, (Deflt<0>, Flags<Mode::Map>), UInt32),
   (spare, (Deflt<0>, FB::ID<"wire_name">), UInt32),
   ((retired, Skip, uint32_t), (Deflt<0>), UInt32));
-ZfStructRender(, Row, Wire,
+ZfRender(, Row, Wire,
   enabled, minValue, maxValue, negativeZero, realValue, infinity, notNumber,
   displayName, emptyName, bytes, names, scalars, wide, point, points,
   child, children, body, otherBody, kind, mode, (spare, FB::ID<"wire_title">), retired);

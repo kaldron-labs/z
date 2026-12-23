@@ -38,7 +38,7 @@ ZfStructImpl(Quote);
 ZfStructImpl(Quote, SBE);
 
 ZuStructFacet(Adjusted);
-ZfStructRender(, Quote, Adjusted,
+ZfRender(, Quote, Adjusted,
   instrument, bidSize, marker, (quantity, Deflt<11>));
 ZfStructImpl(Quote, Adjusted);
 using LittleQuote = MT<Quote, 7, 42, Schema<1>>;
@@ -89,7 +89,7 @@ ZfStruct(, (Ordered, SBE),
   ((prefix, Fn),		(SBE::ID<2>, Ctor<0>),	UInt16),
   ((value, Fn),		(SBE::ID<3>),		UInt16));
 ZuStructFacet(Alternate);
-ZfStructRender(, Ordered, Alternate,
+ZfRender(, Ordered, Alternate,
   prefix, (serial, SBE::Offset<4>), value);
 ZfStructImpl(Ordered);
 ZfStructImpl(Ordered, SBE);
@@ -140,7 +140,7 @@ ZfStruct(, (FixedValues, SBE),
   (side,	,							UInt8),
   (flags,	,							UInt8));
 ZuStructFacet(Closed);
-ZfStructRender(, FixedValues, Closed, symbol, mic, token, owned, values,
+ZfRender(, FixedValues, Closed, symbol, mic, token, owned, values,
   (side, Enum<Side::Map>), (flags, SBE::ChoiceMask<0x81>));
 using FixedMessage = MT<FixedValues, 10, 2>;
 using ClosedMessage = MT<FixedValues, 10, 2, Schema<>, ZuFacet::Closed>;

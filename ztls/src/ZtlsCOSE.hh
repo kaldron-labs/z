@@ -72,7 +72,7 @@ struct Header {
 };
 ZfStruct(Ztls_API, Header,
   (kty,		(Mutable),		UInt8));
-ZfStructRender(Ztls_API, Header, CBOR,
+ZfRender(Ztls_API, Header, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)));
 
 struct EC2PK {
@@ -84,7 +84,7 @@ ZfStruct(Ztls_API, EC2PK,
   (crv,		(Mutable),		UInt8),
   (x,		(Mutable),		Bytes),
   (y,		(Mutable),		Bytes));
-ZfStructRender(Ztls_API, EC2PK, CBOR,
+ZfRender(Ztls_API, EC2PK, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)),
   (crv,		(CBOR::ID<"-1">, CBOR::IntID)),
   (x,		(CBOR::ID<"-2">, CBOR::IntID)),
@@ -102,7 +102,7 @@ ZfStruct(Ztls_API, ES256PK,
   (crv,		(Mutable),		UInt8),
   (x,		(Mutable),		Bytes),
   (y,		(Mutable),		Bytes));
-ZfStructRender(Ztls_API, ES256PK, CBOR,
+ZfRender(Ztls_API, ES256PK, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)),
   (alg,		(CBOR::ID<"3">, CBOR::IntID)),
   (crv,		(CBOR::ID<"-1">, CBOR::IntID)),
@@ -119,7 +119,7 @@ ZfStruct(Ztls_API, EC2SK,
   (x,		(Mutable),		Bytes),
   (y,		(Mutable),		Bytes),
   (d,		(Mutable),		Bytes));
-ZfStructRender(Ztls_API, EC2SK, CBOR,
+ZfRender(Ztls_API, EC2SK, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)),
   (crv,		(CBOR::ID<"-1">, CBOR::IntID)),
   (x,		(CBOR::ID<"-2">, CBOR::IntID)),
@@ -134,7 +134,7 @@ ZfStruct(Ztls_API, OKPPK,
   (kty,		(Mutable),		UInt8),
   (crv,		(Mutable),		UInt8),
   (x,		(Mutable),		Bytes));
-ZfStructRender(Ztls_API, OKPPK, CBOR,
+ZfRender(Ztls_API, OKPPK, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)),
   (crv,		(CBOR::ID<"-1">, CBOR::IntID)),
   (x,		(CBOR::ID<"-2">, CBOR::IntID)));
@@ -148,7 +148,7 @@ ZfStruct(Ztls_API, OKPSK,
   (crv,		(Mutable),		UInt8),
   (x,		(Mutable),		Bytes),
   (d,		(Mutable),		Bytes));
-ZfStructRender(Ztls_API, OKPSK, CBOR,
+ZfRender(Ztls_API, OKPSK, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)),
   (crv,		(CBOR::ID<"-1">, CBOR::IntID)),
   (x,		(CBOR::ID<"-2">, CBOR::IntID)),
@@ -162,7 +162,7 @@ ZfStruct(Ztls_API, RSAPK,
   (kty,		(Mutable),		UInt8),
   (n,		(Mutable),		Bytes),
   (e,		(Mutable),		Bytes));
-ZfStructRender(Ztls_API, RSAPK, CBOR,
+ZfRender(Ztls_API, RSAPK, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)),
   (n,		(CBOR::ID<"-1">, CBOR::IntID)),
   (e,		(CBOR::ID<"-2">, CBOR::IntID)));
@@ -181,7 +181,7 @@ ZfStruct(Ztls_API, RSASK,
   (dp,		(Mutable),		Bytes),
   (dq,		(Mutable),		Bytes),
   (qi,		(Mutable),		Bytes));
-ZfStructRender(Ztls_API, RSASK, CBOR,
+ZfRender(Ztls_API, RSASK, CBOR,
   (kty,		(CBOR::ID<"1">, CBOR::IntID)),
   (n,		(CBOR::ID<"-1">, CBOR::IntID)),
   (e,		(CBOR::ID<"-2">, CBOR::IntID)),

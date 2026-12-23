@@ -60,7 +60,7 @@ Zpb::AsMessage<"test.Row"> Zpb_Fmt(Row *);
 ZuStructReflect(Row, ZuFacet::PrefixedPB, ZuFacet::PB);
 ZuStructReflect(Row, ZuFacet::InheritedPB, ZuFacet::PB);
 ZuStructReflect(Row, ZuFacet::RawChildPB, ZuFacet::PB);
-ZfStructRender(, Row, WirePB, (name, PB::ID<"label">), id);
+ZfRender(, Row, WirePB, (name, PB::ID<"label">), id);
 
 using RowHandler = Zpb::As<Row>::Handler<Row>;
 using WireHandler = Zpb::As<Row>::Handler<Row, ZuFacet::WirePB>;
@@ -75,7 +75,7 @@ ZfStruct(, (ImplicitRow, PB),
   ((retired, Skip, int),,	Int32),
   (last,,			UInt32));
 Zpb::AsMessage<"test.ImplicitRow"> Zpb_Fmt(ImplicitRow *);
-ZfStructRender(, ImplicitRow, WirePB, last, first);
+ZfRender(, ImplicitRow, WirePB, last, first);
 using ImplicitHandler = Zpb::As<ImplicitRow>::Handler<ImplicitRow>;
 using ImplicitWireHandler = Zpb::As<ImplicitRow>::Handler<ImplicitRow,
   ZuFacet::WirePB>;
@@ -332,7 +332,7 @@ ZfStruct(, (Parent, PB),
 Zpb::AsMessage<"test.Parent"> Zpb_Fmt(Parent *);
 
 ZuStructFacet(NestedPB);
-ZfStructRender(, Child, NestedPB, b, a);
+ZfRender(, Child, NestedPB, b, a);
 ZuStructReflect(Parent, ZuFacet::NestedPB, ZuFacet::PB);
 
 struct ParentCtor {
@@ -574,7 +574,7 @@ struct ChoiceA { uint32_t a = 0, b = 0; };
 ZfStruct(, (ChoiceA, PB),
   (a, (PB::FieldID<1>, Mutable),	UInt32),
   (b, (PB::FieldID<2>, Mutable),	UInt32));
-ZfStructRender(, ChoiceA, NestedPB, b);
+ZfRender(, ChoiceA, NestedPB, b);
 Zpb::AsMessage<"test.ChoiceA"> Zpb_Fmt(ChoiceA *);
 struct ChoiceB { uint32_t value = 0; };
 ZfStruct(, (ChoiceB, PB),

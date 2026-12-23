@@ -58,7 +58,7 @@ header and render a facet explicitly:
 ```cpp
 #include <zof/ZfJSON.hh>
 
-ZfStructRender(, Config, JSON,
+ZfRender(, Config, JSON,
   value,
   (role, (Name<"mode">)));
 ```
@@ -124,7 +124,7 @@ struct C : public A, public B { int bah; };
 ZfDerive(, C, (A, B), (bah,, Int32));
 
 ZuStructFacet(Wire);
-ZfStructRender(, C, Wire, bar, foo);
+ZfRender(, C, Wire, bar, foo);
 ZfStructImpl(C);
 ZfStructImpl(C, Wire);
 ```
@@ -143,7 +143,7 @@ in the object's namespace, usually in a source file.
 
 ### Composing a facet
 
-`ZfStructRenderWith` takes a list of fields already bound to the object.
+`ZfRenderWith` takes a list of fields already bound to the object.
 With no trailing IDs it registers exactly that list. Otherwise it appends
 the selected Core fields in order. Only those selections receive added
 properties. For example, continuing with the multiple inheritance case,
@@ -152,14 +152,14 @@ properties. For example, continuing with the multiple inheritance case,
 ZuStructFacet(Short);
 ZuStructFacet(Detail);
 using Prefix = ZuTypeList<ZfField(C, bar)>;
-ZfStructRenderWith(, C, Short, Prefix);
-ZfStructRenderWith(, C, Detail, Prefix, (bah, Hidden), foo);
+ZfRenderWith(, C, Short, Prefix);
+ZfRenderWith(, C, Detail, Prefix, (bah, Hidden), foo);
 ZfStructImpl(C, Short);
 ZfStructImpl(C, Detail);
 ```
 
 Parenthesize list expressions containing commas. Both `ZfDerive` and
-`ZfStructRenderWith` reject repeated IDs anywhere in the combined list,
+`ZfRenderWith` reject repeated IDs anywhere in the combined list,
 including skipped fields. Neither facet changes Core.
 
 **Migration.** Replace generated names and private render helpers with

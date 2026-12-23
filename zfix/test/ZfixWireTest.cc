@@ -31,7 +31,7 @@ struct Order {
 };
 
 ZfStruct(, (Order), (id, (FIX::ID<11>), String));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 using Entry = MT<Order, "D">;
 constexpr char Wire[] = "8=FIX.4.4\1" "9=12\1" "35=D\1" "11=abc\1" "10=171\1";

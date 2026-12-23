@@ -347,7 +347,7 @@ ZfStruct(, Attestation,
   (fmt, (Mutable),		String),
   (authData, (Mutable),		Bytes));
 
-ZfStructRender(, Attestation, CBOR, fmt, authData);
+ZfRender(, Attestation, CBOR, fmt, authData);
 
 int verifyRegistration(
     RegistrationInput &input, const RegistrationState &state,

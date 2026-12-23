@@ -26,7 +26,7 @@ struct Order {
 };
 
 ZfStruct(, (Order), (id, (FIX::ID<11>, Required), String));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 using Entry = MT<Order, "D">;
 struct Other { };
@@ -167,7 +167,7 @@ ZfStruct(, (BinaryRequest),
   (xml, (FIX::ID<212>, FIX::Binary<213>, Required), Bytes),
   (replay, (FIX::ID<95>, FIX::Binary<96>, Required), String),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
-ZfStructRenderWith(, BinaryRequest, FIX, Zfix::MessageFields<BinaryRequest>);
+ZfRenderWith(, BinaryRequest, FIX, Zfix::MessageFields<BinaryRequest>);
 ZfStructImpl(BinaryRequest, FIX);
 using BinaryEntry = MT<BinaryRequest, "n">;
 static void binaryRetention()

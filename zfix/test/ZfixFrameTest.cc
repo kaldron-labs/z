@@ -47,7 +47,7 @@ using OrderMsg = Zfix::MT<Order, "D">;
 ZuStructFacet(Seconds);
 struct SecondsConfig : DefltConfig { using TimeFmt = ZuDateTimeFmt::FIX<0>; };
 ZfixConfig(Seconds, SecondsConfig);
-ZfStructRender(, Order, Seconds,
+ZfRender(, Order, Seconds,
   sender, target, senderSub, targetSub, senderLocation, targetLocation, appVerID,
   seqNo, possDup, sendingTime, origSendingTime, id);
 ZfStructImpl(Order, Seconds);

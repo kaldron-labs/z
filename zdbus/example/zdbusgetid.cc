@@ -23,7 +23,7 @@ struct IDReply {
   ZtString<ZtStringHeapID<"ZdbusGetId.Value">> value;
 };
 ZfStruct(, IDReply, (value, (Mutable), String));
-ZfStructRender(, IDReply, DBUS, value);
+ZfRender(, IDReply, DBUS, value);
 
 using GetIdHeaders = ZuTypeList<
   ZdbusHeaderEntry<ZdbusHeaderPath,

@@ -70,9 +70,9 @@ namespace FacetTest {
 struct Child { int value = 0; int omitted = -7; };
 struct Row { ZuCSpan name; Child child; };
 ZfStruct(, Child, (value,, Int32), (omitted,, Int32));
-ZfStructRender(, Child, FB, value);
+ZfRender(, Child, FB, value);
 ZfStruct(, Row, (name,, String), (child,, UDT));
-ZfStructRender(, Row, FB, (name, Required, FB::ID<"label">), child);
+ZfRender(, Row, FB, (name, Required, FB::ID<"label">), child);
 Zfb::AsTable<"test.FacetChild"> ZfbFmt(Child *);
 Zfb::AsTable<"test.FacetRow"> ZfbFmt(Row *);
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZfbReflectTest.Facet">>));

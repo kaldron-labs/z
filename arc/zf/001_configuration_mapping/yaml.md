@@ -171,7 +171,7 @@ change.
   `ZuFieldProp::JSON` vocabulary so callers can spell `YAML::ID`, `YAML::Opt`,
   byte encodings, number formats, and time formats without duplicating those
   property types. Per-format customization comes from `ZuFields<O, Facet>`:
-  `ZfStructRender(O, YAML, ...)` and `ZfStructRender(O, JSON, ...)` produce
+  `ZfRender(O, YAML, ...)` and `ZfRender(O, JSON, ...)` produce
   distinct field subclasses and property lists even though they reuse the same
   property vocabulary. Matcher and load/save paths must consume the selected
   YAML facet's `Field::Props`. Only YAML-exclusive behavior such as

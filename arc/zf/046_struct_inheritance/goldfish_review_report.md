@@ -1,6 +1,6 @@
 # Goldfish Annotated Review Report
 
-**Target** [ZfDerive and ZfStructRenderWith plan](plan.md), full file.
+**Target** [ZfDerive and ZfRenderWith plan](plan.md), full file.
 The numbering follows the [consolidated review](consolidated_review_report.md).
 **Status** Resolved in the design. All four findings have draft edits.
 Implementation and integrated verification remain pending.

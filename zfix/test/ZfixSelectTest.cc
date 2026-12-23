@@ -29,7 +29,7 @@ struct Order {
 
 ZfStruct(, (Order), (kind, (FIX::ID<150>), String),
   (id, (FIX::ID<11>, Required), String));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 template <int32_t Tag, ZuString Key>
 using Selected = MT<Order, "X", ZuFacet::FIX, Discrim<Tag, Key>>;
@@ -90,7 +90,7 @@ static void unmodelled() {
 }
 struct SignedOrder { ZuCSpan kind; };
 ZfStruct(, (SignedOrder), (kind, (FIX::ID<-150>), String));
-ZfStructRenderWith(, SignedOrder, FIX, Zfix::MessageFields<SignedOrder>);
+ZfRenderWith(, SignedOrder, FIX, Zfix::MessageFields<SignedOrder>);
 ZfStructImpl(SignedOrder, FIX);
 using SignedEntry = MT<SignedOrder, "N", ZuFacet::FIX, Discrim<-150, "A">>;
 static void negative() {
@@ -186,7 +186,7 @@ ZfStruct(, (BinaryOrder),
   (kind, (FIX::ID<150>), String),
   (data, (FIX::ID<212>, FIX::Binary<213>, Required), Bytes),
   (id, (FIX::ID<11>, Required), String));
-ZfStructRenderWith(, BinaryOrder, FIX, Zfix::MessageFields<BinaryOrder>);
+ZfRenderWith(, BinaryOrder, FIX, Zfix::MessageFields<BinaryOrder>);
 ZfStructImpl(BinaryOrder, FIX);
 using BinarySelected = MT<BinaryOrder, "J", ZuFacet::FIX, Discrim<9000, "A">>;
 using PayloadSelected = MT<BinaryOrder, "J", ZuFacet::FIX, Discrim<213, "A\1\0B">>;

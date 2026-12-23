@@ -250,57 +250,57 @@ struct PromptPaths {
 };
 
 ZfStruct(, OpenSessionArg, (algorithm, (Mutable), String), (input, (Mutable), UDT));
-ZfStructRender(, OpenSessionArg, DBUS, algorithm, input);
+ZfRender(, OpenSessionArg, DBUS, algorithm, input);
 ZfStruct(, OpenSessionRes, (output, (Mutable), UDT), (session, (Mutable), String));
-ZfStructRender(, OpenSessionRes, DBUS, output, (session, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
+ZfRender(, OpenSessionRes, DBUS, output, (session, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, SearchArg, (attributes, (Mutable), UDT));
-ZfStructRender(, SearchArg, DBUS, attributes);
+ZfRender(, SearchArg, DBUS, attributes);
 ZfStruct(, SearchRes, (unlocked, (Mutable), StringVec), (locked, (Mutable), StringVec));
-ZfStructRender(
+ZfRender(
   , SearchRes, DBUS, (unlocked, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)),
   (locked, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, UnlockArg, (objects, (Mutable), StringVec));
-ZfStructRender(, UnlockArg, DBUS, (objects, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)));
+ZfRender(, UnlockArg, DBUS, (objects, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, UnlockRes, (unlocked, (Mutable), StringVec), (prompt, (Mutable), String));
-ZfStructRender(
+ZfRender(
   , UnlockRes, DBUS, (unlocked, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)),
   (prompt, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, ReadAliasArg, (name, (Mutable), String));
-ZfStructRender(, ReadAliasArg, DBUS, name);
+ZfRender(, ReadAliasArg, DBUS, name);
 ZfStruct(, ReadAliasRes, (collection, (Mutable), String));
-ZfStructRender(, ReadAliasRes, DBUS, (collection, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
+ZfRender(, ReadAliasRes, DBUS, (collection, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(
   , Secret, (session, (Mutable), String), (parameters, (Mutable), Bytes),
   (value, (Mutable), Bytes), (contentType, (Mutable), String));
-ZfStructRender(
+ZfRender(
   , Secret, DBUS, (session, (DBUS::Type<ZfDBUS::Type::ObjectPath>)), parameters, value,
   contentType);
 ZfStruct(, GetSecretArg, (session, (Mutable), String));
-ZfStructRender(, GetSecretArg, DBUS, (session, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
+ZfRender(, GetSecretArg, DBUS, (session, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, GetSecretRes, (secret, (Mutable), UDT));
-ZfStructRender(, GetSecretRes, DBUS, secret);
+ZfRender(, GetSecretRes, DBUS, secret);
 ZfStruct(, CreateCollectionArg, (properties, (Mutable), UDT), (alias, (Mutable), String));
-ZfStructRender(, CreateCollectionArg, DBUS, properties, alias);
+ZfRender(, CreateCollectionArg, DBUS, properties, alias);
 ZfStruct(, CreateCollectionRes, (collection, (Mutable), String), (prompt, (Mutable), String));
-ZfStructRender(
+ZfRender(
   , CreateCollectionRes, DBUS, (collection, (DBUS::Type<ZfDBUS::Type::ObjectPath>)),
   (prompt, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(
   , CreateItemArg, (properties, (Mutable), UDT), (secret, (Mutable), UDT),
   (replace, (Mutable), Bool));
-ZfStructRender(, CreateItemArg, DBUS, properties, secret, replace);
+ZfRender(, CreateItemArg, DBUS, properties, secret, replace);
 ZfStruct(, CreateItemRes, (item, (Mutable), String), (prompt, (Mutable), String));
-ZfStructRender(
+ZfRender(
   , CreateItemRes, DBUS, (item, (DBUS::Type<ZfDBUS::Type::ObjectPath>)),
   (prompt, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, PromptArg, (window, (Mutable), String));
-ZfStructRender(, PromptArg, DBUS, window);
+ZfRender(, PromptArg, DBUS, window);
 ZfStruct(, PromptCompleted, (dismissed, (Mutable), Bool), (result, (Mutable), UDT));
-ZfStructRender(, PromptCompleted, DBUS, dismissed, result);
+ZfRender(, PromptCompleted, DBUS, dismissed, result);
 ZfStruct(, PromptPath, (path, (Mutable), String));
-ZfStructRender(, PromptPath, DBUS, (path, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
+ZfRender(, PromptPath, DBUS, (path, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, PromptPaths, (paths, (Mutable), StringVec));
-ZfStructRender(, PromptPaths, DBUS, (paths, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)));
+ZfRender(, PromptPaths, DBUS, (paths, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)));
 
 } // namespace Ztls_::SS
 

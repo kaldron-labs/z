@@ -78,7 +78,7 @@ ZfStruct(, Row,
   ((id, Rd),	(Keys<0>),	Int32),
   (count,,			UInt64),
   (name,,			String));
-ZfStructRender(, Row, Summary, name, id);
+ZfRender(, Row, Summary, name, id);
 
 static void typed()
 {
@@ -275,7 +275,7 @@ ZfStruct(, Point,
   ((a, Fn),,		Int32),
   (b,,			Int32),
   (hidden, (Hidden),	Int32));
-ZfStructRender(, Point, Summary, (b, (Name<"shown">)));
+ZfRender(, Point, Summary, (b, (Name<"shown">)));
 
 struct Marker {
   static inline unsigned sets = 0;

@@ -32,12 +32,12 @@ struct HelloReply {
   ZtString<ZtStringHeapID<"Zdbus.HelloReply">> name;
 };
 ZfStruct(, HelloReply, (name, (Mutable), String));
-ZfStructRender(, HelloReply, DBUS, name);
+ZfRender(, HelloReply, DBUS, name);
 struct HelloRes : ResParser<HelloRes, HelloReply> { };
 
 struct MatchArgs { ZuCSpan rule; };
 ZfStruct(, MatchArgs, (rule, (Mutable), String));
-ZfStructRender(, MatchArgs, DBUS, rule);
+ZfRender(, MatchArgs, DBUS, rule);
 using AddMatchHeaders = ZuTypeList<
   HeaderEntry<Header::Path, ZuStringT<"/org/freedesktop/DBus">>,
   HeaderEntry<Header::Interface, ZuStringT<"org.freedesktop.DBus">>,

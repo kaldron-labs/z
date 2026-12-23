@@ -27,7 +27,7 @@ struct Order {
 ZfStruct(, (Order),
   (id, (FIX::ID<11>, Required), Int32),
   (note, (FIX::ID<58>), String));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order);
 ZfStructImpl(Order, FIX);
 

@@ -133,7 +133,7 @@ struct Forward {
   int value = 0;
 };
 ZfStruct(, (Forward, CLI), (value, (CLI::Long<"value">), Int32));
-ZfStructRender(, Forward, Bah, (value, (CLI::Long<"other">)));
+ZfRender(, Forward, Bah, (value, (CLI::Long<"other">)));
 
 static void argvFacet()
 {

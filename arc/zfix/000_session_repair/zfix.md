@@ -159,7 +159,7 @@ ZfStructImpl(Foo, FIX);
 
 This is intended syntax for the new adapter. `ZfStruct` itself already expects
 `(Type, Facets...)`; `(FIX)` alone is not a named structure declaration.
-Use `ZfStructRender`/alternate facets for venue-specific tag IDs, ordering and
+Use `ZfRender`/alternate facets for venue-specific tag IDs, ordering and
 field selection without changing the application object layout.
 
 All format/schema customization is compile-time (Q004 resolved). Do not implement

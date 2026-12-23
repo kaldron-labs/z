@@ -52,7 +52,7 @@ ZfStruct(, (Implicit, FB),
   (id,				(Keys<0>),	UInt32),
   (body,,					UDT),
   (roleIDs,,					UInt64));
-ZfStructRender(, Implicit, Wire, (roleIDs, FB::ID<"roles">), id);
+ZfRender(, Implicit, Wire, (roleIDs, FB::ID<"roles">), id);
 Zfb::AsTable<"test.Implicit"> ZfbFmt(Implicit *);
 
 struct Explicit {
@@ -522,7 +522,7 @@ ZfStruct(, (Row, FB),
   (name,			(Required, Keys<0>),	String),
   (point,,						UDT),
   (values,			(FB::Align<32>),	UInt64Vec));
-ZfStructRender(, Row, JSON, seq, (name, Name<"label">), point, values);
+ZfRender(, Row, JSON, seq, (name, Name<"label">), point, values);
 Zfb::AsTable<"test.Row"> ZfbFmt(Row *);
 
 struct Scalars {
@@ -880,7 +880,7 @@ struct Value {
 ZfStruct(, (Value, FB),
   (selected,, Int32),
   (omitted,, Int32));
-ZfStructRender(, Value, Wire, selected);
+ZfRender(, Value, Wire, selected);
 Zfb::AsTable<"test.NestedValue"> ZfbFmt(Value *);
 ZuDerive(Values, (ZtArray<Value, ZtArrayHeapID<"ZfbTest.Nested.Values">>));
 ZuDerive(Body, (ZuUnion<void, Value>));
@@ -902,7 +902,7 @@ friend Zfb::AsTable<"test.NestedObj"> ZfbFmt(Obj *);
 ZfStruct(, (Obj, FB),
   (selected,, Int32),
   (omitted,, Int32));
-ZfStructRender(, Obj, Wire, selected);
+ZfRender(, Obj, Wire, selected);
 
 template <typename P>
 struct PtrBody : public ZuUnion<void, P> {
@@ -916,14 +916,14 @@ struct Point {
   int omitted = -7;
 };
 ZfStruct(, (Point, FB), (selected,, Int32), (omitted,, Int32));
-ZfStructRender(, Point, Wire, selected);
+ZfRender(, Point, Wire, selected);
 Zfb::AsStruct<"test.NestedPoint"> ZfbFmt(Point *);
 
 struct Points {
   ZuArray<Point, 2> values;
 };
 ZfStruct(, (Points, FB), (values,, UDTVec));
-ZfStructRender(, Points, Wire, values);
+ZfRender(, Points, Wire, values);
 Zfb::AsStruct<"test.NestedPoints"> ZfbFmt(Points *);
 
 template <typename P>
@@ -948,7 +948,7 @@ using RefRow = Row<ZmRef<Obj>>;
     (child,, UDT), (absent,, UDT), (children,, UDTVec), \
     (value,, UDT), (values,, UDTVec), (body,, UDT), (ptrBody,, UDT), \
     (point,, UDT), (points,, UDT)); \
-  ZfStructRender(, T, Wire, child, absent, children, value, values, body, ptrBody, \
+  ZfRender(, T, Wire, child, absent, children, value, values, body, ptrBody, \
     point, points); \
   Zfb::AsTable<"test.NestedRow"> ZfbFmt(T *)
 NestedLoadRow(RawRow);

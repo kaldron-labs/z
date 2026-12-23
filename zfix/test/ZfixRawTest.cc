@@ -34,7 +34,7 @@ struct RoutingValue {
   ZuCSpan id;
 };
 ZfStruct(, (RoutingValue), (id, (FIX::ID<11>), String));
-ZfStructRenderWith(, RoutingValue, FIX, Zfix::MessageFields<RoutingValue>);
+ZfRenderWith(, RoutingValue, FIX, Zfix::MessageFields<RoutingValue>);
 ZfStructImpl(RoutingValue); ZfStructImpl(RoutingValue, FIX);
 using RoutingLogon = MT<RoutingValue, "A">;
 constexpr char Wire[] = "8=FIX.4.4\1" "9=12\1" "35=D\1" "11=abc\1" "10=171\1";

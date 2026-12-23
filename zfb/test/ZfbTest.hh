@@ -127,7 +127,7 @@ ZfStruct(, (Row, FB),
 Zfb::AsTable<"test.Row"> ZfbFmt(Row *);
 ZuStructReflect(Row, ZuFacet::Prefixed, ZuFacet::FB);
 ZuStructReflect(Stamp, ZuFacet::Prefixed, ZuFacet::FB);
-ZfStructRender(, Row, Wire,
+ZfRender(, Row, Wire,
   (seq, FB::ID<"sequence">), stamp, (bytes, FB::ID<"payload">));
 
 struct Batch {

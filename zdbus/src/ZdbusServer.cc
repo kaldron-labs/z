@@ -33,9 +33,9 @@ namespace NameReplyCode {
 ZfStruct(, NameArgs,
   (name, (Mutable),		String),
   (flags, (Mutable),		UInt32));
-ZfStructRender(, NameArgs, DBUS, name, flags);
+ZfRender(, NameArgs, DBUS, name, flags);
 ZfStruct(, NameReply, (code, (Mutable), UInt32));
-ZfStructRender(, NameReply, DBUS, code);
+ZfRender(, NameReply, DBUS, code);
 
 using NameHeaders = ZuTypeList<
   HeaderEntry<Header::Path, ZuStringT<"/org/freedesktop/DBus">>,

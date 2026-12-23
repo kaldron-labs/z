@@ -105,15 +105,15 @@ struct Empty { };
 ZuTypeList<> ZuFields_(Empty *, ZuFacet::DBUS *);
 struct TextBody { Text text; };
 ZfStruct(, TextBody, (text, (Ctor<0>, Mutable), String));
-ZfStructRender(, TextBody, DBUS, text);
+ZfRender(, TextBody, DBUS, text);
 struct ErrorBody { uint32_t code; Text text; };
 ZfStruct(, ErrorBody,
   (code,	(Ctor<0>, Mutable),	UInt32),
   (text,	(Ctor<1>, Mutable),	String));
-ZfStructRender(, ErrorBody, DBUS, code, text);
+ZfRender(, ErrorBody, DBUS, code, text);
 struct UIntBody { uint32_t value; };
 ZfStruct(, UIntBody, (value, (Ctor<0>, Mutable), UInt32));
-ZfStructRender(, UIntBody, DBUS, value);
+ZfRender(, UIntBody, DBUS, value);
 struct Inner { uint16_t small; uint32_t count; };
 using Values = ZtArray<uint32_t,
   ZtArrayHeapID<"ZdbusInterop.Values">>;
@@ -134,13 +134,13 @@ struct ComplexBody {
 ZfStruct(, Inner,
   (small,	(Ctor<0>, Mutable),	UInt16),
   (count,	(Ctor<1>, Mutable),	UInt32));
-ZfStructRender(, Inner, DBUS, small, count);
+ZfRender(, Inner, DBUS, small, count);
 ZfStruct(, ComplexBody,
   (inner,	(Ctor<0>, Mutable),	UDT),
   (values,	(Ctor<1>, Mutable),	UInt32Vec),
   (dict,	(Ctor<2>, Mutable),	UDT),
   (choice,	(Ctor<3>, Mutable),	UDT));
-ZfStructRender(, ComplexBody, DBUS, inner, values, dict, choice);
+ZfRender(, ComplexBody, DBUS, inner, values, dict, choice);
 
 static void initComplex(ComplexBody &body)
 {

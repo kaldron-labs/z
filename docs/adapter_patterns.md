@@ -64,7 +64,7 @@ boundaries and lifetimes follow those interfaces. [CSV](../zf/src/ZfCSV.hh) · [
 
 - Declare the canonical facet with `ZuStructFacet`. Use the adapter's named
   facet as the default on its public typed API. Let callers render a custom
-  facet with `ZfStructRender` or explicitly select `ZuFacet::Core`.
+  facet with `ZfRender` or explicitly select `ZuFacet::Core`.
   Preserve the caller's facet through nested conversions. Runtime clients
   can use the existing virtual-field metadata; the typed codec can dispatch
   from compile-time fields directly. [Metadata and examples](../zf/README.md#zfstruct-and-its-format-bindings)

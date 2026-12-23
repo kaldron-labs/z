@@ -50,7 +50,7 @@ ZfStruct(, Foo,
 
 using namespace ZfASN1::Encoding;
 
-ZfStructRender(, Foo, Bah,
+ZfRender(, Foo, Bah,
   (string, (ASN1::Fmt<3, tagU(), set_(0), tag(0)>)),
   bytesVec, t,
   (iv,     ASN1::Type<OID>));
@@ -83,7 +83,7 @@ ZfStruct(, TaggedFields,
   (second, (Mutable),	UDT),
   (plain, (Mutable),	UDT),
   (grouped, (Mutable),	UDT));
-ZfStructRender(, TaggedFields, ASN1,
+ZfRender(, TaggedFields, ASN1,
   (first, ASN1::Fmt<0>),
   (second, (ASN1::Fmt<1, tag(4)>)),
   (plain, (ASN1::Fmt<2, tagU()>)),

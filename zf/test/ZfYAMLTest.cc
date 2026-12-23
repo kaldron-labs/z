@@ -257,9 +257,9 @@ ZfStruct(, (YAMLTypes, YAML),
 struct YAMLFacet { int value = 0; };
 ZfStruct(, YAMLFacet,
   (value, (Ctor<0>),		Int32));
-ZfStructRender(, YAMLFacet, JSON,
+ZfRender(, YAMLFacet, JSON,
   (value, Name<"json-value">));
-ZfStructRender(, YAMLFacet, YAML,
+ZfRender(, YAMLFacet, YAML,
   (value, Name<"yaml-value">, YAML::DoubleQuoted));
 
 static const ZfYAML::AnyNode *field(

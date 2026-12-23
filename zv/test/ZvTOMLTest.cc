@@ -398,9 +398,9 @@ ZfStruct(, (TOMLFormats, TOML),
 struct TOMLFacet { unsigned value = 0; };
 ZfStruct(, TOMLFacet,
   (value, (Ctor<0>),		UInt32));
-ZfStructRender(, TOMLFacet, JSON,
+ZfRender(, TOMLFacet, JSON,
   (value, Name<"json-value">));
-ZfStructRender(, TOMLFacet, TOML,
+ZfRender(, TOMLFacet, TOML,
   (value, Name<"toml.value">, Hex, TOMLHex8));
 using TOMLFacetFields = ZuFields<TOMLFacet, ZuFacet::TOML>;
 using TOMLFacetField = ZuType<0, TOMLFacetFields>;

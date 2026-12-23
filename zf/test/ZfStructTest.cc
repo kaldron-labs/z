@@ -36,7 +36,7 @@ struct FieldBase { int value; };
 ZfStruct(, FieldBase, (value,, Int32));
 ZfStructImpl(FieldBase);
 ZuStructFacet(NoFields);
-ZfStructRender(, FieldBase, NoFields);
+ZfRender(, FieldBase, NoFields);
 ZfStructImpl(FieldBase, NoFields);
 ZuAssert((ZuFields<FieldBase, ZuFacet::NoFields>::N == 0));
 struct FieldDerived : public FieldBase { };
@@ -131,7 +131,7 @@ struct C : public A, public B { int bah; };
 ZfDerive(, (C, JSON), (A, B), (bah,, Int32));
 ZfStructImpl(C);
 ZfStructImpl(C, JSON);
-ZfStructRender(, C, Bar, bar);
+ZfRender(, C, Bar, bar);
 ZfStructImpl(C, Bar);
 
 ZuTypeList<ZfField(C, bah)> ZuFields_(C *, ZuFacet::Custom *);
@@ -165,13 +165,13 @@ ZfDerive(, Shadow, Source, (value,, Int32));
 ZfStructImpl(Shadow);
 
 using Prefix = ZuTypeList<ZfField(C, bar)>;
-ZfStructRenderWith(, C, Complete, (ZuTypeConcat<Prefix, ZuTypeList<ZfField(C, foo)>>));
+ZfRenderWith(, C, Complete, (ZuTypeConcat<Prefix, ZuTypeList<ZfField(C, foo)>>));
 ZfStructImpl(C, Complete);
-ZfStructRenderWith(, C, Subset, Prefix, (bah, Hidden));
+ZfRenderWith(, C, Subset, Prefix, (bah, Hidden));
 ZfStructImpl(C, Subset);
-ZfStructRenderWith(, C, Selected, ZuTypeList<>, bah, foo);
+ZfRenderWith(, C, Selected, ZuTypeList<>, bah, foo);
 ZfStructImpl(C, Selected);
-ZfStructRenderWith(, C, NoFields, ZuTypeList<>);
+ZfRenderWith(, C, NoFields, ZuTypeList<>);
 ZfStructImpl(C, NoFields);
 
 ZuAssert((ZuIsSame<ZuFieldIDs<Single>, ZuStringTL<"foo", "bar">>{}));
@@ -298,7 +298,7 @@ ZtEnumImplNS(Values);
 ZtEnumImplNS(Flags);
 
 ZuStructFacet(FieldFlags);
-ZfStructRender(, Attrs, FieldFlags,
+ZfRender(, Attrs, FieldFlags,
   (plain, Enum<Values::Map>, Name<"label">), (required, Hidden));
 ZfStructImpl(Attrs, FieldFlags);
 
@@ -315,7 +315,7 @@ struct Price : public ZmHeap<Price>, public ZmObject {
   explicit Price(int value_) : value{value_} { }
 };
 ZfStruct(, (Price, JSON), (value, (Ctor<0>, Mutable), Int32));
-ZfStructRender(, Price, Bah, (value, Name<"cents">));
+ZfRender(, Price, Bah, (value, Name<"cents">));
 
 struct OldPrice : public Price { };
 struct NewPrice : public Price {
@@ -334,7 +334,7 @@ struct Invoice {
 ZfStruct(, (Invoice, JSON),
   (bid,	(Ctor<0>, Mutable),			UDT),
   (ask,	(Ctor<1>, Optional<false>),		UDT));
-ZfStructRender(, Invoice, Bah, (bid, CBOR::Tag<60001>), ask);
+ZfRender(, Invoice, Bah, (bid, CBOR::Tag<60001>), ask);
 
 struct Quote {
   ZmRef<Price>	head;
@@ -437,7 +437,7 @@ ZfStruct(, (Foo, JSON),
   (nested,		(Ctor<13>),						UDT),
   (bytesVec,		(Ctor<14>),						BytesVec));
 
-ZfStructRender(, Foo, Bah,
+ZfRender(, Foo, Bah,
   string,
   (bytes,	Name<"bytes-BAH">, JSON::Raw),
   id,

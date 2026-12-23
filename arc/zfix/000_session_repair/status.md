@@ -279,7 +279,7 @@ Clang 21.1.8 debug, GNU C++2b, Linux x64:
 - Expanded sequencer Valgrind run reports zero errors and no definite, indirect
   or possible lost bytes. Framework caches remain reachable.
 
-Control emission exposed the documented zero-field ZfStructRender case failing
+Control emission exposed the documented zero-field ZfRender case failing
 when its variadic field list was empty. The macro now uses `__VA_OPT__` around
 both field maps. ZfStructTest covers the empty facet and explicit JSON AsObject
 output; 231 TAP results pass. This foundation correction enables Heartbeat and

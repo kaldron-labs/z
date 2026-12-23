@@ -870,7 +870,7 @@ ZfStruct(, (Payload, XML),
   (borrowed,	(Mutable),	String),
   (owned,	(Mutable),	String),
   (number,	,		UInt32));
-ZfStructRender(, Payload, XMLCustom,
+ZfRender(, Payload, XMLCustom,
   (borrowed,	Name<"bar">),
   (owned,	Name<"text">),
   (number,	Name<"baz">));

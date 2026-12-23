@@ -45,26 +45,26 @@ ZfStruct(, (Report), (avg, (FIX::ID<6>, Required), Decimal),
   (kind, (FIX::ID<150>, Required), String), (leaves, (FIX::ID<151>, Required), UInt32));
 // Session declarations are part of each actual message's ordinary field list.
 // Replace reuses Order as its first component, including those declarations.
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
-ZfStructRenderWith(, Cancel, FIX, Zfix::MessageFields<Cancel>);
-ZfStructRenderWith(, Report, FIX, Zfix::MessageFields<Report>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Cancel, FIX, Zfix::MessageFields<Cancel>);
+ZfRenderWith(, Report, FIX, Zfix::MessageFields<Report>);
 
 // Presence is an explicit application render choice. A zero group count remains
 // a value; optional text/data fields are absent when that shape is not selected.
-ZfStructRender(, SubParty, LoadScalar, id, type);
-ZfStructRender(, Party, LoadScalar, id, source, role, subs);
-ZfStructRender(, SubParty, LoadText, id, type);
-ZfStructRender(, Party, LoadText, id, source, role, subs);
-ZfStructRenderWith(, Order, LoadScalar, Zfix::SessionFields<Order>,
+ZfRender(, SubParty, LoadScalar, id, type);
+ZfRender(, Party, LoadScalar, id, source, role, subs);
+ZfRender(, SubParty, LoadText, id, type);
+ZfRender(, Party, LoadText, id, source, role, subs);
+ZfRenderWith(, Order, LoadScalar, Zfix::SessionFields<Order>,
   key, handling, symbol, side, time, qty, type, price, parties);
-ZfStructRenderWith(, Order, LoadText, Zfix::SessionFields<Order>,
+ZfRenderWith(, Order, LoadText, Zfix::SessionFields<Order>,
   key, handling, symbol, side, time, qty, type, price, parties, text);
-ZfStructRender(, Replace, LoadScalar, order, original);
-ZfStructRender(, Replace, LoadText, order, original);
-ZfStructRenderWith(, Report, LoadScalar, Zfix::SessionFields<Report>,
+ZfRender(, Replace, LoadScalar, order, original);
+ZfRender(, Replace, LoadText, order, original);
+ZfRenderWith(, Report, LoadScalar, Zfix::SessionFields<Report>,
   avg, key, cum, exec, lastPx, lastQty, order, qty,
   status, original, price, side, symbol, time, kind, leaves);
-ZfStructRenderWith(, Report, LoadText, Zfix::SessionFields<Report>,
+ZfRenderWith(, Report, LoadText, Zfix::SessionFields<Report>,
   avg, key, cum, exec, lastPx, lastQty, order, qty,
   status, original, price, side, symbol, text, time, kind, leaves);
 

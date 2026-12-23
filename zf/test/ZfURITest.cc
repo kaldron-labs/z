@@ -270,7 +270,7 @@ ZfStruct(, URIUpd,
   (pathReset, (Ctor<2>, Mutable, Reset, Deflt<3>),	Int32),
   (kept,     (Ctor<3>, Mutable, Deflt<4>),		Int32),
   (reset,    (Ctor<4>, Mutable, Reset, Deflt<5>),	Int32));
-ZfStructRender(, URIUpd, URI,
+ZfRender(, URIUpd, URI,
   required,
   (pathKept, URI::PathIndex<0>),
   (pathReset, URI::PathIndex<1>),
@@ -318,7 +318,7 @@ ZfStruct(, Foo,
   (nestedJSON,	(Ctor<14>),							UDT),
   (bytesVec,		(Ctor<15>),						BytesVec));
 
-ZfStructRender(, Foo, Bah,
+ZfRender(, Foo, Bah,
   (enum_,	URI::ID<"enum-BAH">),
   (int_,	URI::ID<"int-BAH">,	URI::Number<ZuFmt::Right<9>>),
   (float_,	URI::ID<"float-BAH">,	URI::Number<ZuFmt::FP<4>>),

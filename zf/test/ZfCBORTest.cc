@@ -58,7 +58,7 @@ struct DupInt {
 ZfStruct(, VecData,
   (values,	(Mutable),	Int32Vec));
 
-ZfStructRender(, VecData, CBOR, values);
+ZfRender(, VecData, CBOR, values);
 ZuStructReflect(VecData, ZuFacet::SmallCBOR, ZuFacet::CBOR);
 
 struct Item {
@@ -71,51 +71,51 @@ struct Parent {
 ZfStruct(, (Item, CBOR),
   (value, (Mutable),			Int32),
   (omitted, (Mutable, Deflt<0>),	Int32));
-ZfStructRender(, Item, SmallCBOR, value);
+ZfRender(, Item, SmallCBOR, value);
 ZfStruct(, (Parent, CBOR, SmallCBOR), (child, (Mutable), UDT));
 
 ZfStruct(, IntKey,
   (value,	(Ctor<0>, Mutable),	Int32));
 
-ZfStructRender(, IntKey, CBOR,
+ZfRender(, IntKey, CBOR,
   (value, (CBOR::ID<"4294967296">, CBOR::IntID)));
 
 ZfStruct(, MinKey,
   (value,	(Ctor<0>, Mutable),	Int32));
 
-ZfStructRender(, MinKey, CBOR,
+ZfRender(, MinKey, CBOR,
   (value, (CBOR::ID<"-18446744073709551616">, CBOR::IntID)));
 
 ZfStruct(, MixKey,
   (positive, (Mutable),	Int32),
   (negative, (Mutable),	Int32));
-ZfStructRender(, MixKey, CBOR,
+ZfRender(, MixKey, CBOR,
   (positive, (CBOR::ID<"1">, CBOR::IntID)),
   (negative, (CBOR::ID<"-1">, CBOR::IntID)));
 
 ZfStruct(, Text,
   (value,	(Mutable),	String));
 
-ZfStructRender(, Text, CBOR, value);
+ZfRender(, Text, CBOR, value);
 
 ZfStruct(, LongKey,
   (value,	(Ctor<0>, Mutable),	Int32),
   (alt,	(Ctor<1>, Mutable),		Int32));
 
-ZfStructRender(, LongKey, CBOR,
+ZfRender(, LongKey, CBOR,
   (value, (CBOR::ID<"abcdefghijklmnopqrstuvwxyz0123456789">)),
   (alt, (CBOR::ID<"z">)));
 
 ZfStruct(, DupKey,
   (first, (Mutable),	Int32),
   (second, (Mutable),	Int32));
-ZfStructRender(, DupKey, CBOR,
+ZfRender(, DupKey, CBOR,
   (first, (CBOR::ID<"x">)),
   (second, (CBOR::ID<"x">)));
 ZfStruct(, DupInt,
   (first, (Mutable),	Int32),
   (second, (Mutable),	Int32));
-ZfStructRender(, DupInt, CBOR,
+ZfRender(, DupInt, CBOR,
   (first, (CBOR::ID<"1">, CBOR::IntID)),
   (second, (CBOR::ID<"1">, CBOR::IntID)));
 
@@ -157,7 +157,7 @@ ZfStruct(, Object,
   (data,	(Mutable),	Bytes),
   (kty,		(Mutable),	Int32));
 
-ZfStructRender(, Object, CBOR,
+ZfRender(, Object, CBOR,
   (kty,	(CBOR::ID<"1">, CBOR::IntID)),
   data);
 

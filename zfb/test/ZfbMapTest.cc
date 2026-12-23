@@ -58,7 +58,7 @@ ZuDerive(Item, Item_);
 ZfStruct(, (Item, FB),
   (value, (Ctor<0>, Deflt<0>), Int32),
   (omitted,, Int32));
-ZfStructRender(, Item, MapWire, value);
+ZfRender(, Item, MapWire, value);
 Zfb::AsTable<"test.MapItem"> ZfbFmt(Item *);
 ZuDerive(Raw, (Hash_<int, Item *, "ZfbMapTest.Raw">));
 Zfb::AsMap<"test.RawMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(Raw *);

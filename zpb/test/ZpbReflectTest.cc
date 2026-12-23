@@ -75,7 +75,7 @@ struct ExportEnumMapRow { ExportEnumMap colors; };
 ZfStruct(, (ExportEnumMapRow, PB), (colors,, UDT));
 Zpb::AsMessage<"demo.ExportEnumMapRow"> Zpb_Fmt(ExportEnumMapRow *);
 ZuStructFacet(ExportFacet);
-ZfStructRender(, ExportRow, ExportFacet, (last, PB::ID<"renamed">));
+ZfRender(, ExportRow, ExportFacet, (last, PB::ID<"renamed">));
 struct ExportA { uint32_t value = 0; };
 ZfStruct(, (ExportA, PB), (value,, UInt32));
 Zpb::AsMessage<"demo.ExportA"> Zpb_Fmt(ExportA *);

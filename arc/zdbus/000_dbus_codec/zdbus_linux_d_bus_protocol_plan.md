@@ -297,7 +297,7 @@ struct Args {
 ZfStruct(, Args,
   (((name), (Mutable)), (String)),
   (((count), (Mutable)), (UInt32)));
-ZfStructRender(, Args, DBUS, name, count);
+ZfRender(, Args, DBUS, name, count);
 
 struct Invoke : ZdbusReqBuilder<Invoke, Call, CallHeaders> {
   using Body_DBUS_Facet = ZuFacet::DBUS;

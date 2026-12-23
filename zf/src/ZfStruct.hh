@@ -4197,7 +4197,7 @@ struct ZfFieldMatcher {
 
 // render fields to a facet (ZfStruct layer)
 // - optionally extends selected fields with additional properties
-// - ZfStructRender(API, Object, Facet[, (FieldID[, Property...])...])
+// - ZfRender(API, Object, Facet[, (FieldID[, Property...])...])
 template <typename Field, typename AddedProps = ZuTypeList<>>
 struct ZfFieldRender_ {
   template <typename Base>
@@ -4242,7 +4242,7 @@ struct ZfRenderPrefix_<O, ZuTypeList<Field...>> {
     ZfRenderPrefix_<O, ZuPP_Strip(Prefix)>::T \
     __VA_OPT__(, ZuTypeList<__VA_ARGS__>>)>
 
-#define ZfStructRender_(API, O, Facet, List, Prefix, ...) \
+#define ZfRender_(API, O, Facet, List, Prefix, ...) \
   __VA_OPT__(ZuPP_Eval(ZuPP_MapArg(ZfField_RenderDecl, (O, Facet), __VA_ARGS__))) \
   using ZfFields_##O##_##Facet = List(O, Prefix, \
     __VA_OPT__(ZuPP_Eval(ZuPP_MapArgComma(ZfField_RenderType, (O, Facet), __VA_ARGS__)))); \
@@ -4250,12 +4250,12 @@ struct ZfRenderPrefix_<O, ZuTypeList<Field...>> {
   ZfFields_##O##_##Facet ZuFields_(O *, ZuFacet::Facet *); \
   API ZfVFieldMatchFn ZfFieldMatcher_(O *, ZuFacet::Facet *)
 
-#define ZfStructRender(API, O, Facet, ...) \
-  ZfStructRender_(API, O, Facet, ZfRenderList_, (), __VA_ARGS__)
+#define ZfRender(API, O, Facet, ...) \
+  ZfRender_(API, O, Facet, ZfRenderList_, (), __VA_ARGS__)
 
 // Supply fields already bound to O, optionally followed by selected Core IDs.
-#define ZfStructRenderWith(API, O, Facet, Fields, ...) \
-  ZfStructRender_(API, O, Facet, ZfRenderWithList_, Fields, __VA_ARGS__)
+#define ZfRenderWith(API, O, Facet, Fields, ...) \
+  ZfRender_(API, O, Facet, ZfRenderWithList_, Fields, __VA_ARGS__)
 
 // structure implementation code (lives in `.cc`)
 // ZfStructImpl(Object[, Facet]); Facet defaults to Core

@@ -1592,7 +1592,7 @@ I’m using the Z discovery workflow to trace the existing Parquet and cuDF work
     
     The default facet is `ZuFacet::FB`; declare it with
     `ZfStruct(API, (Type, FB), ...)`. Render another facet with
-    `ZfStructRender` and pass it to the codec when a separate wire field list is
+    `ZfRender` and pass it to the codec when a separate wire field list is
     needed. `Zfb::AsStruct<"name">` describes inline structs; `Zfb::AsUnion` and
     `Zfb::Alt` describe union alternatives. `Zfb::AsEnum` names existing enum maps.
     

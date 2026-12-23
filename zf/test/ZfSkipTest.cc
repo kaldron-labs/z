@@ -42,11 +42,11 @@ ZfStructImpl(Extended);
 
 ZuStructFacet(Reordered);
 using Prefix = ZuTypeList<ZfField(Extended, old), ZfField(Extended, tail)>;
-ZfStructRenderWith(, Extended, Reordered, Prefix, text, value, extra);
+ZfRenderWith(, Extended, Reordered, Prefix, text, value, extra);
 ZfStructImpl(Extended, Reordered);
 
 ZuStructFacet(Skipped);
-ZfStructRender(, Extended, Skipped, old, text);
+ZfRender(, Extended, Skipped, old, text);
 ZfStructImpl(Extended, Skipped);
 
 struct Empty { };

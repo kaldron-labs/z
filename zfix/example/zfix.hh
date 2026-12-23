@@ -88,7 +88,7 @@ ZfStruct(, (Order),
   (type,	(FIX::ID<40>, Required, Enum<OrdType::FIX>),	Int8),
   (price,	(FIX::ID<44>, Required),			Decimal),
   (parties,	(FIX::ID<453>),					UDTVec));
-ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 
 ZfStruct(, (Execution),
   (order,	(FIX::ID<37>, Required),			UInt64),
@@ -107,12 +107,12 @@ ZfStruct(, (Execution),
   (lastPx,	(FIX::ID<31>),					Decimal),
   (time,	(FIX::ID<60>),					DateTime),
   (parties,	(FIX::ID<453>),					UDTVec));
-ZfStructRenderWith(, Execution, FIX, Zfix::MessageFields<Execution>);
+ZfRenderWith(, Execution, FIX, Zfix::MessageFields<Execution>);
 
 ZfStruct(, (Event),
   (symbol,	(FIX::ID<55>, Required),			String),
   (price,	(FIX::ID<44>, Required),			Decimal));
-ZfStructRenderWith(, Event, FIX, Zfix::MessageFields<Event>);
+ZfRenderWith(, Event, FIX, Zfix::MessageFields<Event>);
 
 using Ack = Zfix::MT<Execution, "8", ZuFacet::FIX, Zfix::Discrim<150, "0">>;
 using Fill = Zfix::MT<Execution, "8", ZuFacet::FIX, Zfix::Discrim<150, "F">>;

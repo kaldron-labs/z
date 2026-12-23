@@ -23,15 +23,15 @@ struct SigValue { ZuCSpan value; };
 struct UIntValue { uint32_t value; };
 
 ZfStruct(, PathValue, (value, (Mutable), String));
-ZfStructRender(, PathValue, DBUS,
+ZfRender(, PathValue, DBUS,
   (value, (DBUS::Type<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, TextValue, (value, (Mutable), String));
-ZfStructRender(, TextValue, DBUS, value);
+ZfRender(, TextValue, DBUS, value);
 ZfStruct(, SigValue, (value, (Mutable), String));
-ZfStructRender(, SigValue, DBUS,
+ZfRender(, SigValue, DBUS,
   (value, (DBUS::Type<ZfDBUS::Type::Signature>)));
 ZfStruct(, UIntValue, (value, (Mutable), UInt32));
-ZfStructRender(, UIntValue, DBUS, value);
+ZfRender(, UIntValue, DBUS, value);
 
 } // Zdbus_
 

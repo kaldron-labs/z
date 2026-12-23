@@ -251,11 +251,11 @@ closer examination of facet behavior before expanding the property system.
 **Assistant — research, correction, and verification**
 
 Inspected `ZuStructFacet`, `ZuFields<O, Facet>`, `ZuStructRender`,
-`ZfStructRender`, and the generated facet field subclasses. Confirmed that
+`ZfRender`, and the generated facet field subclasses. Confirmed that
 facets are already the isolation mechanism:
 
 - each facet selects a different `ZuFields<O, Facet>` list;
-- `ZfStructRender(O, Facet, ...)` derives facet-specific field types;
+- `ZfRender(O, Facet, ...)` derives facet-specific field types;
 - each derived field gets its own enriched `Props` list;
 - the property type vocabulary may therefore be shared without coupling the
   JSON and YAML configurations.

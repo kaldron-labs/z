@@ -20,7 +20,7 @@ namespace SchemaTest {
 
 struct Row { unsigned id; int value; };
 ZfStruct(, Row, (id, (Keys<0>), UInt32), (value,, Int32));
-ZfStructRender(, Row, FB, id, (value, FB::ID<"a">));
+ZfRender(, Row, FB, id, (value, FB::ID<"a">));
 Zfb::AsTable<"test.FacetRow"> ZfbFmt(Row *);
 
 struct CachedRow { int value; ZuBSpan payload; };

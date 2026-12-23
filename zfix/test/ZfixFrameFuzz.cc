@@ -59,7 +59,7 @@ ZfStruct(, (OutBody),
   (id, (FIX::ID<11>), Int32),
   (groups, (FIX::ID<7000>), UDTVec),
   (data, (FIX::ID<58>), String));
-ZfStructRenderWith(, OutBody, FIX, Zfix::MessageFields<OutBody>);
+ZfRenderWith(, OutBody, FIX, Zfix::MessageFields<OutBody>);
 ZfStructImpl(OutBody);
 ZfStructImpl(OutBody, FIX);
 using OutEntry = Zfix::MT<OutBody, "D">;

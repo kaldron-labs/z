@@ -41,7 +41,7 @@ ZfStruct(, (Signed),
   (id, (FIX::ID<11>, Required), String),
   (data, (FIX::ID<212>, FIX::Binary<213>, Required), Bytes),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
-ZfStructRenderWith(, Signed, FIX, Zfix::MessageFields<Signed>);
+ZfRenderWith(, Signed, FIX, Zfix::MessageFields<Signed>);
 ZfStructImpl(Signed, FIX);
 using Entry = MT<Signed, "D">;
 using SigField = ZfField(Signed, signature);
@@ -218,7 +218,7 @@ struct OptionalSigned {
 ZfStruct(, (OptionalSigned),
   (id, (FIX::ID<11>), String),
   (signature, ((FIX::Sig<6100, 6090>)), Bytes));
-ZfStructRenderWith(, OptionalSigned, FIX, Zfix::MessageFields<OptionalSigned>);
+ZfRenderWith(, OptionalSigned, FIX, Zfix::MessageFields<OptionalSigned>);
 ZfStructImpl(OptionalSigned, FIX);
 using OptEntry = MT<OptionalSigned, "X">;
 using OptSig = ZfField(OptionalSigned, signature);
@@ -502,7 +502,7 @@ struct ComponentSigned {
 };
 ZfStruct(, (ComponentSigned),
   (id, (FIX::ID<11>, Required), String), (part, (Required), UDT));
-ZfStructRenderWith(, ComponentSigned, FIX, Zfix::MessageFields<ComponentSigned>);
+ZfRenderWith(, ComponentSigned, FIX, Zfix::MessageFields<ComponentSigned>);
 ZfStructImpl(ComponentSigned, FIX);
 using ComponentEntry = MT<ComponentSigned, "Y">;
 static void componentSignature()
@@ -552,7 +552,7 @@ ZfStruct(, (OptionalPartSigned),
   (id, (FIX::ID<11>, Required), String),
   (part, , UDT),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-ZfStructRenderWith(, OptionalPartSigned, FIX, Zfix::MessageFields<OptionalPartSigned>);
+ZfRenderWith(, OptionalPartSigned, FIX, Zfix::MessageFields<OptionalPartSigned>);
 ZfStructImpl(OptionalPartSigned, FIX);
 using OptionalPartEntry = MT<OptionalPartSigned, "D">;
 struct PartialPartSign : NoSign {
@@ -619,7 +619,7 @@ struct CtorSigned {
 ZfStruct(, (CtorSigned),
   (id, (FIX::ID<21>, Ctor<0>, Required), String),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-ZfStructRenderWith(, CtorSigned, FIX, Zfix::MessageFields<CtorSigned>);
+ZfRenderWith(, CtorSigned, FIX, Zfix::MessageFields<CtorSigned>);
 ZfStructImpl(CtorSigned, FIX);
 using CtorSignEntry = MT<CtorSigned, "X">;
 static void constructorValidation()
@@ -673,7 +673,7 @@ struct GroupedSigned {
 ZfStruct(, (GroupedSigned),
   (rows, (FIX::ID<453>, Required), UDTVec),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
-ZfStructRenderWith(, GroupedSigned, FIX, Zfix::MessageFields<GroupedSigned>);
+ZfRenderWith(, GroupedSigned, FIX, Zfix::MessageFields<GroupedSigned>);
 ZfStructImpl(GroupedSigned, FIX);
 using GroupedEntry = MT<GroupedSigned, "G">;
 static void configuredGroups()

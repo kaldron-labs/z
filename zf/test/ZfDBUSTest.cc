@@ -149,24 +149,24 @@ ZfStruct(, Body,
   (flag,	(Mutable),	Bool),
   (bytes,	(Mutable),	Bytes));
 
-ZfStructRender(, Body, DBUS, text, value, flag, bytes);
+ZfRender(, Body, DBUS, text, value, flag, bytes);
 
 ZfStruct(, Inner, (value, (Mutable), UInt16));
-ZfStructRender(, Inner, DBUS, value);
+ZfRender(, Inner, DBUS, value);
 ZfStruct(, Outer,
   (tag, (Mutable),		UInt8),
   (inner, (Mutable),		UDT));
-ZfStructRender(, Outer, DBUS, tag, inner);
+ZfRender(, Outer, DBUS, tag, inner);
 ZfStruct(, Array, (values, (Mutable), UInt32Vec));
-ZfStructRender(, Array, DBUS, values);
+ZfRender(, Array, DBUS, values);
 ZfStruct(, Paths, (paths, (Mutable), StringVec));
-ZfStructRender(, Paths, DBUS,
+ZfRender(, Paths, DBUS,
   (paths, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, Names,
   (path, (Mutable),		String),
   (signature, (Mutable),	String),
   (code, (Mutable),		Int8));
-ZfStructRender(, Names, DBUS,
+ZfRender(, Names, DBUS,
   (path, (DBUS::Type<ZfDBUS::Type::ObjectPath>)),
   (signature, (DBUS::Type<ZfDBUS::Type::Signature>)),
   code);
@@ -180,48 +180,48 @@ ZfStruct(, Scalar,
   (i64, (Mutable),		Int64),
   (u64, (Mutable),		UInt64),
   (floating, (Mutable),		Float));
-ZfStructRender(, Scalar, DBUS,
+ZfRender(, Scalar, DBUS,
   boolean, u8, i16, u16, i32, u32, i64, u64, floating);
 ZfStruct(, Borrowed,
   (text, (Mutable),		CString),
   (bytes, (Mutable),		Bytes));
-ZfStructRender(, Borrowed, DBUS, text, bytes);
+ZfRender(, Borrowed, DBUS, text, bytes);
 ZfStruct(, SpanText, (text, (Mutable), String));
-ZfStructRender(, SpanText, DBUS, text);
+ZfRender(, SpanText, DBUS, text);
 ZfStruct(, SpanVec, (values, (Mutable), UInt32Vec));
-ZfStructRender(, SpanVec, DBUS, values);
+ZfRender(, SpanVec, DBUS, values);
 ZfStruct(, BoolOnly, (value, (Mutable), Bool));
-ZfStructRender(, BoolOnly, DBUS, value);
+ZfRender(, BoolOnly, DBUS, value);
 ZfStruct(, TextOnly, (value, (Mutable), String));
-ZfStructRender(, TextOnly, DBUS, value);
+ZfRender(, TextOnly, DBUS, value);
 ZfStruct(, Access,
   ((readOnly, Rd), (Mutable),	UInt32),
   ((value, Fn), (Mutable),	UInt32));
-ZfStructRender(, Access, DBUS, readOnly, value);
+ZfRender(, Access, DBUS, readOnly, value);
 ZfStruct(, Cont,
   (array, (Mutable),		UDT),
   (dict, (Mutable),		UDT),
   (variant, (Mutable),		UDT));
-ZfStructRender(, Cont, DBUS, array, dict, variant);
+ZfRender(, Cont, DBUS, array, dict, variant);
 ZfStruct(, MapBody,
   (dict, (Mutable),	UDT),
   (tail, (Mutable),	UInt32));
-ZfStructRender(, MapBody, DBUS, dict, tail);
+ZfRender(, MapBody, DBUS, dict, tail);
 ZuTypeList<> ZuFields_(Empty *, ZuFacet::DBUS *);
 ZfStruct(, Made,
   (first, (Ctor<1>),		UInt16),
   (second, (Ctor<0>),		UInt32));
-ZfStructRender(, Made, DBUS, first, second);
+ZfRender(, Made, DBUS, first, second);
 ZfStruct(, Nested,
   (inner, (Ctor<0>),		UDT));
-ZfStructRender(, Nested, DBUS, inner);
+ZfRender(, Nested, DBUS, inner);
 ZfStruct(, Alt,
   (text, (Mutable),		String),
   (value, (Mutable),		UInt32));
-ZfStructRender(, Alt, JSON, text, value);
-ZfStructRender(, Alt, CBOR, text, value);
-ZfStructRender(, Alt, DBUS, text, value);
-ZfStructRender(, Alt, CustomDBUS, value, text);
+ZfRender(, Alt, JSON, text, value);
+ZfRender(, Alt, CBOR, text, value);
+ZfRender(, Alt, DBUS, text, value);
+ZfRender(, Alt, CustomDBUS, value, text);
 ZfStruct(, (AltParent, CustomDBUS), (child, (Mutable), UDT));
 
 static void scalar()

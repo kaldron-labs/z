@@ -91,9 +91,9 @@ struct DataConfig : DefltConfig {
 ZfixConfig(TextFIX, TextConfig);
 ZfixConfig(NumFIX, NumConfig);
 ZfixConfig(DataFIX, DataConfig);
-ZfStructRender(, TextMsg, TextFIX, value);
-ZfStructRender(, NumMsg, NumFIX, value);
-ZfStructRender(, DataMsg, DataFIX, data);
+ZfRender(, TextMsg, TextFIX, value);
+ZfRender(, NumMsg, NumFIX, value);
+ZfRender(, DataMsg, DataFIX, data);
 ZfStructImpl(TextMsg, TextFIX);
 ZfStructImpl(NumMsg, NumFIX);
 ZfStructImpl(DataMsg, DataFIX);
@@ -105,9 +105,9 @@ struct Envelope {
 ZfStruct(, (Envelope, FIX),
   (marker, (FIX::ID<1000>),		Int32),
   (choice, ,				UDT));
-ZfStructRender(, Envelope, TextFIX, marker, choice);
-ZfStructRender(, Envelope, NumFIX, marker, choice);
-ZfStructRender(, Envelope, DataFIX, marker, choice);
+ZfRender(, Envelope, TextFIX, marker, choice);
+ZfRender(, Envelope, NumFIX, marker, choice);
+ZfRender(, Envelope, DataFIX, marker, choice);
 ZfStructImpl(Envelope);
 ZfStructImpl(Envelope, FIX);
 ZfStructImpl(Envelope, TextFIX);
@@ -257,8 +257,8 @@ struct BinaryBytesConfig : DefltConfig {
 };
 ZfixConfig(BinaryTextFIX, BinaryTextConfig);
 ZfixConfig(BinaryBytesFIX, BinaryBytesConfig);
-ZfStructRender(, BinaryTextAlt, BinaryTextFIX, data);
-ZfStructRender(, BinaryBytesAlt, BinaryBytesFIX, data);
+ZfRender(, BinaryTextAlt, BinaryTextFIX, data);
+ZfRender(, BinaryBytesAlt, BinaryBytesFIX, data);
 struct BinaryEnvelope {
   int marker = 0;
   BinaryChoice choice;
@@ -268,8 +268,8 @@ ZfStruct(, (BinaryEnvelope, FIX),
   (marker, (FIX::ID<1000>), Int32),
   (choice, , UDT),
   (after, (FIX::ID<5000>), Int32));
-ZfStructRender(, BinaryEnvelope, BinaryTextFIX, marker, choice, after);
-ZfStructRender(, BinaryEnvelope, BinaryBytesFIX, marker, choice, after);
+ZfRender(, BinaryEnvelope, BinaryTextFIX, marker, choice, after);
+ZfRender(, BinaryEnvelope, BinaryBytesFIX, marker, choice, after);
 static void binarySelection()
 {
   ZuTestScope(binarySelection);
