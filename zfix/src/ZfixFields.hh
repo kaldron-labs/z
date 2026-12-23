@@ -89,6 +89,8 @@ using SessionFieldsT = ZuTypeList<SessionField<O, Tags>...>;
 template <typename O>
 using SessionFields = SessionFieldsT<O, 49, 56, 50, 57, 142, 143, 1128,
   34, 347, 43, 52, 122>;
+template <typename O>
+using MessageFields = ZuTypeConcat<SessionFields<O>, ZuFields<O, ZuFacet::Core>>;
 
 template <typename F, bool = ZuFieldProp::HasValue<
   ZuFieldProp::FIX::Props<typename F::Props>, ZuFieldProp::FIX::ID>{}>

@@ -71,20 +71,14 @@ template <typename ...Ts>
 using ZuTypeRev = ZuTypeRev_<Ts...>::T;
 
 // index -> type
-template <unsigned, typename ...> struct ZuType__;
-template <unsigned I, typename T0, typename ...Ts>
-struct ZuType__<I, T0, Ts...> {
-  using T = ZuType__<I - 1, Ts...>::T;
-};
-template <typename T0, typename ...Ts>
-struct ZuType__<0, T0, Ts...> {
-  using T = T0;
-};
-template <unsigned, typename ...> struct ZuType_;
 template <unsigned I, typename ...Ts>
-struct ZuType_ : public ZuType__<I, Ts...> { };
+struct ZuType_ {
+  using T = __type_pack_element<I, Ts...>;
+};
 template <unsigned I, typename ...Ts>
-struct ZuType_<I, ZuTypeList<Ts...>> : public ZuType__<I, Ts...> { };
+struct ZuType_<I, ZuTypeList<Ts...>> {
+  using T = __type_pack_element<I, Ts...>;
+};
 template <unsigned I, typename ...Ts>
 using ZuType = ZuType_<I, Ts...>::T;
 

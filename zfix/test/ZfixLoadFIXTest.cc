@@ -10,12 +10,36 @@
 #include "../util/zfix_load_frame.hh"
 using namespace ZuTestUtil;
 using namespace ZfixLoad;
+
+static void facets()
+{
+  ZuTestScope(facets);
+  using Full = ZuFields<Order, ZuFacet::FIX>;
+  using Scalar = ZuFields<Order, ZuFacet::LoadScalar>;
+  using WithText = ZuFields<Order, ZuFacet::LoadText>;
+  ZuAssert((ZuIsSame<ZuTypeHead<12, Full>, Zfix::SessionFields<Order>>{}));
+  ZuAssert((ZuIsSame<ZuFieldIDs<WithText>, ZuFieldIDs<Full>>{}));
+  ZuAssert((ZuIsSame<ZuFieldIDs<Scalar>, ZuTypeHead<21, ZuFieldIDs<Full>>>{}));
+  auto full = ZfVFieldMatcher<Order, ZuFacet::FIX>();
+  auto scalar = ZfVFieldMatcher<Order, ZuFacet::LoadScalar>();
+  auto text = ZfVFieldMatcher<Order, ZuFacet::LoadText>();
+  ZuCheck(full("key") == 12 && scalar("key") == 12 && text("key") == 12);
+  ZuCheck(full("text") == 21 && scalar("text") < 0 && text("text") == 21);
+
+  using Filtered = ZuFields<Report, NoOrig<ZuFacet::LoadText>>;
+  ZuAssert((!ZuTypeIn<ZuStringT<"original">, ZuFieldIDs<Filtered>>{}));
+  ZuAssert((ZuIsSame<ZuType<24, ZuFieldIDs<Filtered>>, ZuStringT<"text">>{}));
+  auto report = ZfVFieldMatcher<Report, ZuFacet::LoadText>();
+  ZuCheck(report("original") == 21 && report("text") == 25 && report("leaves") == 28);
+}
+
 static void order(unsigned parties, unsigned subs, unsigned text) {
   ZuTestScope(order);
   Model model{{parties, subs, text}, 42}; const auto &o = model.next(1001,
     ZuDateTime{Zm::now()});
   auto wire = frame<NewOrder>(o); auto parsed = Zfix::Fmt::frame(wire);
   ZuCheck(parsed.state == Zfix::Fmt::FrameState::Complete);
+  ZuCheck((parsed.content.find("\1" "58=") >= 0) == bool(text));
   Zfix::RxMsg input; input = parsed;
   ZuCheck(!Zfix::catalogSession<Dictionary>(input));
   unsigned calls = 0;
@@ -41,6 +65,9 @@ static void reports() {
   auto ack = report(o, 17, "0"), fill = report(o, 18, "F");
   auto a = frame<Ack>(ack), f = frame<Fill>(fill);
   Zfix::Fmt::MessageHandler<Report> ad{Zfix::Fmt::frame(a)}, fd{Zfix::Fmt::frame(f)};
+  auto body = Zfix::Fmt::frame(a).content;
+  ZuCheck(body.find("\1" "41=") < 0);
+  ZuCheck(body.find("\1" "55=ZFIX\1" "58=abcdefghijklmnopqrst\1" "60=") >= 0);
   auto av = ad.ctor(), fv = fd.ctor();
   ZuCheck(ad.valid() && fd.valid() && matches(av, o) && matches(fv, o));
   ZuCheck(av.exec == 17 && fv.exec == 18);
@@ -122,6 +149,7 @@ static void absentOriginal() {
 }
 int main(int argc, char **argv) {
   parse(argc, argv); ZuTestMain();
+  ZuTestCall(facets);
   ZuTestCall(order, 0, 0, 0);
   ZuTestCall(order, 2, 0, 24);
   ZuTestCall(order, 0, 0, 0);

@@ -29,8 +29,8 @@ static void exchange()
     fresh.icon == "\xe2\x98\xba" && fresh.nulled.length() == 3 &&
     !memcmp(fresh.nulled.data(), "a\0b", 3) &&
     ZuFP<float>::inf(fresh.ceiling) && fresh.floor == -ZuFP<double>::inf());
-  auto rawDefault = legacy::ZfField_Row_raw::deflt();
-  ZuCheck(legacy::ZfField_Row_label::deflt() == "a\n\"b" &&
+  auto rawDefault = legacy::ZfField(Row, raw)::deflt();
+  ZuCheck(legacy::ZfField(Row, label)::deflt() == "a\n\"b" &&
     rawDefault.length() == 2 && rawDefault[0] == 1 &&
     rawDefault[1] == 255);
   Output freshOutput;

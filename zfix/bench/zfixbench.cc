@@ -86,8 +86,7 @@ ZfStruct(, (Order),
   (quantity, (FIX::ID<38>, Required), UInt32),
   (ordType, (FIX::ID<40>, Required), UInt32),
   (price, (FIX::ID<44>, Required), String));
-using OrderFields = ZuTypeConcat<Zfix::SessionFields<Order>, ZfFields_Order>;
-OrderFields ZuFields_(Order *, ZuFacet::FIX *);
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 
 struct Execution : Business {
@@ -112,8 +111,7 @@ ZfStruct(, (Execution),
   (leavesQty, (FIX::ID<151>, Required), UInt32),
   (cumQty, (FIX::ID<14>, Required), UInt32),
   (avgPx, (FIX::ID<6>, Required), String));
-using ExecutionFields = ZuTypeConcat<Zfix::SessionFields<Execution>, ZfFields_Execution>;
-ExecutionFields ZuFields_(Execution *, ZuFacet::FIX *);
+ZfStructRenderWith(, Execution, FIX, Zfix::MessageFields<Execution>);
 ZfStructImpl(Execution); ZfStructImpl(Execution, FIX);
 
 struct EntryType { unsigned type = 0; };
@@ -142,9 +140,7 @@ ZfStruct(, (MarketRequest),
   (depth, (FIX::ID<264>, Required), UInt32),
   (types, (FIX::ID<267>, Required), UDTVec),
   (symbols, (FIX::ID<146>, Required), UDTVec));
-using MarketRequestFields = ZuTypeConcat<Zfix::SessionFields<MarketRequest>,
-  ZfFields_MarketRequest>;
-MarketRequestFields ZuFields_(MarketRequest *, ZuFacet::FIX *);
+ZfStructRenderWith(, MarketRequest, FIX, Zfix::MessageFields<MarketRequest>);
 ZfStructImpl(MarketRequest); ZfStructImpl(MarketRequest, FIX);
 
 struct SnapshotEntry {
@@ -168,8 +164,7 @@ ZfStruct(, (Snapshot),
   (mdReqID, (FIX::ID<262>, Required), String),
   (symbol, (FIX::ID<55>, Required), String),
   (entries, (FIX::ID<268>, Required), UDTVec));
-using SnapshotFields = ZuTypeConcat<Zfix::SessionFields<Snapshot>, ZfFields_Snapshot>;
-SnapshotFields ZuFields_(Snapshot *, ZuFacet::FIX *);
+ZfStructRenderWith(, Snapshot, FIX, Zfix::MessageFields<Snapshot>);
 ZfStructImpl(Snapshot); ZfStructImpl(Snapshot, FIX);
 
 struct UpdateEntry {
@@ -196,8 +191,7 @@ struct Update : Business {
 ZfStruct(, (Update),
   (mdReqID, (FIX::ID<262>, Required), String),
   (entries, (FIX::ID<268>, Required), UDTVec));
-using UpdateFields = ZuTypeConcat<Zfix::SessionFields<Update>, ZfFields_Update>;
-UpdateFields ZuFields_(Update *, ZuFacet::FIX *);
+ZfStructRenderWith(, Update, FIX, Zfix::MessageFields<Update>);
 ZfStructImpl(Update); ZfStructImpl(Update, FIX);
 
 using OrderReq = Zfix::MT<Order, "D">;

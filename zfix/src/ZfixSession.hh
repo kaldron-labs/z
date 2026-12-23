@@ -31,16 +31,6 @@ ZuStructFacet(FIXRejectRefTag);
 ZuStructFacet(FIXRejectRefText);
 ZuStructFacet(FIXRejectRefAll);
 
-// Administrative render facets reuse the ordinary declarations on their actual
-// message type. This is the normal ZfStructRender machinery plus that same
-// explicitly selected field typelist, never another runtime representation.
-#define ZfixSessionRender(API, O, Facet, ...) \
-  __VA_OPT__(ZuPP_Eval(ZuPP_MapArg(ZfField_RenderDecl, (O, Facet), __VA_ARGS__))) \
-  using ZfFields_##O##_##Facet = ZuTypeConcat<Zfix::SessionFields<O>, ZuTypeList< \
-    __VA_OPT__(ZuPP_Eval(ZuPP_MapArgComma(ZfField_RenderType, (O, Facet), __VA_ARGS__)))>>; \
-  ZfFields_##O##_##Facet ZuFields_(O *, ZuFacet::Facet *); \
-  API ZfVFieldMatchFn ZfFieldMatcher_(O *, ZuFacet::Facet *)
-
 namespace Zfix::Session {
 
 struct Logon : ZmHeap<Logon> {
@@ -66,17 +56,15 @@ ZfStruct(ZfixAPI, (Logon),
   (defaultAppVerID, (FIX::ID<1137>),		String),
   (rawAuth, (FIX::ID<95>, FIX::Binary<96>, FIX::Opt), Bytes),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using LogonFIXFields = ZuTypeConcat<SessionFields<Logon>, ZfFields_Logon>;
-LogonFIXFields ZuFields_(Logon *, ZuFacet::FIX *);
-ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(Logon *, ZuFacet::FIX *);
+ZfStructRenderWith(ZfixAPI, Logon, FIX, Zfix::MessageFields<Logon>);
 
-ZfixSessionRender(ZfixAPI, Logon, FIXLogon,
+ZfStructRenderWith(ZfixAPI, Logon, FIXLogon, Zfix::SessionFields<Logon>,
   encryptMethod, heartBtInt, resetSeqNum, maxMessageSize, rawAuth, signature);
-ZfixSessionRender(ZfixAPI, Logon, FIXLogonSync,
+ZfStructRenderWith(ZfixAPI, Logon, FIXLogonSync, Zfix::SessionFields<Logon>,
   encryptMethod, heartBtInt, resetSeqNum, maxMessageSize, nextExpected, rawAuth, signature);
-ZfixSessionRender(ZfixAPI, Logon, FIXLogonApp,
+ZfStructRenderWith(ZfixAPI, Logon, FIXLogonApp, Zfix::SessionFields<Logon>,
   encryptMethod, heartBtInt, resetSeqNum, maxMessageSize, defaultAppVerID, rawAuth, signature);
-ZfixSessionRender(ZfixAPI, Logon, FIXLogonSyncApp,
+ZfStructRenderWith(ZfixAPI, Logon, FIXLogonSyncApp, Zfix::SessionFields<Logon>,
   encryptMethod, heartBtInt, resetSeqNum, maxMessageSize, nextExpected,
   defaultAppVerID, rawAuth, signature);
 
@@ -91,11 +79,10 @@ friend inline ZuStringT<"Zfix.HeartBt"> ZmHeapID(HeartBt *);
 ZfStruct(ZfixAPI, (HeartBt),
   (testReqID, (FIX::ID<112>),		String),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using HeartBtFIXFields = ZuTypeConcat<SessionFields<HeartBt>, ZfFields_HeartBt>;
-HeartBtFIXFields ZuFields_(HeartBt *, ZuFacet::FIX *);
-ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(HeartBt *, ZuFacet::FIX *);
+ZfStructRenderWith(ZfixAPI, HeartBt, FIX, Zfix::MessageFields<HeartBt>);
 
-ZfixSessionRender(ZfixAPI, HeartBt, FIXEmpty, signature);
+ZfStructRenderWith(ZfixAPI, HeartBt, FIXEmpty, Zfix::SessionFields<HeartBt>,
+  signature);
 
 struct TestReq : ZmHeap<TestReq> {
   ZuBSpan		signature;
@@ -108,9 +95,7 @@ friend inline ZuStringT<"Zfix.TestReq"> ZmHeapID(TestReq *);
 ZfStruct(ZfixAPI, (TestReq),
   (testReqID, (FIX::ID<112>, Required),	String),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using TestReqFIXFields = ZuTypeConcat<SessionFields<TestReq>, ZfFields_TestReq>;
-TestReqFIXFields ZuFields_(TestReq *, ZuFacet::FIX *);
-ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(TestReq *, ZuFacet::FIX *);
+ZfStructRenderWith(ZfixAPI, TestReq, FIX, Zfix::MessageFields<TestReq>);
 
 
 struct ResendReq : ZmHeap<ResendReq> {
@@ -126,9 +111,7 @@ ZfStruct(ZfixAPI, (ResendReq),
   (beginSeqNo, (FIX::ID<7>, Required), UInt64),
   (endSeqNo, (FIX::ID<16>, Required),	UInt64),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using ResendReqFIXFields = ZuTypeConcat<SessionFields<ResendReq>, ZfFields_ResendReq>;
-ResendReqFIXFields ZuFields_(ResendReq *, ZuFacet::FIX *);
-ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(ResendReq *, ZuFacet::FIX *);
+ZfStructRenderWith(ZfixAPI, ResendReq, FIX, Zfix::MessageFields<ResendReq>);
 
 
 struct Reject : ZmHeap<Reject> {
@@ -148,17 +131,22 @@ ZfStruct(ZfixAPI, (Reject),
   (reason, (FIX::ID<373>, Deflt<-1>), Int32),
   (text, (FIX::ID<58>),			String),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using RejectFIXFields = ZuTypeConcat<SessionFields<Reject>, ZfFields_Reject>;
-RejectFIXFields ZuFields_(Reject *, ZuFacet::FIX *);
-ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(Reject *, ZuFacet::FIX *);
+ZfStructRenderWith(ZfixAPI, Reject, FIX, Zfix::MessageFields<Reject>);
 
-ZfixSessionRender(ZfixAPI, Reject, FIXRejectBase, refSeqNo, reason, signature);
-ZfixSessionRender(ZfixAPI, Reject, FIXRejectTag, refSeqNo, refTagID, reason, signature);
-ZfixSessionRender(ZfixAPI, Reject, FIXRejectText, refSeqNo, reason, text, signature);
-ZfixSessionRender(ZfixAPI, Reject, FIXRejectRef, refSeqNo, signature);
-ZfixSessionRender(ZfixAPI, Reject, FIXRejectRefTag, refSeqNo, refTagID, signature);
-ZfixSessionRender(ZfixAPI, Reject, FIXRejectRefText, refSeqNo, text, signature);
-ZfixSessionRender(ZfixAPI, Reject, FIXRejectRefAll, refSeqNo, refTagID, text, signature);
+ZfStructRenderWith(ZfixAPI, Reject, FIXRejectBase, Zfix::SessionFields<Reject>,
+  refSeqNo, reason, signature);
+ZfStructRenderWith(ZfixAPI, Reject, FIXRejectTag, Zfix::SessionFields<Reject>,
+  refSeqNo, refTagID, reason, signature);
+ZfStructRenderWith(ZfixAPI, Reject, FIXRejectText, Zfix::SessionFields<Reject>,
+  refSeqNo, reason, text, signature);
+ZfStructRenderWith(ZfixAPI, Reject, FIXRejectRef, Zfix::SessionFields<Reject>,
+  refSeqNo, signature);
+ZfStructRenderWith(ZfixAPI, Reject, FIXRejectRefTag, Zfix::SessionFields<Reject>,
+  refSeqNo, refTagID, signature);
+ZfStructRenderWith(ZfixAPI, Reject, FIXRejectRefText, Zfix::SessionFields<Reject>,
+  refSeqNo, text, signature);
+ZfStructRenderWith(ZfixAPI, Reject, FIXRejectRefAll, Zfix::SessionFields<Reject>,
+  refSeqNo, refTagID, text, signature);
 
 struct SeqReset : ZmHeap<SeqReset> {
   ZuBSpan		signature;
@@ -173,9 +161,7 @@ ZfStruct(ZfixAPI, (SeqReset),
   (newSeqNo, (FIX::ID<36>, Required), UInt64),
   (gapFill, (FIX::ID<123>, Deflt<false>),	Bool),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using SeqResetFIXFields = ZuTypeConcat<SessionFields<SeqReset>, ZfFields_SeqReset>;
-SeqResetFIXFields ZuFields_(SeqReset *, ZuFacet::FIX *);
-ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(SeqReset *, ZuFacet::FIX *);
+ZfStructRenderWith(ZfixAPI, SeqReset, FIX, Zfix::MessageFields<SeqReset>);
 
 
 struct Logout : ZmHeap<Logout> {
@@ -189,13 +175,10 @@ friend inline ZuStringT<"Zfix.Logout"> ZmHeapID(Logout *);
 ZfStruct(ZfixAPI, (Logout),
   (text, (FIX::ID<58>),			String),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using LogoutFIXFields = ZuTypeConcat<SessionFields<Logout>, ZfFields_Logout>;
-LogoutFIXFields ZuFields_(Logout *, ZuFacet::FIX *);
-ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(Logout *, ZuFacet::FIX *);
+ZfStructRenderWith(ZfixAPI, Logout, FIX, Zfix::MessageFields<Logout>);
 
-ZfixSessionRender(ZfixAPI, Logout, FIXEmpty, signature);
-
-#undef ZfixSessionRender
+ZfStructRenderWith(ZfixAPI, Logout, FIXEmpty, Zfix::SessionFields<Logout>,
+  signature);
 
 using Msg = ZuUnion<void, Logon, HeartBt, TestReq, ResendReq,
   Reject, SeqReset, Logout>;

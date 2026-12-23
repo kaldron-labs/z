@@ -31,8 +31,7 @@ struct Order {
 };
 
 ZfStruct(, (Order), (id, (FIX::ID<11>), String));
-using OrderFIXFields = ZuTypeConcat<SessionFields<Order>, ZfFields_Order>;
-OrderFIXFields ZuFields_(Order *, ZuFacet::FIX *);
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 using Entry = MT<Order, "D">;
 constexpr char Wire[] = "8=FIX.4.4\1" "9=12\1" "35=D\1" "11=abc\1" "10=171\1";

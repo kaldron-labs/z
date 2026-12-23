@@ -12,6 +12,7 @@
 #include <zof/ZfCLI.hh>
 #include <zof/ZfCSV.hh>
 #include <zof/ZfDBUS.hh>
+#include <zof/ZfDerive.hh>
 #include <zof/ZfJSON.hh>
 #include <zof/ZfTOML.hh>
 #include <zof/ZfURI.hh>
@@ -34,6 +35,19 @@ ZfStruct(, (Row, JSON, CSV, CBOR, ASN1, DBUS, URI, CLI, Cf, TOML, YAML),
   (tail,			(Ctor<1>, Mutable, Keys<1>, CLI::Long<"tail">),	Int32));
 
 ZfStructImpl(Row);
+
+struct Extended : public Row { int extra; };
+ZfDerive(, Extended, Row, (extra,, Int32));
+ZfStructImpl(Extended);
+
+ZuStructFacet(Reordered);
+using Prefix = ZuTypeList<ZfField(Extended, old), ZfField(Extended, tail)>;
+ZfStructRenderWith(, Extended, Reordered, Prefix, text, value, extra);
+ZfStructImpl(Extended, Reordered);
+
+ZuStructFacet(Skipped);
+ZfStructRender(, Extended, Skipped, old, text);
+ZfStructImpl(Extended, Skipped);
 
 struct Empty { };
 ZfStruct(, (Empty, JSON), ((old, Skip, int), (Mutable), Int32));
@@ -131,6 +145,43 @@ static void metadata()
   ZuCheck(out == "{value: 11, tail: 12}");
 }
 
+static void inherited()
+{
+  ZuTestScope(inherited);
+  using Fields = ZuFields<Extended>;
+  using Legacy = ZfField(Extended, old);
+  ZuAssert((ZuIsSame<Legacy, ZuType<0, Fields>>{}));
+  ZuAssert((ZuIsSame<ZfField(Extended, text), ZuType<2, Fields>>{}));
+  ZuAssert((ZuIsSame<Legacy::O, Extended>{}));
+  ZuAssert(Legacy::deflt() == 7);
+  ZuAssert(!HasGet<Legacy>{});
+  ZuAssert(!HasGet<ZfField(Extended, text)>{});
+  ZuAssert(ZfFieldIndex(Extended, value) == 0);
+  ZuAssert(ZfFieldIndex(Extended, tail) == 1);
+  ZuAssert(ZfFieldIndex(Extended, extra) == 2);
+  auto fields = ZfVFields<Extended>();
+  ZuCheck(fields.length() == 3);
+  ZuCheck(fields[0]->id == "value" && fields[1]->id == "tail" && fields[2]->id == "extra");
+  auto match = ZfVFieldMatcher<Extended>();
+  ZuCheck(match("value") == 0 && match("tail") == 1 && match("extra") == 2);
+  ZuCheck(match("old") < 0 && match("text") < 0);
+
+  ZuAssert((ZuIsSame<ZfField(Extended_Reordered, old), Legacy>{}));
+  ZuAssert(!HasGet<ZfField(Extended_Reordered, text)>{});
+  fields = ZfVFields<Extended, ZfVField, ZuFacet::Reordered>();
+  ZuCheck(fields.length() == 3);
+  ZuCheck(fields[0]->id == "tail" && fields[1]->id == "value" && fields[2]->id == "extra");
+  match = ZfVFieldMatcher<Extended, ZuFacet::Reordered>();
+  ZuCheck(match("tail") == 0 && match("value") == 1 && match("extra") == 2);
+  ZuCheck(match("old") < 0 && match("text") < 0);
+
+  ZuAssert((ZuFields<Extended, ZuFacet::Skipped>::N == 2));
+  ZuAssert((ZuActiveFields<Extended, ZuFacet::Skipped>::N == 0));
+  ZuCheck((!ZfVFields<Extended, ZfVField, ZuFacet::Skipped>().length()));
+  match = ZfVFieldMatcher<Extended, ZuFacet::Skipped>();
+  ZuCheck(match("old") < 0 && match("text") < 0 && match("value") < 0);
+}
+
 static void json()
 {
   ZuTestScope(json);
@@ -224,6 +275,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(metadata);
+  ZuTestCall(inherited);
   ZuTestCall(tomlConfig);
   ZuTestCall(json);
   ZuTestCall(binary);

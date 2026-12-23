@@ -59,8 +59,7 @@ ZfStruct(, (OutBody),
   (id, (FIX::ID<11>), Int32),
   (groups, (FIX::ID<7000>), UDTVec),
   (data, (FIX::ID<58>), String));
-using OutFIXFields = ZuTypeConcat<Zfix::SessionFields<OutBody>, ZfFields_OutBody>;
-OutFIXFields ZuFields_(OutBody *, ZuFacet::FIX *);
+ZfStructRenderWith(, OutBody, FIX, Zfix::MessageFields<OutBody>);
 ZfStructImpl(OutBody);
 ZfStructImpl(OutBody, FIX);
 using OutEntry = Zfix::MT<OutBody, "D">;

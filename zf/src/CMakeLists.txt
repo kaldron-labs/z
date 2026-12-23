@@ -18,6 +18,7 @@ z_add_library(Zf
   HEADERS
     ZfLib.hh
     ZfStruct.hh
+    ZfDerive.hh
     ZfTuple.hh
     ZfJSON.hh
     ZfXML.hh

@@ -32,8 +32,7 @@ struct Order {
 };
 
 ZfStruct(, (Order), (id, (FIX::ID<11>), String));
-using OrderFIX = ZuTypeConcat<SessionFields<Order>, ZfFields_Order>;
-OrderFIX ZuFields_(Order *, ZuFacet::FIX *);
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order);
 ZfStructImpl(Order, FIX);
 using OrderMsg = MT<Order, "D">;

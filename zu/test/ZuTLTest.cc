@@ -12,6 +12,7 @@
 #include <zof/ZuStream.hh>
 #include <zof/ZuUnroll.hh>
 #include <zof/ZuDemangle.hh>
+#include <zof/ZuSeq.hh>
 #include <zof/ZuTL.hh>
 #include <zof/ZuString.hh>
 
@@ -47,6 +48,24 @@ using TLApplyNested = ZuTypeApply<
   ZuTypeList, ZuTypeList<ZuTypeList<int, double>>>;
 using TLUnique = ZuTypeUnique<int, double, int, char, double>;
 using TLUniqueList = ZuTypeUnique<ZuTypeList<int, double, int, char, double>>;
+
+ZuAssert((ZuIsSame<ZuType<0, int, double, char>, int>{}));
+ZuAssert((ZuIsSame<ZuType<1, int, double, char>, double>{}));
+ZuAssert((ZuIsSame<ZuType<2, int, double, char>, char>{}));
+ZuAssert((ZuIsSame<ZuType<0, TL>, int>{}));
+ZuAssert((ZuIsSame<ZuType<1, TL>, double>{}));
+ZuAssert((ZuIsSame<ZuType<2, TL>, char>{}));
+ZuAssert((ZuIsSame<ZuType<0, const int>, const int>{}));
+ZuAssert((ZuIsSame<ZuType<0, ZuTypeList<TL>>, TL>{}));
+ZuAssert((ZuIsSame<ZuType<2, int &, const int &&, int &>, int &>{}));
+ZuAssert((ZuIsSame<ZuType<1, ZuTypeList<int &, const int &&>>, const int &&>{}));
+
+template <unsigned ...I>
+static constexpr bool selectAll(ZuSeq<I...>) {
+  using List = ZuTypeList<ZuUnsigned<I>...>;
+  return (ZuIsSame<ZuType<I, List>, ZuUnsigned<I>>{} && ...);
+}
+ZuAssert(selectAll(ZuMkSeq<128>{}));
 
 ZuAssert(TLMap::N == 3);
 ZuAssert(TLGrep::N == 2);

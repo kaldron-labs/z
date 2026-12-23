@@ -29,8 +29,7 @@ struct Packet {
 };
 
 ZfStruct(, (Packet), (value, (FIX::ID<7001>), UInt32));
-using PacketFIXFields = ZuTypeConcat<Zfix::SessionFields<Packet>, ZfFields_Packet>;
-PacketFIXFields ZuFields_(Packet *, ZuFacet::FIX *);
+ZfStructRenderWith(, Packet, FIX, Zfix::MessageFields<Packet>);
 ZfStructImpl(Packet); ZfStructImpl(Packet, FIX);
 using Entry = MT<Packet, "D">;
 using Dictionary = MTList<Entry>;

@@ -40,8 +40,7 @@ struct Packet {
 
 ZfStruct(, (Packet), (value, (FIX::ID<11>), String),
   (data, (FIX::ID<58>), String));
-using PacketFIXFields = ZuTypeConcat<Zfix::SessionFields<Packet>, ZfFields_Packet>;
-PacketFIXFields ZuFields_(Packet *, ZuFacet::FIX *);
+ZfStructRenderWith(, Packet, FIX, Zfix::MessageFields<Packet>);
 ZfStructImpl(Packet); ZfStructImpl(Packet, FIX);
 // A deliberately external schema for a built-in control MsgType. There are
 // no managed Session::Logon fields, admission, header matching or sequence semantics.

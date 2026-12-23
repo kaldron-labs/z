@@ -18,6 +18,7 @@
 #include <zof/ZmRBTree.hh>
 
 #include <zof/ZfStruct.hh>
+#include <zof/ZfDerive.hh>
 #include <zof/ZfTuple.hh>
 #include <zof/ZfCBOR.hh>
 #include <zof/ZfJSON.hh>
@@ -53,7 +54,7 @@ struct Tagged {
 struct Derived : public Tagged { };
 }
 
-ZuAssert((ZuIsSame<ZuFields<FieldBase>, ZfFields_FieldBase>{}));
+ZuAssert((ZuIsSame<ZuFields<FieldBase>, ZuTypeList<ZfField(FieldBase, value)>>{}));
 ZuAssert((ZuIsSame<ZuFields<FieldDerived>, ZuFields<FieldBase>>{}));
 ZuAssert((ZuIsSame<ZuFields<FieldLookup::Untagged>, ZuTypeList<>>{}));
 ZuAssert((ZuIsSame<ZuFields<FieldLookup::Tagged>, ZuFields<FieldBase>>{}));
@@ -101,6 +102,191 @@ ZuAssert(ZuFieldProp::GetCtor<ZfField(Attrs, required)::Props>{} == 0);
 ZuAssert((ZuTypeIn<ZuFieldProp::Required, ZfField(Attrs, required)::Props>{}));
 ZuAssert((ZuFieldProp::Key<ZfField(Attrs, required)::Props, 0>{}));
 ZuAssert((ZuFieldProp::Key<ZfField(Attrs, required)::Props, 1>{}));
+
+ZuStructFacet(Shared);
+ZuStructFacet(OnlyB);
+ZuStructFacet(Bar);
+ZuStructFacet(Custom);
+ZuStructFacet(Complete);
+ZuStructFacet(Subset);
+ZuStructFacet(Selected);
+
+namespace Inherit {
+
+struct A { int foo; };
+struct B { int bar; };
+ZfStruct(, (A, Shared), (foo,, Int32));
+ZfStruct(, (B, Shared, OnlyB), (bar, (Keys<0>, Deflt<7>), Int32));
+ZfStructImpl(A);
+ZfStructImpl(A, Shared);
+ZfStructImpl(B);
+ZfStructImpl(B, Shared);
+ZfStructImpl(B, OnlyB);
+
+struct Single : public A { int bar; };
+ZfDerive(, Single, A, (bar,, Int32));
+ZfStructImpl(Single);
+
+struct C : public A, public B { int bah; };
+ZfDerive(, (C, JSON), (A, B), (bah,, Int32));
+ZfStructImpl(C);
+ZfStructImpl(C, JSON);
+ZfStructRender(, C, Bar, bar);
+ZfStructImpl(C, Bar);
+
+ZuTypeList<ZfField(C, bah)> ZuFields_(C *, ZuFacet::Custom *);
+ZfStructImpl(C, Custom);
+
+struct Descriptor : public ZfVField {
+  template <typename Field>
+  Descriptor(Field field, ZuFacet::Custom *facet) : ZfVField{field, facet} { }
+};
+
+struct Reverse : public A, public B, public Empty { };
+ZfDerive(, Reverse, (Empty, B, A));
+ZfStructImpl(Reverse);
+
+struct Third : public C { };
+ZfDerive(, Third, C);
+ZfStructImpl(Third);
+
+struct Access : public Attrs { };
+ZfDerive(, Access, Attrs);
+ZfStructImpl(Access);
+
+struct Source { int value; };
+ZfStruct(, Source,
+  ((original, Lambda,
+    ([](const auto &o) { return o.value; }),
+    ([](auto &o, int v) { o.value = v; })),,	Int32));
+ZfStructImpl(Source);
+struct Shadow : public Source { int value; };
+ZfDerive(, Shadow, Source, (value,, Int32));
+ZfStructImpl(Shadow);
+
+using Prefix = ZuTypeList<ZfField(C, bar)>;
+ZfStructRenderWith(, C, Complete, (ZuTypeConcat<Prefix, ZuTypeList<ZfField(C, foo)>>));
+ZfStructImpl(C, Complete);
+ZfStructRenderWith(, C, Subset, Prefix, (bah, Hidden));
+ZfStructImpl(C, Subset);
+ZfStructRenderWith(, C, Selected, ZuTypeList<>, bah, foo);
+ZfStructImpl(C, Selected);
+ZfStructRenderWith(, C, NoFields, ZuTypeList<>);
+ZfStructImpl(C, NoFields);
+
+ZuAssert((ZuIsSame<ZuFieldIDs<Single>, ZuStringTL<"foo", "bar">>{}));
+ZuAssert((ZuIsSame<ZuFieldIDs<Reverse>, ZuStringTL<"bar", "foo">>{}));
+ZuAssert((ZuIsSame<ZuFieldIDs<C>, ZuStringTL<"foo", "bar", "bah">>{}));
+ZuAssert((ZuIsSame<ZuFields<C>, ZuFields<C, ZuFacet::JSON>>{}));
+ZuAssert((ZuIsSame<ZuFields<C, ZuFacet::Shared>, ZuTypeList<>>{}));
+ZuAssert((ZuIsSame<ZuFields<C, ZuFacet::OnlyB>, ZuTypeList<>>{}));
+ZuAssert((ZuIsSame<ZuFields<C, ZuFacet::NoFields>, ZuTypeList<>>{}));
+ZuAssert((ZuIsSame<ZfField(C_Complete, foo), ZfField(C, foo)>{}));
+ZuAssert((ZuIsSame<ZfField(C_Subset, bar), ZfField(C, bar)>{}));
+ZuAssert((ZuIsSame<ZfField(C_Subset, bah)::Orig, ZfField(C, bah)::Orig>{}));
+ZuAssert((ZuTypeIn<ZuFieldProp::Hidden, ZfField(C_Subset, bah)::Props>{}));
+ZuAssert((ZuIsSame<ZfField(C, bar)::Props, ZfField(B, bar)::Props>{}));
+ZuAssert((ZuIsSame<ZfField(C, bar)::O, C>{}));
+ZuAssert((ZuIsSame<ZfField(Third, bar)::O, Third>{}));
+ZuAssert(ZfField(C, bar)::deflt() == 7);
+ZuAssert(ZfFieldIndex(C, foo) == 0);
+ZuAssert(ZfFieldIndex(C, bar)() == 1);
+ZuAssert(decltype(ZfFieldIndex(C, bah))::V == 2);
+ZuAssert(ZfField(Access, read)::ReadOnly);
+ZuAssert(ZuFieldProp::GetCtor<ZfField(Access, required)::Props>{} == 0);
+
+using Bar = ZfField(C, bar);
+ZuAssert((ZuIsSame<decltype(Bar::get(ZuDeclVal<C &>())), int &>{}));
+ZuAssert((ZuIsSame<decltype(Bar::get(ZuDeclVal<const C &>())), const int &>{}));
+ZuAssert((ZuIsSame<decltype(Bar::get(ZuDeclVal<C &&>())), int &&>{}));
+
+} // Inherit
+
+ZuAssert((ZuIsSame<Inherit::ZfField(C, bar), ZuType<1, ZuFields<Inherit::C>>>{}));
+ZuAssert((ZuIsSame<
+  Inherit::ZfField(C_Bar, bar), ZuType<0, ZuFields<Inherit::C, ZuFacet::Bar>>>{}));
+ZuAssert((ZuIsSame<decltype(ZfFieldIndex(Inherit::C, bar)), ZuUnsigned<1>>{}));
+
+static void inheritance()
+{
+  ZuTestScope(inheritance);
+  using namespace Inherit;
+  using ZfFieldTC::Int32;
+
+  Single single{{1}, 2};
+  ZuCheck(ZfField(Single, foo)::get(single) == 1 && ZfField(Single, bar)::get(single) == 2);
+  C row{{11}, {22}, 33};
+  auto fields = ZfVFields<C>();
+  ZuCheck(fields.length() == 3 && fields.data() == ZfVFields<C>().data());
+  ZuCheck(ZfVFieldMatcher<C>()("bar") == 1 && ZfVFieldMatcher<C>()("unknown") < 0);
+  ZuCheck(Bar::get(row) == 22 && fields[1]->get.get<Int32>(&row, 1) == 22);
+  fields[1]->set.set<Int32>(&row, 1, 44);
+  ZuCheck(row.foo == 11 && row.bar == 44 && row.bah == 33);
+  ZuCheck(ZuStructKey(row).p<0>() == 44);
+  TestText json;
+  ZfJSON::save(json, row);
+  ZuCheck(json == "{\"foo\":11,\"bar\":44,\"bah\":33}");
+  auto scan = ZfJSON::scan(json);
+  auto handler = ZfJSON::handler<C>((*scan.p<1>())[0]);
+  ZuCheck(handler.valid);
+  C loaded{};
+  handler.load(loaded);
+  ZuCheck(loaded.foo == 11 && loaded.bar == 44 && loaded.bah == 33);
+
+  Third third{row};
+  ZfField(Third, bar)::set(third, 55);
+  ZuCheck(third.foo == 11 && third.bar == 55 && third.bah == 33);
+  Access access;
+  ZfField(Access, fn)::set(access, 10);
+  ZuCheck(ZfField(Access, lambda)::get(access) == 10);
+  auto read = ZfVFields<Access>()[ZfFieldIndex(Access, read)];
+  read->set.set<Int32>(&access, ZfFieldIndex(Access, read), 11);
+  ZuCheck(!read->writable && access.value == 10);
+  Shadow shadow{{12}, 13};
+  ZuCheck(ZfField(Shadow, original)::get(shadow) == 12);
+  ZfField(Shadow, original)::set(shadow, 14);
+  ZuCheck(shadow.Source::value == 14 && shadow.value == 13);
+}
+
+static void derivedFacets()
+{
+  ZuTestScope(derivedFacets);
+  using namespace Inherit;
+  using ZfFieldTC::Int32;
+
+  ZuCheck((ZfVFieldMatcher<A, ZuFacet::Shared>()("foo") == 0));
+  ZuCheck((ZfVFieldMatcher<B, ZuFacet::Shared>()("bar") == 0));
+  ZuCheck((ZfVFieldMatcher<B, ZuFacet::OnlyB>()("bar") == 0));
+  ZuCheck((!ZfVFields<C, ZfVField, ZuFacet::Shared>().length()));
+  ZuCheck((!ZfVFields<C, ZfVField, ZuFacet::OnlyB>().length()));
+  ZuCheck((ZfVFieldMatcher<C, ZuFacet::Shared>()("foo") < 0));
+  ZuCheck((ZfVFieldMatcher<C, ZuFacet::OnlyB>()("bar") < 0));
+  auto custom = ZfVFields<C, Descriptor, ZuFacet::Custom>();
+  ZuCheck((custom.data() == ZfVFields<C, Descriptor, ZuFacet::Custom>().data()));
+  ZuCheck((custom[0]->id == "bah" && ZfVFieldMatcher<C, ZuFacet::Custom>()("bah") == 0));
+
+  C row{{1}, {2}, 3};
+  auto bar = ZfSchema<C, ZuFacet::Bar>::instance();
+  ZuCheck(bar->fields.length() == 1 && bar->lookup("bar") == 0);
+  bar->fields[0]->set.set<Int32>(&row, 0, 4);
+  ZuCheck(row.foo == 1 && row.bar == 4 && row.bah == 3);
+  auto complete = ZfSchema<C, ZuFacet::Complete>::instance();
+  ZuCheck(complete->fields.length() == 2 && complete->lookup("bar") == 0 &&
+    complete->lookup("foo") == 1 && complete->lookup("bah") < 0);
+  auto subset = ZfSchema<C, ZuFacet::Subset>::instance();
+  ZuCheck(subset->fields.length() == 2 && subset->lookup("bar") == 0 &&
+    subset->lookup("bah") == 1 && subset->lookup("foo") < 0);
+  subset->fields[0]->set.set<Int32>(&row, 0, 5);
+  ZuCheck(row.foo == 1 && row.bar == 5 && row.bah == 3);
+  ZuCheck(subset->fields[1]->props & ZfVFieldProp::Hidden());
+  ZuCheck(!(ZfVFields<C>()[2]->props & ZfVFieldProp::Hidden()));
+  auto selected = ZfVFieldMatcher<C, ZuFacet::Selected>();
+  ZuCheck(selected("bah") == 0 && selected("foo") == 1 && selected("bar") < 0);
+  ZuCheck((ZfVFieldMatcher<C, ZuFacet::NoFields>()("bar") < 0));
+  ZfTuple<C, ZuFacet::Subset> tuple{row.bar, row.bah};
+  tuple.schema->fields[0]->set.set<Int32>(&tuple, 0, 6);
+  ZuCheck(tuple.p<0>() == 6 && tuple.p<1>() == 3 && row.bar == 5);
+}
 
 ZtEnumNS(, Values, int8_t, High, Low, Normal);
 
@@ -1077,6 +1263,8 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(inheritance);
+  ZuTestCall(derivedFacets);
   ZuTestCall(fieldFormats);
   ZuTestCall(facetProps);
   ZuTestCall(schemas);

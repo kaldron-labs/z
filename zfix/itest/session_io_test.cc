@@ -70,8 +70,7 @@ ZfStruct(, (Order), (id, (FIX::ID<11>), String),
   (lane, (FIX::ID<7001>), UInt32),
   (data, (FIX::ID<95>, FIX::Binary<96>, FIX::Opt), Bytes),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using OrderFIXFields = ZuTypeConcat<SessionFields<Order>, ZfFields_Order>;
-OrderFIXFields ZuFields_(Order *, ZuFacet::FIX *);
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 using OrderMsg = MT<Order, "D">;
 using Reply0 = MT<Order, "8", ZuFacet::FIX, Discrim<7001, "0">>;

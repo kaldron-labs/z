@@ -74,7 +74,8 @@ ZfStruct(, (Decimal, SBE),
   (exponent, (SBE::NoNull),		Int8));
 
 // Reusable SBE composites supply the same fields in custom renderings.
-template <typename Facet> ZfFields_Decimal ZuFields_(Decimal *, Facet *);
+template <typename Facet>
+ZuFields<Decimal, ZuFacet::Core> ZuFields_(Decimal *, Facet *);
 
 template <typename M, int8_t Exponent_> struct FixedDecimal {
   using Mantissa = M;
@@ -137,7 +138,8 @@ ZfStruct(, (MonthYear, SBE),
   (day, ((Range<1, 31>), SBE::Opt),	UInt8),
   (week, ((Range<1, 5>), SBE::Opt),	UInt8));
 
-template <typename Facet> ZfFields_MonthYear ZuFields_(MonthYear *, Facet *);
+template <typename Facet>
+ZuFields<MonthYear, ZuFacet::Core> ZuFields_(MonthYear *, Facet *);
 
 namespace Detail {
 
@@ -187,8 +189,8 @@ using ClockFields = ZuTypeList<T, ZuIf<Unit == TimeUnit::Wire, U, ClockUnit<U, U
 // A declared constant time unit consumes zero octets.
 template <bool Date, unsigned Unit_, int64_t Epoch_>
 struct UTCTime : public Detail::Clock {
-  using TimeField = Detail::ZfField_Clock_time;
-  using UnitField = Detail::ZfField_Clock_unit;
+  using TimeField = Detail::ZfField(Clock, time);
+  using UnitField = Detail::ZfField(Clock, unit);
 
   enum { Unit = Unit_ };
   static_assert(Unit == TimeUnit::Wire || (Unit <= TimeUnit::Nanosecond && Unit % 3 == 0));
@@ -218,10 +220,10 @@ using UTCTimeOnly = UTCTime<false, Unit, 0>;
 
 template <bool Date, unsigned Unit_, int64_t Epoch_>
 struct TZTime : public Detail::ZonedClock {
-  using TimeField = Detail::ZfField_ZonedClock_time;
-  using UnitField = Detail::ZfField_ZonedClock_unit;
-  using HourField = Detail::ZfField_ZonedClock_timezoneHour;
-  using MinuteField = Detail::ZfField_ZonedClock_timezoneMinute;
+  using TimeField = Detail::ZfField(ZonedClock, time);
+  using UnitField = Detail::ZfField(ZonedClock, unit);
+  using HourField = Detail::ZfField(ZonedClock, timezoneHour);
+  using MinuteField = Detail::ZfField(ZonedClock, timezoneMinute);
 
   enum { Unit = Unit_ };
   static_assert(Unit == TimeUnit::Wire || (Unit <= TimeUnit::Nanosecond && Unit % 3 == 0));

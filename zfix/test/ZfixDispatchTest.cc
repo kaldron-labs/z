@@ -58,8 +58,7 @@ struct A {
 ZfStruct(, (A), (kind, (FIX::ID<150>, Required), String),
   (id, (FIX::ID<11>, Required), String), (amount, (FIX::ID<44>), Int32),
   (parties, (FIX::ID<453>), UDTVec));
-using AFIXFields = ZuTypeConcat<SessionFields<A>, ZfFields_A>;
-AFIXFields ZuFields_(A *, ZuFacet::FIX *);
+ZfStructRenderWith(, A, FIX, Zfix::MessageFields<A>);
 ZfStructImpl(A); ZfStructImpl(A, FIX);
 struct B {
   ZuCSpan	sender, target;
@@ -71,8 +70,7 @@ struct B {
 ZfStruct(, (B), (parties, (FIX::ID<453>), UDTVec),
   (id, (FIX::ID<11>, Required), String), (text, (FIX::ID<58>, Required), String),
   (kind, (FIX::ID<150>, Required), String));
-using BFIXFields = ZuTypeConcat<SessionFields<B>, ZfFields_B>;
-BFIXFields ZuFields_(B *, ZuFacet::FIX *);
+ZfStructRenderWith(, B, FIX, Zfix::MessageFields<B>);
 ZfStructImpl(B); ZfStructImpl(B, FIX);
 using AMsg = MT<A, "X", ZuFacet::FIX, Discrim<150, "A">>;
 using BMsg = MT<B, "X", ZuFacet::FIX, Discrim<150, "B">>;

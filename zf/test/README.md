@@ -23,6 +23,13 @@ checks whole-record round trips with default, compile-time and runtime
 format settings, including nested values, delimiter matching and byte counts.
 `ZtFmtTest` covers format projection and `ZfCSVTest` covers CSV syntax.
 
+`ZfStructTest` also checks single and multiple inheritance, writes through
+secondary-base descriptors, JSON round trips, tuple and key access, and
+facet lookup with complete lists and selected Core fields. `ZfSkipTest`
+checks inherited and supplied skipped metadata, dense active ordinals,
+matcher misses and all-skipped facets. `ZfCBORTest` checks rendered field
+lookup when CBOR and Core orders differ.
+
 Run the focused checks from the checkout root, using the current configured
 build directory in place of `build/clang-debug` as needed. Regenerate the
 default target selection after using a Make entry point that selects a
@@ -31,8 +38,8 @@ subset of targets.
 ```sh
 cmake -S . -B build/clang-debug
 cmake --build build/clang-debug --target \
-  ZuMArrayIterTest ZtFmtTest ZfStructTest ZfTupleTest ZfVectorTest ZfCSVTest
-for test in ZuMArrayIterTest ZtFmtTest ZfStructTest ZfTupleTest ZfVectorTest ZfCSVTest; do
+  ZuMArrayIterTest ZtFmtTest ZfStructTest ZfSkipTest ZfCBORTest ZfTupleTest ZfVectorTest ZfCSVTest
+for test in ZuMArrayIterTest ZtFmtTest ZfStructTest ZfSkipTest ZfCBORTest ZfTupleTest ZfVectorTest ZfCSVTest; do
   zprove -- "build/clang-debug/bin/$test" || exit
 done
 make -C zf test

@@ -34,6 +34,20 @@ template <typename O> static Error bodyLoad(O &o, ZuCSpan input) {
 static void logon()
 {
   ZuTestScope(logon);
+  using Logon = Session::Logon;
+  using Full = ZuFields<Logon, ZuFacet::FIX>;
+  using Selected = ZuFields<Logon, ZuFacet::FIXLogon>;
+  using Header = ZuStringTL<
+    "sender", "target", "senderSub", "targetSub", "senderLocation", "targetLocation",
+    "appVerID", "seqNo", "encoding", "possDup", "sendingTime", "origSendingTime">;
+  ZuAssert((ZuIsSame<ZuFieldIDs<Full>, ZuTypeConcat<Header, ZuFieldIDs<Logon>>>{}));
+  ZuAssert((ZuIsSame<ZuFieldIDs<Selected>, ZuTypeConcat<Header, ZuStringTL<
+    "encryptMethod", "heartBtInt", "resetSeqNum", "maxMessageSize", "rawAuth", "signature">>>{}));
+  auto full = ZfVFieldMatcher<Logon, ZuFacet::FIX>();
+  auto selected = ZfVFieldMatcher<Logon, ZuFacet::FIXLogon>();
+  ZuCheck(full("encryptMethod") == 12 && selected("encryptMethod") == 12);
+  ZuCheck(full("nextExpected") == 16 && selected("nextExpected") < 0);
+  ZuCheck(full("signature") == 19 && selected("signature") == 17);
   Session::Logon value;
   ZuCheck((golden<ZuFacet::FIXLogon>(value, "98=0\1" "108=30\1" "141=N\1" "383=1048576\1")));
   value.nextExpected = 17;
@@ -42,6 +56,8 @@ static void logon()
     "98=0\1" "108=30\1" "141=N\1" "383=1048576\1" "789=17\1")));
   ZuCheck((golden<ZuFacet::FIXLogonApp>(value,
     "98=0\1" "108=30\1" "141=N\1" "383=1048576\1" "1137=9\1")));
+  ZuCheck(golden(value,
+    "98=0\1" "108=30\1" "141=N\1" "383=1048576\1" "789=17\1" "1137=9\1"));
   ZuCheck((golden<ZuFacet::FIXLogonSyncApp>(value,
     "98=0\1" "108=30\1" "141=N\1" "383=1048576\1" "789=17\1" "1137=9\1")));
   ZuCheck(!bodyLoad(value, "98=0\1" "108=0\1"));

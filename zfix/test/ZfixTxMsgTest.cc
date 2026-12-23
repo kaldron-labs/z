@@ -33,8 +33,7 @@ struct Order {
 ZfStruct(, (Order),
   (id, (FIX::ID<11>), String),
   (data, (FIX::ID<58>), String));
-using OrderFIX = ZuTypeConcat<SessionFields<Order>, ZfFields_Order>;
-OrderFIX ZuFields_(Order *, ZuFacet::FIX *);
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order);
 ZfStructImpl(Order, FIX);
 using OrderMsg = MT<Order, "D">;
@@ -53,8 +52,7 @@ private:
 
 ZfStruct(, (ArchiveOnly),
   ((value, RdFn), (FIX::ID<38>, Required, Keys<0>), Int32));
-using ArchiveOnlyFIX = ZuTypeConcat<SessionFields<ArchiveOnly>, ZfFields_ArchiveOnly>;
-ArchiveOnlyFIX ZuFields_(ArchiveOnly *, ZuFacet::FIX *);
+ZfStructRenderWith(, ArchiveOnly, FIX, Zfix::MessageFields<ArchiveOnly>);
 ZfStructImpl(ArchiveOnly);
 ZfStructImpl(ArchiveOnly, FIX);
 using ArchiveMsg = MT<ArchiveOnly, "D">;
@@ -78,8 +76,7 @@ struct GroupOrder {
 };
 
 ZfStruct(, (GroupOrder), (parties, (FIX::ID<453>), UDTVec));
-using GroupOrderFIX = ZuTypeConcat<SessionFields<GroupOrder>, ZfFields_GroupOrder>;
-GroupOrderFIX ZuFields_(GroupOrder *, ZuFacet::FIX *);
+ZfStructRenderWith(, GroupOrder, FIX, Zfix::MessageFields<GroupOrder>);
 ZfStructImpl(GroupOrder);
 ZfStructImpl(GroupOrder, FIX);
 using GroupMsg = MT<GroupOrder, "D">;
@@ -97,8 +94,7 @@ struct WithComponent {
 };
 
 ZfStruct(, (WithComponent), (component, , UDT));
-using WithComponentFIX = ZuTypeConcat<SessionFields<WithComponent>, ZfFields_WithComponent>;
-WithComponentFIX ZuFields_(WithComponent *, ZuFacet::FIX *);
+ZfStructRenderWith(, WithComponent, FIX, Zfix::MessageFields<WithComponent>);
 ZfStructImpl(WithComponent);
 ZfStructImpl(WithComponent, FIX);
 using ComponentMsg = MT<WithComponent, "D">;

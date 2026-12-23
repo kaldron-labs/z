@@ -29,8 +29,7 @@ struct Order {
 
 ZfStruct(, (Order), (kind, (FIX::ID<150>), String),
   (id, (FIX::ID<11>, Required), String));
-using OrderFIXFields = ZuTypeConcat<SessionFields<Order>, ZfFields_Order>;
-OrderFIXFields ZuFields_(Order *, ZuFacet::FIX *);
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order); ZfStructImpl(Order, FIX);
 template <int32_t Tag, ZuString Key>
 using Selected = MT<Order, "X", ZuFacet::FIX, Discrim<Tag, Key>>;
@@ -91,11 +90,12 @@ static void unmodelled() {
 }
 struct SignedOrder { ZuCSpan kind; };
 ZfStruct(, (SignedOrder), (kind, (FIX::ID<-150>), String));
-using SignedFIXFields = ZuTypeConcat<SessionFields<SignedOrder>, ZfFields_SignedOrder>;
-SignedFIXFields ZuFields_(SignedOrder *, ZuFacet::FIX *);
+ZfStructRenderWith(, SignedOrder, FIX, Zfix::MessageFields<SignedOrder>);
+ZfStructImpl(SignedOrder, FIX);
 using SignedEntry = MT<SignedOrder, "N", ZuFacet::FIX, Discrim<-150, "A">>;
 static void negative() {
   ZuTestScope(negative);
+  ZuCheck((ZfVFieldMatcher<SignedOrder, ZuFacet::FIX>()("kind") == 12));
   Error error;
   auto body = TxBody::encode<Selected<-9000, "A">>(ZfixTest::sampleBodyAllocator(), Order{{},
       "id"}, 42, error);
@@ -186,8 +186,8 @@ ZfStruct(, (BinaryOrder),
   (kind, (FIX::ID<150>), String),
   (data, (FIX::ID<212>, FIX::Binary<213>, Required), Bytes),
   (id, (FIX::ID<11>, Required), String));
-using BinaryFIXFields = ZuTypeConcat<SessionFields<BinaryOrder>, ZfFields_BinaryOrder>;
-BinaryFIXFields ZuFields_(BinaryOrder *, ZuFacet::FIX *);
+ZfStructRenderWith(, BinaryOrder, FIX, Zfix::MessageFields<BinaryOrder>);
+ZfStructImpl(BinaryOrder, FIX);
 using BinarySelected = MT<BinaryOrder, "J", ZuFacet::FIX, Discrim<9000, "A">>;
 using PayloadSelected = MT<BinaryOrder, "J", ZuFacet::FIX, Discrim<213, "A\1\0B">>;
 using LengthSelected = MT<BinaryOrder, "J", ZuFacet::FIX, Discrim<212, "4">>;
@@ -195,6 +195,7 @@ using PaddedLength = MT<BinaryOrder, "J", ZuFacet::FIX, Discrim<212, "0004">>;
 static void binaryUnmodelled()
 {
   ZuTestScope(binaryUnmodelled);
+  ZuCheck((ZfVFieldMatcher<BinaryOrder, ZuFacet::FIX>()("kind") == 12));
   constexpr char Payload[] = "9000=B\1" "150=FAKE\1" "35=Z\1" "10=000\1";
   BinaryOrder object{{}, "id", ZuBSpan{Payload}};
   Error error; Limits limits; limits.parseBytes = 0;

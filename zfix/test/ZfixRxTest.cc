@@ -27,8 +27,7 @@ struct Order {
 ZfStruct(, (Order),
   (id, (FIX::ID<11>, Required), Int32),
   (note, (FIX::ID<58>), String));
-using OrderFIX = ZuTypeConcat<SessionFields<Order>, ZfFields_Order>;
-OrderFIX ZuFields_(Order *, ZuFacet::FIX *);
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
 ZfStructImpl(Order);
 ZfStructImpl(Order, FIX);
 

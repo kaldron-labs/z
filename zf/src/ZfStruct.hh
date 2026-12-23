@@ -71,7 +71,8 @@
 //   minimum()	- minimum value (for scalars)
 //   maximum()	- maximum value ('')
 //
-// ZfField(O, ID) is the derived type inheriting from ZuField(O, ID)
+// ZfField(O, ID) selects the declared, inherited or rendered field by ID,
+// including skipped metadata. ZfFieldIndex counts only active fields.
 //
 // ZfFieldType is keyed on <Code, T, Props>, provides:
 //   Code	- type code (ZfFieldTC)
@@ -4117,22 +4118,41 @@ struct ZfField_UDTVec<Base, false> : public ZfField_UDTVec<Base, true> {
 #define ZfField_AxorID(Axor) \
   ZuPP_Defer(ZfField_AxorID_)(ZuPP_Strip(Axor))
 
-#define ZfField(O, ID) ZfField_##O##_##ID
+template <typename Fields, ZuString ID>
+consteval unsigned ZfFieldOrdinal_() {
+  constexpr unsigned i = ZuFieldNames<ZuFieldIDs<Fields>>::template index<ID, true>;
+  static_assert(i < Fields::N);
+  return i;
+}
 
-// get field index within fields
-#define ZfFieldIndex(O, ID) (ZuTypeIndex<ZfField(O, ID), ZuActiveFields<O>>{})
+#define ZfField_Name(O, ID) ZfField_##O##_##ID
+#define ZfField_Lookup(O) \
+  template <ZuString ID> \
+  using ZfLookup_##O = ZuType<ZfFieldOrdinal_<ZfFields_##O, ID>(), ZfFields_##O>;
+
+#define ZfField(O, ID) ZfLookup_##O<#ID>
+#define ZfFieldIndex(O, ID) (ZuUnsigned<ZfFieldOrdinal_<ZuActiveFields<O>, #ID>()>{})
+
+// Force duplicate IDs to fail when the composite list is declared.
+template <typename Fields, typename IDs> struct ZfUniqueFields_;
+template <typename Fields, typename ...ID>
+struct ZfUniqueFields_<Fields, ZuTypeList<ID...>> : ID... {
+  using T = Fields;
+};
+template <typename Fields>
+using ZfUniqueFields = ZfUniqueFields_<Fields, ZuFieldIDs<Fields>>::T;
 
 // main structure declaration macros ZfStruct()
 #define ZfField_Decl__(O, ID, Base, Type) \
   ZuField_Decl(O, Base) \
-  using ZfField(O, ID) = ZfField_##Type<ZuField(O, ID)>;
+  using ZfField_Name(O, ID) = ZfField_##Type<ZuField(O, ID)>;
 #define ZfField_Decl_(O, Axor, Props, Type) \
   ZuPP_Defer(ZfField_Decl__)(O, \
       ZuPP_Eval_(ZfField_AxorID(Axor)), (Axor, Props), Type)
 #define ZfField_Decl(O, Args) ZuPP_Defer(ZfField_Decl_)(O, ZuPP_Strip(Args))
 
 #define ZfField_Type_(O, Axor, Props, Type) \
-  ZuPP_Defer(ZfField)(O, ZuPP_Eval_(ZfField_AxorID(Axor)))
+  ZuPP_Defer(ZfField_Name)(O, ZuPP_Eval_(ZfField_AxorID(Axor)))
 #define ZfField_Type(O, Args) ZuPP_Defer(ZfField_Type_)(O, ZuPP_Strip(Args))
 
 // Keep matcher instantiation in ZfStructImpl without wrapping field typelists.
@@ -4156,12 +4176,17 @@ struct ZfFieldMatcher {
 #define ZfStruct_Render(API_O, ...) \
   ZuPP_Eval_(ZuPP_MapArg(ZfStruct_Render_, API_O, __VA_ARGS__))
 
-#define ZfStruct_(API, O, Facets, ...) \
-  __VA_OPT__(ZuPP_MapArg(ZfField_Decl, O, __VA_ARGS__)) \
-  using ZfFields_##O = ZuTypeList< \
-    __VA_OPT__(ZuPP_MapArgComma(ZfField_Type, O, __VA_ARGS__))>; \
+#define ZfStruct_Local(O, ...) \
+  ZuTypeList<__VA_OPT__(ZuPP_MapArgComma(ZfField_Type, O, __VA_ARGS__))>
+#define ZfStruct_Register(API, O, Facets) \
+  ZfField_Lookup(O) \
   O ZuStructured_(O *); \
   ZfStruct_Render((API, O), Core ZuPP_StripAppend(Facets))
+
+#define ZfStruct_(API, O, Facets, ...) \
+  __VA_OPT__(ZuPP_MapArg(ZfField_Decl, O, __VA_ARGS__)) \
+  using ZfFields_##O = ZfStruct_Local(O, __VA_ARGS__); \
+  ZfStruct_Register(API, O, Facets)
 
 #define ZfStruct(API, O_Facets, ...) \
   ZuPP_Eval(ZuPP_Defer(ZfStruct_)( \
@@ -4195,21 +4220,42 @@ template <typename Field>
 struct ZfFieldRender_<Field, ZuTypeList<>> { using Rendered = Field; };
 
 #define ZfField_RenderDecl_(O, Facet, ID, ...) \
-  struct ZfField(O##_##Facet, ID) : public ZfFieldRender_< \
+  struct ZfField_Name(O##_##Facet, ID) : public ZfFieldRender_< \
     ZfField(O, ID) __VA_OPT__(, ZuField_Props_(__VA_ARGS__))>::Rendered { };
 #define ZfField_RenderDecl(O_Facet, Args) \
   ZuPP_Defer(ZfField_RenderDecl_)(ZuPP_Strip(O_Facet), ZuPP_Strip(Args))
 
-#define ZfField_RenderType_(O, Facet, ID, ...) ZfField(O##_##Facet, ID)
+#define ZfField_RenderType_(O, Facet, ID, ...) ZfField_Name(O##_##Facet, ID)
 #define ZfField_RenderType(O_Facet, Args) \
   ZuPP_Defer(ZfField_RenderType_)(ZuPP_Strip(O_Facet), ZuPP_Strip(Args))
 
-#define ZfStructRender(API, O, Facet, ...) \
+template <typename O, typename Prefix> struct ZfRenderPrefix_;
+template <typename O, typename ...Field>
+struct ZfRenderPrefix_<O, ZuTypeList<Field...>> {
+  static_assert((ZuIsSame<O, typename Field::O>{} && ...));
+  using T = ZuTypeList<Field...>;
+};
+
+#define ZfRenderList_(O, Prefix, ...) ZuTypeList<__VA_ARGS__>
+#define ZfRenderWithList_(O, Prefix, ...) \
+  ZfUniqueFields<__VA_OPT__(ZuTypeConcat<) \
+    ZfRenderPrefix_<O, ZuPP_Strip(Prefix)>::T \
+    __VA_OPT__(, ZuTypeList<__VA_ARGS__>>)>
+
+#define ZfStructRender_(API, O, Facet, List, Prefix, ...) \
   __VA_OPT__(ZuPP_Eval(ZuPP_MapArg(ZfField_RenderDecl, (O, Facet), __VA_ARGS__))) \
-  using ZfFields_##O##_##Facet = ZuTypeList< \
-    __VA_OPT__(ZuPP_Eval(ZuPP_MapArgComma(ZfField_RenderType, (O, Facet), __VA_ARGS__)))>; \
+  using ZfFields_##O##_##Facet = List(O, Prefix, \
+    __VA_OPT__(ZuPP_Eval(ZuPP_MapArgComma(ZfField_RenderType, (O, Facet), __VA_ARGS__)))); \
+  ZfField_Lookup(O##_##Facet) \
   ZfFields_##O##_##Facet ZuFields_(O *, ZuFacet::Facet *); \
   API ZfVFieldMatchFn ZfFieldMatcher_(O *, ZuFacet::Facet *)
+
+#define ZfStructRender(API, O, Facet, ...) \
+  ZfStructRender_(API, O, Facet, ZfRenderList_, (), __VA_ARGS__)
+
+// Supply fields already bound to O, optionally followed by selected Core IDs.
+#define ZfStructRenderWith(API, O, Facet, Fields, ...) \
+  ZfStructRender_(API, O, Facet, ZfRenderWithList_, Fields, __VA_ARGS__)
 
 // structure implementation code (lives in `.cc`)
 // ZfStructImpl(Object[, Facet]); Facet defaults to Core
@@ -4323,9 +4369,9 @@ class ZfVFieldFactory {
   using Fields = ZuActiveFields<O, Facet>;
   enum { N = Fields::N };
 
-  template <unsigned ...I>
-  ZfVFieldFactory(ZuSeq<I...>) :
-    m_fields{VField{ZuType<I, Fields>{}, static_cast<Facet *>(nullptr)}...},
+  template <typename ...Field, unsigned ...I>
+  ZfVFieldFactory(ZuTypeList<Field...>, ZuSeq<I...>) :
+    m_fields{VField{Field{}, static_cast<Facet *>(nullptr)}...},
     m_ptrs{static_cast<const ZfVField *>(&m_fields[I])...} { }
 
 public:
@@ -4333,7 +4379,7 @@ public:
     return ZmSingleton<ZfVFieldFactory>::instance();
   }
 
-  ZfVFieldFactory() : ZfVFieldFactory{ZuMkSeq<N>{}} { }
+  ZfVFieldFactory() : ZfVFieldFactory{Fields{}, ZuMkSeq<N>{}} { }
 
   ZfVFieldSpan fields() { return {m_ptrs, N}; }
 

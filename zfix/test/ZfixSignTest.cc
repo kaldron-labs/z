@@ -41,8 +41,8 @@ ZfStruct(, (Signed),
   (id, (FIX::ID<11>, Required), String),
   (data, (FIX::ID<212>, FIX::Binary<213>, Required), Bytes),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
-using SignedFIXFields = ZuTypeConcat<SessionFields<Signed>, ZfFields_Signed>;
-SignedFIXFields ZuFields_(Signed *, ZuFacet::FIX *);
+ZfStructRenderWith(, Signed, FIX, Zfix::MessageFields<Signed>);
+ZfStructImpl(Signed, FIX);
 using Entry = MT<Signed, "D">;
 using SigField = ZfField(Signed, signature);
 
@@ -117,6 +117,7 @@ static bool verify(const FrameResult &frame)
 static void signing()
 {
   ZuTestScope(signing);
+  ZuCheck((ZfVFieldMatcher<Signed, ZuFacet::FIX>()("id") == 12));
   uint8_t digest[Ztls::HMAC<>::Size]; char hex[ZuHex::enclen(sizeof(digest))];
   mac(Covered, digest); ZuHex::encode<false>(hex, digest);
   ZuCheck((ZuCSpan{hex, sizeof(hex)} == Known));
@@ -217,8 +218,8 @@ struct OptionalSigned {
 ZfStruct(, (OptionalSigned),
   (id, (FIX::ID<11>), String),
   (signature, ((FIX::Sig<6100, 6090>)), Bytes));
-using OptionalFIXFields = ZuTypeConcat<SessionFields<OptionalSigned>, ZfFields_OptionalSigned>;
-OptionalFIXFields ZuFields_(OptionalSigned *, ZuFacet::FIX *);
+ZfStructRenderWith(, OptionalSigned, FIX, Zfix::MessageFields<OptionalSigned>);
+ZfStructImpl(OptionalSigned, FIX);
 using OptEntry = MT<OptionalSigned, "X">;
 using OptSig = ZfField(OptionalSigned, signature);
 struct VariableSign {
@@ -232,6 +233,7 @@ struct VariableSign {
 static void policies()
 {
   ZuTestScope(policies);
+  ZuCheck((ZfVFieldMatcher<OptionalSigned, ZuFacet::FIX>()("id") == 12));
   Error error;
   OptionalSigned object{"abc", ZuBSpan{"stale"}};
   auto body = TxBody::encode<OptEntry>(ZfixTest::sampleBodyAllocator(), object, 1, error);
@@ -500,12 +502,13 @@ struct ComponentSigned {
 };
 ZfStruct(, (ComponentSigned),
   (id, (FIX::ID<11>, Required), String), (part, (Required), UDT));
-using ComponentFIXFields = ZuTypeConcat<SessionFields<ComponentSigned>, ZfFields_ComponentSigned>;
-ComponentFIXFields ZuFields_(ComponentSigned *, ZuFacet::FIX *);
+ZfStructRenderWith(, ComponentSigned, FIX, Zfix::MessageFields<ComponentSigned>);
+ZfStructImpl(ComponentSigned, FIX);
 using ComponentEntry = MT<ComponentSigned, "Y">;
 static void componentSignature()
 {
   ZuTestScope(componentSignature);
+  ZuCheck((ZfVFieldMatcher<ComponentSigned, ZuFacet::FIX>()("part") == 13));
   Error error;
   ComponentSigned object{"abc", {}};
   auto body = TxBody::encode<ComponentEntry>(ZfixTest::sampleBodyAllocator(), object, 1, error);
@@ -549,9 +552,8 @@ ZfStruct(, (OptionalPartSigned),
   (id, (FIX::ID<11>, Required), String),
   (part, , UDT),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using OptionalPartFields = ZuTypeConcat<SessionFields<OptionalPartSigned>,
-  ZfFields_OptionalPartSigned>;
-OptionalPartFields ZuFields_(OptionalPartSigned *, ZuFacet::FIX *);
+ZfStructRenderWith(, OptionalPartSigned, FIX, Zfix::MessageFields<OptionalPartSigned>);
+ZfStructImpl(OptionalPartSigned, FIX);
 using OptionalPartEntry = MT<OptionalPartSigned, "D">;
 struct PartialPartSign : NoSign {
   enum { SignMsg = 1 };
@@ -564,6 +566,7 @@ struct PartialPartSign : NoSign {
 static void optionalComponent()
 {
   ZuTestScope(optionalComponent);
+  ZuCheck((ZfVFieldMatcher<OptionalPartSigned, ZuFacet::FIX>()("part") == 13));
   Error error;
   OptionalPartSigned object{"abc", {}, {}};
   auto body = TxBody::encode<OptionalPartEntry>(ZfixTest::sampleBodyAllocator(), object, 1,
@@ -616,12 +619,13 @@ struct CtorSigned {
 ZfStruct(, (CtorSigned),
   (id, (FIX::ID<21>, Ctor<0>, Required), String),
   (signature, ((FIX::Sig<93, 89>)), Bytes));
-using CtorSignFields = ZuTypeConcat<SessionFields<CtorSigned>, ZfFields_CtorSigned>;
-CtorSignFields ZuFields_(CtorSigned *, ZuFacet::FIX *);
+ZfStructRenderWith(, CtorSigned, FIX, Zfix::MessageFields<CtorSigned>);
+ZfStructImpl(CtorSigned, FIX);
 using CtorSignEntry = MT<CtorSigned, "X">;
 static void constructorValidation()
 {
   ZuTestScope(constructorValidation);
+  ZuCheck((ZfVFieldMatcher<CtorSigned, ZuFacet::FIX>()("id") == 12));
   Error error;
   CtorSigned object{"ctor"};
   auto body = TxBody::encode<CtorSignEntry>(ZfixTest::sampleBodyAllocator(), object, 1, error);
@@ -669,12 +673,13 @@ struct GroupedSigned {
 ZfStruct(, (GroupedSigned),
   (rows, (FIX::ID<453>, Required), UDTVec),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
-using GroupedFIXFields = ZuTypeConcat<SessionFields<GroupedSigned>, ZfFields_GroupedSigned>;
-GroupedFIXFields ZuFields_(GroupedSigned *, ZuFacet::FIX *);
+ZfStructRenderWith(, GroupedSigned, FIX, Zfix::MessageFields<GroupedSigned>);
+ZfStructImpl(GroupedSigned, FIX);
 using GroupedEntry = MT<GroupedSigned, "G">;
 static void configuredGroups()
 {
   ZuTestScope(configuredGroups);
+  ZuCheck((ZfVFieldMatcher<GroupedSigned, ZuFacet::FIX>()("rows") == 12));
   GroupedSigned object;
   object.rows.push(SessionRow{"GROUP", 99, ZuBSpan{Payload}});
   Error error;

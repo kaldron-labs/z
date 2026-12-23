@@ -154,8 +154,8 @@ ZfStruct(, (Amounts, CBOR),
   (c, (Mutable, CBOR::Tag<60001>),	UDT));
 
 ZfStruct(, Object,
-  (kty,	(Mutable),		Int32),
-  (data,	(Mutable),	Bytes));
+  (data,	(Mutable),	Bytes),
+  (kty,		(Mutable),	Int32));
 
 ZfStructRender(, Object, CBOR,
   (kty,	(CBOR::ID<"1">, CBOR::IntID)),
@@ -319,10 +319,12 @@ static void object()
   uint8_t encoded[] = {0xbf, 0x01, 0x02, 0x64, 'd', 'a', 't', 'a',
     0x42, 0x00, 0x01, 0x01, 0x03, 0xff};
   using Fields = ZuFields<Object, ZuFacet::CBOR>;
-  using KtyField = ZfField_Object_CBOR_kty;
-  using DataField = ZfField_Object_CBOR_data;
+  using KtyField = ZfField(Object_CBOR, kty);
+  using DataField = ZfField(Object_CBOR, data);
   enum { KtyI = ZuTypeIndex<KtyField, Fields>{} };
   enum { DataI = ZuTypeIndex<DataField, Fields>{} };
+  ZuAssert(KtyI != ZfFieldIndex(Object, kty));
+  ZuAssert(DataI != ZfFieldIndex(Object, data));
   ZuCheck(bool(ZuFieldProp::CBOR::IsIntID<KtyField::Props>{}));
   auto fields = ZtScratch(ZfCBOR::FieldSpansScratch, Fields::N, Fields::N);
   ZfCBOR::LoadContext<ZuTypeList<>, Fields> context(encoded);

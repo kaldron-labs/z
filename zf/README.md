@@ -96,6 +96,82 @@ mutation targets.
 
 For contiguous native columns and tables, see [Zdf](../zdf/README.md).
 
+### Inheriting reflected fields
+
+Include [ZfDerive.hh](src/ZfDerive.hh) to extend the Core fields of a
+reflected base. Declare only the new fields on the derived type.
+
+```cpp
+#include <zof/ZfDerive.hh>
+
+struct A { int foo; };
+struct B : public A { int bar; };
+ZfStruct(, A, (foo,, Int32));
+ZfDerive(, B, A, (bar,, Int32));
+```
+
+For multiple inheritance, list the bases in reflection order. In this
+independent example, Core contains `foo`, `bar`, then `bah`.
+
+```cpp
+#include <zof/ZfDerive.hh>
+
+struct A { int foo; };
+struct B { int bar; };
+ZfStruct(, A, (foo,, Int32));
+ZfStruct(, B, (bar,, Int32));
+struct C : public A, public B { int bah; };
+ZfDerive(, C, (A, B), (bah,, Int32));
+
+ZuStructFacet(Wire);
+ZfStructRender(, C, Wire, bar, foo);
+ZfStructImpl(C);
+ZfStructImpl(C, Wire);
+```
+
+Each base must be distinct, public and unambiguous, with its own
+`ZfStruct` or `ZfDerive` declaration. Local fields are optional. The
+inherited accessors convert the object to the listed base, so a runtime
+write to `bar` reaches the same member as `ZfField(C, bar)::set(c, 7)`.
+Properties retain their original key IDs and constructor positions.
+A constructor used for loading must accept the combined arguments.
+
+Use `(C, JSON)` in place of `C` in the declaration to expose the full list
+to JSON. An unregistered facet on a `ZfDerive` type is empty even when a
+base registers it. Define each registered matcher once with `ZfStructImpl`
+in the object's namespace, usually in a source file.
+
+### Composing a facet
+
+`ZfStructRenderWith` takes a list of fields already bound to the object.
+With no trailing IDs it registers exactly that list. Otherwise it appends
+the selected Core fields in order. Only those selections receive added
+properties. For example, continuing with the multiple inheritance case,
+
+```cpp
+ZuStructFacet(Short);
+ZuStructFacet(Detail);
+using Prefix = ZuTypeList<ZfField(C, bar)>;
+ZfStructRenderWith(, C, Short, Prefix);
+ZfStructRenderWith(, C, Detail, Prefix, (bah, Hidden), foo);
+ZfStructImpl(C, Short);
+ZfStructImpl(C, Detail);
+```
+
+Parenthesize list expressions containing commas. Both `ZfDerive` and
+`ZfStructRenderWith` reject repeated IDs anywhere in the combined list,
+including skipped fields. Neither facet changes Core.
+
+**Migration.** Replace generated names and private render helpers with
+`ZuFields<C, ZuFacet::Core>`, `ZfField(C, bar)`, `ZfField(C_Wire, bar)`
+and the public render macros. Use `ns::ZfField(C, bar)` for qualified
+lookup. Field lookup includes skipped metadata. `ZfFieldIndex(C, bar)`
+returns a `ZuUnsigned<1>` constant for the active position in the default
+facet, while the Wire matcher returns zero. Code that deduced a
+`ZuTypeIndex` wrapper must account for this change. Missing names and
+skipped active indices fail at compile time. Unknown runtime names yield
+a negative match. Rebuild consumers together.
+
 ### Tuple schemas and vector ownership
 
 Tuple vector getters can compute elements on demand. For nullable Boolean

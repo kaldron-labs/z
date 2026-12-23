@@ -252,8 +252,9 @@ struct Drop {
 ZfStruct(, (Drop),
   (xml, (FIX::ID<212>, FIX::Binary<213>, Required), String),
   (signature, ((FIX::Sig<93, 89>), Required), Bytes));
-using DropFIXFields = ZuTypeConcat<Zfix::SessionFields<Drop>, ZfFields_Drop>;
-DropFIXFields ZuFields_(Drop *, ZuFacet::FIX *);
+ZfStructRenderWith(, Drop, FIX, Zfix::MessageFields<Drop>);
+ZfStructImpl(Drop);
+ZfStructImpl(Drop, FIX);
 using DropMsg = Zfix::MT<Drop, "n">;
 ```
 
@@ -336,10 +337,14 @@ the last consuming operation; use ctor/load/update/check before relying on it.
 `Fmt::writeFrame<Entry>(storage, beginString, object, limits)` writes MsgType from
 `Entry`, the object's declared fields, and the computed envelope. Check the
 returned `FrameOutput`; its data is empty on failure. Ordinary field declaration
-order determines wire order, including fields49/56/34/52. A message can reuse
-`SessionFields<Object>` by explicitly concatenating it into its actual
-`ZuFields_` declaration, or declare those members/fields directly. No separate
-field-order table or message prefix object is needed.
+order determines wire order, including tags 49, 56, 34 and 52.
+`Zfix::MessageFields<Object>` places the 12 session fields before all Core
+fields. For a subset, supply `Zfix::SessionFields<Object>` to
+`ZfStructRenderWith` followed by the body IDs in wire order, with any signature
+last. See [the Logon facets](src/ZfixSession.hh). Define each facet's
+`ZfStructImpl(Object, Facet)` once per program. Core remains independent of
+the session fields. FIX tag validation applies separately from field ID
+uniqueness.
 
 `Zfix::writeFrame<Entry>(storage, config, context, object, limits)` uses the same
 ordinary metadata and substitutes final TxConfig/TxContext session values.

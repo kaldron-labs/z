@@ -62,12 +62,9 @@ ZfStruct(, (Event), (symbol, (FIX::ID<55>, Required), String), (price, (FIX::ID<
   Int64));
 ZfStruct(, (Login, FIX), (common, , UDT), (user, (FIX::ID<553>, Required), String),
   (password, (FIX::ID<554>, Required), String));
-using RequestFIX = ZuTypeConcat<Zfix::SessionFields<Request>, ZfFields_Request>;
-RequestFIX ZuFields_(Request *, ZuFacet::FIX *);
-using ReportFIX = ZuTypeConcat<Zfix::SessionFields<Report>, ZfFields_Report>;
-ReportFIX ZuFields_(Report *, ZuFacet::FIX *);
-using EventFIX = ZuTypeConcat<Zfix::SessionFields<Event>, ZfFields_Event>;
-EventFIX ZuFields_(Event *, ZuFacet::FIX *);
+ZfStructRenderWith(, Request, FIX, Zfix::MessageFields<Request>);
+ZfStructRenderWith(, Report, FIX, Zfix::MessageFields<Report>);
+ZfStructRenderWith(, Event, FIX, Zfix::MessageFields<Event>);
 using Ack = Zfix::MT<Report, "U2", ZuFacet::FIX, Zfix::Discrim<150, "A">>;
 using Fill = Zfix::MT<Report, "U2", ZuFacet::FIX, Zfix::Discrim<150, "F">>;
 using Req = Zfix::MT<Request, "U1", ZuFacet::FIX, Zfix::NoDiscrim, ZuTypeList<Ack,

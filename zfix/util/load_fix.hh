@@ -45,23 +45,9 @@ ZfStruct(, (Report), (avg, (FIX::ID<6>, Required), Decimal),
   (kind, (FIX::ID<150>, Required), String), (leaves, (FIX::ID<151>, Required), UInt32));
 // Session declarations are part of each actual message's ordinary field list.
 // Replace reuses Order as its first component, including those declarations.
-using OrderFIXFields = ZuTypeConcat<Zfix::SessionFields<Order>, ZfFields_Order>;
-OrderFIXFields ZuFields_(Order *, ZuFacet::FIX *);
-ZfVFieldMatchFn ZfFieldMatcher_(Order *, ZuFacet::FIX *);
-using CancelFIXFields = ZuTypeConcat<Zfix::SessionFields<Cancel>, ZfFields_Cancel>;
-CancelFIXFields ZuFields_(Cancel *, ZuFacet::FIX *);
-ZfVFieldMatchFn ZfFieldMatcher_(Cancel *, ZuFacet::FIX *);
-using ReportFIXFields = ZuTypeConcat<Zfix::SessionFields<Report>, ZfFields_Report>;
-ReportFIXFields ZuFields_(Report *, ZuFacet::FIX *);
-ZfVFieldMatchFn ZfFieldMatcher_(Report *, ZuFacet::FIX *);
-
-// Render the same ordinary declarations into each workload-selected facet.
-#define ZfixLoadRender(O, Facet, ...) \
-  ZuPP_Eval(ZuPP_MapArg(ZfField_RenderDecl, (O, Facet), __VA_ARGS__)) \
-  using ZfFields_##O##_##Facet = ZuTypeConcat<Zfix::SessionFields<O>, ZuTypeList< \
-    ZuPP_Eval(ZuPP_MapArgComma(ZfField_RenderType, (O, Facet), __VA_ARGS__))>>; \
-  ZfFields_##O##_##Facet ZuFields_(O *, ZuFacet::Facet *); \
-  ZfVFieldMatchFn ZfFieldMatcher_(O *, ZuFacet::Facet *)
+ZfStructRenderWith(, Order, FIX, Zfix::MessageFields<Order>);
+ZfStructRenderWith(, Cancel, FIX, Zfix::MessageFields<Cancel>);
+ZfStructRenderWith(, Report, FIX, Zfix::MessageFields<Report>);
 
 // Presence is an explicit application render choice. A zero group count remains
 // a value; optional text/data fields are absent when that shape is not selected.
@@ -69,17 +55,18 @@ ZfStructRender(, SubParty, LoadScalar, id, type);
 ZfStructRender(, Party, LoadScalar, id, source, role, subs);
 ZfStructRender(, SubParty, LoadText, id, type);
 ZfStructRender(, Party, LoadText, id, source, role, subs);
-ZfixLoadRender(Order, LoadScalar, key, handling, symbol, side, time, qty, type, price, parties);
-ZfixLoadRender(Order, LoadText, key, handling, symbol, side, time, qty, type, price, parties,
-  text);
+ZfStructRenderWith(, Order, LoadScalar, Zfix::SessionFields<Order>,
+  key, handling, symbol, side, time, qty, type, price, parties);
+ZfStructRenderWith(, Order, LoadText, Zfix::SessionFields<Order>,
+  key, handling, symbol, side, time, qty, type, price, parties, text);
 ZfStructRender(, Replace, LoadScalar, order, original);
 ZfStructRender(, Replace, LoadText, order, original);
-ZfixLoadRender(Report, LoadScalar, avg, key, cum, exec, lastPx, lastQty, order, qty,
+ZfStructRenderWith(, Report, LoadScalar, Zfix::SessionFields<Report>,
+  avg, key, cum, exec, lastPx, lastQty, order, qty,
   status, original, price, side, symbol, time, kind, leaves);
-ZfixLoadRender(Report, LoadText, avg, key, cum, exec, lastPx, lastQty, order, qty,
+ZfStructRenderWith(, Report, LoadText, Zfix::SessionFields<Report>,
+  avg, key, cum, exec, lastPx, lastQty, order, qty,
   status, original, price, side, symbol, text, time, kind, leaves);
-
-#undef ZfixLoadRender
 
 // Ordinary reports have no OrigClOrdID. Retain the selected render/configuration
 // while removing only that root field; cancel/replace reports keep it.
