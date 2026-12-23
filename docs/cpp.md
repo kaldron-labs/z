@@ -165,6 +165,9 @@ this metadata.
     - if callers need name lookup at run-time
 
 ### Constant literals
+- Do not use raw string literals, including custom delimiters and encoding
+  prefixes. Use regular string literals with escapes such as `\"`, `\\` and
+  `\n`. Split long strings across adjacent literals.
 - Pass plain string literals to `ZuString` non-type template parameters,
   including their defaults. Use `"text"_z` when an `auto` parameter such as
   `Deflt` needs a structural string value.
